@@ -21,7 +21,7 @@ cd desktop
 bun test electron/services/customThemes.test.ts src/lib/customThemes/contract.test.ts
 ```
 
-然后按 cc-haha 自己的说明启动桌面端，在 设置 → 通用 → 自定义主题 里导入 `themes/` 下任意一个主题打成的 `.zip`。
+然后按 cc-haha 自己的说明启动桌面端，在 设置 → 通用 → 自定义主题 里导入 `themes/` 下任意一个主题打成的 `.zip`。在本仓库运行 `npm run build` 后，`dist/site/packs/` 里有每个官方主题打好的包。
 
 ## 它做了什么
 
@@ -33,11 +33,13 @@ bun test electron/services/customThemes.test.ts src/lib/customThemes/contract.te
 - **样式**：主题只改 61 个 `--cc-*` 颜色变量和一张背景图；背景相关的结构规则写在 `globals.css` 里，主题包本身不能带任意 CSS。
 - **5 种界面语言**各加 27 条文案。
 
-## 测试结果（在本仓库维护者的环境中）
+## 测试结果
+
+2026-10-14 在 Linux 上、基线提交上打补丁后，用 Bun 1.4.2 运行（没有安装 cc-haha 的依赖，所以没跑 Vitest、eslint、tsc 和构建）：
 
 - `customThemes.test.ts`：20 项通过
-- `contract.test.ts`：5 项通过（用 Bun 运行；cc-haha 本身用 Vitest，正式提交前要在 Vitest 下再跑一遍）
-- `themes/` 下的三个官方主题都能经主进程导入并读回
+- `contract.test.ts`：5 项通过（cc-haha 本身用 Vitest，正式提交前要在 Vitest 下再跑一遍）
+- 本仓库 `npm run build` 生成的 14 个主题包（5 个官方主题、9 个演示作品）和一个工坊导出的包，全部经补丁的主进程服务导入、重启后列出、读回；读回的 61 个颜色和网站上显示的逐个相同
 
 ## 已知限制
 

@@ -1,35 +1,47 @@
 # 架构
 
 ```
-           ┌──────────────── packages/engine ────────────────┐
-           │ contract   61 个变量、取值格式、背景规则          │
-           │ generate   OKLCH 配色生成、可读性规则与修复       │
-           │ palette    从图片取色，给出 3 套候选              │
-           │ pack       .zip 读写、安全检查、清单校验          │
-           │ share-code / exports / names                     │
-           └──────┬──────────────┬───────────────┬────────────┘
-                  │              │               │ 同一份规则
-           apps/studio      apps/web (规划)   integrations/cc-haha
-           本地工坊          网站 + apps/api   cc-haha 主进程与界面
-                  │              │               │
-                  └──── 主题包 .zip（docs/theme-format.md）────┘
+                        packages/engine
+  contract  generate  palette  pack  theme-file  share-code  exports  names
+         |                      |                          |
+   apps/web + apps/studio    apps/api (planned)    integrations/cc-haha
+   site and studio           submissions, review   cc-haha main process + UI
+         |                      |                          |
+         +------- theme pack .zip (docs/theme-format.md) --+
 ```
+
+三处用的是同一份规则：网站和工坊在浏览器里，后端在服务器上，补丁在 cc-haha 的主进程里。
 
 ## packages/engine
 
 - TypeScript，只用浏览器和 Node 都有的标准接口（`crypto.subtle`、`DecompressionStream`、`TextEncoder`），没有依赖。
 - 只用可擦除的类型语法（不用 `enum`、`namespace`），Node 22.18+ 可以直接运行 `.ts` 文件。
 - `contract.ts` 是和 cc-haha 之间的约定。`test/fixtures/cc-haha-builtin-palettes.json` 记录了 cc-haha 内置的六套配色；cc-haha 增删变量时，测试会先失败。
+- `theme-file.ts` 把一个主题（几个生成参数、手动改过的颜色、背景摆放）写成 theme.json 和 manifest.json，也负责读回。工坊导出、网站构建和测试都用它，所以“导出 → 打开 → 再导出”得到同一个包。
 
-## apps/studio
+## 网站和工坊（apps/web、apps/studio）
 
-本地主题工坊。`scripts/build-studio.mjs` 用 Node 自带的 `stripTypeScriptTypes` 把引擎转成浏览器能直接加载的 ES 模块，放到 `apps/studio/engine/`（生成文件，不提交）。`scripts/serve.mjs` 是一个只读的本地静态服务器。
+`npm run site` 运行 `scripts/build-site.mjs`，把下面这些拼成 `dist/site/`，再用 `scripts/serve.mjs` 在本机打开：
 
-## apps/web 与 apps/api（规划中）
+| 地址 | 来自 | 内容 |
+| --- | --- | --- |
+| `/` | `apps/web/index.html` | 首页 |
+| `/themes/` | `apps/web/themes/` | 主题库 |
+| `/theme/?id=…`、`/theme/?code=…` | `apps/web/theme/` | 作品页；`code` 是只含配色的主题码 |
+| `/studio/` | `apps/studio/` | 主题工坊 |
+| `/shared/` | `apps/web/shared/` | 网站和工坊共用：cc-haha 界面示意（`preview.js/.css`）、本机草稿（`drafts.js`） |
+| `/engine/` | `packages/engine/src/` | 用 Node 自带的 `stripTypeScriptTypes` 去掉类型，浏览器直接加载 |
+| `/data/catalog.json`、`/packs/`、`/media/` | `themes/`、`apps/web/data/` | 主题目录、每个主题的 `.zip` 和背景图 |
 
-- 网站：React + Vite，和 cc-haha 的技术栈一致。不登录也能浏览、制作和导出；图片只在浏览器里处理。
-- 后端：负责 GitHub 登录、投稿、审核、不可变版本和举报。投稿先过引擎的自动检查，再人工审核。
-- 引入依赖后会加上包管理器的工作区配置；在那之前仓库不需要安装任何东西。
+- **构建时读回每个主题包。** 目录里的每一项都是先打成 `.zip`，再用工坊同一个读取函数读回来生成的；任何一条可读性规则不过，构建就停下。用户下载到的就是被检查过的那个文件。
+- **演示数据。** `apps/web/data/demo-works.json` 里是虚构作者的示例作品，用来测试主题库、作品页和以此制作。页面上每一件都标着“演示”。投稿功能上线后删除。
+- **草稿在浏览器里。** 工坊的草稿存在 IndexedDB（`shared/drafts.js`），图片以 Blob 存放。任何“带进一个主题”的动作（以此制作、打开主题包、主题码、链接、首页拖图）都新建一份草稿。
+- **为什么暂时不用框架。** 原计划网站用 React + Vite。现在的页面量不大，用原生 ES 模块写，贡献者不用安装任何东西，构建也只是复制文件。等账号、投稿这些需要较多状态的功能开工时，再评估是否引入框架；共用的部分（引擎、示意界面、草稿）都是普通模块，到时可以直接复用。
+- **浏览器检查。** `npm run check:site` 用 Playwright 打开每个页面（1440 / 1024 / 390 宽），检查脚本错误和横向滚动，并把主要流程走一遍。
+
+## apps/api（规划中）
+
+后端负责 GitHub 登录、投稿、审核、不可变版本和举报。投稿先过引擎的自动检查，再人工审核。托管方案确定后开工。
 
 ## integrations/cc-haha
 
@@ -38,3 +50,5 @@
 ## 为什么只依赖颜色变量
 
 cc-haha 更新很快，界面的 class 名和页面结构经常变。颜色变量这一层在一次大改版里名字一个都没变，所以主题只依赖这一层；需要按区域定制时，由 cc-haha 提供稳定的区域标记，而不是让主题去猜页面结构。
+
+网站里的 cc-haha 界面是按 v0.7.1 的布局画出来的示意图，不是 cc-haha 本身；页面上凡是出现它的地方都这样标注。

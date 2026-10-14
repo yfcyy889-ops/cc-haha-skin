@@ -5,13 +5,16 @@
 ## 准备
 
 - Node.js 22.18 或更高（见 `.nvmrc`）。
-- 不需要安装依赖：引擎用 TypeScript 写，靠 Node 自带的类型擦除直接运行。
+- 不需要安装依赖：引擎用 TypeScript 写，靠 Node 自带的类型擦除直接运行；网站和工坊是浏览器直接加载的 ES 模块。
 
 ```bash
 npm test             # 引擎测试 + 官方主题检查
-npm run studio       # 构建并打开本地主题工坊 http://127.0.0.1:5175
+npm run site         # 构建 dist/site 并打开 http://127.0.0.1:5175 （工坊在 /studio/）
 npm run typecheck    # 严格类型检查（会临时下载 TypeScript）
+npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程（需要 Playwright，见下）
 ```
+
+`check:site` 用 Playwright 驱动 Chromium，仓库本身不依赖它。第一次运行前装一次：`npm i -g playwright && npx playwright install chromium`。截图在 `dist/check/`。
 
 ## 原则
 
@@ -33,7 +36,7 @@ npm run typecheck    # 严格类型检查（会临时下载 TypeScript）
 
 - 一个 PR 做一件事，标题说清楚改了什么。
 - 说明影响范围和你怎么测的；界面改动附截图，并说明是实测还是示意。
-- 提交前跑一遍 `npm test`。
+- 提交前跑一遍 `npm test`；改了网站或工坊，再跑一遍 `npm run check:site`。
 - 目前没有自动 CI，维护者会在本地复跑测试。
 
 ## 行为准则
