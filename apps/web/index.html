@@ -37,9 +37,9 @@
 .steps h3 { margin: 0 0 6px; font-size: 17px; }
 .steps p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
 
-.status { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: start; }
-.status p { margin: 0 0 10px; color: var(--ink-2); }
-.status a { color: var(--ink); text-underline-offset: 3px; }
+.install { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: start; }
+.install p { margin: 0 0 10px; color: var(--ink-2); }
+.install a { color: var(--ink); text-underline-offset: 3px; }
 .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 .rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 12px 16px; border-top: 1px solid var(--line); font-size: 14.5px; }
 .rows li:first-child { border-top: 0; }
@@ -49,7 +49,7 @@
 .rows .st.wip::before { background: var(--warn); }
 @media (max-width: 960px) {
   .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 32px 44px; }
-  .status { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .install { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 }
 @media (max-width: 720px) {
   .steps { grid-template-columns: minmax(0, 1fr); }
@@ -104,7 +104,7 @@
   </section>
 
   <section class="band" aria-labelledby="statusH">
-    <div class="wrap status">
+    <div class="wrap install">
       <div>
         <div class="sec-h"><h2 id="statusH">装进 cc-haha</h2></div>
         <p>cc-haha 还不能直接导入自定义主题。我们做了一个原型，让 cc-haha 像导入自定义桌宠那样导入主题包，正准备和 cc-haha 的维护者讨论。</p>

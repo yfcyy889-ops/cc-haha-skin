@@ -46,6 +46,13 @@
 .missing { padding: 64px 0; text-align: center; }
 .missing h1 { font: 700 28px/1.2 var(--f-display); margin: 0 0 8px; }
 .missing p { color: var(--ink-3); margin: 0 0 18px; }
+.vlist { list-style: none; margin: 0 0 8px; padding: 0; }
+.vlist li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.vlist li:first-child { border-top: 0; }
+.vlist b { font-family: var(--f-mono); font-weight: 500; }
+.vlist span { color: var(--ink-3); }
+.vlist a { margin-left: auto; }
+#fav[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 1000px) {
   .detail { grid-template-columns: minmax(0, 1fr); }
   .d-stage { position: static; }
@@ -93,10 +100,16 @@
             <button class="btn" type="button" id="copyLink">复制链接</button>
           </div>
           <button class="btn ghost" type="button" id="copyCode">复制主题码（只含配色）</button>
+          <div class="row" id="socialRow" hidden>
+            <button class="btn" type="button" id="fav" aria-pressed="false">收藏</button>
+            <button class="btn ghost" type="button" id="reportBtn">举报</button>
+          </div>
+          <p class="d-why" id="stats" hidden></p>
         </div>
 
         <div class="d-box" id="licBox"><h2>别人可以怎么用</h2><p id="lic"></p></div>
         <div class="d-box lineage" id="lineage" hidden><h2>改作关系</h2></div>
+        <div class="d-box" id="versionsBox" hidden><h2>版本记录</h2><ul class="vlist" id="versions"></ul><p class="hint">发布过的版本不会被改动；作者每次修改都是新版本，重新审核。</p></div>
 
         <div class="d-box">
           <dl class="facts" id="facts"></dl>
@@ -116,7 +129,7 @@
   </div>
 
   <div class="missing" id="missing" hidden>
-    <h1>找不到这个主题</h1>
+    <h1 id="missingTitle">找不到这个主题</h1>
     <p id="missingWhy">链接可能不完整，或者这个主题已经不在主题库里了。</p>
     <a class="btn" href="../themes/">去主题库看看</a>
   </div>

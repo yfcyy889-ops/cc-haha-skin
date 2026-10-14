@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>投稿 · cc-haha-skin</title>
+<meta name="description" content="把你做的 cc-haha 主题投到主题库：自动检查后由审核员人工审核。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../shared/preview.css">
+<style>
+.gate { max-width: 640px; margin-top: 8px; }
+.gate h2 { margin: 0 0 6px; font: 700 20px/1.3 var(--f-display); }
+.gate code, .hint code { font: 13px var(--f-mono); background: var(--well); padding: 1px 5px; border-radius: 5px; }
+.sub { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px; align-items: start; }
+.sub-preview { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; }
+.sub-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 14px; }
+.sub-meta dt { color: var(--ink-3); } .sub-meta dd { margin: 0; overflow-wrap: anywhere; }
+.sub-form { display: flex; flex-direction: column; gap: 18px; }
+.sub-form section { display: flex; flex-direction: column; gap: 12px; }
+.sub-form h2 { margin: 0; font-size: 16px; display: flex; gap: 8px; align-items: baseline; }
+.sub-form h2 .n { font: 500 12px var(--f-mono); color: var(--ink-3); }
+.drop { border: 1.5px dashed var(--line-2); border-radius: 12px; padding: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.drop p { margin: 0; flex: 1 1 220px; }
+.result { scroll-margin-top: 80px; }
+.result h2 { margin: 0 0 8px; font: 700 22px/1.3 var(--f-display); }
+@media (max-width: 900px) { .sub { grid-template-columns: minmax(0, 1fr); } .sub-preview { position: static; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header data-site-top></header>
+<main id="main" class="wrap">
+  <div class="page-h"><div><h1>投稿</h1><p>主题会先经过自动检查，再由审核员人工审核，通过后出现在主题库里。</p></div></div>
+  <div class="panel-box gate" id="needApi" hidden>
+    <h2>这里需要网站后端</h2>
+    <p class="hint">现在打开的是只有页面的版本（<code>npm run site</code>）。投稿、收藏、审核需要后端：在仓库目录运行 <code>npm run dev</code>，再打开它显示的地址。</p>
+  </div>
+  <div class="panel-box gate" id="needLogin" hidden>
+    <h2>请先登录</h2>
+    <p class="hint" id="needLoginWhy">登录后才能继续。</p>
+    <p><button class="btn primary" type="button" id="gateLogin">登录</button></p>
+  </div>
+  <p class="hint" id="loading">正在读取…</p>
+  <div class="sub" id="view" hidden>
+    <aside class="sub-preview" aria-label="预览">
+      <div class="mini-shot" id="shot"><p class="empty-note" id="shotEmpty" style="margin:0;height:100%;display:grid;place-items:center">选好主题包后，这里显示套在 cc-haha 上的样子</p></div>
+      <dl class="sub-meta" id="meta"></dl>
+      <ul class="checklist" id="localChecks" aria-label="本地预检"></ul>
+    </aside>
+    <form class="sub-form" id="form">
+      <section>
+        <h2><span class="n">1</span>主题包</h2>
+        <div class="drop">
+          <p class="hint" id="packNote">在工坊里点“导出 → 投稿到主题库”会直接带过来；也可以选一个从工坊下载的 .zip。名称、作者、许可、版本号都在主题包里，要改请回工坊重新导出。</p>
+          <label class="btn"><input type="file" id="file" accept=".zip,application/zip" hidden>选择 .zip</label>
+        </div>
+        <label class="field"><span>投到哪里</span>
+          <select id="target"><option value="">新主题</option></select>
+          <small>选一个你已经发布过的主题，就是给它投新版本（版本号要比上一版大）。</small>
+        </label>
+      </section>
+      <section>
+        <h2><span class="n">2</span>介绍</h2>
+        <label class="field"><span>一句话介绍（可不填）</span><textarea id="description" maxlength="300" placeholder="比如：夜里的港口和灯火，侧栏透出一点夜景。"></textarea></label>
+        <label class="field"><span>标签（可不填，用逗号隔开，最多 6 个）</span><input type="text" id="tags" maxlength="200" placeholder="夜景, 冷色"></label>
+      </section>
+      <section>
+        <h2><span class="n">3</span>素材来源</h2>
+        <label class="field"><span>背景图和配色从哪来（必填）</span><input type="text" id="sourceNote" maxlength="500" placeholder="比如：自己拍的 / 工坊模板 / 某某网站的 CC0 图片（附链接）"></label>
+        <label class="check"><input type="checkbox" id="ownsAssets">主题里的图片是我自己的作品，或者它的许可允许我这样发布。</label>
+        <fieldset class="radios" style="border:0;padding:0;margin:0">
+          <legend class="hint" style="margin-bottom:6px">图里有能认出来的真人吗？</legend>
+          <label class="check"><input type="radio" name="hasPeople" value="no" checked>没有</label>
+          <label class="check"><input type="radio" name="hasPeople" value="yes">有</label>
+        </fieldset>
+        <label class="field" id="peopleBox" hidden><span>已经得到本人同意了吗？请说明（必填）</span><input type="text" id="peopleNote" maxlength="300" placeholder="比如：是我自己 / 朋友同意公开"></label>
+      </section>
+      <p class="err" id="formErr" hidden></p>
+      <div><button class="btn primary big" type="submit" id="go" disabled>提交审核</button></div>
+      <p class="hint">提交后在“我的作品和收藏”里看审核进度。发布后的版本不会被改动；之后的修改都是新版本，重新审核。</p>
+    </form>
+  </div>
+  <div class="panel-box result" id="result" hidden></div>
+</main>
+<footer data-site-foot></footer>
+<script type="module" src="../assets/submit.js"></script>
+</body>
+</html>

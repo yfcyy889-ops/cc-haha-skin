@@ -321,6 +321,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3>作品信息</h3>
           <div class="field"><label for="tName">名称</label><input type="text" id="tName" maxlength="40"></div>
           <div class="field"><label for="tAuthor">作者（可不填）</label><input type="text" id="tAuthor" maxlength="40"></div>
+          <div class="field"><label for="tVersion">版本号<span class="hint" style="margin-left:auto">给已发布的主题投新版本时要改大</span></label><input type="text" id="tVersion" maxlength="14" inputmode="decimal" placeholder="1.0.0"></div>
           <div class="field"><label for="tLicense">别人可以怎么用</label>
             <select id="tLicense"></select>
           </div>
@@ -330,6 +331,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3>保存与分享</h3>
           <button class="btn primary wide" id="dlZip"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-save"/></svg>下载主题包 .zip</button>
           <p class="hint" id="dlHint">包含浅色、深色两版颜色和背景图，可以再导入继续修改。</p>
+          <button class="btn wide" id="toSubmit" hidden>投稿到主题库</button>
           <div class="field"><span class="lab">主题码（不含图片，适合发到群里）</span><textarea id="codeOut" rows="3" readonly></textarea></div>
           <button class="btn" id="copyCode"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制主题码</button>
           <div class="field"><span class="lab">分享链接（打开就是这套配色的主题页）</span><input type="text" id="linkOut" readonly></div>

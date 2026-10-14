@@ -133,5 +133,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   console.log(`studio: ${url}studio/`)
   console.log(`data:   ${settings.dataDir}`)
   if (settings.dev) console.log('开发模式：可以用“开发模式登录”，名字填 admin 就是审核员（dev-admin）。只在本机有效。')
-  if (!settings.githubClientId) console.log('没有配置 GitHub 登录（GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET），登录按钮不会出现。')
+  if (!settings.githubClientId) console.log('没有配置 GitHub 登录（GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET），登录框里不会有“用 GitHub 登录”。')
 }

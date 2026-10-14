@@ -529,6 +529,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   function renderExport() {
     const n = $('#tName'); if (document.activeElement !== n) n.value = themeName();
     const a = $('#tAuthor'); if (document.activeElement !== a) a.value = S.author;
+    const ver = $('#tVersion'); if (document.activeElement !== ver) ver.value = S.version || '1.0.0';
     const sel = $('#tLicense');
     if (!sel.options.length) sel.innerHTML = Object.entries(LICENSES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
     sel.value = E.licenseId(S.license) || 'remix';
@@ -634,11 +635,17 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     } catch (e) { toast(e.message); }
   }
 
-  /** ?theme=<id>: “以此制作” from the theme library. */
+  /** ?theme=<id>: “以此制作” from the theme library (official and demo themes from the catalog, community themes from the API). */
   async function openFromCatalog(id) {
-    const res = await fetch('../data/catalog.json', { cache: 'no-store' });
-    if (!res.ok) throw new Error('主题目录读不出来，没能打开这个主题。');
-    const entry = (await res.json()).themes.find(t => t.id === id);
+    let entry = null;
+    if (/^t-/.test(id)) {
+      const res = await fetch('../api/themes/' + encodeURIComponent(id), { cache: 'no-store' });
+      if (res.ok) entry = (await res.json()).theme;
+    } else {
+      const res = await fetch('../data/catalog.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error('主题目录读不出来，没能打开这个主题。');
+      entry = (await res.json()).themes.find(t => t.id === id);
+    }
     if (!entry) throw new Error('主题库里没有这个主题，已打开你最近的草稿。');
     if (!entry.license.remix) throw new Error(`「${entry.name}」的作者选择了“${entry.license.label}”，不能以它为起点。已打开你最近的草稿。`);
     const pack = await fetch('../' + entry.pack.url);
@@ -729,6 +736,22 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   $('#tName').oninput = e => { S.name = e.target.value; S.nameEdited = !!e.target.value.trim(); };
   $('#tName').onchange = () => commit();
   $('#tAuthor').onchange = e => { S.author = e.target.value; commit(); };
+  $('#tVersion').onchange = e => {
+    const v = e.target.value.trim();
+    if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)) { toast('版本号要写成 主.次.修 三段数字，例如 1.0.1'); render(); return; }
+    S.version = v; commit();
+  };
+  // With the site's backend running, a finished theme can go straight to the submit page.
+  fetch('../api/health', { cache: 'no-store' }).then(r => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null)).then(h => {
+    if (!h || h.api !== 1) return;
+    $('#toSubmit').hidden = false;
+    $('#toSubmit').onclick = async () => {
+      const left = allChecks().reduce((n, g) => n + g.list.filter(c => !c.pass).length, 0);
+      if (left) { toast(`还有 ${left} 项可读性没通过，先点右上角的可读性徽章修好再投稿。`); return; }
+      try { await D.putInbox(await buildZip(), 'pack'); location.href = '../submit/?from=studio'; }
+      catch (e) { toast('没能把主题包交给投稿页：' + e.message + '。可以先下载 .zip，再在投稿页选择它。'); }
+    };
+  }).catch(() => {});
   $('#tLicense').onchange = e => { S.license = e.target.value; commit(); };
   $('#dlZip').onclick = downloadZip;
   $('#pickZip').onclick = () => $('#zipFile').click();

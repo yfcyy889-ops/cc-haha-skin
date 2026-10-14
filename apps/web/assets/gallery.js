@@ -1,7 +1,8 @@
-import { HUES, esc, hueFamily, loadCatalog, renderChrome, themeCard } from './site.js'
+import { HUES, esc, hueFamily, loadCatalog, loginErrorNote, renderChrome, themeCard } from './site.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
+loginErrorNote()
 
 const $ = s => document.querySelector(s)
 const FILTERS = ['q', 'tone', 'hue', 'pic', 'src', 'sort']
@@ -74,7 +75,16 @@ render()
 loadCatalog(BASE).then(c => {
   catalog = c
   const n = k => c.themes.filter(e => e.kind === k).length
-  $('#libSummary').textContent = `${c.themes.length} 个主题：官方 ${n('official')} 个，演示 ${n('demo')} 个。点开就能看到套在 cc-haha 界面上的样子。`
+  if (c.mode === 'community') {
+    // With the backend, the third source is the community, not the demo works.
+    const b = document.querySelector('[data-filter="src"] [data-v="demo"]')
+    b.dataset.v = 'community'; b.textContent = '社区'
+    if (state.src === 'demo') state.src = 'community'
+    $('#libSummary').textContent = `${c.themes.length} 个主题：官方 ${n('official')} 个，社区投稿 ${n('community')} 个。点开就能看到套在 cc-haha 界面上的样子。`
+    if (!n('community')) $('#libSummary').textContent += ' 还没有通过审核的投稿。'
+  } else {
+    $('#libSummary').textContent = `${c.themes.length} 个主题：官方 ${n('official')} 个，演示 ${n('demo')} 个。点开就能看到套在 cc-haha 界面上的样子。`
+  }
   $('#demoNotice').hidden = !n('demo')
   $('#loading').hidden = true
   render()

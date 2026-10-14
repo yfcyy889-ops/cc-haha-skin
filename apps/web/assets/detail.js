@@ -1,9 +1,10 @@
 import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, setScene } from '../shared/preview.js'
-import { REPO, copy, esc, fmtBytes, fmtDate, kindBadge, loadCatalog, paintEntry, renderChrome, toast } from './site.js'
+import { REPO, api, copy, esc, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, toast } from './site.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
+loginErrorNote()
 
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
@@ -40,12 +41,13 @@ function fileName(name) {
   return (name.replace(/[\\/:*?"<>|·\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'theme') + '.zip'
 }
 
-function show(entry, catalog) {
+function show(entry, catalog, extra = null) {
   const order = catalog ? catalog.tokenOrder : E.TOKEN_ORDER
   document.title = `${entry.name} · cc-haha-skin`
   $('#crumb').textContent = entry.name
   $('#name').textContent = entry.name
-  $('#by').textContent = entry.kind === 'code' ? '来自主题码 · 只含配色' : `${entry.author || '未署名'}${entry.publishedAt ? ' · ' + fmtDate(entry.publishedAt) : ''}`
+  const authorHtml = entry.kind === 'community' ? `<a href="${BASE}author/?login=${encodeURIComponent(entry.author)}">${esc(entry.author)}</a>${entry.authorDev ? '（开发模式账号）' : ''}` : esc(entry.author || '未署名')
+  $('#by').innerHTML = entry.kind === 'code' ? '来自主题码 · 只含配色' : `${authorHtml}${entry.publishedAt ? ' · ' + fmtDate(entry.publishedAt) : ''}`
   $('#badges').innerHTML = [
     kindBadge(entry),
     entry.license ? `<span class="badge${entry.license.remix ? '' : ' nolic'}">${esc(entry.license.short)}</span>` : '',
@@ -106,9 +108,9 @@ function show(entry, catalog) {
   // licence, lineage, facts
   $('#lic').textContent = entry.license ? `${entry.license.label}。${LICENSE_TEXT[entry.license.id] || ''}` : '主题码只带配色，不带作者和许可信息。'
   const byId = new Map((catalog?.themes || []).map(t => [t.id, t]))
-  const kids = (catalog?.themes || []).filter(t => t.remixOf && t.remixOf.id === entry.id)
+  const kids = extra?.remixes?.length ? extra.remixes : (catalog?.themes || []).filter(t => t.remixOf && t.remixOf.id === entry.id)
   const lin = $('#lineage')
-  const link = (id, label) => byId.has(id) ? `<a href="?id=${encodeURIComponent(id)}">${esc(label)}</a>` : esc(label)
+  const link = (id, label) => byId.has(id) || /^t-/.test(id) ? `<a href="?id=${encodeURIComponent(id)}">${esc(label)}</a>` : esc(label)
   const rows = []
   if (entry.remixOf) rows.push(`<p>改自 ${link(entry.remixOf.id, `「${entry.remixOf.name}」`)}${entry.remixOf.author ? `，作者 ${esc(entry.remixOf.author)}` : ''}</p>`)
   if (kids.length) rows.push(`<p>以它为起点的作品：${kids.map(k => link(k.id, `「${k.name}」`)).join('、')}</p>`)
@@ -127,14 +129,63 @@ function show(entry, catalog) {
     entry.pack && ['SHA-256', `<span class="mono" title="${entry.pack.sha256}">${entry.pack.sha256.slice(0, 16)}…</span>`],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
   $('#patchLink').href = `${REPO}/tree/main/integrations/cc-haha`
+  if (extra) community(entry, extra)
 
   $('#loading').hidden = true
   $('#view').hidden = false
 }
 
-function missing(why) {
+/* ── community themes: favourite, report, versions ─────────── */
+const REPORT_REASONS = [['copyright', '侵犯版权（用了别人的图或作品）'], ['person', '涉及真人肖像或隐私'], ['offensive', '令人不适或违法的内容'], ['broken', '主题有问题（看不清、装不上）'], ['other', '其他']]
+
+function community(entry, extra) {
+  $('#socialRow').hidden = false
+  const fav = $('#fav')
+  const paintFav = (on, n) => { fav.setAttribute('aria-pressed', String(on)); fav.textContent = on ? `已收藏${n >= 10 ? ' · ' + n : ''}` : '收藏' }
+  paintFav(extra.favorited, entry.stats.favorites)
+  fav.onclick = async () => {
+    if (!(await getMe(BASE))) { openLogin(BASE, '登录后可以收藏主题，在“我的作品和收藏”里找到它们。'); return }
+    const on = fav.getAttribute('aria-pressed') !== 'true'
+    try { const r = await api(BASE, `api/themes/${entry.id}/favorite`, { method: on ? 'PUT' : 'DELETE' }); paintFav(r.favorited, r.favorites); toast(on ? '已收藏。' : '已取消收藏。') }
+    catch (e) { toast(e.message) }
+  }
+  $('#reportBtn').onclick = async () => {
+    if (!(await getMe(BASE))) { openLogin(BASE, '举报需要登录，这样审核员有问题时可以找到你。'); return }
+    reportDialog(entry)
+  }
+  if (extra.mine) $('#socialRow').insertAdjacentHTML('beforeend', `<a class="btn" href="${BASE}submit/?theme=${encodeURIComponent(entry.id)}">投新版本</a>`)
+  const stats = popularity(entry)
+  $('#stats').hidden = !stats
+  $('#stats').textContent = stats
+  const list = extra.versions || []
+  $('#versionsBox').hidden = !list.length
+  $('#versions').innerHTML = list.map((v, i) => `<li><b>${esc(v.version)}</b><span>${fmtDate(v.publishedAt)} · ${fmtBytes(v.bytes)}${i === 0 ? ' · 当前版本' : ''}</span><a href="${BASE}${v.url}" download>下载</a></li>`).join('')
+}
+
+function reportDialog(entry) {
+  let dlg = document.getElementById('reportDialog')
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'reportDialog'; dlg.className = 'modal'; dlg.setAttribute('aria-labelledby', 'reportTitle'); document.body.appendChild(dlg) }
+  dlg.innerHTML = `<form method="dialog" class="modal-box">
+    <h2 id="reportTitle">举报「${esc(entry.name)}」</h2>
+    <p class="hint">审核员会看到你的用户名、原因和说明。核实后主题会被下架，下架原因会显示在主题页上。</p>
+    <div class="radios" role="radiogroup" aria-label="原因">${REPORT_REASONS.map(([v, l], i) => `<label class="check"><input type="radio" name="reason" value="${v}"${i === 0 ? ' checked' : ''}>${l}</label>`).join('')}</div>
+    <label class="field"><span>说明（选“其他”时必填）</span><textarea id="reportDetail" maxlength="1000" placeholder="比如：背景图是某某摄影师的作品，原图在……"></textarea></label>
+    <p class="err" id="reportErr" hidden></p>
+    <div class="row"><button class="btn ghost" value="cancel">取消</button><button class="btn primary" type="button" id="reportGo">提交举报</button></div>
+  </form>`
+  dlg.querySelector('#reportGo').onclick = async () => {
+    try {
+      const r = await api(BASE, `api/themes/${entry.id}/reports`, { method: 'POST', json: { reason: dlg.querySelector('input[name="reason"]:checked').value, detail: dlg.querySelector('#reportDetail').value } })
+      dlg.close(); toast(r.message)
+    } catch (e) { const er = dlg.querySelector('#reportErr'); er.textContent = e.message; er.hidden = false }
+  }
+  dlg.showModal()
+}
+
+function missing(why, title) {
   $('#loading').hidden = true
-  $('#crumb').textContent = '找不到'
+  $('#crumb').textContent = title ? '已下架' : '找不到'
+  if (title) $('#missingTitle').textContent = title
   if (why) $('#missingWhy').textContent = why
   $('#missing').hidden = false
 }
@@ -144,6 +195,24 @@ if (code) {
   let entry = null
   try { entry = entryFromCode(code) } catch (e) { missing(e.message) }
   if (entry) loadCatalog(BASE).catch(() => null).then(c => show(entry, c))
+} else if (id && /^t-/.test(id)) {
+  // a community theme: always ask the API, so a take-down shows at once
+  loadCatalog(BASE).catch(() => null).then(async c => {
+    try {
+      const d = await api(BASE, `api/themes/${encodeURIComponent(id)}`)
+      show(d.theme, c, d)
+    } catch (e) {
+      if (e.status === 410) {
+        missing(`「${e.body.name}」已被下架。原因：${e.body.removed.reason || '未说明'}。已经下载的副本不受影响。`, '这个主题已下架')
+        const me = await getMe(BASE)
+        if (me?.admin) {
+          $('#missing').insertAdjacentHTML('beforeend', '<p style="margin-top:12px"><button class="btn" type="button" id="restore">恢复这个主题（审核员）</button></p>')
+          $('#restore').onclick = async () => { try { await api(BASE, `api/admin/themes/${encodeURIComponent(id)}/restore`, { method: 'POST' }); location.reload() } catch (err) { toast(err.message) } }
+        }
+      }
+      else missing(e.status === 404 ? null : '读取失败：' + e.message)
+    }
+  })
 } else if (id) {
   loadCatalog(BASE).then(c => {
     const entry = c.themes.find(t => t.id === id)

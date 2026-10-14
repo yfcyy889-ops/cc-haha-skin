@@ -4,7 +4,8 @@
  * draft that uses them, so a big photo no longer pushes a draft out of storage.
  *
  * drafts: { id, name, createdAt, updatedAt, state, picture: Blob|null, thumb, swatch }
- * inbox:  one picture handed from another page to the studio (key "picture")
+ * inbox:  a file handed from one page to another: a picture for the studio
+ *         (key "picture") or a finished pack for the submit page (key "pack")
  */
 
 const DB_NAME = 'cc-haha-skin'
@@ -71,16 +72,16 @@ export async function deleteDraft(id) {
   await request((await store('drafts', 'readwrite')).delete(id))
 }
 
-/** Hand a picture to the studio (from the home page's drop zone, say). */
-export async function putInbox(blob) {
-  await request((await store('inbox', 'readwrite')).put({ key: 'picture', blob, at: Date.now() }))
+/** Hand a file to another page (the home page's drop zone to the studio, the studio to the submit page). */
+export async function putInbox(blob, key = 'picture') {
+  await request((await store('inbox', 'readwrite')).put({ key, blob, at: Date.now() }))
 }
 
-/** Take the picture waiting in the inbox, if any. It is removed as it is taken. */
-export async function takeInbox() {
+/** Take the file waiting in the inbox, if any. It is removed as it is taken. */
+export async function takeInbox(key = 'picture') {
   const s = await store('inbox', 'readwrite')
-  const item = await request(s.get('picture'))
-  await request(s.delete('picture'))
+  const item = await request(s.get(key))
+  await request(s.delete(key))
   // A picture left waiting for more than an hour was not meant for this visit.
   return item && Date.now() - item.at < 60 * 60 * 1000 ? item.blob : null
 }
