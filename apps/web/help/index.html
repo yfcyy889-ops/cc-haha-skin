@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>帮助 · cc-haha-skin</title>
+<meta name="description" content="怎么做主题、怎么用别人的主题、怎么装进 cc-haha 和恢复原样，以及草稿、隐私和许可。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.help { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; padding-top: 36px; align-items: start; }
+.toc { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.toc a { text-decoration: none; color: var(--ink-2); padding: 5px 10px; border-radius: 8px; }
+.toc a:hover { background: var(--well); color: var(--ink); }
+.doc { max-width: 760px; }
+.doc h1 { margin: 0 0 8px; font: 700 36px/1.1 var(--f-display); letter-spacing: -.02em; }
+.doc .lede { margin: 0 0 32px; color: var(--ink-2); font-size: 16px; }
+.doc section { padding: 28px 0; border-top: 1px solid var(--line); scroll-margin-top: 72px; }
+.doc h2 { margin: 0 0 12px; font: 700 22px/1.25 var(--f-display); }
+.doc h3 { margin: 18px 0 6px; font-size: 16px; }
+.doc p, .doc li { color: var(--ink-2); }
+.doc p { margin: 0 0 10px; }
+.doc ol, .doc ul { margin: 0 0 10px; padding-left: 22px; }
+.doc li { margin: 4px 0; }
+.doc a { color: var(--ink); text-underline-offset: 3px; }
+.doc code { font: 13px var(--f-mono); background: var(--well); padding: 1px 5px; border-radius: 5px; }
+.doc table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 12px; }
+.doc th, .doc td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.doc th { color: var(--ink-3); font-weight: 500; font-size: 13px; }
+.doc td:first-child { white-space: nowrap; color: var(--ink); }
+.st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.st::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+.st.ok::before { background: var(--good); } .st.wip::before { background: var(--warn); }
+.tablewrap { overflow-x: auto; }
+@media (max-width: 860px) {
+  .help { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 22px; }
+  .toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; }
+  .toc a { background: var(--panel); border: 1px solid var(--line); font-size: 13px; }
+  .doc h1 { font-size: 28px; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header data-site-top></header>
+<main id="main" class="wrap help">
+  <nav class="toc" aria-label="本页目录">
+    <a href="#make">做一个主题</a>
+    <a href="#use">用别人的主题</a>
+    <a href="#submit">投稿</a>
+    <a href="#install">装进 cc-haha</a>
+    <a href="#restore">恢复原样</a>
+    <a href="#scope">主题能改什么</a>
+    <a href="#drafts">草稿与隐私</a>
+    <a href="#license">许可</a>
+    <a href="#support">支持情况</a>
+    <a href="#faq">常见问题</a>
+  </nav>
+  <article class="doc">
+    <h1>帮助</h1>
+    <p class="lede">网站还没有上线，这是在你电脑上运行的预览版。下面说明现在能做什么、怎么做，以及还不能做的部分。</p>
+
+    <section id="make">
+      <h2>做一个主题</h2>
+      <ol>
+        <li>打开<a href="../studio/">主题工坊</a>，放一张图（选择、拖进来或粘贴都行），或者从模板开始。不想用图，选“纯色”。</li>
+        <li>预览下方有柔和、鲜明、素雅三套配色，点一套。拖动“摆好图片”里的方框调整构图，“阅读面”越高，文字下面的底越实。</li>
+        <li>看右上角的可读性。有不通过的，点开后选“一键提高可读性”。</li>
+        <li>在“导出”里填名字、作者，选别人可以怎么用，然后下载主题包。</li>
+      </ol>
+      <p>改动会自动保存成草稿。想同时做几套，在工坊右上角的“草稿”里新建或切换。</p>
+    </section>
+
+    <section id="use">
+      <h2>用别人的主题</h2>
+      <p>在<a href="../themes/">主题库</a>里挑一个，点开能看到它套在 cc-haha 界面上的样子（新会话、会话、审阅三个场景，浅色、深色两版）。</p>
+      <ul>
+        <li><b>下载主题包</b>：得到一个 <code>.zip</code>，以后可以装进支持自定义主题的 cc-haha，也可以在工坊里打开。</li>
+        <li><b>以此制作</b>：在工坊里以它为起点，存成一份新草稿，你手上的草稿不会被覆盖。原作者会记在“改自”里，导出的主题包也会带上。作者选了“仅限个人使用”或“保留所有权利”的作品没有这个按钮。</li>
+        <li><b>主题码</b>：一串 <code>HS1-</code> 开头的文字，只含配色。在工坊“导出 → 粘贴主题码”里用。</li>
+      </ul>
+      <p>主题库里标着“演示”的作品是测试网站用的示例数据，作者是虚构的；官方主题是真实的。</p>
+    </section>
+
+    <section id="submit">
+      <h2>投稿</h2>
+      <p>投稿需要用 GitHub 账号登录。在工坊里做好主题、可读性全部通过后，点“导出 → 投稿到主题库”，再写明背景图从哪来、确认你有权发布。</p>
+      <ol>
+        <li><b>自动检查</b>：主题包是否完整安全、许可、可读性、图片格式和尺寸、图片里有没有拍摄信息、改作的原作是否允许改作。没通过会逐条告诉你原因。</li>
+        <li><b>人工审核</b>：审核员看效果、背景图和素材来源。驳回会写明原因，在“我的作品和收藏”里能看到。</li>
+        <li><b>发布</b>：通过后出现在主题库里。发布的版本不会再变；之后的修改要在工坊里把版本号改大，投新版本，重新审核。</li>
+      </ol>
+      <p>发现侵权、真人隐私或不适内容，可以在主题页点“举报”。核实后主题会被下架，下架原因会写在主题页上。</p>
+    </section>
+
+    <section id="install">
+      <h2>装进 cc-haha</h2>
+      <p>cc-haha 现在还不能直接导入自定义主题。我们做了一个原型补丁，让 cc-haha 像导入自定义桌宠那样导入主题包，准备和 cc-haha 的维护者讨论；能不能合并由他们决定。</p>
+      <p>在那之前，想试用的开发者可以从源码构建：步骤见仓库里的 <a id="patchLink" rel="noopener">integrations/cc-haha</a>。打上补丁后，在 cc-haha 的 设置 → 通用 → 自定义主题 里导入 <code>.zip</code>。</p>
+      <p>我们不提供改写 cc-haha 安装目录的工具：那样每次 cc-haha 自动更新都会被覆盖，在 macOS 上还会破坏应用签名。</p>
+    </section>
+
+    <section id="restore">
+      <h2>恢复原样</h2>
+      <p>在打了补丁的 cc-haha 里，自定义主题设置中点“换回内置主题”，就回到 cc-haha 自带的配色。主题文件存在 <code>~/.claude/cc-haha/themes/</code>（设置了 <code>CLAUDE_CONFIG_DIR</code> 时在它下面），删掉对应的文件夹就彻底移除。</p>
+      <p>主题只改颜色和背景，不改 cc-haha 的程序文件、设置、会话或密钥。</p>
+    </section>
+
+    <section id="scope">
+      <h2>主题能改什么、不改什么</h2>
+      <p>主题能改 cc-haha 的 61 个颜色变量（浅色、深色各一套）和一张背景图，以及背景的位置、模糊和界面表面的透明度。圆角、区域样式、字体等写在<a id="roadmapLink" rel="noopener">路线图</a>里，需要 cc-haha 支持。</p>
+      <ul>
+        <li>不挪按钮、不改布局：装任何主题 cc-haha 都一样好用，cc-haha 升级后主题也不会坏。</li>
+        <li>不让审批框和高风险提示变得难认。</li>
+        <li>不允许任意 CSS、脚本和外部链接：主题包里每个值都按固定格式检查，装陌生人的主题也安全。</li>
+      </ul>
+    </section>
+
+    <section id="drafts">
+      <h2>草稿与隐私</h2>
+      <ul>
+        <li>图片只在你的浏览器里处理，不会上传。照片放进工坊时会重新绘制，拍摄时间、地点等信息随之去掉。</li>
+        <li>草稿（包括图片）存在这个浏览器的本地数据库里，只有你自己能看到。清除浏览器的网站数据会删掉它们，所以重要的作品请下载主题包备份。</li>
+        <li>无痕窗口里的草稿会在关闭窗口后消失；在禁止本地存储的浏览器里保存不了，工坊会提示你。</li>
+        <li>主题码和分享链接只含配色参数，不含图片、名字或作者。</li>
+        <li>网站不用 Cookie，不做统计。界面字体从 Google Fonts 加载。</li>
+      </ul>
+    </section>
+
+    <section id="license">
+      <h2>许可</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th>选项</th><th>别人可以</th><th>以此制作</th></tr></thead>
+        <tbody>
+          <tr><td>CC0 1.0</td><td>自由使用、修改、再发布，不需要署名</td><td>可以</td></tr>
+          <tr><td>允许改作，需署名</td><td>自用；改了以后再发布，但要写明原作者</td><td>可以，原作者自动记在“改自”里</td></tr>
+          <tr><td>仅限个人使用</td><td>下载自用，不能再发布</td><td>不可以</td></tr>
+          <tr><td>保留所有权利</td><td>下载自用，不能再发布或改作</td><td>不可以</td></tr>
+        </tbody>
+      </table></div>
+      <p>网站代码是 MIT 许可；主题里的图片各自声明许可，官方主题是 CC0。请只用你自己拍的、自己画的，或许可允许再发布的图片。</p>
+    </section>
+
+    <section id="support">
+      <h2>支持情况</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th>部分</th><th>状态</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>网站和工坊</td><td><span class="st ok">本地预览版</span></td><td>在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
+          <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
+          <tr><td>在 cc-haha 里导入</td><td><span class="st wip">原型补丁</span></td><td>未合并进 cc-haha；只在 Linux 上测过，Windows 和 macOS 没有实测</td></tr>
+          <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">本地可用</span></td><td>后端已完成，在自己电脑上用 <code>npm run dev</code> 能走完整个流程；还没部署上线</td></tr>
+          <tr><td>一键从网站装进 cc-haha</td><td><span class="st">之后</span></td><td>需要 cc-haha 先支持自定义主题</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="faq">
+      <h2>常见问题</h2>
+      <h3>主题码和主题包有什么区别？</h3>
+      <p>主题码只是一串文字，记录配色参数，适合发到群里；主题包是 <code>.zip</code>，包含浅色、深色两版全部颜色、背景图、作者和许可，能装进 cc-haha，也能打开接着改。</p>
+      <h3>为什么作品页只写颜色可读性，背景上的文字要到工坊里看？</h3>
+      <p>背景上的文字要按图片的实际像素测。工坊会在你调整构图时实时测量；作品页只列出颜色本身的 28 条规则。</p>
+      <h3>iPhone 的照片打不开？</h3>
+      <p>HEIC 格式的照片有些浏览器打不开。先在相册里存成 JPG 或 PNG 再放进来。</p>
+      <h3>分享链接为什么发给别人打不开？</h3>
+      <p>网站还没有上线，链接指向你自己电脑上的本地网站。现在请发主题码或主题包。</p>
+      <h3>这是 cc-haha 官方的吗？</h3>
+      <p>不是。cc-haha-skin 是社区项目。</p>
+    </section>
+  </article>
+</main>
+<footer data-site-foot></footer>
+<script type="module" src="../assets/help.js"></script>
+</body>
+</html>

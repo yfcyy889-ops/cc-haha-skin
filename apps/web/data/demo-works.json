@@ -1,0 +1,97 @@
+{
+  "$comment": "演示数据：用来测试主题库、作品详情和“以此制作”。不是真实投稿，作者是虚构的，页面上每一件都标着“演示”。投稿功能上线后删除本文件。",
+  "works": [
+    {
+      "id": "demo-harbor-lamps",
+      "name": "夜港 · 暖灯",
+      "author": "演示作者 甲",
+      "license": "remix",
+      "createdAt": "2026-10-13T22:10:00Z",
+      "base": "official-harbor",
+      "tags": ["夜景", "暖色"],
+      "description": "从官方主题“夜港”改来：保留夜景，强调色换成灯火的琥珀色。",
+      "design": { "ah": 62, "acc": 0.12 }
+    },
+    {
+      "id": "demo-qingci",
+      "name": "青瓷",
+      "author": "演示作者 甲",
+      "license": "remix",
+      "createdAt": "2026-10-12T09:20:00Z",
+      "tags": ["冷色", "低饱和"],
+      "description": "浅青灰的底，松石色的按钮，适合白天长时间看代码。",
+      "design": { "mode": "light", "nh": 190, "nc": 0.012, "ah": 182, "acc": 0.09, "radius": 1.1 }
+    },
+    {
+      "id": "demo-ink-vermilion",
+      "name": "纸本 · 朱砂",
+      "author": "演示作者 丙",
+      "license": "remix",
+      "createdAt": "2026-10-12T16:45:00Z",
+      "base": "official-ink",
+      "tags": ["纸感", "暖色"],
+      "description": "从官方主题“纸本”改来：强调色换成印泥的朱砂红。",
+      "design": { "ah": 32, "acc": 0.15 }
+    },
+    {
+      "id": "demo-amber-night",
+      "name": "琥珀夜",
+      "author": "演示作者 乙",
+      "license": "remix",
+      "createdAt": "2026-10-11T21:05:00Z",
+      "tags": ["暖色", "深色"],
+      "description": "深褐色的夜，琥珀色的发送键。",
+      "design": { "mode": "dark", "nh": 60, "nc": 0.014, "ah": 66, "acc": 0.13, "radius": 1 }
+    },
+    {
+      "id": "demo-wisteria",
+      "name": "藤萝",
+      "author": "演示作者 丙",
+      "license": "remix",
+      "createdAt": "2026-10-10T14:40:00Z",
+      "tags": ["紫色", "圆润"],
+      "description": "淡紫的底色和更圆的角。",
+      "design": { "mode": "light", "nh": 300, "nc": 0.01, "ah": 302, "acc": 0.11, "radius": 1.35 }
+    },
+    {
+      "id": "demo-deep-sea",
+      "name": "深海",
+      "author": "演示作者 甲",
+      "license": "remix",
+      "createdAt": "2026-10-09T08:00:00Z",
+      "tags": ["冷色", "深色", "利落"],
+      "description": "偏蓝的深色，圆角收紧。",
+      "design": { "mode": "dark", "nh": 250, "nc": 0.02, "ah": 236, "acc": 0.12, "radius": 0.7 }
+    },
+    {
+      "id": "demo-rouge",
+      "name": "胭脂",
+      "author": "演示作者 乙",
+      "license": "personal",
+      "createdAt": "2026-10-08T19:30:00Z",
+      "tags": ["暖色"],
+      "description": "暖粉的底，胭脂红的强调色。作者选了“仅限个人使用”。",
+      "design": { "mode": "light", "nh": 20, "nc": 0.014, "ah": 14, "acc": 0.14, "radius": 1 }
+    },
+    {
+      "id": "demo-moss-garden",
+      "name": "苔庭",
+      "author": "演示作者 丙",
+      "license": "remix",
+      "createdAt": "2026-10-07T07:15:00Z",
+      "tags": ["绿色", "深色"],
+      "description": "",
+      "design": { "mode": "dark", "nh": 150, "nc": 0.016, "ah": 142, "acc": 0.11, "radius": 1.2 }
+    },
+    {
+      "id": "demo-mist",
+      "name": "雾",
+      "author": "演示作者 乙",
+      "license": "reserved",
+      "createdAt": "2026-10-06T11:00:00Z",
+      "tags": ["中性", "极简"],
+      "description": "几乎没有颜色。作者保留所有权利。",
+      "design": { "mode": "light", "nh": 240, "nc": 0.002, "ah": 250, "acc": 0.04, "radius": 0.6 }
+    }
+  ]
+}

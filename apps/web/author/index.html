@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>作者 · cc-haha-skin</title>
+<meta name="description" content="一位作者在 cc-haha-skin 上发布的主题。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../shared/preview.css">
+<style>
+.gate { max-width: 640px; margin-top: 8px; }
+.gate h2 { margin: 0 0 6px; font: 700 20px/1.3 var(--f-display); }
+.gate code, .hint code { font: 13px var(--f-mono); background: var(--well); padding: 1px 5px; border-radius: 5px; }
+.prof { display: flex; gap: 16px; align-items: center; padding-block: 32px 22px; }
+.prof .avatar, .prof img { width: 64px; height: 64px; border-radius: 50%; font-size: 26px; }
+.prof h1 { margin: 0; font: 700 30px/1.15 var(--f-display); }
+.prof p { margin: 2px 0 0; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header data-site-top></header>
+<main id="main" class="wrap">
+  <div class="prof" id="prof" hidden></div>
+  <div class="panel-box gate" id="needApi" hidden>
+    <h2>这里需要网站后端</h2>
+    <p class="hint">现在打开的是只有页面的版本（<code>npm run site</code>）。投稿、收藏、审核需要后端：在仓库目录运行 <code>npm run dev</code>，再打开它显示的地址。</p>
+  </div>
+  <div class="panel-box gate" id="needLogin" hidden>
+    <h2>请先登录</h2>
+    <p class="hint" id="needLoginWhy">登录后才能继续。</p>
+    <p><button class="btn primary" type="button" id="gateLogin">登录</button></p>
+  </div>
+  <p class="hint" id="loading">正在读取…</p>
+  <div class="cards" id="themes"></div>
+  <p class="empty-note" id="none" hidden>这位作者还没有通过审核的主题。</p>
+</main>
+<footer data-site-foot></footer>
+<script type="module" src="../assets/author.js"></script>
+</body>
+</html>

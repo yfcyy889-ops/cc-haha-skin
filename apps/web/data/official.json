@@ -1,0 +1,28 @@
+{
+  "$comment": "官方主题在网站上的说明和标签。主题本身在仓库根目录的 themes/ 里；这里只放网站展示用的文字。",
+  "official-dawn": {
+    "publishedAt": "2026-10-14T00:00:00Z",
+    "tags": ["山景", "暖色", "柔和"],
+    "description": "清晨的远山。浅色为主，阅读面足够厚，背景只在边缘透出来。"
+  },
+  "official-harbor": {
+    "publishedAt": "2026-10-14T00:00:00Z",
+    "tags": ["夜景", "冷色"],
+    "description": "夜里的港口和灯火。深色为主，侧栏和标签栏透出一点夜景。"
+  },
+  "official-ink": {
+    "publishedAt": "2026-10-14T00:00:00Z",
+    "tags": ["纸感", "水墨"],
+    "description": "宣纸、远山和一方印。浅色为主，强调色取自印泥。"
+  },
+  "official-moss": {
+    "publishedAt": "2026-10-14T00:00:00Z",
+    "tags": ["绿色", "柔焦"],
+    "description": "林间的苔绿和散开的光斑。深色为主，没有具体的景物，适合不想被图片分心的人。"
+  },
+  "official-aurora": {
+    "publishedAt": "2026-10-14T00:00:00Z",
+    "tags": ["夜空", "冷色"],
+    "description": "星空下的极光。深色为主，光带集中在上半部分，聊天区保持安静。"
+  }
+}

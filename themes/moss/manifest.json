@@ -1,0 +1,35 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-moss",
+  "version": "1.0.0",
+  "name": "苔原",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "dark",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 5407,
+      "sha256": "1476e9ef1fe9347a061646e0bb3546f5b1b160795c18816f9c805d337d80759b"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 13414,
+      "sha256": "40cc72616174f0a3cb8d5f37265a7fa56e60fa9bc68681490423232ea4ace7b9"
+    }
+  ]
+}

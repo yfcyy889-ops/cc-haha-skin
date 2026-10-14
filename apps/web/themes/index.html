@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>发现主题 · cc-haha-skin</title>
+<meta name="description" content="浏览 cc-haha 主题：按明暗、色系、有没有背景图筛选，点开就能看到套在 cc-haha 界面上的效果。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../shared/preview.css">
+<style>
+.lib-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 20px; padding-block: 36px 18px; }
+.lib-head h1 { margin: 0; font: 700 36px/1.1 var(--f-display); letter-spacing: -.02em; }
+.lib-head p { margin: 0; color: var(--ink-3); }
+.lib-head .btn { margin-left: auto; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; padding: 14px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+.search { position: relative; flex: 1 1 220px; max-width: 280px; }
+.search input { width: 100%; height: 38px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); padding: 0 12px 0 36px; font-size: 14.5px; }
+.search svg { position: absolute; left: 11px; top: 11px; width: 16px; height: 16px; color: var(--ink-3); }
+.fgroup { display: flex; align-items: center; gap: 8px; }
+.fgroup > span { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+.hues { display: flex; gap: 6px; flex-wrap: wrap; }
+.hue { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 8px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--ink-2); }
+.hue[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.sort { margin-left: auto; }
+.sort select { height: 34px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel); padding: 0 8px; font-size: 13.5px; }
+.lib-count { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: -8px 0 16px; font-size: 13px; color: var(--ink-3); }
+.lib-count button { border: 0; background: none; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; padding: 0; font-size: 13px; }
+.empty { text-align: center; padding: 56px 16px; border: 1px dashed var(--line-2); border-radius: 16px; color: var(--ink-2); }
+.empty h2 { margin: 0 0 6px; font-size: 18px; }
+.empty p { margin: 0 0 16px; color: var(--ink-3); }
+.loading { padding: 40px 0; color: var(--ink-3); }
+@media (max-width: 720px) {
+  .lib-head { padding-top: 22px; }
+  .lib-head h1 { font-size: 28px; }
+  .lib-head .btn { margin-left: 0; }
+  .search { max-width: none; flex-basis: 100%; }
+  .fgroup { flex-wrap: wrap; }
+  .sort { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主题列表</a>
+<header data-site-top></header>
+<main id="main" class="wrap">
+  <div class="lib-head">
+    <div>
+      <h1>发现主题</h1>
+      <p id="libSummary">正在读取主题…</p>
+    </div>
+    <a class="btn" href="../studio/">制作自己的主题</a>
+  </div>
+  <p class="notice" id="demoNotice" hidden><b>演示数据</b><span>标着“演示”的作品是用来测试主题库的示例，作者是虚构的，不是真实投稿。投稿功能上线后会换成真实作品；官方主题是真实的。</span></p>
+
+  <form class="filters" id="filters" role="search">
+    <label class="search"><span class="sr-only">搜索主题</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+      <input type="search" id="q" placeholder="名称、作者或标签" autocomplete="off">
+    </label>
+    <div class="fgroup"><span id="toneLab">明暗</span>
+      <div class="seg" role="group" aria-labelledby="toneLab" data-filter="tone">
+        <button type="button" data-v="">全部</button><button type="button" data-v="light">浅色</button><button type="button" data-v="dark">深色</button>
+      </div>
+    </div>
+    <div class="fgroup"><span id="hueLab">色系</span><div class="hues" role="group" aria-labelledby="hueLab" id="hues"></div></div>
+    <div class="fgroup"><span id="picLab">背景</span>
+      <div class="seg" role="group" aria-labelledby="picLab" data-filter="pic">
+        <button type="button" data-v="">全部</button><button type="button" data-v="yes">有图</button><button type="button" data-v="no">纯配色</button>
+      </div>
+    </div>
+    <div class="fgroup"><span id="srcLab">来源</span>
+      <div class="seg" role="group" aria-labelledby="srcLab" data-filter="src">
+        <button type="button" data-v="">全部</button><button type="button" data-v="official">官方</button><button type="button" data-v="demo">演示</button>
+      </div>
+    </div>
+    <label class="fgroup sort"><span>排序</span>
+      <select id="sort"><option value="new">最新</option><option value="name">名称</option></select>
+    </label>
+  </form>
+
+  <div class="lib-count" aria-live="polite"><span id="count"></span><button type="button" id="clearTop" hidden>清除筛选</button></div>
+  <div class="cards" id="cards"></div>
+  <p class="loading" id="loading">正在读取主题…</p>
+  <div class="empty" id="empty" hidden>
+    <h2>没有符合条件的主题</h2>
+    <p>换个关键词，或者放宽筛选条件。</p>
+    <button class="btn" type="button" id="clear">清除筛选</button>
+  </div>
+</main>
+<footer data-site-foot></footer>
+<script type="module" src="../assets/gallery.js"></script>
+</body>
+</html>

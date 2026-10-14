@@ -1,0 +1,94 @@
+import { HUES, esc, hueFamily, loadCatalog, loginErrorNote, renderChrome, themeCard } from './site.js'
+
+const BASE = '../'
+renderChrome({ base: BASE, active: 'themes' })
+loginErrorNote()
+
+const $ = s => document.querySelector(s)
+const FILTERS = ['q', 'tone', 'hue', 'pic', 'src', 'sort']
+const state = Object.fromEntries(FILTERS.map(k => [k, '']))
+const params = new URLSearchParams(location.search)
+for (const k of FILTERS) state[k] = params.get(k) ?? ''
+if (!['new', 'name'].includes(state.sort)) state.sort = 'new'
+
+$('#filters').addEventListener('submit', e => e.preventDefault())
+$('#hues').innerHTML = HUES.map(h => `<button type="button" class="hue" data-hue="${h.id}" aria-pressed="false"><i class="dot" style="background:${h.swatch}"></i>${h.label}</button>`).join('')
+
+let catalog = null
+const cardOf = new Map()
+
+function matches(e) {
+  if (state.tone && e.defaultVariant !== state.tone) return false
+  if (state.hue && hueFamily(e) !== state.hue) return false
+  if (state.pic === 'yes' && !e.picture) return false
+  if (state.pic === 'no' && e.picture) return false
+  if (state.src && e.kind !== state.src) return false
+  const q = state.q.trim().toLowerCase()
+  if (q) {
+    const hay = [e.name, e.author, ...(e.tags || []), e.description].join(' ').toLowerCase()
+    if (!q.split(/\s+/).every(w => hay.includes(w))) return false
+  }
+  return true
+}
+
+function sync() {
+  const p = new URLSearchParams()
+  for (const k of FILTERS) if (state[k] && !(k === 'sort' && state[k] === 'new')) p.set(k, state[k])
+  const qs = p.toString()
+  history.replaceState(null, '', qs ? '?' + qs : location.pathname)
+  document.querySelectorAll('[data-filter]').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state[g.dataset.filter]))))
+  document.querySelectorAll('.hue').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hue === state.hue)))
+  if ($('#q').value !== state.q) $('#q').value = state.q
+  $('#sort').value = state.sort
+}
+
+function render() {
+  sync()
+  if (!catalog) return
+  const list = catalog.themes.filter(matches).sort(state.sort === 'name'
+    ? (a, b) => a.name.localeCompare(b.name, 'zh-CN')
+    : (a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || '') || (a.kind === 'official' ? -1 : 1))
+  const grid = $('#cards')
+  grid.replaceChildren(...list.map(e => {
+    if (!cardOf.has(e.id)) cardOf.set(e.id, themeCard(e, { base: BASE, order: catalog.tokenOrder }))
+    return cardOf.get(e.id)
+  }))
+  const filtered = FILTERS.some(k => k !== 'sort' && state[k])
+  $('#count').textContent = filtered ? `找到 ${list.length} 个主题` : `全部 ${list.length} 个主题`
+  $('#clearTop').hidden = !filtered || !list.length
+  $('#empty').hidden = list.length > 0
+}
+
+function set(k, v) { state[k] = state[k] === v && k !== 'sort' && k !== 'q' ? '' : v; render() }
+
+document.querySelectorAll('[data-filter]').forEach(g => g.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (b) { state[g.dataset.filter] = b.dataset.v; render() }
+}))
+$('#hues').addEventListener('click', e => { const b = e.target.closest('.hue'); if (b) set('hue', b.dataset.hue) })
+let typing
+$('#q').addEventListener('input', e => { clearTimeout(typing); typing = setTimeout(() => { state.q = e.target.value; render() }, 120) })
+$('#sort').addEventListener('change', e => { state.sort = e.target.value; render() })
+const clear = () => { for (const k of FILTERS) state[k] = k === 'sort' ? state.sort : ''; render(); $('#q').focus() }
+$('#clear').onclick = clear; $('#clearTop').onclick = clear
+
+render()
+loadCatalog(BASE).then(c => {
+  catalog = c
+  const n = k => c.themes.filter(e => e.kind === k).length
+  if (c.mode === 'community') {
+    // With the backend, the third source is the community, not the demo works.
+    const b = document.querySelector('[data-filter="src"] [data-v="demo"]')
+    b.dataset.v = 'community'; b.textContent = '社区'
+    if (state.src === 'demo') state.src = 'community'
+    $('#libSummary').textContent = `${c.themes.length} 个主题：官方 ${n('official')} 个，社区投稿 ${n('community')} 个。点开就能看到套在 cc-haha 界面上的样子。`
+    if (!n('community')) $('#libSummary').textContent += ' 还没有通过审核的投稿。'
+  } else {
+    $('#libSummary').textContent = `${c.themes.length} 个主题：官方 ${n('official')} 个，演示 ${n('demo')} 个。点开就能看到套在 cc-haha 界面上的样子。`
+  }
+  $('#demoNotice').hidden = !n('demo')
+  $('#loading').hidden = true
+  render()
+}).catch(err => {
+  $('#loading').innerHTML = `主题目录读不出来：${esc(err.message)}。请用 <code>npm run site</code> 启动本地网站后再打开。`
+  $('#libSummary').textContent = ''
+})

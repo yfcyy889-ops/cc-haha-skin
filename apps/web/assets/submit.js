@@ -1,0 +1,137 @@
+import * as E from '../engine/index.js'
+import { W, mountPreview, paintPreview } from '../shared/preview.js'
+import { takeInbox } from '../shared/drafts.js'
+import { THEME_STATUS, api, checklist, esc, fmtBytes, gate, renderChrome } from './site.js'
+
+const BASE = '../'
+renderChrome({ base: BASE, active: 'submit' })
+const $ = s => document.querySelector(s)
+const params = new URLSearchParams(location.search)
+const PACK_MESSAGES = { 'not-a-zip': '这不是有效的 .zip 文件。', 'too-large': '主题包超过 32 MB。', 'unsafe-archive': '主题包里有不安全或过大的文件。', 'checksum-mismatch': '主题包里的文件和清单对不上，可能被改动过。' }
+
+let pack = null       // { blob, read }
+let objectUrl = null
+
+const ctx = await gate(BASE, { needLogin: true, why: '投稿需要登录。浏览、下载、制作主题都不用。' })
+if (ctx) init()
+
+async function init() {
+  $('#view').hidden = false
+  // where it can go: a new theme, or a new version of one of mine
+  try {
+    const mine = (await api(BASE, 'api/me/submissions')).themes.filter(t => t.status !== 'removed')
+    $('#target').insertAdjacentHTML('beforeend', mine.map(t => `<option value="${esc(t.id)}">新版本：${esc(t.preview?.name || t.id)}（${THEME_STATUS[t.status] || t.status}）</option>`).join(''))
+    const want = params.get('theme')
+    if (want && mine.some(t => t.id === want)) $('#target').value = want
+  } catch { /* new theme only */ }
+
+  if (params.get('from') === 'studio') {
+    let blob = null
+    try { blob = await takeInbox('pack') } catch { blob = null }
+    if (blob) await usePack(blob, '从工坊带过来的主题包')
+    else $('#packNote').textContent = '没收到工坊带过来的主题包（可能等太久了）。回工坊再点一次“投稿到主题库”，或者选一个 .zip。'
+  }
+  $('#file').onchange = e => { const f = e.target.files[0]; if (f) usePack(f, f.name); e.target.value = '' }
+  for (const r of document.querySelectorAll('input[name="hasPeople"]')) r.onchange = () => { $('#peopleBox').hidden = r.value !== 'yes' || !r.checked }
+  $('#form').onsubmit = e => { e.preventDefault(); send() }
+}
+
+async function usePack(blob, label) {
+  $('#formErr').hidden = true
+  let read
+  try {
+    read = await E.readThemePack(await E.readZip(new Uint8Array(await blob.arrayBuffer())))
+  } catch (e) {
+    pack = null; $('#go').disabled = true
+    $('#formErr').textContent = (e && e.code && PACK_MESSAGES[e.code]) || e.message || '主题包读不出来。'
+    $('#formErr').hidden = false
+    return
+  }
+  pack = { blob, read }
+  const d = read.design, info = read.info || {}
+  const tokens = E.designTokens(d)
+
+  // preview
+  const box = $('#shot')
+  $('#shotEmpty')?.remove()
+  box.querySelector('.cc')?.remove()
+  const cc = mountPreview(box, { scene: 'home', mini: true })
+  new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` }).observe(box)
+  let wall = null
+  if (read.picture && d.background) {
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
+    objectUrl = URL.createObjectURL(new Blob([read.picture.data], { type: read.picture.mimeType }))
+    const img = new Image(); img.src = objectUrl
+    try { await img.decode() } catch { /* painted without the picture */ }
+    if (img.naturalWidth) wall = { url: objectUrl, w: img.naturalWidth, h: img.naturalHeight, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, alphas: E.surfaceAlphas(d.background.read[d.mode]) }
+  }
+  paintPreview(cc, tokens[d.mode], { wall, radius: d.radius, order: E.TOKEN_ORDER })
+
+  const lic = info.license ? E.LICENSES[info.license] : null
+  $('#meta').innerHTML = [
+    ['来自', esc(label)],
+    ['名称', esc(info.name || '（没有名称）')],
+    ['作者', esc(info.author || '（没填，会显示你的用户名）')],
+    ['许可', esc(lic ? lic.label : '（没写）')],
+    ['版本', esc(info.version || '1.0.0')],
+    ['背景图', read.picture ? '有' : '没有，纯配色'],
+    info.remixOf && ['改自', `「${esc(info.remixOf.name)}」${info.remixOf.author ? '，' + esc(info.remixOf.author) : ''}`],
+    ['大小', fmtBytes(blob.size)],
+  ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
+
+  const rules = ['light', 'dark'].map(v => E.check(tokens[v]))
+  const failing = rules.flat().filter(r => !r.pass).length
+  $('#localChecks').innerHTML = checklist([
+    { label: '本地预检，提交后服务器会再完整查一遍', ok: true, level: 'info' },
+    { label: '有名称', ok: !!info.name, level: 'error', detail: info.name ? '' : '回工坊“导出 → 作品信息”里填一个名称，重新导出。' },
+    { label: '写明了许可', ok: !!lic, level: 'error' },
+    { label: '浅色、深色都通过可读性规则', ok: !failing, level: 'error', detail: failing ? `有 ${failing} 条没过。回工坊点“一键提高可读性”，重新导出。` : '' },
+  ])
+  $('#go').disabled = false
+}
+
+async function send() {
+  const err = $('#formErr')
+  err.hidden = true
+  if (!pack) { err.textContent = '先选一个主题包。'; err.hidden = false; return }
+  const people = document.querySelector('input[name="hasPeople"]:checked').value
+  const form = new FormData()
+  form.set('pack', pack.blob, 'theme.zip')
+  form.set('themeId', $('#target').value)
+  form.set('description', $('#description').value)
+  form.set('tags', $('#tags').value)
+  form.set('sourceNote', $('#sourceNote').value)
+  form.set('ownsAssets', $('#ownsAssets').checked ? 'yes' : 'no')
+  form.set('hasPeople', people)
+  form.set('peopleNote', $('#peopleNote').value)
+  const go = $('#go')
+  go.disabled = true; go.textContent = '正在检查…'
+  try {
+    const r = await api(BASE, 'api/submissions', { method: 'POST', form })
+    result(true, r)
+  } catch (e) {
+    if (e.status === 422 && e.body?.checks) result(false, e.body)
+    else { err.textContent = e.message; err.hidden = false }
+  } finally {
+    go.disabled = false; go.textContent = '提交审核'
+  }
+}
+
+function result(ok, body) {
+  const box = $('#result')
+  const name = pack?.read.info?.name || '主题'
+  box.innerHTML = ok
+    ? `<h2>已提交「${esc(name)}」，等待审核</h2>
+       <p class="hint">审核员通过后，它会出现在主题库里。审核进度和驳回原因都在“我的作品和收藏”里。</p>
+       <ul class="checklist" style="margin:12px 0">${checklist(body.checks)}</ul>
+       <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${BASE}me/">查看我的作品</a><a class="btn" href="${BASE}studio/">回工坊</a></p>`
+    : `<h2>没有通过自动检查</h2>
+       <p class="hint">下面标 ✕ 的项目需要改。大多数可以在工坊里改好后重新导出。</p>
+       <ul class="checklist" style="margin:12px 0">${checklist(body.checks)}</ul>
+       <p><button class="btn" type="button" id="back">返回修改</button></p>`
+  box.hidden = false
+  $('#view').hidden = ok
+  box.scrollIntoView({ block: 'start' })
+  const back = box.querySelector('#back')
+  if (back) back.onclick = () => { box.hidden = true; $('#view').hidden = false }
+}

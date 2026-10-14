@@ -5,13 +5,17 @@
 ## 准备
 
 - Node.js 22.18 或更高（见 `.nvmrc`）。
-- 不需要安装依赖：引擎用 TypeScript 写，靠 Node 自带的类型擦除直接运行。
+- 不需要安装依赖：引擎用 TypeScript 写，靠 Node 自带的类型擦除直接运行；网站和工坊是浏览器直接加载的 ES 模块。
 
 ```bash
 npm test             # 引擎测试 + 官方主题检查
-npm run studio       # 构建并打开本地主题工坊 http://127.0.0.1:5175
+npm run dev          # 网站 + 后端，http://127.0.0.1:5175 ，数据在 .data/dev（开发模式登录，名字 admin 是审核员）
+npm run site         # 只有页面，不带后端
 npm run typecheck    # 严格类型检查（会临时下载 TypeScript）
+npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程（需要 Playwright，见下）
 ```
+
+`check:site` 用 Playwright 驱动 Chromium，仓库本身不依赖它。第一次运行前装一次：`npm i -g playwright && npx playwright install chromium`。截图在 `dist/check/`。
 
 ## 原则
 
@@ -20,6 +24,7 @@ npm run typecheck    # 严格类型检查（会临时下载 TypeScript）
 - **改 `packages/engine/src/contract.ts` 时，同步改 `integrations/cc-haha/` 里的补丁**，并在 PR 里说明。
 - **只依赖 cc-haha 的颜色变量层**，不依赖它的 class 名和页面结构。
 - **测试跟着改动走。** 修 bug 先写一个能复现的测试。
+- **后端只用 Web 标准接口**（`Request`/`Response`、`crypto.subtle`），存储只通过 `apps/api/src/types.ts` 的两个接口，这样 Node 和 Cloudflare 两边都能跑。
 
 ## 提交主题
 
@@ -33,7 +38,7 @@ npm run typecheck    # 严格类型检查（会临时下载 TypeScript）
 
 - 一个 PR 做一件事，标题说清楚改了什么。
 - 说明影响范围和你怎么测的；界面改动附截图，并说明是实测还是示意。
-- 提交前跑一遍 `npm test`。
+- 提交前跑一遍 `npm test`；改了网站或工坊，再跑一遍 `npm run check:site`。
 - 目前没有自动 CI，维护者会在本地复跑测试。
 
 ## 行为准则

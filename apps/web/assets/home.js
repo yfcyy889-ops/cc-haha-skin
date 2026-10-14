@@ -1,0 +1,56 @@
+import { W, mountPreview } from '../shared/preview.js'
+import { putInbox } from '../shared/drafts.js'
+import { REPO, esc, loadCatalog, paintEntry, renderChrome, themeCard, toast } from './site.js'
+
+const BASE = './'
+renderChrome({ base: BASE, active: 'home' })
+const $ = s => document.querySelector(s)
+$('#patchLink').href = `${REPO}/tree/main/integrations/cc-haha`
+
+const frame = $('#frame')
+const cc = mountPreview(frame, { scene: 'home', label: '套上主题的 cc-haha 界面示意图' })
+cc.style.visibility = 'hidden' // until the first theme is painted
+new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` }).observe(frame)
+
+/* ── a picture straight into the studio ────────────────────── */
+async function openInStudio(file) {
+  if (!file) return
+  if (file.type && !file.type.startsWith('image/')) { toast('这不是图片文件，请选 JPG、PNG 或 WebP。'); return }
+  try {
+    await putInbox(file)
+    location.href = `${BASE}studio/?from=inbox`
+  } catch {
+    toast('这个浏览器不允许在本地暂存图片。已打开工坊，请在里面再选一次图片。')
+    setTimeout(() => { location.href = `${BASE}studio/` }, 1600)
+  }
+}
+$('#pickImg').onclick = () => $('#file').click()
+$('#file').onchange = e => openInStudio(e.target.files[0])
+let depth = 0
+frame.addEventListener('dragenter', e => { e.preventDefault(); depth++; $('#drop').hidden = false })
+frame.addEventListener('dragover', e => e.preventDefault())
+frame.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('#drop').hidden = true } })
+frame.addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#drop').hidden = true; openInStudio([...e.dataTransfer.files][0]) })
+
+/* ── showcase and featured themes ──────────────────────────── */
+loadCatalog(BASE).then(catalog => {
+  const official = catalog.themes.filter(t => t.kind === 'official')
+  const first = official.find(t => t.id === 'official-harbor') || official[0]
+  const picker = $('#picker')
+  const show = entry => {
+    paintEntry(cc, entry, entry.defaultVariant, BASE, catalog.tokenOrder)
+    cc.style.visibility = ''
+    picker.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === entry.id)))
+    $('#cap').innerHTML = `「${esc(entry.name)}」，${entry.defaultVariant === 'dark' ? '深色' : '浅色'}版。示意界面，按 cc-haha v0.7.1 的布局绘制。 <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">查看这个主题</a>`
+  }
+  picker.innerHTML = official.map(t => {
+    const T = t.tokens[t.defaultVariant]
+    return `<button type="button" class="pick" data-id="${t.id}" aria-pressed="false"><span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.ac}"></i></span>${esc(t.name)}</button>`
+  }).join('') + `<a class="more" href="${BASE}themes/">更多主题 →</a>`
+  picker.onclick = e => { const b = e.target.closest('.pick'); if (b) show(official.find(t => t.id === b.dataset.id)) }
+  if (first) show(first)
+  $('#featured').replaceChildren(...official.map(t => themeCard(t, { base: BASE, order: catalog.tokenOrder })))
+  $('#allLink').textContent = `看全部 ${catalog.themes.length} 个主题 →`
+}).catch(() => {
+  $('#cap').textContent = '主题目录读不出来。请用 npm run site 启动本地网站后再打开。'
+})

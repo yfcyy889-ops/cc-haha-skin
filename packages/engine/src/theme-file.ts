@@ -1,0 +1,294 @@
+import { clamp, hex, parseHex } from './color.ts'
+import { CUSTOM_THEME_FORMAT, isCustomThemeId, parseCustomThemeJson, parseCustomThemeVersion, sanitizeCustomThemeText, type CustomThemeBackgroundMime } from './contract.ts'
+import { generate, TOKEN_ORDER, type ThemeInputs, type ThemeTokens, type TokenOverrides, type Variant } from './generate.ts'
+import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
+
+/**
+ * A theme as the studio edits it — the few numbers it is generated from, the
+ * colours changed by hand, how the picture sits — and the two files it is saved
+ * as: theme.json and manifest.json. Writing and reading live side by side here
+ * so that a pack read back is the theme that was written, value for value.
+ */
+
+/* ── Licences ──────────────────────────────────────────────────────── */
+
+export const LICENSES = {
+  cc0: { label: 'CC0 1.0（可自由使用、改作、再发布）', short: 'CC0', remix: true },
+  remix: { label: '允许改作，需署名', short: '可改作', remix: true },
+  personal: { label: '仅限个人使用', short: '仅个人使用', remix: false },
+  reserved: { label: '保留所有权利', short: '保留权利', remix: false },
+} as const
+export type LicenseId = keyof typeof LICENSES
+
+export function licenseId(value: unknown): LicenseId | null {
+  return typeof value === 'string' && Object.hasOwn(LICENSES, value) ? (value as LicenseId) : null
+}
+
+/** Whether a work may be the starting point of a new one. No licence stated: the pack is treated as the reader's own. */
+export function allowsRemix(license: unknown): boolean {
+  if (license === null || license === undefined) return true
+  const id = licenseId(typeof license === 'object' ? (license as { id?: unknown }).id : license)
+  return id ? LICENSES[id].remix : false
+}
+
+/* ── The design ────────────────────────────────────────────────────── */
+
+/** Tokens a person may set by hand. Shadows and `*-rgb` triplets always follow from the others. */
+export const EDITABLE_TOKENS = TOKEN_ORDER.filter(k => !k.startsWith('shadow') && !k.endsWith('-rgb'))
+const EDITABLE = new Set<string>(EDITABLE_TOKENS)
+
+export type RemixRef = { id: string; name: string; author: string | null }
+
+/** How the picture sits behind the app. The picture itself travels separately. */
+export type BackgroundLayout = {
+  fx: number
+  fy: number
+  zoom: number
+  blur: number
+  /** Strength of the reading surface over the picture, per variant (0.5–1). */
+  read: Record<Variant, number>
+}
+
+export type ThemeDesign = {
+  mode: Variant
+  nh: number
+  nc: number
+  ah: number
+  acc: number
+  radius: number
+  overrides: Record<Variant, TokenOverrides>
+  /** `null` for a theme without a picture. */
+  background: BackgroundLayout | null
+  name: string
+  author: string
+  license: LicenseId
+  version: string
+  remixOf: RemixRef | null
+}
+
+export type SurfaceAlphas = { col: number; amb: number; side: number; home: number; comp: number }
+
+/**
+ * Opacity of each surface over the picture for one reading-surface strength:
+ * the margins open up as the reading column gets lighter; at full strength
+ * everything is solid.
+ */
+export function surfaceAlphas(read: number): SurfaceAlphas {
+  const gap = clamp((1 - read) * 2.4, 0, 0.42)
+  const sideGap = clamp((1 - read) * 1.3, 0, 0.22)
+  return { col: read, amb: read - gap, side: read - sideGap, home: read - gap, comp: Math.max(read, 0.9) }
+}
+
+export function designInputs(design: Pick<ThemeDesign, 'mode' | 'nh' | 'nc' | 'ah' | 'acc' | 'background'>): ThemeInputs {
+  return { mode: design.mode, nh: design.nh, nc: design.nc, ah: design.ah, acc: design.acc, boost: design.background ? 1 : 0 }
+}
+
+export function designTokens(design: ThemeDesign): Record<Variant, ThemeTokens> {
+  const inp = designInputs(design)
+  return { light: generate(inp, 'light', design.overrides.light), dark: generate(inp, 'dark', design.overrides.dark) }
+}
+
+const fixed = (x: number, digits: number) => Number(x.toFixed(digits))
+const round3 = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 1000) / 1000]))
+
+/** theme.json for a design. `backgroundFile` names the picture inside the pack. */
+export function buildThemeJson(design: ThemeDesign, backgroundFile: string | null) {
+  const tokens = designTokens(design)
+  const prefixed = (T: ThemeTokens) => Object.fromEntries(TOKEN_ORDER.map(k => ['--cc-' + k, T[k]]))
+  const bg = design.background
+  return {
+    $format: CUSTOM_THEME_FORMAT,
+    target: { app: 'cc-haha', tokens: 'cc-haha 0.7 · 61 个颜色变量' },
+    defaultVariant: design.mode,
+    // Full precision: rounded inputs would regenerate a slightly different palette on reopening.
+    inputs: { neutralHue: design.nh, neutralChroma: design.nc, accentHue: design.ah, accentChroma: design.acc, textBoost: bg ? 1 : 0 },
+    variants: { light: prefixed(tokens.light), dark: prefixed(tokens.dark) },
+    overrides: { light: { ...design.overrides.light }, dark: { ...design.overrides.dark } },
+    shape: { radiusScale: design.radius },
+    background: bg && backgroundFile
+      ? {
+          file: backgroundFile,
+          focus: { x: fixed(bg.fx, 4), y: fixed(bg.fy, 4) },
+          zoom: bg.zoom,
+          blur: bg.blur,
+          readingSurface: { ...bg.read },
+          surfaceAlpha: { light: round3(surfaceAlphas(bg.read.light)), dark: round3(surfaceAlphas(bg.read.dark)) },
+        }
+      : null,
+  }
+}
+
+export type Picture = { data: Uint8Array; ext: 'webp' | 'png' | 'jpg' }
+
+export type PackOptions = {
+  createdAt: string
+  createdWith?: string
+  /** Defaults to `hs-` and the first 12 hex digits of theme.json's SHA-256. */
+  id?: string
+}
+
+/** Every file of a theme pack, ready for `writeZip`: manifest.json, theme.json, the picture and README.txt. */
+export async function buildThemePack(design: ThemeDesign, picture: Picture | null, options: PackOptions): Promise<PackFile[]> {
+  const enc = new TextEncoder()
+  const bgName = design.background && picture ? `background.${picture.ext}` : null
+  const theme = enc.encode(JSON.stringify(buildThemeJson(design, bgName), null, 2))
+  const content: PackFile[] = [{ path: 'theme.json', data: theme }]
+  if (bgName && picture) content.push({ path: bgName, data: picture.data })
+  const id = options.id && isCustomThemeId(options.id) ? options.id : 'hs-' + (await sha256Hex(theme)).slice(0, 12)
+  const name = sanitizeCustomThemeText(design.name, 60) ?? '未命名主题'
+  const manifest = {
+    format: 'cc-haha-skin-theme',
+    formatVersion: 1,
+    id,
+    version: parseCustomThemeVersion(design.version),
+    name,
+    author: sanitizeCustomThemeText(design.author, 60),
+    license: { id: design.license, label: LICENSES[design.license].label },
+    remixOf: design.remixOf,
+    createdWith: options.createdWith ?? 'cc-haha-skin 主题工坊',
+    createdAt: options.createdAt,
+    variants: ['light', 'dark'],
+    defaultVariant: design.mode,
+    requires: { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha 原生自定义主题支持（提议中）' },
+    files: await describeFiles(content),
+  }
+  const readme = [
+    `「${name}」—— cc-haha-skin 主题包（格式 v1）`, '',
+    'theme.json      浅色、深色两版 cc-haha 颜色变量，以及背景设置',
+    'manifest.json   名称、作者、许可和每个文件的 SHA-256',
+    bgName ? `${bgName.padEnd(16)}背景图（已去除拍摄信息）` : '（这个主题没有背景图）', '',
+    `许可：${LICENSES[design.license].label}`, '',
+    '在 cc-haha-skin 主题工坊里选「导出 → 打开主题包」可以继续修改。',
+    '装进 cc-haha 需要 cc-haha 原生支持自定义主题（提议中）。',
+  ].join('\n')
+  return [{ path: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2)) }, ...content, { path: 'README.txt', data: enc.encode(readme) }]
+}
+
+/* ── Reading a pack back ───────────────────────────────────────────── */
+
+export class ThemeFileError extends Error {
+  readonly code: 'no-theme-json' | 'bad-json' | 'not-a-theme'
+  constructor(code: ThemeFileError['code'], message: string) {
+    super(message)
+    this.name = 'ThemeFileError'
+    this.code = code
+  }
+}
+
+export type PackInfo = {
+  id: string | null
+  name: string | null
+  author: string | null
+  license: LicenseId | null
+  version: string
+  remixOf: RemixRef | null
+  createdAt: string | null
+}
+
+export type ReadPack = {
+  design: ThemeDesign
+  /** `null` when the pack has no manifest.json (a bare theme.json). */
+  info: PackInfo | null
+  picture: { file: string; data: Uint8Array; mimeType: CustomThemeBackgroundMime } | null
+  remixAllowed: boolean
+}
+
+const num = (x: unknown, lo: number, hi: number, fallback: number) => (typeof x === 'number' && Number.isFinite(x) ? clamp(x, lo, hi) : fallback)
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function parseJson(bytes: Uint8Array, file: string): unknown {
+  try { return JSON.parse(new TextDecoder().decode(bytes)) }
+  catch { throw new ThemeFileError('bad-json', `${file} 里的 JSON 格式有误。`) }
+}
+
+function remixRef(raw: unknown): RemixRef | null {
+  if (!isRecord(raw) || !isCustomThemeId(raw.id)) return null
+  return { id: raw.id, name: sanitizeCustomThemeText(raw.name, 60) ?? raw.id, author: sanitizeCustomThemeText(raw.author, 60) }
+}
+
+/**
+ * Read the files of a pack (as from `readZip`) back into a design. Every file
+ * the manifest lists is checked byte for byte first. Colours that the numbers
+ * alone would not reproduce — hand edits, or a pack made by an older generator —
+ * come back as overrides, so the theme looks exactly as it did when saved.
+ */
+export async function readThemePack(files: Map<string, Uint8Array>): Promise<ReadPack> {
+  const themeBytes = files.get('theme.json')
+  if (!themeBytes) throw new ThemeFileError('no-theme-json', '主题包里没有 theme.json，不像是 cc-haha-skin 主题包。')
+
+  let info: PackInfo | null = null
+  let rawLicense: unknown = null
+  const manifestBytes = files.get('manifest.json')
+  if (manifestBytes) {
+    const m = parseJson(manifestBytes, 'manifest.json')
+    if (!isRecord(m)) throw new ThemeFileError('bad-json', 'manifest.json 不是一个对象。')
+    await verifyManifestFiles(files, m.files)
+    rawLicense = isRecord(m.license) ? m.license.id : null
+    info = {
+      id: isCustomThemeId(m.id) ? m.id : null,
+      name: sanitizeCustomThemeText(m.name, 60),
+      author: sanitizeCustomThemeText(m.author, 60),
+      license: licenseId(rawLicense),
+      version: parseCustomThemeVersion(m.version),
+      remixOf: remixRef(m.remixOf),
+      createdAt: typeof m.createdAt === 'string' && m.createdAt.length <= 40 ? m.createdAt : null,
+    }
+  }
+
+  const theme = parseJson(themeBytes, 'theme.json')
+  const parsed = parseCustomThemeJson(theme)
+  if (!parsed.ok) throw new ThemeFileError('not-a-theme', `theme.json 读不懂：${parsed.reason}`)
+  const t = theme as Record<string, unknown>
+  const inputs = isRecord(t.inputs) ? t.inputs : {}
+  const shape = isRecord(t.shape) ? t.shape : {}
+
+  const overrides: Record<Variant, TokenOverrides> = { light: {}, dark: {} }
+  const declared = isRecord(t.overrides) ? t.overrides : {}
+  for (const v of ['light', 'dark'] as const) {
+    const o = isRecord(declared[v]) ? declared[v] : {}
+    for (const [k, value] of Object.entries(o)) {
+      const rgb = parseHex(value)
+      if (EDITABLE.has(k) && rgb) overrides[v][k as keyof TokenOverrides] = hex(rgb)
+    }
+  }
+
+  let background: BackgroundLayout | null = null
+  let picture: ReadPack['picture'] = null
+  const bg = isRecord(t.background) ? t.background : null
+  if (parsed.background && bg && files.has(parsed.background.file)) {
+    const rs = bg.readingSurface
+    const read = typeof rs === 'number'
+      ? { light: num(rs, 0.5, 1, 0.86), dark: num(rs, 0.5, 1, 0.86) }
+      : { light: num(isRecord(rs) ? rs.light : null, 0.5, 1, 0.86), dark: num(isRecord(rs) ? rs.dark : null, 0.5, 1, 0.86) }
+    background = { fx: parsed.background.focusX, fy: parsed.background.focusY, zoom: num(bg.zoom, 1, 2.5, 1), blur: parsed.background.blur, read }
+    picture = { file: parsed.background.file, data: files.get(parsed.background.file)!, mimeType: parsed.background.mimeType }
+  }
+
+  const design: ThemeDesign = {
+    mode: t.defaultVariant === 'dark' ? 'dark' : 'light',
+    nh: num(inputs.neutralHue, 0, 360, 80),
+    nc: num(inputs.neutralChroma, 0, 0.04, 0.01),
+    ah: num(inputs.accentHue, 0, 360, 38),
+    acc: num(inputs.accentChroma, 0.02, 0.2, 0.12),
+    radius: num(shape.radiusScale, 0.4, 1.6, 1),
+    overrides,
+    background,
+    name: info?.name ?? '',
+    author: info?.author ?? '',
+    // No licence stated: the reader's own. A licence this version does not know: the strictest.
+    license: rawLicense === null || rawLicense === undefined ? 'remix' : licenseId(rawLicense) ?? 'reserved',
+    version: info?.version ?? '1.0.0',
+    remixOf: info?.remixOf ?? null,
+  }
+
+  // What the numbers give now, against what the file says: keep the file's colours.
+  const regenerated = designTokens(design)
+  for (const v of ['light', 'dark'] as const) {
+    for (const k of EDITABLE_TOKENS) {
+      const saved = parsed.variants[v][k]
+      if (saved && saved !== regenerated[v][k]) overrides[v][k] = saved
+    }
+  }
+
+  return { design, info, picture, remixAllowed: allowsRemix(rawLicense) }
+}

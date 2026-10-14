@@ -4,7 +4,7 @@ English · [中文](README.md)
 
 Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha): drop in a picture, get a colour scheme and background that stay readable in both light and dark mode, export it as a theme pack, and install it in cc-haha.
 
-> **Work in progress, not released yet.** What works today is the local theme studio, the theme engine and three official themes. Installing a theme in cc-haha needs native custom-theme support in cc-haha itself; that part is a prototype patch, see [integrations/cc-haha](integrations/cc-haha/).
+> **Work in progress, not released yet.** What works today is the website running on your computer (home, theme library, theme pages, theme studio, and a backend for submissions, review and favourites), the theme engine and five official themes. The site is not online yet; without the backend, everything in the library apart from the official themes is clearly labelled demo data. Installing a theme in cc-haha needs native custom-theme support in cc-haha itself; that part is a prototype patch, see [integrations/cc-haha](integrations/cc-haha/).
 >
 > This is a community project, not an official cc-haha project.
 
@@ -15,8 +15,14 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha): drop in a picture, 
 | Theme studio: drop in a picture, get 3 colour schemes, reframe the picture, tune transparency | Runs locally |
 | Readability check: 14 contrast rules per variant, one-click repair | Works |
 | Text readability over the background, measured on the picture's actual pixels | Works |
-| Export a theme pack (`.zip`) and reopen it to keep editing | Works |
-| Theme codes: share a colour scheme as a short string | Works |
+| Export a theme pack (`.zip`) and reopen it to keep editing; export → reopen → export gives the same pack | Works |
+| Several drafts, saved in your browser; opening another theme never overwrites the one you are editing | Works |
+| Theme library: filter by light/dark, colour family, with or without a picture; open one to see it on the cc-haha UI | Local preview, demo works |
+| Theme pages: licence in plain words, remix lineage, download, start a remix | Local preview |
+| Theme codes and share links: share a colour scheme as a short string | Works (links need the site to be online to share) |
+| Submissions, automatic checks, human review, new versions, favourites, reports, take-downs, account deletion | Works locally (`npm run dev`), not deployed yet |
+| GitHub login | Implemented and tested; needs a GitHub OAuth app to be registered |
+| Deploying to Cloudflare or your own server | Code and steps written, not yet deployed for real; see [apps/api](apps/api/) |
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
 | Import a theme pack in cc-haha | Prototype patch, not merged into cc-haha |
 
@@ -29,8 +35,9 @@ Requires Node.js 22.18 or later. There is nothing to install.
 ```bash
 git clone https://github.com/yfcyy889-ops/cc-haha-skin.git
 cd cc-haha-skin
-npm run studio      # opens on http://127.0.0.1:5175
-npm test            # engine and official theme tests
+npm run dev         # site + backend on http://127.0.0.1:5175 (development login; the name admin is a reviewer)
+npm run site        # pages only, no backend
+npm test            # engine, official theme and backend tests
 ```
 
 Pictures are processed in your browser and never uploaded.
@@ -39,9 +46,9 @@ Pictures are processed in your browser and never uploaded.
 
 ```
 packages/engine      Theme engine: palettes, readability rules, theme pack reading and checks. No dependencies.
-apps/studio          Theme studio (local)
-apps/web             Website (planned)
-apps/api             Submissions and review backend (planned)
+apps/web             Website: home, theme library, theme pages (local preview)
+apps/studio          Theme studio
+apps/api             Community backend: login, submissions, review, favourites, reports (runs on Node or Cloudflare)
 themes/              Official themes, one folder each, with licence
 integrations/cc-haha Prototype patch adding native custom themes to cc-haha
 docs/                Theme pack format, architecture, install, privacy
