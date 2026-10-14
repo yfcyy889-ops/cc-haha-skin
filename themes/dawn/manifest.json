@@ -1,0 +1,35 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-dawn",
+  "version": "1.0.0",
+  "name": "晨山",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 5385,
+      "sha256": "b7c659517a7a57e51bd963e4d509aade74d449490d339bf7bde75202b28a35b1"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 18280,
+      "sha256": "1f2ff355949cdaedbecb50dd470c3826b2aef09995bd4cbf033199a7d07ef8cd"
+    }
+  ]
+}

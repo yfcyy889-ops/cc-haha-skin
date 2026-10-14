@@ -1,0 +1,35 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-harbor",
+  "version": "1.0.0",
+  "name": "夜港",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "dark",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 5386,
+      "sha256": "503f682c4532705d77b657d600b1f27ad41b96076fa92f968e50e5e5a8f2c177"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 26654,
+      "sha256": "8f9915e86e25065336ea6a8a89f9880a615e81a66978edaf06d900657f9e72fa"
+    }
+  ]
+}

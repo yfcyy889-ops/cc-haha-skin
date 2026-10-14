@@ -1,0 +1,22 @@
+name: 功能建议 / Feature request
+description: 想让主题能多改一点什么，或者让做主题更方便
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: 想要什么 / What you want
+      description: 想达到什么效果？可以附参考图。
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么 / Why
+      description: 现在哪里不方便？
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 范围确认 / Scope
+      options:
+        - label: 这个建议不需要移动按钮或改变 cc-haha 的布局 / This does not move buttons or change cc-haha's layout

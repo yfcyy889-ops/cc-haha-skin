@@ -1,0 +1,1904 @@
+diff --git a/desktop/electron/ipc/capabilities.ts b/desktop/electron/ipc/capabilities.ts
+index 6dae35d1..b492a69a 100644
+--- a/desktop/electron/ipc/capabilities.ts
++++ b/desktop/electron/ipc/capabilities.ts
+@@ -1,4 +1,5 @@
+ import { PUBLIC_ACCESS_CONSENT_VERSION } from '../../src/lib/desktopHost/types'
++import { isCustomThemeId } from '../../src/lib/customThemes/contract'
+ import { ELECTRON_IPC_CHANNELS, type ElectronIpcChannel } from './channels'
+ 
+ type Validator = (payload: unknown) => boolean
+@@ -120,6 +121,17 @@ const petContextMenu: Validator = value => {
+     && !/[\u0000-\u001f\u007f-\u009f]/.test(value.closeLabel)
+ }
+ 
++const themeImport: Validator = value => {
++  if (value === undefined) return true
++  if (!isRecord(value) || !hasOnlyKeys(value, ['dialogTitle', 'dialogFilterName'])) return false
++  return (value.dialogTitle === undefined || isSafeUiLabel(value.dialogTitle))
++    && (value.dialogFilterName === undefined || isSafeUiLabel(value.dialogFilterName))
++}
++
++/** Theme ids double as folder names, so the pattern is checked here as well as in the service. */
++const themeIdentity: Validator = value =>
++  isRecord(value) && hasOnlyKeys(value, ['id']) && isCustomThemeId(value.id)
++
+ const petWindowDrag: Validator = value => {
+   if (!isRecord(value) || !hasOnlyKeys(value, ['phase', 'x', 'y'])) return false
+   if (value.phase !== 'start' && value.phase !== 'move' && value.phase !== 'end') return false
+@@ -359,6 +371,11 @@ export const ELECTRON_IPC_VALIDATORS = {
+   [ELECTRON_IPC_CHANNELS.petsSetInteractiveRegions]: petInteractiveRegions,
+   [ELECTRON_IPC_CHANNELS.petsFocusMainWindow]: noPayload,
+   [ELECTRON_IPC_CHANNELS.petsFocusSession]: sessionIdPayload,
++  [ELECTRON_IPC_CHANNELS.themesList]: noPayload,
++  [ELECTRON_IPC_CHANNELS.themesImport]: themeImport,
++  [ELECTRON_IPC_CHANNELS.themesRead]: themeIdentity,
++  [ELECTRON_IPC_CHANNELS.themesRemove]: themeIdentity,
++  [ELECTRON_IPC_CHANNELS.themesOpenFolder]: noPayload,
+   [ELECTRON_IPC_CHANNELS.dialogOpen]: optionalRecord,
+   [ELECTRON_IPC_CHANNELS.dialogSave]: optionalRecord,
+   [ELECTRON_IPC_CHANNELS.updateCheck]: updateCheckOptions,
+diff --git a/desktop/electron/ipc/channels.ts b/desktop/electron/ipc/channels.ts
+index e9e27c6f..a54e16b4 100644
+--- a/desktop/electron/ipc/channels.ts
++++ b/desktop/electron/ipc/channels.ts
+@@ -31,6 +31,11 @@ export const ELECTRON_IPC_CHANNELS = {
+   petsSetInteractiveRegions: 'desktop:pets:set-interactive-regions',
+   petsFocusMainWindow: 'desktop:pets:focus-main-window',
+   petsFocusSession: 'desktop:pets:focus-session',
++  themesList: 'desktop:themes:list',
++  themesImport: 'desktop:themes:import',
++  themesRead: 'desktop:themes:read',
++  themesRemove: 'desktop:themes:remove',
++  themesOpenFolder: 'desktop:themes:open-folder',
+   dialogOpen: 'desktop:dialog:open',
+   dialogSave: 'desktop:dialog:save',
+   updateCheck: 'desktop:update:check',
+diff --git a/desktop/electron/main.ts b/desktop/electron/main.ts
+index 669853aa..c3c498fc 100644
+--- a/desktop/electron/main.ts
++++ b/desktop/electron/main.ts
+@@ -95,6 +95,14 @@ import {
+   loadCustomPets,
+   readCustomPetSourceImage,
+ } from './services/pets'
++import {
++  ensureCustomThemesRoot,
++  getCustomThemeErrorCode,
++  importCustomThemeArchive,
++  loadCustomThemes,
++  readCustomTheme,
++  removeCustomTheme,
++} from './services/customThemes'
+ import {
+   installWindowLifecycle,
+   readWindowState,
+@@ -692,6 +700,46 @@ function registerIpcHandlers() {
+     const root = await ensureCustomPetsRoot()
+     await openSystemPath(root)
+   })
++  // Custom theme packs. Import reads a .zip the user picked in a native
++  // dialog: the renderer never passes a path, so it cannot point the main
++  // process at a file the user did not choose.
++  registerHandler(ELECTRON_IPC_CHANNELS.themesList, async () => {
++    const { themes, errors } = await loadCustomThemes()
++    return { themes, errors }
++  })
++  registerHandler(ELECTRON_IPC_CHANNELS.themesImport, async (event, payload) => {
++    const input = (payload ?? {}) as { dialogTitle?: string; dialogFilterName?: string }
++    const archivePath = await openDialog(currentWindow(event), {
++      title: input.dialogTitle || 'Import a theme pack',
++      filters: [{ name: input.dialogFilterName || 'Theme pack', extensions: ['zip'] }],
++    })
++    if (typeof archivePath !== 'string') return null
++    try {
++      const theme = await importCustomThemeArchive(archivePath)
++      return { id: theme.id }
++    } catch (error) {
++      return { errorCode: getCustomThemeErrorCode(error) }
++    }
++  })
++  registerHandler(ELECTRON_IPC_CHANNELS.themesRead, async (_event, payload) => {
++    try {
++      return await readCustomTheme((payload as { id: string }).id)
++    } catch (error) {
++      return { errorCode: getCustomThemeErrorCode(error) }
++    }
++  })
++  registerHandler(ELECTRON_IPC_CHANNELS.themesRemove, async (_event, payload) => {
++    try {
++      await removeCustomTheme((payload as { id: string }).id)
++      return { ok: true }
++    } catch (error) {
++      return { errorCode: getCustomThemeErrorCode(error) }
++    }
++  })
++  registerHandler(ELECTRON_IPC_CHANNELS.themesOpenFolder, async () => {
++    const root = await ensureCustomThemesRoot()
++    await openSystemPath(root)
++  })
+   registerHandler(ELECTRON_IPC_CHANNELS.petsShow, async () => {
+     await getPetWindowController().show()
+     mainWindow?.webContents.send(ELECTRON_EVENT_CHANNELS.petVisibilityChanged, true)
+diff --git a/desktop/electron/services/customThemes.test.ts b/desktop/electron/services/customThemes.test.ts
+new file mode 100644
+index 00000000..1a65836e
+--- /dev/null
++++ b/desktop/electron/services/customThemes.test.ts
+@@ -0,0 +1,225 @@
++import { createHash } from 'node:crypto'
++import fs from 'node:fs'
++import os from 'node:os'
++import path from 'node:path'
++import { deflateRawSync } from 'node:zlib'
++import { afterEach, describe, expect, it } from 'vitest'
++import {
++  CUSTOM_THEME_LIMITS,
++  importCustomThemeArchive,
++  loadCustomThemes,
++  readCustomTheme,
++  removeCustomTheme,
++  resolveCustomThemesRoot,
++} from './customThemes'
++import { CUSTOM_THEME_TOKENS } from '../../src/lib/customThemes/contract'
++
++/* ── a tiny zip writer, so every archive in these tests is built in front of the reader ── */
++
++const CRC_TABLE = (() => {
++  const table = new Uint32Array(256)
++  for (let n = 0; n < 256; n++) {
++    let c = n
++    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
++    table[n] = c >>> 0
++  }
++  return table
++})()
++const crc32 = (data: Buffer) => {
++  let c = 0xffffffff
++  for (const byte of data) c = CRC_TABLE[(c ^ byte) & 255] ^ (c >>> 8)
++  return (c ^ 0xffffffff) >>> 0
++}
++
++type ZipMember = { name: string; data: Buffer; deflate?: boolean; declaredSize?: number; symlink?: boolean; flags?: number }
++
++function zip(members: ZipMember[]): Buffer {
++  const local: Buffer[] = []
++  const central: Buffer[] = []
++  let offset = 0
++  for (const m of members) {
++    const name = Buffer.from(m.name, 'utf8')
++    const body = m.deflate ? deflateRawSync(m.data) : m.data
++    const size = m.declaredSize ?? m.data.length
++    const header = Buffer.alloc(30)
++    header.writeUInt32LE(0x04034b50, 0); header.writeUInt16LE(20, 4); header.writeUInt16LE(m.flags ?? 0, 6)
++    header.writeUInt16LE(m.deflate ? 8 : 0, 8); header.writeUInt32LE(crc32(m.data), 14)
++    header.writeUInt32LE(body.length, 18); header.writeUInt32LE(size, 22); header.writeUInt16LE(name.length, 26)
++    local.push(header, name, body)
++    const dir = Buffer.alloc(46)
++    dir.writeUInt32LE(0x02014b50, 0); dir.writeUInt16LE(m.symlink ? 0x0314 : 20, 4); dir.writeUInt16LE(20, 6)
++    dir.writeUInt16LE(m.flags ?? 0, 8); dir.writeUInt16LE(m.deflate ? 8 : 0, 10); dir.writeUInt32LE(crc32(m.data), 16)
++    dir.writeUInt32LE(body.length, 20); dir.writeUInt32LE(size, 24); dir.writeUInt16LE(name.length, 28)
++    dir.writeUInt32LE(m.symlink ? (0o120777 << 16) >>> 0 : 0, 38); dir.writeUInt32LE(offset, 42)
++    central.push(dir, name)
++    offset += 30 + name.length + body.length
++  }
++  const centralBytes = Buffer.concat(central)
++  const end = Buffer.alloc(22)
++  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(members.length, 8); end.writeUInt16LE(members.length, 10)
++  end.writeUInt32LE(centralBytes.length, 12); end.writeUInt32LE(offset, 16)
++  return Buffer.concat([...local, centralBytes, end])
++}
++
++/* ── fixtures ── */
++
++const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)])
++const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex')
++
++function palette(seed: number): Record<string, string> {
++  const out: Record<string, string> = {}
++  CUSTOM_THEME_TOKENS.forEach((token, i) => {
++    if (token.endsWith('-rgb')) out[`--cc-${token}`] = `${(seed + i) % 256}, ${(seed * 3 + i) % 256}, ${(seed * 7 + i) % 256}`
++    else if (token.startsWith('shadow-')) out[`--cc-${token}`] = '0 1px 2px rgba(28, 25, 23, 0.05), 0 6px 20px rgba(28, 25, 23, 0.06)'
++    else out[`--cc-${token}`] = `#${(((seed * 2654435761) >>> 0) + i * 9973).toString(16).slice(-6).padStart(6, '0').toUpperCase()}`
++  })
++  return out
++}
++
++function studioPack(options: { id?: string; name?: string; light?: Record<string, string>; withBackground?: boolean; tamper?: boolean } = {}) {
++  const theme = Buffer.from(JSON.stringify({
++    $format: 'cc-haha-skin/theme@1',
++    defaultVariant: 'light',
++    variants: { light: options.light ?? palette(11), dark: palette(73) },
++    background: options.withBackground === false ? null : {
++      file: 'background.png', focus: { x: 0.4, y: 0.6 }, zoom: 1, blur: 6,
++      surfaceAlpha: { light: { col: 0.86, side: 0.8 }, dark: { col: 0.92, side: 0.86 } },
++    },
++  }))
++  const files = [{ path: 'theme.json', data: theme }, ...(options.withBackground === false ? [] : [{ path: 'background.png', data: PNG }])]
++  const manifest = Buffer.from(JSON.stringify({
++    format: 'cc-haha-skin-theme', formatVersion: 1, id: options.id ?? 'hs-0123456789ab', version: '1.0.0',
++    name: options.name ?? '晨 · 缃色', author: '测试作者', license: { id: 'remix', label: '允许改作，需署名' },
++    files: files.map(f => ({ path: f.path, bytes: f.data.length, sha256: options.tamper ? sha(Buffer.from('x')) : sha(f.data) })),
++  }))
++  return [{ name: 'manifest.json', data: manifest, deflate: true }, ...files.map(f => ({ name: f.path, data: f.data, deflate: true }))]
++}
++
++const temps: string[] = []
++function sandbox() {
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-haha-themes-'))
++  temps.push(dir)
++  const root = path.join(dir, 'config', 'cc-haha', 'themes')
++  const write = (members: ZipMember[], file = 'pack.zip') => {
++    const p = path.join(dir, file)
++    fs.writeFileSync(p, zip(members))
++    return p
++  }
++  return { dir, root, write }
++}
++afterEach(() => { for (const dir of temps.splice(0)) fs.rmSync(dir, { recursive: true, force: true }) })
++
++/* ── tests ── */
++
++describe('custom theme packs', () => {
++  it('stores themes next to custom pets, under the Claude config dir', () => {
++    expect(resolveCustomThemesRoot({ env: {}, homeDir: '/home/u' })).toBe(path.join('/home/u', '.claude', 'cc-haha', 'themes'))
++    expect(resolveCustomThemesRoot({ env: { CLAUDE_CONFIG_DIR: '/data/claude' }, homeDir: '/home/u' })).toBe(path.join('/data/claude', 'cc-haha', 'themes'))
++  })
++
++  it('imports a studio pack, and the theme is still there for the next launch', async () => {
++    const s = sandbox()
++    const summary = await importCustomThemeArchive(s.write(studioPack()), { root: s.root })
++    expect(summary).toMatchObject({ id: 'hs-0123456789ab', name: '晨 · 缃色', author: '测试作者', license: '允许改作，需署名', hasBackground: true })
++    expect(Object.keys(summary.variants.light)).toHaveLength(CUSTOM_THEME_TOKENS.length)
++
++    // A fresh load reads only what is on disk — the same path the app takes at startup.
++    const again = await loadCustomThemes({ root: s.root })
++    expect(again.errors).toEqual([])
++    expect(again.themes.map(t => t.id)).toEqual(['hs-0123456789ab'])
++    expect(fs.readdirSync(path.join(s.root, 'hs-0123456789ab')).sort()).toEqual(['background.png', 'theme.json'])
++
++    const full = await readCustomTheme('hs-0123456789ab', { root: s.root })
++    expect(full.backgroundDataUrl?.startsWith('data:image/png;base64,')).toBe(true)
++    expect(full.theme.background).toMatchObject({ focusX: 0.4, focusY: 0.6, blur: 6, alpha: { light: { main: 0.86, sidebar: 0.8 } } })
++  })
++
++  it('accepts a pack zipped inside one folder, and a pack with no picture', async () => {
++    const s = sandbox()
++    const members = studioPack({ withBackground: false }).map(m => ({ ...m, name: `my-theme/${m.name}` }))
++    const summary = await importCustomThemeArchive(s.write(members), { root: s.root })
++    expect(summary.hasBackground).toBe(false)
++  })
++
++  it('updates an installed theme in place when the same id is imported again', async () => {
++    const s = sandbox()
++    await importCustomThemeArchive(s.write(studioPack({ name: '第一版' }), 'a.zip'), { root: s.root })
++    await importCustomThemeArchive(s.write(studioPack({ name: '第二版' }), 'b.zip'), { root: s.root })
++    const { themes } = await loadCustomThemes({ root: s.root })
++    expect(themes.map(t => t.name)).toEqual(['第二版'])
++    expect(fs.readdirSync(path.dirname(s.root)).filter(n => n.startsWith('.theme-'))).toEqual([])
++  })
++
++  it('drops values that are not plain colours, so nothing can break out of a declaration', async () => {
++    const s = sandbox()
++    const light = { ...palette(11), '--cc-bg': '#FFFFFF; } body { display: none', '--cc-t1': 'url(https://example.com/x.png)', '--cc-evil': '#000000' }
++    const summary = await importCustomThemeArchive(s.write(studioPack({ light })), { root: s.root })
++    expect(summary.variants.light.bg).toBeUndefined()
++    expect(summary.variants.light.t1).toBeUndefined()
++    expect(JSON.stringify(summary.variants)).not.toContain('display')
++    expect(JSON.stringify(summary.variants)).not.toContain('evil')
++  })
++
++  it('removes a theme', async () => {
++    const s = sandbox()
++    await importCustomThemeArchive(s.write(studioPack()), { root: s.root })
++    await removeCustomTheme('hs-0123456789ab', { root: s.root })
++    expect((await loadCustomThemes({ root: s.root })).themes).toEqual([])
++    await expect(removeCustomTheme('../etc', { root: s.root })).rejects.toMatchObject({ code: 'not-found' })
++  })
++
++  describe('refuses hostile or broken packs and leaves nothing behind', () => {
++    const cases: Array<[string, () => ZipMember[], string]> = [
++      ['a path that climbs out', () => [...studioPack(), { name: '../escape.json', data: Buffer.from('{}') }], 'unsafe-archive'],
++      ['an absolute path', () => [...studioPack(), { name: '/etc/passwd', data: Buffer.from('x') }], 'unsafe-archive'],
++      ['a Windows path', () => [...studioPack(), { name: 'a\\..\\b', data: Buffer.from('x') }], 'unsafe-archive'],
++      ['a symbolic link', () => [...studioPack(), { name: 'link', data: Buffer.from('/etc/passwd'), symlink: true }], 'unsafe-archive'],
++      ['a member that inflates past its declared size', () => [...studioPack(), { name: 'bomb.bin', data: Buffer.alloc(8 * 1024 * 1024), deflate: true, declaredSize: 100 }], 'unsafe-archive'],
++      ['an encrypted member', () => [...studioPack(), { name: 'secret', data: Buffer.from('x'), flags: 1 }], 'unsafe-archive'],
++      ['too many members', () => Array.from({ length: CUSTOM_THEME_LIMITS.maxEntries + 1 }, (_, i) => ({ name: `f${i}.txt`, data: Buffer.from('x') })), 'unsafe-archive'],
++      ['files that do not match the manifest', () => studioPack({ tamper: true }), 'checksum-mismatch'],
++      ['no theme.json', () => studioPack().filter(m => m.name !== 'theme.json').map(m => m.name === 'manifest.json' ? { ...m, data: Buffer.from('{}') } : m), 'missing-theme'],
++      ['a picture that is not what its name says', () => studioPack().map(m => m.name === 'background.png' ? { ...m, data: Buffer.from('GIF89a-not-a-png') } : m).map(m => m.name === 'manifest.json' ? { ...m, data: Buffer.from('{"id":"hs-0123456789ab"}') } : m), 'invalid-background'],
++    ]
++    for (const [label, members, code] of cases) {
++      it(label, async () => {
++        const s = sandbox()
++        await expect(importCustomThemeArchive(s.write(members()), { root: s.root })).rejects.toMatchObject({ code })
++        expect(fs.existsSync(s.root) ? fs.readdirSync(s.root) : []).toEqual([])
++      })
++    }
++
++    it('a file that is not a zip', async () => {
++      const s = sandbox()
++      const p = path.join(s.dir, 'x.zip')
++      fs.writeFileSync(p, 'just text')
++      await expect(importCustomThemeArchive(p, { root: s.root })).rejects.toMatchObject({ code: 'not-a-zip' })
++    })
++
++    it('an archive over the size limit, without reading it', async () => {
++      const s = sandbox()
++      const p = path.join(s.dir, 'big.zip')
++      fs.writeFileSync(p, '')
++      fs.truncateSync(p, CUSTOM_THEME_LIMITS.maxArchiveBytes + 1)
++      await expect(importCustomThemeArchive(p, { root: s.root })).rejects.toMatchObject({ code: 'archive-too-large' })
++    })
++
++    it('a symlink in place of the pack', async () => {
++      const s = sandbox()
++      const real = s.write(studioPack())
++      const link = path.join(s.dir, 'link.zip')
++      fs.symlinkSync(real, link)
++      await expect(importCustomThemeArchive(link, { root: s.root })).rejects.toMatchObject({ code: 'not-a-file' })
++    })
++  })
++
++  it('skips damaged folders at load time and reports them instead of failing', async () => {
++    const s = sandbox()
++    await importCustomThemeArchive(s.write(studioPack()), { root: s.root })
++    fs.mkdirSync(path.join(s.root, 'broken-theme'))
++    fs.writeFileSync(path.join(s.root, 'broken-theme', 'theme.json'), '{not json')
++    const { themes, errors } = await loadCustomThemes({ root: s.root })
++    expect(themes.map(t => t.id)).toEqual(['hs-0123456789ab'])
++    expect(errors).toEqual([expect.objectContaining({ entry: 'broken-theme', code: 'invalid-theme' })])
++  })
++})
+diff --git a/desktop/electron/services/customThemes.ts b/desktop/electron/services/customThemes.ts
+new file mode 100644
+index 00000000..37c6b4a3
+--- /dev/null
++++ b/desktop/electron/services/customThemes.ts
+@@ -0,0 +1,487 @@
++import { createHash } from 'node:crypto'
++import { constants } from 'node:fs'
++import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from 'node:fs/promises'
++import os from 'node:os'
++import path from 'node:path'
++import { inflateRawSync } from 'node:zlib'
++import {
++  CUSTOM_THEME_FORMAT,
++  isCustomThemeId,
++  parseCustomThemeJson,
++  parseCustomThemeVersion,
++  sanitizeCustomThemeText,
++  type CustomThemeDefinition,
++} from '../../src/lib/customThemes/contract'
++
++/**
++ * Custom theme packs, stored next to custom pets under
++ * `<CLAUDE_CONFIG_DIR or ~/.claude>/cc-haha/themes/<id>/`.
++ *
++ * Same shape of safety as services/pets.ts: the main process reads the pack,
++ * keeps only what the shared contract allows, writes its OWN normalised files
++ * into a staging folder, re-validates that folder with the same loader the
++ * app uses at startup, and only then moves it into place. Nothing from the
++ * archive is ever written to disk under the archive's own names, so a hostile
++ * entry name, link or oversized member has nowhere to land.
++ */
++
++const MIB = 1024 * 1024
++
++export const CUSTOM_THEME_LIMITS = {
++  /** The .zip file itself. */
++  maxArchiveBytes: 32 * MIB,
++  maxEntries: 32,
++  /** What any one member may inflate to. */
++  maxEntryBytes: 16 * MIB,
++  /** What all members together may inflate to. */
++  maxTotalBytes: 48 * MIB,
++  maxJsonBytes: 256 * 1024,
++  maxImageBytes: 12 * MIB,
++  maxThemes: 64,
++} as const
++
++export type CustomThemeErrorCode =
++  | 'not-a-file'
++  | 'archive-too-large'
++  | 'not-a-zip'
++  | 'unsafe-archive'
++  | 'missing-theme'
++  | 'invalid-theme'
++  | 'checksum-mismatch'
++  | 'invalid-background'
++  | 'root-invalid'
++  | 'not-found'
++
++export class CustomThemeError extends Error {
++  readonly code: CustomThemeErrorCode
++  constructor(code: CustomThemeErrorCode, message: string) {
++    super(message)
++    this.name = 'CustomThemeError'
++    this.code = code
++  }
++}
++
++export function getCustomThemeErrorCode(error: unknown): CustomThemeErrorCode | 'unknown' {
++  return error instanceof CustomThemeError ? error.code : 'unknown'
++}
++
++export type CustomThemesRootOptions = {
++  root?: string
++  env?: NodeJS.ProcessEnv
++  homeDir?: string
++}
++
++export type CustomThemeSummary = {
++  id: string
++  name: string
++  author: string | null
++  license: string | null
++  version: string
++  variants: CustomThemeDefinition['variants']
++  hasBackground: boolean
++}
++
++export type CustomThemeLoadError = { entry?: string; code: CustomThemeErrorCode; message: string }
++
++/* ── Where themes live ─────────────────────────────────────────────── */
++
++function resolveHomePath(input: string, homeDir: string): string {
++  if (input === '~') return homeDir
++  if (input.startsWith('~/') || input.startsWith('~\\')) return path.join(homeDir, input.slice(2))
++  return input
++}
++
++export function resolveCustomThemesRoot(options: CustomThemesRootOptions = {}): string {
++  if (options.root) return path.resolve(options.root)
++  const env = options.env ?? process.env
++  const homeDir = path.resolve(options.homeDir ?? os.homedir())
++  const configuredRoot = env.CLAUDE_CONFIG_DIR?.trim()
++  const claudeConfigDir = configuredRoot
++    ? path.resolve(resolveHomePath(configuredRoot, homeDir))
++    : path.join(homeDir, '.claude')
++  return path.join(claudeConfigDir, 'cc-haha', 'themes')
++}
++
++export async function ensureCustomThemesRoot(options: CustomThemesRootOptions = {}): Promise<string> {
++  const root = resolveCustomThemesRoot(options)
++  await mkdir(root, { recursive: true, mode: 0o700 })
++  const stat = await lstat(root)
++  if (stat.isSymbolicLink() || !stat.isDirectory()) {
++    throw new CustomThemeError('root-invalid', 'The custom themes folder must be a real directory.')
++  }
++  return root
++}
++
++/* ── Reading a .zip without trusting it ────────────────────────────── */
++
++const END_OF_DIRECTORY = 0x06054b50
++const DIRECTORY_ENTRY = 0x02014b50
++const LOCAL_HEADER = 0x04034b50
++const ZIP64_MARKER = 0xffffffff
++const UNIX_TYPE_MASK = 0o170000
++const UNIX_SYMLINK = 0o120000
++const UNSAFE_NAME = /[\u0000-\u001f\u007f\\:*?"<>|]/
++
++type ZipEntry = { name: string; method: number; compressedSize: number; size: number; dataStart: number }
++
++function readDirectory(bytes: Buffer): ZipEntry[] {
++  const earliest = Math.max(0, bytes.length - 22 - 0xffff)
++  let end = -1
++  for (let at = bytes.length - 22; at >= earliest; at -= 1) {
++    if (bytes.readUInt32LE(at) === END_OF_DIRECTORY) { end = at; break }
++  }
++  if (end < 0) throw new CustomThemeError('not-a-zip', 'The file is not a zip archive.')
++  const count = bytes.readUInt16LE(end + 10)
++  let cursor = bytes.readUInt32LE(end + 16)
++  if (count === 0xffff || cursor === ZIP64_MARKER) throw new CustomThemeError('unsafe-archive', 'Zip64 archives are not supported.')
++  if (count > CUSTOM_THEME_LIMITS.maxEntries) {
++    throw new CustomThemeError('unsafe-archive', `The archive holds more than ${CUSTOM_THEME_LIMITS.maxEntries} files.`)
++  }
++
++  const entries: ZipEntry[] = []
++  let declaredTotal = 0
++  for (let index = 0; index < count; index += 1) {
++    if (cursor + 46 > bytes.length || bytes.readUInt32LE(cursor) !== DIRECTORY_ENTRY) {
++      throw new CustomThemeError('not-a-zip', 'The archive directory is damaged.')
++    }
++    const madeBy = bytes.readUInt16LE(cursor + 4) >> 8
++    const flags = bytes.readUInt16LE(cursor + 8)
++    const method = bytes.readUInt16LE(cursor + 10)
++    const compressedSize = bytes.readUInt32LE(cursor + 20)
++    const size = bytes.readUInt32LE(cursor + 24)
++    const nameLength = bytes.readUInt16LE(cursor + 28)
++    const extraLength = bytes.readUInt16LE(cursor + 30)
++    const commentLength = bytes.readUInt16LE(cursor + 32)
++    const external = bytes.readUInt32LE(cursor + 38)
++    const localOffset = bytes.readUInt32LE(cursor + 42)
++    const name = bytes.subarray(cursor + 46, cursor + 46 + nameLength).toString('utf8')
++    cursor += 46 + nameLength + extraLength + commentLength
++
++    if (flags & 0x1) throw new CustomThemeError('unsafe-archive', 'Encrypted archives are not supported.')
++    if (madeBy === 3 && ((external >>> 16) & UNIX_TYPE_MASK) === UNIX_SYMLINK) {
++      throw new CustomThemeError('unsafe-archive', `The archive contains a link: ${name.slice(0, 80)}`)
++    }
++    if (name.endsWith('/')) continue
++    const segments = name.split('/')
++    if (
++      !name || name.length > 200 || name.startsWith('/') || UNSAFE_NAME.test(name)
++      || segments.some(segment => segment === '' || segment === '.' || segment === '..')
++    ) {
++      throw new CustomThemeError('unsafe-archive', `Unsafe file name in the archive: ${name.slice(0, 80)}`)
++    }
++    if (compressedSize === ZIP64_MARKER || size === ZIP64_MARKER) throw new CustomThemeError('unsafe-archive', 'Zip64 members are not supported.')
++    if (method !== 0 && method !== 8) throw new CustomThemeError('unsafe-archive', `Unsupported compression in ${name.slice(0, 80)}`)
++    if (size > CUSTOM_THEME_LIMITS.maxEntryBytes) throw new CustomThemeError('unsafe-archive', `${name.slice(0, 80)} is too large.`)
++    declaredTotal += size
++    if (declaredTotal > CUSTOM_THEME_LIMITS.maxTotalBytes) throw new CustomThemeError('unsafe-archive', 'The archive inflates to too much data.')
++    if (localOffset + 30 > bytes.length || bytes.readUInt32LE(localOffset) !== LOCAL_HEADER) {
++      throw new CustomThemeError('not-a-zip', 'The archive is damaged.')
++    }
++    const dataStart = localOffset + 30 + bytes.readUInt16LE(localOffset + 26) + bytes.readUInt16LE(localOffset + 28)
++    if (dataStart + compressedSize > bytes.length) throw new CustomThemeError('not-a-zip', 'The archive is truncated.')
++    entries.push({ name, method, compressedSize, size, dataStart })
++  }
++  return entries
++}
++
++/**
++ * Inflate one member, capped at the size its directory entry declared (and the
++ * per-member limit). A member that claims to be small and inflates to more is
++ * stopped by zlib itself, before the excess is ever held in memory.
++ */
++function inflateEntry(bytes: Buffer, entry: ZipEntry): Buffer {
++  const raw = bytes.subarray(entry.dataStart, entry.dataStart + entry.compressedSize)
++  let data: Buffer
++  if (entry.method === 0) data = Buffer.from(raw)
++  else {
++    try {
++      data = inflateRawSync(raw, { maxOutputLength: Math.min(entry.size, CUSTOM_THEME_LIMITS.maxEntryBytes) + 1 })
++    } catch {
++      throw new CustomThemeError('unsafe-archive', `${entry.name.slice(0, 80)} does not inflate to the size it declares.`)
++    }
++  }
++  if (data.length !== entry.size) {
++    throw new CustomThemeError('unsafe-archive', `${entry.name.slice(0, 80)} is not the size it declares.`)
++  }
++  return data
++}
++
++/** The archive's members by name, with a single wrapping folder taken off. */
++export function readThemeArchive(bytes: Buffer): Map<string, Buffer> {
++  const entries = readDirectory(bytes)
++  const names = entries.map(entry => entry.name)
++  const top = names[0]?.includes('/') ? `${names[0].split('/')[0]}/` : null
++  const strip = top !== null && names.every(name => name.startsWith(top)) ? top.length : 0
++  const files = new Map<string, Buffer>()
++  for (const entry of entries) {
++    const name = entry.name.slice(strip)
++    if (name.includes('/')) continue // nested folders carry nothing a theme uses
++    if (files.has(name)) throw new CustomThemeError('unsafe-archive', `${name.slice(0, 80)} appears twice in the archive.`)
++    files.set(name, inflateEntry(bytes, entry))
++  }
++  return files
++}
++
++/* ── Reading files from disk without following links ───────────────── */
++
++async function readRegularFile(filePath: string, maxBytes: number): Promise<Buffer> {
++  const stat = await lstat(filePath)
++  if (stat.isSymbolicLink() || !stat.isFile()) throw new CustomThemeError('not-a-file', 'Expected a regular file.')
++  if (stat.size > maxBytes) throw new CustomThemeError('archive-too-large', 'The file is too large.')
++  const handle = await open(filePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
++  try {
++    const opened = await handle.stat()
++    if (!opened.isFile() || opened.size > maxBytes || opened.ino !== stat.ino) {
++      throw new CustomThemeError('not-a-file', 'The file changed while it was being read.')
++    }
++    return await handle.readFile()
++  } finally {
++    await handle.close()
++  }
++}
++
++const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex')
++
++function parseJson(data: Buffer | undefined, label: string): unknown {
++  if (!data) return undefined
++  if (data.length > CUSTOM_THEME_LIMITS.maxJsonBytes) throw new CustomThemeError('invalid-theme', `${label} is too large.`)
++  try {
++    return JSON.parse(data.toString('utf8'))
++  } catch {
++    throw new CustomThemeError('invalid-theme', `${label} is not valid JSON.`)
++  }
++}
++
++function imageMatches(data: Buffer, mimeType: string): boolean {
++  if (mimeType === 'image/png') return data.length > 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
++  if (mimeType === 'image/jpeg') return data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
++  if (mimeType === 'image/webp') return data.length > 12 && data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP'
++  return false
++}
++
++/* ── Import ────────────────────────────────────────────────────────── */
++
++type StoredTheme = {
++  format: typeof CUSTOM_THEME_FORMAT
++  id: string
++  name: string
++  author: string | null
++  license: string | null
++  version: string
++  importedAt: string
++  variants: CustomThemeDefinition['variants']
++  background: CustomThemeDefinition['background']
++}
++
++/** Turn the members of an archive into the files this app will store, or say why not. */
++export function prepareThemeFromArchive(files: Map<string, Buffer>): { theme: StoredTheme; backgroundData: Buffer | null } {
++  const themeData = files.get('theme.json')
++  if (!themeData) throw new CustomThemeError('missing-theme', 'The archive has no theme.json.')
++
++  const manifest = parseJson(files.get('manifest.json'), 'manifest.json') as Record<string, unknown> | undefined
++  if (manifest !== undefined && (typeof manifest !== 'object' || manifest === null || Array.isArray(manifest))) {
++    throw new CustomThemeError('invalid-theme', 'manifest.json is not an object.')
++  }
++  // When a manifest lists files, every listed file must be there, byte for byte.
++  if (manifest && Array.isArray(manifest.files)) {
++    for (const item of manifest.files.slice(0, CUSTOM_THEME_LIMITS.maxEntries)) {
++      if (!item || typeof item !== 'object') continue
++      const listed = item as Record<string, unknown>
++      const data = typeof listed.path === 'string' ? files.get(listed.path) : undefined
++      if (!data) throw new CustomThemeError('checksum-mismatch', `manifest.json lists ${String(listed.path).slice(0, 80)}, which is missing.`)
++      if ((typeof listed.bytes === 'number' && listed.bytes !== data.length) || (typeof listed.sha256 === 'string' && listed.sha256 !== sha256(data))) {
++        throw new CustomThemeError('checksum-mismatch', `${String(listed.path).slice(0, 80)} does not match manifest.json.`)
++      }
++    }
++  }
++
++  const parsed = parseCustomThemeJson(parseJson(themeData, 'theme.json'))
++  if (!parsed.ok) throw new CustomThemeError('invalid-theme', parsed.reason)
++
++  let backgroundData: Buffer | null = null
++  if (parsed.background) {
++    const data = files.get(parsed.background.file)
++    if (!data) throw new CustomThemeError('invalid-background', `${parsed.background.file} is missing from the archive.`)
++    if (data.length > CUSTOM_THEME_LIMITS.maxImageBytes) throw new CustomThemeError('invalid-background', 'The background picture is too large.')
++    if (!imageMatches(data, parsed.background.mimeType)) throw new CustomThemeError('invalid-background', 'The background picture is not the type its name says.')
++    backgroundData = data
++  }
++
++  const manifestId = manifest?.id
++  const id = isCustomThemeId(manifestId) ? manifestId : `theme-${sha256(themeData).slice(0, 12)}`
++  const license = manifest && typeof manifest.license === 'object' && manifest.license !== null
++    ? sanitizeCustomThemeText((manifest.license as Record<string, unknown>).label, 80)
++    : sanitizeCustomThemeText(manifest?.license, 80)
++  return {
++    theme: {
++      format: CUSTOM_THEME_FORMAT,
++      id,
++      name: sanitizeCustomThemeText(manifest?.name, 80) ?? 'Custom theme',
++      author: sanitizeCustomThemeText(manifest?.author, 80),
++      license,
++      version: parseCustomThemeVersion(manifest?.version),
++      importedAt: new Date().toISOString(),
++      variants: parsed.variants,
++      background: parsed.background,
++    },
++    backgroundData,
++  }
++}
++
++export async function importCustomThemeArchive(
++  archivePath: string,
++  options: CustomThemesRootOptions = {},
++): Promise<CustomThemeSummary> {
++  let bytes: Buffer
++  try {
++    bytes = await readRegularFile(archivePath, CUSTOM_THEME_LIMITS.maxArchiveBytes)
++  } catch (error) {
++    if (error instanceof CustomThemeError) {
++      throw error.code === 'archive-too-large' ? new CustomThemeError('archive-too-large', 'The theme pack is larger than 32 MB.') : error
++    }
++    throw new CustomThemeError('not-a-file', 'The theme pack could not be read.')
++  }
++  const { theme, backgroundData } = prepareThemeFromArchive(readThemeArchive(bytes))
++
++  const root = await ensureCustomThemesRoot(options)
++  const staging = await mkdtemp(path.join(path.dirname(root), '.theme-install-'))
++  try {
++    const packageDir = path.join(staging, theme.id)
++    await mkdir(packageDir, { mode: 0o700 })
++    if (theme.background && backgroundData) {
++      await writeFile(path.join(packageDir, theme.background.file), backgroundData, { flag: 'wx', mode: 0o600 })
++    }
++    await writeFile(path.join(packageDir, 'theme.json'), `${JSON.stringify(theme, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
++
++    // Re-read what was written with the startup loader: what we install is exactly what loads.
++    const check = await loadCustomThemes({ root: staging })
++    const loaded = check.themes.find(item => item.id === theme.id)
++    if (!loaded || check.errors.length) {
++      throw new CustomThemeError('invalid-theme', check.errors[0]?.message ?? 'The theme could not be validated.')
++    }
++
++    const target = path.join(root, theme.id)
++    const previous = path.join(staging, '.previous')
++    let replaced = false
++    try {
++      const existing = await lstat(target)
++      if (existing.isSymbolicLink() || !existing.isDirectory()) throw new CustomThemeError('root-invalid', 'A file is in the way of this theme.')
++      await rename(target, previous) // an update to an installed theme: keep the old one until the new one is in place
++      replaced = true
++    } catch (error) {
++      if (error instanceof CustomThemeError) throw error
++    }
++    try {
++      await rename(packageDir, target)
++    } catch (error) {
++      if (replaced) await rename(previous, target).catch(() => undefined)
++      throw error
++    }
++    return loaded
++  } finally {
++    await rm(staging, { recursive: true, force: true })
++  }
++}
++
++/* ── Load / read / remove ──────────────────────────────────────────── */
++
++export async function loadCustomThemes(
++  options: CustomThemesRootOptions = {},
++): Promise<{ root: string; themes: CustomThemeSummary[]; errors: CustomThemeLoadError[] }> {
++  const root = resolveCustomThemesRoot(options)
++  const themes: CustomThemeSummary[] = []
++  const errors: CustomThemeLoadError[] = []
++  let entries: string[]
++  try {
++    const stat = await lstat(root)
++    if (stat.isSymbolicLink() || !stat.isDirectory()) return { root, themes, errors: [{ code: 'root-invalid', message: 'The themes folder is not a directory.' }] }
++    entries = (await readdir(root)).sort()
++  } catch {
++    return { root, themes, errors }
++  }
++  for (const entry of entries.slice(0, CUSTOM_THEME_LIMITS.maxThemes)) {
++    if (entry.startsWith('.')) continue
++    try {
++      if (!isCustomThemeId(entry)) throw new CustomThemeError('invalid-theme', 'Folder name is not a theme id.')
++      const dir = path.join(root, entry)
++      const stat = await lstat(dir)
++      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new CustomThemeError('invalid-theme', 'Not a folder.')
++      const raw = parseJson(await readRegularFile(path.join(dir, 'theme.json'), CUSTOM_THEME_LIMITS.maxJsonBytes), 'theme.json') as Record<string, unknown>
++      const parsed = parseCustomThemeJson(raw)
++      if (!parsed.ok) throw new CustomThemeError('invalid-theme', parsed.reason)
++      if (raw.id !== entry) throw new CustomThemeError('invalid-theme', 'theme.json id does not match its folder.')
++      if (parsed.background) {
++        const bg = await readRegularFile(path.join(dir, parsed.background.file), CUSTOM_THEME_LIMITS.maxImageBytes)
++        if (!imageMatches(bg, parsed.background.mimeType)) throw new CustomThemeError('invalid-background', 'The background picture is damaged.')
++      }
++      themes.push({
++        id: entry,
++        name: sanitizeCustomThemeText(raw.name, 80) ?? entry,
++        author: sanitizeCustomThemeText(raw.author, 80),
++        license: sanitizeCustomThemeText(raw.license, 80),
++        version: parseCustomThemeVersion(raw.version),
++        variants: parsed.variants,
++        hasBackground: parsed.background !== null,
++      })
++    } catch (error) {
++      errors.push({
++        entry,
++        code: error instanceof CustomThemeError ? error.code : 'invalid-theme',
++        message: error instanceof Error ? error.message : String(error),
++      })
++    }
++  }
++  return { root, themes, errors }
++}
++
++/** The full definition of one installed theme, with its background as a data URL. */
++export async function readCustomTheme(
++  id: string,
++  options: CustomThemesRootOptions = {},
++): Promise<{ theme: CustomThemeDefinition; backgroundDataUrl: string | null }> {
++  if (!isCustomThemeId(id)) throw new CustomThemeError('not-found', 'Unknown theme.')
++  const dir = path.join(resolveCustomThemesRoot(options), id)
++  let raw: Record<string, unknown>
++  try {
++    raw = parseJson(await readRegularFile(path.join(dir, 'theme.json'), CUSTOM_THEME_LIMITS.maxJsonBytes), 'theme.json') as Record<string, unknown>
++  } catch (error) {
++    if (error instanceof CustomThemeError && error.code === 'invalid-theme') throw error
++    throw new CustomThemeError('not-found', 'Unknown theme.')
++  }
++  const parsed = parseCustomThemeJson(raw)
++  if (!parsed.ok) throw new CustomThemeError('invalid-theme', parsed.reason)
++  let backgroundDataUrl: string | null = null
++  if (parsed.background) {
++    const data = await readRegularFile(path.join(dir, parsed.background.file), CUSTOM_THEME_LIMITS.maxImageBytes)
++    if (!imageMatches(data, parsed.background.mimeType)) throw new CustomThemeError('invalid-background', 'The background picture is damaged.')
++    backgroundDataUrl = `data:${parsed.background.mimeType};base64,${data.toString('base64')}`
++  }
++  return {
++    theme: {
++      id,
++      name: sanitizeCustomThemeText(raw.name, 80) ?? id,
++      author: sanitizeCustomThemeText(raw.author, 80),
++      license: sanitizeCustomThemeText(raw.license, 80),
++      version: parseCustomThemeVersion(raw.version),
++      variants: parsed.variants,
++      background: parsed.background,
++    },
++    backgroundDataUrl,
++  }
++}
++
++export async function removeCustomTheme(id: string, options: CustomThemesRootOptions = {}): Promise<void> {
++  if (!isCustomThemeId(id)) throw new CustomThemeError('not-found', 'Unknown theme.')
++  const root = resolveCustomThemesRoot(options)
++  const dir = path.join(root, id)
++  const stat = await lstat(dir).catch(() => null)
++  if (!stat) throw new CustomThemeError('not-found', 'Unknown theme.')
++  if (stat.isSymbolicLink() || !stat.isDirectory()) throw new CustomThemeError('root-invalid', 'Not a theme folder.')
++  // Move out of the way first, then delete: a half-deleted theme never shows up in the list.
++  const trash = await mkdtemp(path.join(path.dirname(root), '.theme-remove-'))
++  try {
++    await rename(dir, path.join(trash, id))
++  } finally {
++    await rm(trash, { recursive: true, force: true })
++  }
++}
+diff --git a/desktop/src/features/customThemes/CustomThemeSettings.tsx b/desktop/src/features/customThemes/CustomThemeSettings.tsx
+new file mode 100644
+index 00000000..1704a576
+--- /dev/null
++++ b/desktop/src/features/customThemes/CustomThemeSettings.tsx
+@@ -0,0 +1,168 @@
++import { useCallback, useEffect, useState } from 'react'
++import { Button } from '@/components/ui/Button'
++import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSection } from '@/components/settings/SettingsSection'
++import { useTranslation, type TranslationKey } from '@/i18n'
++import { getDesktopHost } from '@/lib/desktopHost'
++import type { DesktopCustomThemeSummary } from '@/lib/desktopHost/types'
++import { readSelectedCustomThemeId, selectCustomTheme } from './customThemeRuntime'
++
++const ERROR_KEYS: Record<string, TranslationKey> = {
++  'not-a-file': 'settings.customThemes.error.notAFile',
++  'archive-too-large': 'settings.customThemes.error.tooLarge',
++  'not-a-zip': 'settings.customThemes.error.notAZip',
++  'unsafe-archive': 'settings.customThemes.error.unsafe',
++  'missing-theme': 'settings.customThemes.error.missingTheme',
++  'invalid-theme': 'settings.customThemes.error.invalidTheme',
++  'checksum-mismatch': 'settings.customThemes.error.checksum',
++  'invalid-background': 'settings.customThemes.error.background',
++  'root-invalid': 'settings.customThemes.error.folder',
++  'not-found': 'settings.customThemes.error.notFound',
++}
++
++/** Three chips per ground — page, accent, text — enough to recognise a theme at a glance. */
++function Swatches({ theme }: { theme: DesktopCustomThemeSummary }) {
++  return (
++    <span className="flex shrink-0 gap-1.5" aria-hidden="true">
++      {(['light', 'dark'] as const).map(variant => {
++        const v = theme.variants[variant]
++        return (
++          <span key={variant} className="grid grid-cols-3 overflow-hidden rounded-[6px] border border-[var(--color-border)]">
++            {[v.bg, v.ac, v.t1].map((color, i) => (
++              <span key={i} className="h-6 w-4" style={{ background: color ?? 'transparent' }} />
++            ))}
++          </span>
++        )
++      })}
++    </span>
++  )
++}
++
++export function CustomThemeSettings() {
++  const t = useTranslation()
++  const host = getDesktopHost()
++  const [themes, setThemes] = useState<DesktopCustomThemeSummary[]>([])
++  const [activeId, setActiveId] = useState<string | null>(() => readSelectedCustomThemeId())
++  const [busy, setBusy] = useState(false)
++  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
++
++  const errorText = useCallback(
++    (code: string) => t(ERROR_KEYS[code] ?? 'settings.customThemes.error.unknown'),
++    [t],
++  )
++
++  const refresh = useCallback(async () => {
++    const result = await host.themes.list().catch(() => ({ themes: [], errors: [] }))
++    setThemes(result.themes)
++    return result.themes
++  }, [host])
++
++  useEffect(() => { void refresh() }, [refresh])
++
++  const use = async (theme: DesktopCustomThemeSummary | null) => {
++    setBusy(true)
++    const result = await selectCustomTheme(host, theme?.id ?? null)
++    setBusy(false)
++    if (!result.ok) { setMessage({ kind: 'error', text: errorText(result.errorCode) }); return }
++    setActiveId(theme?.id ?? null)
++    setMessage(null)
++  }
++
++  const importPack = async () => {
++    setBusy(true)
++    setMessage(null)
++    const result = await host.themes.importFromDialog({
++      dialogTitle: t('settings.customThemes.importDialogTitle'),
++      dialogFilterName: t('settings.customThemes.importFilter'),
++    }).catch(() => ({ errorCode: 'unknown' }))
++    setBusy(false)
++    if (!result) return // dialog cancelled
++    if ('errorCode' in result) { setMessage({ kind: 'error', text: errorText(result.errorCode) }); return }
++    const list = await refresh()
++    const imported = list.find(item => item.id === result.id)
++    if (imported) {
++      await use(imported)
++      setMessage({ kind: 'ok', text: t('settings.customThemes.imported', { name: imported.name }) })
++    }
++  }
++
++  const remove = async (theme: DesktopCustomThemeSummary) => {
++    setBusy(true)
++    if (activeId === theme.id) await selectCustomTheme(host, null)
++    const result = await host.themes.remove(theme.id).catch(() => ({ errorCode: 'unknown' }))
++    setBusy(false)
++    if ('errorCode' in result) { setMessage({ kind: 'error', text: errorText(result.errorCode) }); return }
++    if (activeId === theme.id) setActiveId(null)
++    await refresh()
++    setMessage({ kind: 'ok', text: t('settings.customThemes.removed', { name: theme.name }) })
++  }
++
++  if (!host.isDesktop) return null
++
++  return (
++    <SettingsSection
++      title={t('settings.customThemes.title')}
++      description={t('settings.customThemes.description')}
++      action={(
++        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void importPack()}>
++          {t('settings.customThemes.import')}
++        </Button>
++      )}
++    >
++      <SettingsGroup>
++        {themes.length === 0 ? (
++          <SettingsBlock className="px-4 py-4 text-xs leading-[1.5] text-[var(--color-text-tertiary)]">
++            {t('settings.customThemes.empty')}
++          </SettingsBlock>
++        ) : themes.map(theme => (
++          <SettingsRow
++            key={theme.id}
++            layout="inline"
++            title={(
++              <span className="flex min-w-0 items-center gap-3">
++                <Swatches theme={theme} />
++                <span className="min-w-0 truncate">{theme.name}</span>
++              </span>
++            )}
++            description={[
++              theme.author ? t('settings.customThemes.byAuthor', { author: theme.author }) : null,
++              `v${theme.version}`,
++              theme.hasBackground ? t('settings.customThemes.hasBackground') : null,
++            ].filter(Boolean).join(' · ')}
++          >
++            <div className="flex items-center gap-2">
++              {activeId === theme.id ? (
++                <span className="rounded-full bg-[var(--color-brand-soft)] px-2.5 py-0.5 text-xs text-[var(--color-on-brand-soft)]">
++                  {t('settings.customThemes.inUse')}
++                </span>
++              ) : (
++                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void use(theme)}>
++                  {t('settings.customThemes.use')}
++                </Button>
++              )}
++              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove(theme)}>
++                {t('settings.customThemes.remove')}
++              </Button>
++            </div>
++          </SettingsRow>
++        ))}
++        <SettingsBlock className="flex flex-wrap items-center gap-2 px-4 py-3">
++          <Button size="sm" variant="ghost" disabled={busy || activeId === null} onClick={() => void use(null)}>
++            {t('settings.customThemes.useBuiltin')}
++          </Button>
++          <Button size="sm" variant="ghost" onClick={() => void host.themes.openFolder()}>
++            {t('settings.customThemes.openFolder')}
++          </Button>
++          <span className="ml-auto text-xs text-[var(--color-text-tertiary)]">{t('settings.customThemes.followsGround')}</span>
++        </SettingsBlock>
++      </SettingsGroup>
++      {message ? (
++        <p
++          role={message.kind === 'error' ? 'alert' : 'status'}
++          className={`mt-2 px-0.5 text-xs ${message.kind === 'error' ? 'text-[var(--color-error)]' : 'text-[var(--color-text-secondary)]'}`}
++        >
++          {message.text}
++        </p>
++      ) : null}
++    </SettingsSection>
++  )
++}
+diff --git a/desktop/src/features/customThemes/customThemeRuntime.ts b/desktop/src/features/customThemes/customThemeRuntime.ts
+new file mode 100644
+index 00000000..f79cf7c5
+--- /dev/null
++++ b/desktop/src/features/customThemes/customThemeRuntime.ts
+@@ -0,0 +1,119 @@
++import {
++  buildCustomThemeCss,
++  isCustomThemeId,
++  normalizeCustomThemeTokens,
++  type CustomThemeDefinition,
++} from '../../lib/customThemes/contract'
++import type { DesktopHost } from '../../lib/desktopHost/types'
++
++/**
++ * Applying an imported theme pack in the renderer.
++ *
++ * A pack never replaces the built-in palette switch: it lays its colours over
++ * whichever ground is active (light → the pack's light variant, dark → its
++ * dark variant), so following the system keeps working untouched, and taking
++ * the pack off is just removing one style element.
++ *
++ * The colours are cached in localStorage so the first frame after a restart
++ * is already themed; the picture (often megabytes) is not cached there and is
++ * read from the main process right after, by {@link syncCustomTheme}.
++ */
++
++export const CUSTOM_THEME_ID_KEY = 'cc-haha-custom-theme'
++export const CUSTOM_THEME_CACHE_KEY = 'cc-haha-custom-theme-cache'
++const STYLE_ELEMENT_ID = 'cc-haha-custom-theme'
++
++type ThemeForCss = Pick<CustomThemeDefinition, 'id' | 'variants' | 'background'>
++
++export function applyCustomTheme(theme: ThemeForCss | null, backgroundDataUrl: string | null = null): void {
++  if (typeof document === 'undefined') return
++  const root = document.documentElement
++  let style = document.getElementById(STYLE_ELEMENT_ID) as HTMLStyleElement | null
++  if (!theme) {
++    style?.remove()
++    delete root.dataset.customTheme
++    delete root.dataset.customThemeBg
++    return
++  }
++  if (!style) {
++    style = document.createElement('style')
++    style.id = STYLE_ELEMENT_ID
++    document.head.appendChild(style)
++  }
++  style.textContent = buildCustomThemeCss(theme, backgroundDataUrl)
++  root.dataset.customTheme = theme.id
++  if (theme.background && backgroundDataUrl) root.dataset.customThemeBg = ''
++  else delete root.dataset.customThemeBg
++}
++
++export function readSelectedCustomThemeId(): string | null {
++  try {
++    const id = localStorage.getItem(CUSTOM_THEME_ID_KEY)
++    return isCustomThemeId(id) ? id : null
++  } catch {
++    return null
++  }
++}
++
++function persistSelection(theme: ThemeForCss | null): void {
++  try {
++    if (!theme) {
++      localStorage.removeItem(CUSTOM_THEME_ID_KEY)
++      localStorage.removeItem(CUSTOM_THEME_CACHE_KEY)
++      return
++    }
++    localStorage.setItem(CUSTOM_THEME_ID_KEY, theme.id)
++    localStorage.setItem(CUSTOM_THEME_CACHE_KEY, JSON.stringify({ id: theme.id, variants: theme.variants }))
++  } catch {
++    /* storage unavailable: the theme still applies for this session */
++  }
++}
++
++/** Synchronous, before React renders: paint the cached colours so the app never flashes the old palette. */
++export function restoreCustomThemeFromCache(): void {
++  try {
++    const id = readSelectedCustomThemeId()
++    const cached = JSON.parse(localStorage.getItem(CUSTOM_THEME_CACHE_KEY) || 'null') as { id?: unknown; variants?: Record<string, unknown> } | null
++    if (!id || !cached || cached.id !== id || !cached.variants) return
++    const light = normalizeCustomThemeTokens(cached.variants.light).tokens
++    const dark = normalizeCustomThemeTokens(cached.variants.dark).tokens
++    applyCustomTheme({ id, variants: { light, dark }, background: null })
++  } catch {
++    /* a broken cache is ignored; syncCustomTheme repaints from the main process */
++  }
++}
++
++/** Load the selected theme in full (with its picture) from the main process. */
++export async function syncCustomTheme(host: Pick<DesktopHost, 'isDesktop' | 'themes'>): Promise<void> {
++  const id = readSelectedCustomThemeId()
++  if (!id || !host.isDesktop) return
++  const result = await host.themes.read(id).catch(() => ({ errorCode: 'unknown' }))
++  if ('errorCode' in result) {
++    // Removed from disk outside the app, or damaged: fall back to the built-in palette.
++    if (result.errorCode === 'not-found' || result.errorCode === 'invalid-theme' || result.errorCode === 'invalid-background') {
++      persistSelection(null)
++      applyCustomTheme(null)
++    }
++    return
++  }
++  applyCustomTheme(result.theme, result.backgroundDataUrl)
++}
++
++export type SelectCustomThemeResult = { ok: true } | { ok: false; errorCode: string }
++
++/** Turn a theme on (by id) or off (`null`), and remember the choice. */
++export async function selectCustomTheme(
++  host: Pick<DesktopHost, 'themes'>,
++  id: string | null,
++): Promise<SelectCustomThemeResult> {
++  if (id === null) {
++    persistSelection(null)
++    applyCustomTheme(null)
++    return { ok: true }
++  }
++  const result = await host.themes.read(id).catch(() => ({ errorCode: 'unknown' }))
++  if ('errorCode' in result) return { ok: false, errorCode: result.errorCode }
++  applyCustomTheme(result.theme, result.backgroundDataUrl)
++  persistSelection(result.theme)
++  return { ok: true }
++}
+diff --git a/desktop/src/i18n/locales/en.ts b/desktop/src/i18n/locales/en.ts
+index 02144b23..39b4eb1a 100644
+--- a/desktop/src/i18n/locales/en.ts
++++ b/desktop/src/i18n/locales/en.ts
+@@ -81,6 +81,33 @@ export const en = {
+   "sideQuestion.send": "Ask",
+   "sideQuestion.commandDescription": "Ask a side question without interrupting this task",
+ 
++  "settings.customThemes.title": "Custom themes",
++  "settings.customThemes.description": "Import a theme pack (.zip). A theme changes colours and the background only — never sessions, permissions or settings.",
++  "settings.customThemes.import": "Import theme pack…",
++  "settings.customThemes.importDialogTitle": "Choose a theme pack",
++  "settings.customThemes.importFilter": "Theme pack",
++  "settings.customThemes.empty": "No themes imported yet. Imported themes appear here, and you can switch back to a built-in theme at any time.",
++  "settings.customThemes.use": "Use",
++  "settings.customThemes.inUse": "In use",
++  "settings.customThemes.remove": "Remove",
++  "settings.customThemes.useBuiltin": "Use built-in theme",
++  "settings.customThemes.openFolder": "Open themes folder",
++  "settings.customThemes.byAuthor": "by {author}",
++  "settings.customThemes.hasBackground": "with background",
++  "settings.customThemes.imported": "Imported and applied \"{name}\"",
++  "settings.customThemes.removed": "Removed \"{name}\"",
++  "settings.customThemes.followsGround": "Each theme has a light and a dark version and follows the appearance chosen above.",
++  "settings.customThemes.error.notAFile": "That file could not be read.",
++  "settings.customThemes.error.tooLarge": "The theme pack is larger than 32 MB.",
++  "settings.customThemes.error.notAZip": "That file is not a .zip theme pack.",
++  "settings.customThemes.error.unsafe": "The theme pack contains unsafe or oversized files and was not imported.",
++  "settings.customThemes.error.missingTheme": "The pack has no theme.json.",
++  "settings.customThemes.error.invalidTheme": "The pack's theme.json is invalid or from an unsupported version.",
++  "settings.customThemes.error.checksum": "The pack's files do not match its manifest; it may have been altered.",
++  "settings.customThemes.error.background": "The background picture is missing, too large or damaged.",
++  "settings.customThemes.error.folder": "The themes folder is not usable.",
++  "settings.customThemes.error.notFound": "That theme is no longer installed.",
++  "settings.customThemes.error.unknown": "Something went wrong. Please try again.",
+   "settings.chatAppearance.title": "Chat appearance",
+   "settings.chatAppearance.description": "Adjust chat text independently of UI zoom. Changes apply immediately on this device.",
+   "settings.chatAppearance.reset": "Reset chat appearance",
+diff --git a/desktop/src/i18n/locales/jp.ts b/desktop/src/i18n/locales/jp.ts
+index 14be6353..c4375c76 100644
+--- a/desktop/src/i18n/locales/jp.ts
++++ b/desktop/src/i18n/locales/jp.ts
+@@ -82,6 +82,33 @@ export const jp: Record<TranslationKey, string> = {
+   "sideQuestion.send": "質問する",
+   "sideQuestion.commandDescription": "タスクを中断せずに質問する",
+ 
++  "settings.customThemes.title": "カスタムテーマ",
++  "settings.customThemes.description": "テーマパック（.zip）を読み込みます。変わるのは色と背景だけで、セッション・権限・設定には触れません。",
++  "settings.customThemes.import": "テーマパックを読み込む…",
++  "settings.customThemes.importDialogTitle": "テーマパックを選択",
++  "settings.customThemes.importFilter": "テーマパック",
++  "settings.customThemes.empty": "まだテーマはありません。読み込んだテーマはここに表示され、いつでも内蔵テーマに戻せます。",
++  "settings.customThemes.use": "使う",
++  "settings.customThemes.inUse": "使用中",
++  "settings.customThemes.remove": "削除",
++  "settings.customThemes.useBuiltin": "内蔵テーマに戻す",
++  "settings.customThemes.openFolder": "テーマフォルダを開く",
++  "settings.customThemes.byAuthor": "作者：{author}",
++  "settings.customThemes.hasBackground": "背景画像あり",
++  "settings.customThemes.imported": "「{name}」を読み込んで適用しました",
++  "settings.customThemes.removed": "「{name}」を削除しました",
++  "settings.customThemes.followsGround": "各テーマにはライトとダークの 2 種類があり、上で選んだ外観に従います。",
++  "settings.customThemes.error.notAFile": "このファイルを読み込めません。",
++  "settings.customThemes.error.tooLarge": "テーマパックが 32 MB を超えています。",
++  "settings.customThemes.error.notAZip": ".zip のテーマパックではありません。",
++  "settings.customThemes.error.unsafe": "安全でないか大きすぎるファイルが含まれているため、読み込みませんでした。",
++  "settings.customThemes.error.missingTheme": "theme.json がありません。",
++  "settings.customThemes.error.invalidTheme": "theme.json が不正か、未対応のバージョンです。",
++  "settings.customThemes.error.checksum": "ファイルがマニフェストと一致しません。改変された可能性があります。",
++  "settings.customThemes.error.background": "背景画像がないか、大きすぎるか、壊れています。",
++  "settings.customThemes.error.folder": "テーマフォルダを使用できません。",
++  "settings.customThemes.error.notFound": "このテーマはもうインストールされていません。",
++  "settings.customThemes.error.unknown": "問題が発生しました。もう一度お試しください。",
+   "settings.chatAppearance.title": "チャットの外観",
+   "settings.chatAppearance.description": "UIの拡大率とは別にチャットの文字を調整します。変更はすぐに反映され、この端末に保存されます。",
+   "settings.chatAppearance.reset": "チャットの外観をリセット",
+diff --git a/desktop/src/i18n/locales/kr.ts b/desktop/src/i18n/locales/kr.ts
+index dcae4aef..5fffa284 100644
+--- a/desktop/src/i18n/locales/kr.ts
++++ b/desktop/src/i18n/locales/kr.ts
+@@ -82,6 +82,33 @@ export const kr: Record<TranslationKey, string> = {
+   "sideQuestion.send": "질문하기",
+   "sideQuestion.commandDescription": "작업을 중단하지 않고 별도로 질문하기",
+ 
++  "settings.customThemes.title": "사용자 테마",
++  "settings.customThemes.description": "테마 팩(.zip)을 가져옵니다. 테마는 색상과 배경만 바꾸며 세션, 권한, 설정은 건드리지 않습니다.",
++  "settings.customThemes.import": "테마 팩 가져오기…",
++  "settings.customThemes.importDialogTitle": "테마 팩 선택",
++  "settings.customThemes.importFilter": "테마 팩",
++  "settings.customThemes.empty": "아직 가져온 테마가 없습니다. 가져온 테마는 여기에 표시되며 언제든 기본 테마로 돌아갈 수 있습니다.",
++  "settings.customThemes.use": "사용",
++  "settings.customThemes.inUse": "사용 중",
++  "settings.customThemes.remove": "삭제",
++  "settings.customThemes.useBuiltin": "기본 테마로 돌아가기",
++  "settings.customThemes.openFolder": "테마 폴더 열기",
++  "settings.customThemes.byAuthor": "만든 사람: {author}",
++  "settings.customThemes.hasBackground": "배경 이미지 포함",
++  "settings.customThemes.imported": "\"{name}\" 테마를 가져와 적용했습니다",
++  "settings.customThemes.removed": "\"{name}\" 테마를 삭제했습니다",
++  "settings.customThemes.followsGround": "각 테마에는 라이트와 다크 버전이 있으며 위에서 고른 모양을 따릅니다.",
++  "settings.customThemes.error.notAFile": "이 파일을 읽을 수 없습니다.",
++  "settings.customThemes.error.tooLarge": "테마 팩이 32MB를 넘습니다.",
++  "settings.customThemes.error.notAZip": ".zip 테마 팩이 아닙니다.",
++  "settings.customThemes.error.unsafe": "안전하지 않거나 너무 큰 파일이 있어 가져오지 않았습니다.",
++  "settings.customThemes.error.missingTheme": "theme.json이 없습니다.",
++  "settings.customThemes.error.invalidTheme": "theme.json이 잘못되었거나 지원하지 않는 버전입니다.",
++  "settings.customThemes.error.checksum": "파일이 매니페스트와 맞지 않습니다. 변경되었을 수 있습니다.",
++  "settings.customThemes.error.background": "배경 이미지가 없거나 너무 크거나 손상되었습니다.",
++  "settings.customThemes.error.folder": "테마 폴더를 사용할 수 없습니다.",
++  "settings.customThemes.error.notFound": "이 테마는 더 이상 설치되어 있지 않습니다.",
++  "settings.customThemes.error.unknown": "문제가 발생했습니다. 다시 시도해 주세요.",
+   "settings.chatAppearance.title": "채팅 모양",
+   "settings.chatAppearance.description": "UI 확대와 별도로 채팅 글자를 조정합니다. 변경 사항은 즉시 적용되며 이 기기에 저장됩니다.",
+   "settings.chatAppearance.reset": "채팅 모양 초기화",
+diff --git a/desktop/src/i18n/locales/zh-TW.ts b/desktop/src/i18n/locales/zh-TW.ts
+index 5d975c88..5fe8c944 100644
+--- a/desktop/src/i18n/locales/zh-TW.ts
++++ b/desktop/src/i18n/locales/zh-TW.ts
+@@ -82,6 +82,33 @@ export const zh: Record<TranslationKey, string> = {
+   "sideQuestion.send": "提問",
+   "sideQuestion.commandDescription": "不中斷主任務，單獨提問",
+ 
++  "settings.customThemes.title": "自訂主題",
++  "settings.customThemes.description": "匯入主題包（.zip）。主題只改顏色和背景，不碰工作階段、權限和設定。",
++  "settings.customThemes.import": "匯入主題包…",
++  "settings.customThemes.importDialogTitle": "選擇一個主題包",
++  "settings.customThemes.importFilter": "主題包",
++  "settings.customThemes.empty": "還沒有匯入主題。匯入後會出現在這裡，隨時可以換回內建主題。",
++  "settings.customThemes.use": "使用",
++  "settings.customThemes.inUse": "使用中",
++  "settings.customThemes.remove": "刪除",
++  "settings.customThemes.useBuiltin": "換回內建主題",
++  "settings.customThemes.openFolder": "開啟主題資料夾",
++  "settings.customThemes.byAuthor": "作者：{author}",
++  "settings.customThemes.hasBackground": "含背景圖",
++  "settings.customThemes.imported": "已匯入並啟用「{name}」",
++  "settings.customThemes.removed": "已刪除「{name}」",
++  "settings.customThemes.followsGround": "每個主題都有淺色和深色兩版，跟隨上面選的明暗。",
++  "settings.customThemes.error.notAFile": "無法讀取這個檔案。",
++  "settings.customThemes.error.tooLarge": "主題包超過 32 MB。",
++  "settings.customThemes.error.notAZip": "這不是 .zip 主題包。",
++  "settings.customThemes.error.unsafe": "主題包裡有不安全或過大的檔案，沒有匯入。",
++  "settings.customThemes.error.missingTheme": "主題包裡沒有 theme.json。",
++  "settings.customThemes.error.invalidTheme": "theme.json 格式不對，或來自不支援的版本。",
++  "settings.customThemes.error.checksum": "主題包裡的檔案和清單對不上，可能被改動過。",
++  "settings.customThemes.error.background": "背景圖缺失、過大或已損壞。",
++  "settings.customThemes.error.folder": "主題資料夾無法使用。",
++  "settings.customThemes.error.notFound": "這個主題已經不在了。",
++  "settings.customThemes.error.unknown": "發生問題，請再試一次。",
+   "settings.chatAppearance.title": "聊天外觀",
+   "settings.chatAppearance.description": "獨立於介面縮放調整聊天文字。修改立即生效，並儲存在目前裝置。",
+   "settings.chatAppearance.reset": "還原聊天外觀預設值",
+diff --git a/desktop/src/i18n/locales/zh.ts b/desktop/src/i18n/locales/zh.ts
+index b53e186c..e871eba2 100644
+--- a/desktop/src/i18n/locales/zh.ts
++++ b/desktop/src/i18n/locales/zh.ts
+@@ -82,6 +82,33 @@ export const zh: Record<TranslationKey, string> = {
+   "sideQuestion.send": "提问",
+   "sideQuestion.commandDescription": "不打断主任务，单独提问",
+ 
++  "settings.customThemes.title": "自定义主题",
++  "settings.customThemes.description": "导入主题包（.zip）。主题只改颜色和背景，不碰会话、权限和设置。",
++  "settings.customThemes.import": "导入主题包…",
++  "settings.customThemes.importDialogTitle": "选择一个主题包",
++  "settings.customThemes.importFilter": "主题包",
++  "settings.customThemes.empty": "还没有导入主题。导入后会出现在这里，随时可以换回内置主题。",
++  "settings.customThemes.use": "使用",
++  "settings.customThemes.inUse": "使用中",
++  "settings.customThemes.remove": "删除",
++  "settings.customThemes.useBuiltin": "换回内置主题",
++  "settings.customThemes.openFolder": "打开主题文件夹",
++  "settings.customThemes.byAuthor": "作者：{author}",
++  "settings.customThemes.hasBackground": "含背景图",
++  "settings.customThemes.imported": "已导入并启用「{name}」",
++  "settings.customThemes.removed": "已删除「{name}」",
++  "settings.customThemes.followsGround": "每个主题都有浅色和深色两版，跟随上面选的明暗。",
++  "settings.customThemes.error.notAFile": "读不了这个文件。",
++  "settings.customThemes.error.tooLarge": "主题包超过 32 MB。",
++  "settings.customThemes.error.notAZip": "这不是 .zip 主题包。",
++  "settings.customThemes.error.unsafe": "主题包里有不安全或过大的文件，没有导入。",
++  "settings.customThemes.error.missingTheme": "主题包里没有 theme.json。",
++  "settings.customThemes.error.invalidTheme": "theme.json 格式不对，或来自不支持的版本。",
++  "settings.customThemes.error.checksum": "主题包里的文件和清单对不上，可能被改动过。",
++  "settings.customThemes.error.background": "背景图缺失、过大或已损坏。",
++  "settings.customThemes.error.folder": "主题文件夹不可用。",
++  "settings.customThemes.error.notFound": "这个主题已经不在了。",
++  "settings.customThemes.error.unknown": "出了点问题，请再试一次。",
+   "settings.chatAppearance.title": "聊天外观",
+   "settings.chatAppearance.description": "独立于界面缩放调整聊天文字。修改立即生效，并保存在当前设备。",
+   "settings.chatAppearance.reset": "恢复聊天外观默认值",
+diff --git a/desktop/src/lib/customThemes/contract.test.ts b/desktop/src/lib/customThemes/contract.test.ts
+new file mode 100644
+index 00000000..700f62bf
+--- /dev/null
++++ b/desktop/src/lib/customThemes/contract.test.ts
+@@ -0,0 +1,81 @@
++import { readFileSync } from 'node:fs'
++import { join } from 'node:path'
++import { describe, expect, it } from 'vitest'
++import {
++  CUSTOM_THEME_TOKENS,
++  buildCustomThemeCss,
++  normalizeCustomThemeValue,
++  parseCustomThemeJson,
++  type CustomThemeTokens,
++} from './contract'
++
++const tokens = (overrides: CustomThemeTokens = {}): CustomThemeTokens => ({
++  bg: '#FFFFFF', s0: '#F7F7F6', s1: '#F1F0EE', s2: '#F5F5F3', bd: '#E9E8E5', bd2: '#D9D7D3', 'bd-strong': '#8C8984',
++  t1: '#1F1E1C', t2: '#55524D', t3: '#6F6B65', ac: '#A24A2E', ac2: '#8C3F26', 'on-ac': '#FFFFFF', 'bg-rgb': '255, 255, 255',
++  ...overrides,
++})
++
++describe('custom theme contract', () => {
++  it('lists exactly the --cc-* tokens every built-in palette defines', () => {
++    // Read straight from the stylesheet: when a release adds or renames a token, this fails first.
++    // Vitest runs with `desktop/` as the root (see vitest.config.ts), like theme/tokenUsage.test.ts.
++    const css = readFileSync(join(process.cwd(), 'src/theme/globals.css'), 'utf8')
++    const block = /\[data-theme="paper"\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
++    const names = [...block.matchAll(/--cc-([a-z0-9-]+)\s*:/g)].map(m => m[1]).sort()
++    expect([...CUSTOM_THEME_TOKENS].sort()).toEqual(names)
++  })
++
++  it('accepts only the value shapes globals.css itself uses', () => {
++    expect(normalizeCustomThemeValue('bg', '#a24a2e')).toBe('#A24A2E')
++    expect(normalizeCustomThemeValue('bg-rgb', '255,255, 255')).toBe('255, 255, 255')
++    expect(normalizeCustomThemeValue('shadow-card', '0 1px 2px rgba(28, 25, 23, 0.05), 0 6px 20px rgba(28, 25, 23, .06)')).not.toBeNull()
++    for (const bad of [
++      'red', '#FFF', '#FFFFFF80', 'var(--cc-ac)', '#FFFFFF; } body { display: none', 'expression(alert(1))',
++      'url(https://example.com/x)', '#FFFFFF !important', '',
++    ]) expect(normalizeCustomThemeValue('bg', bad)).toBeNull()
++    expect(normalizeCustomThemeValue('bg-rgb', '256, 0, 0')).toBeNull()
++    expect(normalizeCustomThemeValue('shadow-card', '0 1px 2px url(x)')).toBeNull()
++    expect(normalizeCustomThemeValue('shadow-card', '0 1px 2px rgba(0, 0, 0, 0.1); } * { color: red')).toBeNull()
++  })
++
++  it('reads the cc-haha-skin studio export and refuses unknown formats', () => {
++    const studio = {
++      $format: 'cc-haha-skin/theme@1',
++      variants: { light: Object.fromEntries(Object.entries(tokens()).map(([k, v]) => [`--cc-${k}`, v])), dark: tokens() },
++      background: { file: 'background.webp', focus: { x: 0.2, y: 0.9 }, blur: 99, surfaceAlpha: { light: { col: 0.1, side: 0.8 }, dark: { col: 0.95, side: 0.9 } } },
++    }
++    const parsed = parseCustomThemeJson(studio)
++    expect(parsed.ok).toBe(true)
++    if (!parsed.ok) return
++    expect(parsed.variants.light.ac).toBe('#A24A2E')
++    expect(parsed.background).toMatchObject({ mimeType: 'image/webp', focusX: 0.2, focusY: 0.9, blur: 24 })
++    // Surfaces never go thinner than the floor, whatever the pack asks.
++    expect(parsed.background?.alpha.light.main).toBe(0.5)
++    expect(parseCustomThemeJson({ ...studio, $format: 'other@1' }).ok).toBe(false)
++    expect(parseCustomThemeJson({ ...studio, $format: 'haha-skin/theme@1' }).ok).toBe(true)
++    expect(parseCustomThemeJson({ ...studio, background: { file: '../x.png' } }).ok).toBe(false)
++    expect(parseCustomThemeJson({ ...studio, variants: { light: { bg: '#FFFFFF' }, dark: tokens() } }).ok).toBe(false)
++  })
++
++  it('builds a stylesheet that layers the pack over the active light or dark ground', () => {
++    const css = buildCustomThemeCss({ variants: { light: tokens(), dark: tokens({ bg: '#201D17' }) }, background: null })
++    expect(css).toContain(':root[data-custom-theme]:not([data-theme="dark"]):not([data-theme="ink-blue"])')
++    expect(css).toContain(':root[data-custom-theme]:is([data-theme="dark"], [data-theme="ink-blue"])')
++    expect(css).toContain('--cc-bg: #201D17;')
++    expect(css).not.toContain('--cc-custom-wall')
++  })
++
++  it('re-checks every value it writes and only accepts a real image data URL', () => {
++    const hostile = { variants: { light: tokens({ t1: '#000; } * { display:none' as string }), dark: tokens() }, background: {
++      file: 'background.png', mimeType: 'image/png' as const, focusX: 0.5, focusY: 0.5, blur: 4,
++      alpha: { light: { main: 0.86, sidebar: 0.8 }, dark: { main: 0.9, sidebar: 0.85 } },
++    } }
++    const withBg = buildCustomThemeCss(hostile, 'data:image/png;base64,iVBORw0KGgo=')
++    expect(withBg).not.toContain('display:none')
++    expect(withBg).toContain('--cc-custom-wall: url("data:image/png;base64,iVBORw0KGgo=");')
++    expect(withBg).toContain('--color-background: rgba(var(--cc-bg-rgb), 0.86);')
++    expect(withBg).toContain('--color-surface: rgba(var(--cc-bg-rgb), 0.86);')
++    expect(buildCustomThemeCss(hostile, 'data:image/png;base64,abc"); } * { x: y')).not.toContain('--cc-custom-wall')
++    expect(buildCustomThemeCss(hostile, 'https://example.com/a.png')).not.toContain('example.com')
++  })
++})
+diff --git a/desktop/src/lib/customThemes/contract.ts b/desktop/src/lib/customThemes/contract.ts
+new file mode 100644
+index 00000000..74d951c2
+--- /dev/null
++++ b/desktop/src/lib/customThemes/contract.ts
+@@ -0,0 +1,272 @@
++/**
++ * Custom theme packs: what a pack may carry and how each value is checked.
++ *
++ * Shared by the main process (which validates and stores packs) and the
++ * renderer (which applies them), so the two can never disagree about what a
++ * pack means. A pack can only re-colour the app: it gives values for the same
++ * `--cc-*` source tokens the six built-in palettes define in
++ * theme/globals.css, plus an optional background picture. It carries no
++ * selectors, no free-form CSS, no URLs and no script — every value is matched
++ * against a narrow pattern, so nothing a pack says can break out of a
++ * declaration.
++ *
++ * Why tokens and nothing else: the 2026-10 Porcelain redesign touched ~300
++ * files, yet not one `--cc-*` name changed. The token layer is the part of the
++ * app a theme can rely on across releases; class names and DOM shape are not.
++ */
++
++export const CUSTOM_THEME_FORMAT = 'cc-haha-skin/theme@1'
++/** Packs exported before the format was renamed; read the same way. */
++const LEGACY_THEME_FORMATS: readonly string[] = ['haha-skin/theme@1']
++
++/** The `--cc-*` source tokens, without the prefix — the full set every built-in palette defines. */
++export const CUSTOM_THEME_TOKENS = [
++  'bg', 's0', 's1', 's2', 'bd', 'bd2', 'bd-strong', 'tab-edge', 'tab-sep', 't1', 't2', 't3',
++  'ac', 'ac2', 'ac-soft', 'ac-soft-hover', 'ac-border', 'ac-ink', 'on-ac',
++  'ok', 'ok-soft', 'ok-ink', 'wn', 'wn-soft', 'wn-ink',
++  'er', 'er-soft', 'er-soft-hover', 'er-ink', 'info', 'info-soft', 'info-ink',
++  'teal', 'teal-soft', 'teal-border', 'teal-icon',
++  'diff-add', 'diff-add-gutter', 'diff-add-word', 'diff-del', 'diff-del-gutter', 'diff-del-word',
++  'diff-mark', 'diff-mark-gutter', 'code',
++  'heat-0', 'heat-1', 'heat-2', 'heat-3', 'heat-4',
++  'shadow-card', 'shadow-composer', 'shadow-overlay',
++  'bg-rgb', 's1-rgb', 't1-rgb', 't2-rgb', 'bd2-rgb', 'ac-rgb', 'er-rgb', 'scrim-rgb',
++] as const
++
++export type CustomThemeToken = (typeof CUSTOM_THEME_TOKENS)[number]
++export type CustomThemeVariant = 'light' | 'dark'
++export type CustomThemeTokens = Partial<Record<CustomThemeToken, string>>
++
++/** A variant with fewer real colours than this is not a theme, just noise. */
++export const CUSTOM_THEME_MIN_TOKENS_PER_VARIANT = 12
++
++export const CUSTOM_THEME_BACKGROUND_TYPES = {
++  png: 'image/png',
++  webp: 'image/webp',
++  jpg: 'image/jpeg',
++  jpeg: 'image/jpeg',
++} as const
++export type CustomThemeBackgroundMime = (typeof CUSTOM_THEME_BACKGROUND_TYPES)[keyof typeof CUSTOM_THEME_BACKGROUND_TYPES]
++
++/** How opaque the app's two big surfaces stay over the picture. */
++export type CustomThemeSurfaceAlpha = { main: number; sidebar: number }
++
++export type CustomThemeBackground = {
++  file: string
++  mimeType: CustomThemeBackgroundMime
++  /** Which point of the picture sits at the window's centre, 0–1 each way. */
++  focusX: number
++  focusY: number
++  /** Softening applied to the picture, in CSS pixels. */
++  blur: number
++  alpha: Record<CustomThemeVariant, CustomThemeSurfaceAlpha>
++}
++
++export type CustomThemeDefinition = {
++  id: string
++  name: string
++  author: string | null
++  license: string | null
++  version: string
++  variants: Record<CustomThemeVariant, CustomThemeTokens>
++  background: CustomThemeBackground | null
++}
++
++/** Surfaces never go thinner than this, whatever a pack asks: text has to stay on something. */
++export const CUSTOM_THEME_MIN_SURFACE_ALPHA = 0.5
++export const CUSTOM_THEME_MAX_BLUR = 24
++
++const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
++const RGB_TRIPLET = /^(\d{1,3}), ?(\d{1,3}), ?(\d{1,3})$/
++const SHADOW_LAYER = /^0 (\d{1,2})px (\d{1,2})px rgba\((\d{1,3}), (\d{1,3}), (\d{1,3}), (0|1|0?\.\d{1,3}|1\.0{1,3})\)$/
++const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,63}$/
++const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/
++const VERSION_PATTERN = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
++
++const isRecord = (value: unknown): value is Record<string, unknown> =>
++  typeof value === 'object' && value !== null && !Array.isArray(value)
++
++const byteOk = (value: string) => Number(value) <= 255
++
++/**
++ * The value a token may take, normalised, or `null` when it is not one. Colour
++ * tokens take `#RRGGBB`; `*-rgb` tokens take `r, g, b`; shadows take one to
++ * three `0 Npx Npx rgba(…)` layers — exactly the shapes globals.css uses.
++ */
++export function normalizeCustomThemeValue(token: CustomThemeToken, raw: unknown): string | null {
++  if (typeof raw !== 'string' || raw.length > 200) return null
++  const value = raw.trim()
++  if (token.endsWith('-rgb')) {
++    const m = RGB_TRIPLET.exec(value)
++    if (!m || !byteOk(m[1]) || !byteOk(m[2]) || !byteOk(m[3])) return null
++    return `${Number(m[1])}, ${Number(m[2])}, ${Number(m[3])}`
++  }
++  if (token.startsWith('shadow-')) {
++    const layers = value.split(/,\s*(?=0 \d)/)
++    if (layers.length < 1 || layers.length > 3) return null
++    for (const layer of layers) {
++      const m = SHADOW_LAYER.exec(layer.trim())
++      if (!m || !byteOk(m[3]) || !byteOk(m[4]) || !byteOk(m[5])) return null
++    }
++    return layers.map(layer => layer.trim()).join(', ')
++  }
++  return HEX_COLOR.test(value) ? value.toUpperCase() : null
++}
++
++const TOKEN_SET = new Set<string>(CUSTOM_THEME_TOKENS)
++
++/** Keep only known tokens with valid values. Accepts names with or without the `--cc-` prefix. */
++export function normalizeCustomThemeTokens(raw: unknown): { tokens: CustomThemeTokens; rejected: string[] } {
++  const tokens: CustomThemeTokens = {}
++  const rejected: string[] = []
++  if (!isRecord(raw)) return { tokens, rejected }
++  for (const [key, value] of Object.entries(raw)) {
++    const name = key.startsWith('--cc-') ? key.slice(5) : key
++    if (!TOKEN_SET.has(name)) { rejected.push(key); continue }
++    const normalized = normalizeCustomThemeValue(name as CustomThemeToken, value)
++    if (normalized === null) { rejected.push(key); continue }
++    tokens[name as CustomThemeToken] = normalized
++  }
++  return { tokens, rejected }
++}
++
++export function isCustomThemeId(value: unknown): value is string {
++  return typeof value === 'string' && ID_PATTERN.test(value)
++}
++
++export function sanitizeCustomThemeText(value: unknown, maxLength: number): string | null {
++  if (typeof value !== 'string') return null
++  const text = value.trim()
++  if (!text || text.length > maxLength || CONTROL_CHARACTERS.test(text)) return null
++  return text
++}
++
++function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
++  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
++}
++
++function surfaceAlpha(raw: unknown): CustomThemeSurfaceAlpha {
++  const record = isRecord(raw) ? raw : {}
++  // The studio writes {col, side, …}; a stored pack writes {main, sidebar}.
++  const main = clampNumber(record.main ?? record.col, CUSTOM_THEME_MIN_SURFACE_ALPHA, 1, 0.9)
++  const sidebar = clampNumber(record.sidebar ?? record.side, CUSTOM_THEME_MIN_SURFACE_ALPHA, 1, main)
++  return { main, sidebar }
++}
++
++export type CustomThemeParseResult =
++  | { ok: true; variants: Record<CustomThemeVariant, CustomThemeTokens>; background: CustomThemeBackground | null; rejected: string[] }
++  | { ok: false; reason: string }
++
++/**
++ * Read a theme.json — the shape the cc-haha-skin studio exports, or the
++ * normalised shape this app stores — into checked parts. Unknown tokens are
++ * dropped and reported, never applied.
++ */
++export function parseCustomThemeJson(raw: unknown): CustomThemeParseResult {
++  if (!isRecord(raw)) return { ok: false, reason: 'theme.json is not an object' }
++  const format = raw.$format ?? raw.format
++  if (format !== CUSTOM_THEME_FORMAT && !LEGACY_THEME_FORMATS.includes(String(format))) {
++    return { ok: false, reason: `Unsupported theme format: ${String(format).slice(0, 40)}` }
++  }
++  if (!isRecord(raw.variants)) return { ok: false, reason: 'theme.json has no variants' }
++
++  const rejected: string[] = []
++  const variants = {} as Record<CustomThemeVariant, CustomThemeTokens>
++  for (const variant of ['light', 'dark'] as const) {
++    const source = raw.variants[variant]
++    const { tokens, rejected: dropped } = normalizeCustomThemeTokens(isRecord(source) && isRecord(source.tokens) ? source.tokens : source)
++    rejected.push(...dropped.map(key => `${variant}:${key}`))
++    if (Object.keys(tokens).length < CUSTOM_THEME_MIN_TOKENS_PER_VARIANT) {
++      return { ok: false, reason: `The ${variant} variant has too few valid colours` }
++    }
++    variants[variant] = tokens
++  }
++
++  let background: CustomThemeBackground | null = null
++  if (raw.background !== null && raw.background !== undefined) {
++    if (!isRecord(raw.background)) return { ok: false, reason: 'background is not an object' }
++    const bg = raw.background
++    const file = typeof bg.file === 'string' ? bg.file : ''
++    const ext = /^background\.(png|webp|jpe?g)$/.exec(file)?.[1] as keyof typeof CUSTOM_THEME_BACKGROUND_TYPES | undefined
++    if (!ext) return { ok: false, reason: 'background.file must be background.png, .webp or .jpg' }
++    const focus = isRecord(bg.focus) ? bg.focus : {}
++    const alphaSource = isRecord(bg.alpha) ? bg.alpha : isRecord(bg.surfaceAlpha) ? bg.surfaceAlpha : {}
++    background = {
++      file,
++      mimeType: CUSTOM_THEME_BACKGROUND_TYPES[ext],
++      focusX: clampNumber(bg.focusX ?? focus.x, 0, 1, 0.5),
++      focusY: clampNumber(bg.focusY ?? focus.y, 0, 1, 0.5),
++      blur: clampNumber(bg.blur, 0, CUSTOM_THEME_MAX_BLUR, 0),
++      alpha: { light: surfaceAlpha(alphaSource.light), dark: surfaceAlpha(alphaSource.dark) },
++    }
++  }
++  return { ok: true, variants, background, rejected }
++}
++
++export function parseCustomThemeVersion(value: unknown): string {
++  return typeof value === 'string' && VERSION_PATTERN.test(value) ? value : '1.0.0'
++}
++
++/* ── Applying a theme ──────────────────────────────────────────────── */
++
++const DARK_GROUNDS = '[data-theme="dark"], [data-theme="ink-blue"]'
++
++function declarations(tokens: CustomThemeTokens, indent = '  '): string {
++  return CUSTOM_THEME_TOKENS
++    .filter(token => tokens[token] !== undefined)
++    // Re-checked here as well: the renderer never trusts what it was handed.
++    .map(token => [token, normalizeCustomThemeValue(token, tokens[token])] as const)
++    .filter((entry): entry is readonly [CustomThemeToken, string] => entry[1] !== null)
++    .map(([token, value]) => `${indent}--cc-${token}: ${value};`)
++    .join('\n')
++}
++
++function rgbOf(hex: string | undefined): string | null {
++  if (!hex || !HEX_COLOR.test(hex)) return null
++  const n = Number.parseInt(hex.slice(1), 16)
++  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`
++}
++
++const DATA_URL = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/
++
++/**
++ * The stylesheet that applies a theme. It sits on top of whichever built-in
++ * palette is active: a light ground gets the pack's light variant, a dark
++ * ground its dark one, so "follow the system" keeps working untouched. The
++ * selectors outrank the built-in `[data-theme="…"]` blocks by specificity, not
++ * by source order, so where the style element lands does not matter.
++ */
++export function buildCustomThemeCss(theme: Pick<CustomThemeDefinition, 'variants' | 'background'>, backgroundDataUrl?: string | null): string {
++  const light = `:root[data-custom-theme]:not([data-theme="dark"]):not([data-theme="ink-blue"])`
++  const dark = `:root[data-custom-theme]:is(${DARK_GROUNDS})`
++  const parts = [
++    `${light} {\n${declarations(theme.variants.light)}\n}`,
++    `${dark} {\n${declarations(theme.variants.dark)}\n}`,
++  ]
++  const bg = theme.background
++  if (bg && backgroundDataUrl && DATA_URL.test(backgroundDataUrl)) {
++    // Values only. Which surfaces let the picture through is decided by the
++    // app's own rules in theme/globals.css (`[data-custom-theme-bg]`).
++    const blur = Math.min(CUSTOM_THEME_MAX_BLUR, Math.max(0, bg.blur))
++    parts.push(`:root[data-custom-theme-bg] {
++  --cc-custom-wall: url("${backgroundDataUrl}");
++  --cc-custom-wall-x: ${(bg.focusX * 100).toFixed(1)}%;
++  --cc-custom-wall-y: ${(bg.focusY * 100).toFixed(1)}%;
++  --cc-custom-wall-blur: ${blur}px;
++}`)
++    for (const variant of ['light', 'dark'] as const) {
++      const selector = variant === 'light'
++        ? `:root[data-custom-theme-bg]:not([data-theme="dark"]):not([data-theme="ink-blue"])`
++        : `:root[data-custom-theme-bg]:is(${DARK_GROUNDS})`
++      const a = bg.alpha[variant]
++      const main = Math.max(CUSTOM_THEME_MIN_SURFACE_ALPHA, Math.min(1, a.main))
++      const side = Math.max(CUSTOM_THEME_MIN_SURFACE_ALPHA, Math.min(1, a.sidebar))
++      const s0 = rgbOf(theme.variants[variant].s0)
++      parts.push(`${selector} {
++  --color-background: rgba(var(--cc-bg-rgb), ${main});
++  --color-surface: rgba(var(--cc-bg-rgb), ${main});
++${s0 ? `  --color-surface-sidebar: rgba(${s0}, ${side});\n` : ''}}`)
++    }
++  }
++  return parts.join('\n\n') + '\n'
++}
+diff --git a/desktop/src/lib/desktopHost/browserHost.ts b/desktop/src/lib/desktopHost/browserHost.ts
+index 0fc3f6b2..e31cf29a 100644
+--- a/desktop/src/lib/desktopHost/browserHost.ts
++++ b/desktop/src/lib/desktopHost/browserHost.ts
+@@ -174,6 +174,24 @@ export const browserHost: DesktopHost = {
+       return noopUnlisten
+     },
+   },
++  themes: {
++    async list() {
++      // The browser and H5 shells have no theme folder; an empty list keeps settings rendering.
++      return { themes: [], errors: [] }
++    },
++    async importFromDialog() {
++      unsupported('Importing theme packs')
++    },
++    async read() {
++      return { errorCode: 'not-found' }
++    },
++    async remove() {
++      unsupported('Removing theme packs')
++    },
++    async openFolder() {
++      unsupported('Opening the themes folder')
++    },
++  },
+   dialogs: {
+     async open() {
+       unsupported('Native file dialogs')
+diff --git a/desktop/src/lib/desktopHost/electronHost.ts b/desktop/src/lib/desktopHost/electronHost.ts
+index fa15ead3..f5bd133a 100644
+--- a/desktop/src/lib/desktopHost/electronHost.ts
++++ b/desktop/src/lib/desktopHost/electronHost.ts
+@@ -142,6 +142,13 @@ export function createElectronHost(bridge: ElectronHostBridge): DesktopHost {
+       onPanelPlacementChanged: handler =>
+         subscribe(ELECTRON_EVENT_CHANNELS.petPanelPlacementChanged, handler),
+     },
++    themes: {
++      list: () => invoke(ELECTRON_IPC_CHANNELS.themesList),
++      importFromDialog: input => invoke(ELECTRON_IPC_CHANNELS.themesImport, input),
++      read: id => invoke(ELECTRON_IPC_CHANNELS.themesRead, { id }),
++      remove: id => invoke(ELECTRON_IPC_CHANNELS.themesRemove, { id }),
++      openFolder: () => invoke(ELECTRON_IPC_CHANNELS.themesOpenFolder),
++    },
+     dialogs: {
+       open: options => invoke(ELECTRON_IPC_CHANNELS.dialogOpen, options),
+       save: options => invoke(ELECTRON_IPC_CHANNELS.dialogSave, options),
+diff --git a/desktop/src/lib/desktopHost/types.ts b/desktop/src/lib/desktopHost/types.ts
+index a1394186..fb77ccd7 100644
+--- a/desktop/src/lib/desktopHost/types.ts
++++ b/desktop/src/lib/desktopHost/types.ts
+@@ -3,6 +3,7 @@ import type {
+   AppModeConfig as SettingsAppModeConfig,
+ } from '../../types/settings'
+ import type { Locale } from '../../i18n/locale'
++import type { CustomThemeDefinition, CustomThemeTokens } from '../customThemes/contract'
+ 
+ // Version 2 adds remote provider management and selected General settings.
+ export const PUBLIC_ACCESS_CONSENT_VERSION = 2
+@@ -317,6 +318,32 @@ export type DesktopPetCreateResult =
+   | { id: string }
+   | { errorCode: string }
+ 
++export type DesktopCustomThemeSummary = {
++  id: string
++  name: string
++  author: string | null
++  license: string | null
++  version: string
++  variants: { light: CustomThemeTokens; dark: CustomThemeTokens }
++  hasBackground: boolean
++}
++
++export type DesktopCustomThemeListResult = {
++  themes: DesktopCustomThemeSummary[]
++  errors: Array<{ entry?: string; code: string; message: string }>
++}
++
++export type DesktopCustomThemeImportInput = {
++  dialogTitle?: string
++  dialogFilterName?: string
++}
++
++export type DesktopCustomThemeImportResult = { id: string } | { errorCode: string }
++
++export type DesktopCustomThemeReadResult =
++  | { theme: CustomThemeDefinition; backgroundDataUrl: string | null }
++  | { errorCode: string }
++
+ export type DesktopPetSheetPickInput = {
+   dialogTitle?: string
+   dialogFilterName?: string
+@@ -467,6 +494,13 @@ export type DesktopHost = {
+       handler: (placement: DesktopPetPanelPlacement) => void,
+     ): Promise<DesktopHostUnlisten>
+   }
++  themes: {
++    list(): Promise<DesktopCustomThemeListResult>
++    importFromDialog(input?: DesktopCustomThemeImportInput): Promise<DesktopCustomThemeImportResult | null>
++    read(id: string): Promise<DesktopCustomThemeReadResult>
++    remove(id: string): Promise<{ ok: true } | { errorCode: string }>
++    openFolder(): Promise<void>
++  }
+   dialogs: {
+     open(options?: DialogOpenOptions): Promise<string | string[] | null>
+     save(options?: DialogSaveOptions): Promise<string | null>
+diff --git a/desktop/src/main.tsx b/desktop/src/main.tsx
+index 9a08bf00..b0d44095 100644
+--- a/desktop/src/main.tsx
++++ b/desktop/src/main.tsx
+@@ -9,6 +9,7 @@ import { initWorkspacePersistence } from './lib/workspace/persistenceBridge'
+ import { getDesktopHost } from './lib/desktopHost'
+ import { initializeLocale } from './i18n/locale'
+ import { initializeChatAppearance } from './stores/chatAppearanceStore'
++import { restoreCustomThemeFromCache, syncCustomTheme } from './features/customThemes/customThemeRuntime'
+ 
+ declare global {
+   interface Window {
+@@ -65,6 +66,12 @@ export async function bootstrapDesktopApp(
+     await initializeLocale(getDesktopHost().app)
+     const [{ App }, { ErrorBoundary }, { installClientDiagnosticsCapture }, { initializeTheme }] = await loadModules()
+     initializeTheme()
++    // An imported theme pack lays its colours over the built-in palette. The pet
++    // window stays transparent, so it never takes one.
++    if (!isPetWindowLocation()) {
++      restoreCustomThemeFromCache()
++      void syncCustomTheme(getDesktopHost())
++    }
+     installClientDiagnosticsCapture()
+ 
+     if (!root) {
+diff --git a/desktop/src/pages/settings/GeneralSettings.tsx b/desktop/src/pages/settings/GeneralSettings.tsx
+index ef396c04..839760bb 100644
+--- a/desktop/src/pages/settings/GeneralSettings.tsx
++++ b/desktop/src/pages/settings/GeneralSettings.tsx
+@@ -45,6 +45,7 @@ import { isTouchH5Document } from '../../lib/touchH5'
+ import { MODEL_REASONING_EFFORTS } from '../../../../src/shared/modelReasoning'
+ import { AUTO_QUESTION_TIMEOUT_OPTIONS } from '../../../../src/shared/autoQuestionSettings'
+ import { ChatAppearanceSettings } from './ChatAppearanceSettings'
++import { CustomThemeSettings } from '@/features/customThemes/CustomThemeSettings'
+ import { DataMigrationSettings } from './DataMigrationSettings'
+ import { TabBehaviorSettings } from './TabBehaviorSettings'
+ 
+@@ -954,6 +955,8 @@ export function GeneralSettings() {
+         </SettingsGroup>
+       </SettingsSection>
+ 
++      <CustomThemeSettings />
++
+       <ChatAppearanceSettings />
+ 
+       {uiZoomSection}
+diff --git a/desktop/src/theme/globals.css b/desktop/src/theme/globals.css
+index b49288dc..68e438f8 100644
+--- a/desktop/src/theme/globals.css
++++ b/desktop/src/theme/globals.css
+@@ -1367,6 +1367,14 @@
+   --color-sidebar-item-active-border: var(--cc-bd);
+   --sidebar-panel-bg-image: none;
+ 
++  /* Background picture of an imported theme pack (features/customThemes).
++     The pack only supplies these values; the rules that decide where the
++     picture shows through live below, with the base styles. */
++  --cc-custom-wall: none;
++  --cc-custom-wall-x: 50%;
++  --cc-custom-wall-y: 50%;
++  --cc-custom-wall-blur: 0px;
++
+   /* Activity heatmap */
+   --color-activity-heat-0: var(--cc-heat-0);
+   --color-activity-heat-1: var(--cc-heat-1);
+@@ -1604,6 +1612,32 @@ html, body, #root {
+   -moz-osx-font-smoothing: grayscale;
+ }
+ 
++/* An imported theme pack with a background picture. The window itself stays
++   solid; the picture sits behind the app in one fixed layer; the shell lets it
++   through, and the pack's translucent --color-background / --color-surface /
++   --color-surface-sidebar decide how much. Popovers, cards and inputs keep
++   their own opaque tokens, so nothing that floats becomes see-through. */
++:root[data-custom-theme-bg],
++:root[data-custom-theme-bg] body {
++  background-color: var(--cc-bg);
++}
++:root[data-custom-theme-bg] body {
++  isolation: isolate;
++}
++:root[data-custom-theme-bg] body::before {
++  content: "";
++  position: fixed;
++  inset: calc(var(--cc-custom-wall-blur) * -2);
++  z-index: -1;
++  pointer-events: none;
++  background: var(--cc-custom-wall) var(--cc-custom-wall-x) var(--cc-custom-wall-y) / cover no-repeat;
++  filter: blur(var(--cc-custom-wall-blur));
++}
++:root[data-custom-theme-bg] #root,
++:root[data-custom-theme-bg] .app-shell {
++  background-color: transparent;
++}
++
+ /* Code reads as code: JetBrains Mono's ligatures turned `===` into a single
+    glyph inside diffs and inline code. */
+ code, kbd, pre, samp, .font-mono {

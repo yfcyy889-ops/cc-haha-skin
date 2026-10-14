@@ -1,0 +1,21 @@
+{
+  "name": "cc-haha-skin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Make, share and install themes for cc-haha.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yfcyy889-ops/cc-haha-skin.git"
+  },
+  "scripts": {
+    "test": "node --test --experimental-strip-types \"packages/engine/test/*.test.ts\"",
+    "build:studio": "node scripts/build-studio.mjs",
+    "studio": "node scripts/build-studio.mjs && node scripts/serve.mjs",
+    "typecheck": "npx --yes -p typescript@6.0.3 tsc -p tsconfig.json"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

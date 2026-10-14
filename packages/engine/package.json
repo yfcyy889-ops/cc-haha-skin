@@ -1,0 +1,17 @@
+{
+  "name": "@cc-haha-skin/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Theme engine for cc-haha: palette generation, readability rules, theme packs and the theme contract shared with cc-haha.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test --experimental-strip-types \"test/*.test.ts\""
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

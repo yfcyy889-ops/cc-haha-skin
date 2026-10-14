@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>cc-haha-skin 主题工坊</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one-screen studio — live cc-haha preview is the subject (left), a quiet control rail (right).
+   The shell stays near-monochrome so the theme being made is the only color on screen. */
+:root {
+  --paper: #F3F5F6;
+  --panel: #FFFFFF;
+  --well: #E8ECEE;
+  --ink: #111518;
+  --ink-2: #48525A;
+  --ink-3: #66717A;
+  --line: #DCE1E4;
+  --line-2: #C3CBD0;
+  --accent: #1C5961;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E1EDEE;
+  --good: #2A7148;
+  --bad: #B12636;
+  --warn: #8A540C;
+  --shadow: 0 1px 2px rgba(17, 21, 24, .06), 0 12px 32px rgba(17, 21, 24, .08);
+  --f-display: "Bricolage Grotesque", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --f-body: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0E1113; --panel: #161B1E; --well: #0A0D0F; --ink: #E7ECEE; --ink-2: #AAB4BA; --ink-3: #8E989F;
+    --line: #283035; --line-2: #3A444A; --accent: #7EC3CA; --accent-ink: #0E1113; --accent-soft: #1A2E31;
+    --good: #7CC79A; --bad: #F08A8A; --warn: #E0B25E; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0E1113; --panel: #161B1E; --well: #0A0D0F; --ink: #E7ECEE; --ink-2: #AAB4BA; --ink-3: #8E989F;
+  --line: #283035; --line-2: #3A444A; --accent: #7EC3CA; --accent-ink: #0E1113; --accent-soft: #1A2E31;
+  --good: #7CC79A; --bad: #F08A8A; --warn: #E0B25E; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--f-body); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* ── Top bar ─────────────────────────────────────────── */
+.top { display: flex; align-items: center; gap: 16px; padding-block: 10px; flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 8px; margin-right: auto; }
+.brand .mark { font: 700 21px/1 var(--f-display); letter-spacing: -.01em; }
+.brand .sub { font: 500 15px/1 var(--f-body); color: var(--ink-2); }
+.tag { font: 500 11px/1 var(--f-body); color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 99px; padding: 3px 7px; }
+.seg { display: inline-flex; background: var(--well); border-radius: 9px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: 7px; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.tools { display: flex; align-items: center; gap: 8px; }
+.iconbtn { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; color: var(--ink-2); }
+.iconbtn:disabled { opacity: .4; cursor: default; }
+.iconbtn svg { width: 16px; height: 16px; }
+.badge { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; white-space: nowrap; }
+.badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.badge[data-state="bad"] .dot { background: var(--bad); }
+.badge[data-state="bad"] { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+
+/* ── Workspace ───────────────────────────────────────── */
+.work { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 16px; min-height: 0; padding-bottom: 16px; }
+.stage-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.stage { position: relative; flex: 1 1 auto; min-height: 240px; border-radius: 14px; background: var(--well); display: grid; place-items: center; overflow: hidden; }
+.stage-inner { position: relative; }
+.stage .cc { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.drop-hint { position: absolute; inset: 10px; border: 2px dashed var(--accent); border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--paper) 70%, transparent); font-size: 16px; color: var(--ink); z-index: 3; }
+.stage-note { margin: 0; font-size: 12px; color: var(--ink-3); }
+
+.cands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cand { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 9px 11px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel); text-align: left; }
+.cand[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cand .sw { display: grid; grid-template-columns: repeat(2, 14px); grid-template-rows: repeat(2, 14px); border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+.cand b { display: block; font-weight: 600; font-size: 13px; }
+.cand small { display: block; color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Control rail ────────────────────────────────────── */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.ptabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+.ptabs button { border: 0; background: none; padding: 11px 0 10px; color: var(--ink-3); border-bottom: 2px solid transparent; font-size: 13.5px; }
+.ptabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.pbody { flex: 1 1 auto; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+.pfoot { border-top: 1px solid var(--line); padding: 9px 16px; font-size: 12px; color: var(--ink-3); display: flex; gap: 8px; align-items: center; }
+.pfoot .ok { color: var(--good); }
+.sec { display: flex; flex-direction: column; gap: 10px; }
+.sec h3 { margin: 0; font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.sec h3 .n { font: 500 12px/1 var(--f-mono); color: var(--ink-3); }
+.sec h3 .aside { margin-left: auto; font-weight: 400; color: var(--ink-3); font-size: 12px; }
+.hint { margin: 0; color: var(--ink-3); font-size: 12.5px; }
+.btn { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--panel); font-size: 13.5px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.wide { width: 100%; }
+.btn svg { width: 15px; height: 15px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.tpls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tpl { padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); overflow: hidden; text-align: left; }
+.tpl[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tpl span { display: block; aspect-ratio: 16 / 10; background-size: cover; background-position: center; }
+.tpl small { display: block; padding: 4px 7px 5px; font-size: 12px; color: var(--ink-2); }
+.dropzone { border: 1.5px dashed var(--line-2); border-radius: 11px; padding: 14px; display: flex; gap: 12px; align-items: center; }
+.dropzone p { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+
+.focus { position: relative; border-radius: 9px; overflow: hidden; background: var(--well); touch-action: none; user-select: none; }
+.focus img { display: block; width: 100%; height: auto; opacity: .55; pointer-events: none; }
+.focus .vp { position: absolute; border: 2px solid var(--accent); border-radius: 3px; cursor: grab; box-shadow: 0 0 0 999px rgba(0,0,0,.28); overflow: hidden; }
+.focus .vp:active { cursor: grabbing; }
+.focus .vp i { position: absolute; background: rgba(255,255,255,.28); border: 1px solid rgba(255,255,255,.65); }
+
+.field { display: grid; gap: 6px; }
+.field label, .field .lab { font-size: 12.5px; color: var(--ink-2); display: flex; justify-content: space-between; gap: 8px; }
+.field output { font: 12px var(--f-mono); color: var(--ink-3); }
+.ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-3); margin-top: -2px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+input[type="range"].hue { -webkit-appearance: none; appearance: none; height: 10px; border-radius: 99px;
+  background: linear-gradient(90deg, #d9534f, #d98a3d, #c9b33a, #6fb35a, #3fb3a4, #4a8fd9, #7c6cd9, #c25bb4, #d9534f); }
+input[type="range"].hue::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #333; }
+input[type="range"].hue::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #333; }
+input[type="text"], textarea, select { width: 100%; border: 1px solid var(--line-2); background: var(--panel); border-radius: 8px; padding: 7px 9px; font-size: 13.5px; }
+textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-all; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.swatch { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(0,0,0,.12); padding: 0; }
+.swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.swatch-custom { position: relative; width: 30px; height: 30px; border-radius: 8px; border: 1.5px dashed var(--line-2); display: grid; place-items: center; color: var(--ink-3); overflow: hidden; }
+.swatch-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.tokens { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.tok { display: grid; grid-template-columns: 22px minmax(0, 1fr) 84px 22px; gap: 8px; align-items: center; padding: 5px 8px; border-top: 1px solid var(--line); font: 12px var(--f-mono); }
+.tok:first-child { border-top: 0; }
+.tok .chip { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(0,0,0,.12); position: relative; overflow: hidden; }
+.tok .chip input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
+.tok .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tok.mod .nm::after { content: " ●"; color: var(--accent); }
+.tok input[type="text"] { padding: 3px 6px; font: 12px var(--f-mono); }
+.tok .rs { border: 0; background: none; color: var(--ink-3); padding: 0; }
+.tok .rs:disabled { visibility: hidden; }
+
+.codebox { position: relative; }
+.codebox pre { margin: 0; max-height: 220px; overflow: auto; background: var(--well); border-radius: 9px; padding: 10px 12px; font: 11.5px/1.5 var(--f-mono); white-space: pre; }
+.note { border-radius: 10px; background: var(--accent-soft); padding: 10px 12px; font-size: 12.5px; color: var(--ink); }
+.note b { font-weight: 600; }
+
+/* readability sheet */
+.sheet { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(56px + env(safe-area-inset-top, 0px)); width: min(400px, calc(100vw - 32px)); max-height: calc(100% - 80px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; z-index: 20; display: flex; flex-direction: column; gap: 10px; }
+.sheet h3 { margin: 0; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.checks li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; align-items: baseline; }
+.checks li:first-child { border-top: 0; }
+.checks .r { font: 12px var(--f-mono); color: var(--ink-3); }
+.checks .ic-ok { color: var(--good); } .checks .ic-bad { color: var(--bad); }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 9px 14px; border-radius: 10px; font-size: 13px; z-index: 30; max-width: calc(100vw - 32px); }
+
+/* ── cc-haha preview (1200×760, scaled) — every color comes from --cc-* ── */
+.cc { width: 1200px; height: 760px; border-radius: 12px; overflow: hidden; display: grid; grid-template-columns: 216px minmax(0, 1fr); position: relative; isolation: isolate;
+  font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; color: var(--cc-t1); background: var(--cc-bg);
+  box-shadow: 0 24px 60px rgba(0,0,0,.18); --rr: var(--r, 1); }
+.cc svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cc-wall { position: absolute; inset: -40px; z-index: -1; background-repeat: no-repeat; filter: blur(var(--blur, 0px)); }
+.cc-side { background: rgba(var(--s0-rgb), var(--side-a, 1)); border-right: 1px solid rgba(var(--bd-rgb), .7); display: flex; flex-direction: column; padding: 12px 10px 10px; gap: 4px; min-height: 0; color: var(--cc-t1); }
+.cc-tl { display: flex; gap: 8px; padding: 2px 6px 10px; }
+.cc-tl i { width: 12px; height: 12px; border-radius: 50%; background: #ED6A5E; } .cc-tl i:nth-child(2) { background: #F4BF4F; } .cc-tl i:nth-child(3) { background: #61C554; }
+.cc-brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 10px; color: var(--cc-t2); }
+.cc-brand b { color: var(--cc-t1); font-size: 16px; margin-right: auto; letter-spacing: -.01em; }
+.cc-brand em, .cc-home-mark em { font-style: normal; color: var(--cc-ac); }
+.cc-nav a { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: calc(8px * var(--rr)); color: var(--cc-t1); font-size: 14px; }
+.cc-searchrow { display: flex; gap: 6px; margin: 8px 0 6px; }
+.cc-search { flex: 1; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: calc(9px * var(--rr)); background: var(--cc-bg); border: 1px solid var(--cc-bd); color: var(--cc-t3); font-size: 13px; }
+.cc-search kbd { margin-left: auto; font: 10px var(--f-mono); color: var(--cc-t3); background: var(--cc-s1); padding: 1px 4px; border-radius: 4px; }
+.cc-sq { width: 32px; height: 32px; display: grid; place-items: center; border-radius: calc(9px * var(--rr)); border: 1px solid var(--cc-bd); background: var(--cc-bg); color: var(--cc-t2); }
+.cc-label { font-size: 12px; color: var(--cc-t3); padding: 6px 8px 2px; }
+.cc-proj { display: flex; align-items: center; gap: 8px; padding: 5px 8px; font-size: 13.5px; font-weight: 600; color: var(--cc-t1); }
+.cc-sess { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.cc-sess li { display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 26px; border-radius: calc(8px * var(--rr)); font-size: 13px; color: var(--cc-t1); white-space: nowrap; }
+.cc-sess li span { overflow: hidden; text-overflow: ellipsis; margin-right: auto; }
+.cc-sess li time { font-size: 11px; color: var(--cc-t3); }
+.cc-sess li.act { background: var(--cc-bg); box-shadow: var(--cc-shadow-card); }
+.cc-sess li .tri { width: 10px; height: 10px; fill: var(--cc-wn-ink); stroke: none; }
+.cc-more { font-size: 12.5px; color: var(--cc-t3); padding: 3px 8px 6px 26px; }
+.cc-settings { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px; color: var(--cc-t1); font-size: 14px; border-top: 1px solid var(--cc-bd); }
+
+.cc-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: rgba(var(--cc-bg-rgb), var(--amb-a, 1)); position: relative; }
+.cc[data-scene="home"] .cc-main { background: rgba(var(--cc-bg-rgb), var(--home-a, 1)); }
+/* reading column: the message column keeps a near-solid surface while the margins let the image through */
+.cc-scene[data-scene="chat"], .cc-scene[data-scene="review"] { position: relative; isolation: isolate; }
+.cc-scene[data-scene="chat"]::before, .cc-scene[data-scene="review"]::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 840px; transform: translateX(-50%);
+  background: linear-gradient(90deg, rgba(var(--cc-bg-rgb), 0), rgba(var(--cc-bg-rgb), var(--col-a, 1)) 60px, rgba(var(--cc-bg-rgb), var(--col-a, 1)) calc(100% - 60px), rgba(var(--cc-bg-rgb), 0)); }
+.cc-tabs { height: 40px; flex: none; display: flex; align-items: flex-end; padding: 0 10px; gap: 0; background: rgba(var(--s0-rgb), var(--side-a, 1)); color: var(--cc-t2); font-size: 12.5px; }
+.cc-tab { padding: 0 16px; height: 32px; display: flex; align-items: center; border-right: 1px solid var(--cc-tab-sep); white-space: nowrap; max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+.cc-tab.act { background: rgba(var(--cc-bg-rgb), var(--col-a, 1)); color: var(--cc-t1); border: 1px solid var(--cc-tab-edge); border-bottom: 0; border-radius: calc(9px * var(--rr)) calc(9px * var(--rr)) 0 0; }
+.cc-tabs .sp { flex: 1; } .cc-tabs .cc-ic { align-self: center; display: flex; gap: 12px; color: var(--cc-t2); }
+.cc[data-scene="home"] .cc-tabs > :not(.sp):not(.cc-ic) { visibility: hidden; }
+
+.cc-scene { display: none; flex: 1; min-height: 0; flex-direction: column; }
+.cc[data-scene="chat"] .cc-scene[data-scene="chat"], .cc[data-scene="review"] .cc-scene[data-scene="review"], .cc[data-scene="home"] .cc-scene[data-scene="home"] { display: flex; }
+.cc-head { display: flex; align-items: flex-start; padding: 12px 132px 8px; border-bottom: 1px solid var(--cc-bd); }
+.cc-head h3 { margin: 0; font-size: 17px; font-weight: 650; color: var(--cc-t1); }
+.cc-head p { margin: 0; font-size: 11.5px; color: var(--cc-t3); }
+.cc-head .cc-ic { margin-left: auto; color: var(--cc-t2); padding-top: 4px; }
+.cc-flow { flex: 1; min-height: 0; overflow: hidden; padding: 10px 0 0; }
+.cc-col { width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.cc-run { font-size: 12px; color: var(--cc-t3); display: flex; justify-content: space-between; }
+.cc-think { font-size: 12.5px; color: var(--cc-t3); font-style: italic; }
+.cc-md p { margin: 0 0 4px; }
+.cc-md ol { margin: 2px 0 6px; padding-left: 22px; }
+.cc-md code, .cc-perm code { font: 12.5px var(--f-mono); background: var(--cc-code); border: 1px solid var(--cc-bd); padding: 0 5px; border-radius: 5px; }
+.cc-md a { color: var(--cc-info); text-decoration: underline; text-underline-offset: 2px; }
+.cc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cc-chip { font-size: 12px; padding: 2px 9px; border-radius: 99px; }
+.cc-chip.ok { background: var(--cc-ok-soft); color: var(--cc-ok-ink); } .cc-chip.wn { background: var(--cc-wn-soft); color: var(--cc-wn-ink); }
+.cc-chip.er { background: var(--cc-er-soft); color: var(--cc-er-ink); } .cc-chip.info { background: var(--cc-info-soft); color: var(--cc-info-ink); }
+.cc-chip.ac { background: var(--cc-ac-soft); color: var(--cc-ac-ink); border: 1px solid var(--cc-ac-border); }
+.cc-chip.teal { background: var(--cc-teal-soft); color: var(--cc-teal); border: 1px solid var(--cc-teal-border); }
+.cc-code { border: 1px solid var(--cc-bd); border-radius: calc(10px * var(--rr)); background: var(--cc-code); overflow: hidden; }
+.cc-code-h { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font: 11px var(--f-mono); letter-spacing: .06em; color: var(--cc-t2); border-bottom: 1px solid var(--cc-bd); }
+.cc-code-h .dim { color: var(--cc-t3); letter-spacing: 0; }
+.cc-code-h .cp { margin-left: auto; font: 11.5px var(--f-body); letter-spacing: 0; border: 1px solid var(--cc-bd2); border-radius: 6px; padding: 1px 8px; color: var(--cc-t2); background: var(--cc-bg); }
+.cc-code pre { margin: 0; padding: 8px 12px; font: 12.5px/1.6 var(--f-mono); color: var(--cc-t1); }
+.cc-code .k { color: var(--cc-ac-ink); } .cc-code .s { color: var(--cc-ok-ink); } .cc-code .c { color: var(--cc-t3); } .cc-code .f { color: var(--cc-info-ink); }
+.cc-foot { display: flex; align-items: center; gap: 12px; font-size: 11.5px; color: var(--cc-t3); }
+.cc-user { align-self: flex-end; max-width: 560px; background: var(--cc-s1); border-radius: calc(14px * var(--rr)); padding: 8px 14px; font-size: 14px; }
+.cc-comp { width: 760px; margin: 8px auto 14px; background: rgba(var(--cc-bg-rgb), var(--comp-a, 1)); border: 1px solid var(--cc-bd2); border-radius: calc(16px * var(--rr)); box-shadow: var(--cc-shadow-composer); padding: 12px 14px 10px; flex: none; }
+.cc-ph { color: var(--cc-t3); font-size: 14px; padding: 2px 2px 14px; }
+.cc-tool { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--cc-t1); }
+.cc-round { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--cc-bd2); display: grid; place-items: center; color: var(--cc-t2); }
+.cc-pill { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: calc(9px * var(--rr)); border: 1px solid var(--cc-bd); background: var(--cc-s2); }
+.cc-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cc-er); }
+.cc-pill .sep { width: 1px; height: 12px; background: var(--cc-bd2); }
+.cc-pill svg { width: 13px; height: 13px; }
+.cc-tool .sp { flex: 1; }
+.cc-model { color: var(--cc-t2); }
+.cc-send { width: 30px; height: 30px; border-radius: 50%; background: var(--cc-ac); color: var(--cc-on-ac); display: grid; place-items: center; }
+
+.cc-home { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; padding-bottom: 30px; }
+.cc-home-mark { font-size: 30px; font-weight: 700; letter-spacing: -.02em; color: var(--cc-t1); }
+.cc-home h2 { margin: 6px 0 0; font-size: 26px; font-weight: 650; color: var(--cc-t1); }
+.cc-home p { margin: 0 0 18px; max-width: 380px; color: var(--cc-t2); font-size: 14px; }
+.cc-home .cc-comp { width: 680px; margin: 0; text-align: left; }
+
+.cc-diff { border: 1px solid var(--cc-bd); border-radius: calc(10px * var(--rr)); overflow: hidden; background: var(--cc-bg); font: 12.5px/1.75 var(--f-mono); }
+.cc-diff-h { display: flex; gap: 10px; align-items: center; padding: 6px 12px; background: var(--cc-s2); border-bottom: 1px solid var(--cc-bd); font-size: 12px; color: var(--cc-t1); }
+.cc-diff-h .a { color: var(--cc-ok-ink); } .cc-diff-h .d { color: var(--cc-er-ink); }
+.cc-dl { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); white-space: pre; color: var(--cc-t1); }
+.cc-dl .g { text-align: right; padding-right: 8px; color: var(--cc-t3); }
+.cc-dl.add { background: var(--cc-diff-add); } .cc-dl.add .g { background: var(--cc-diff-add-gutter); }
+.cc-dl.del { background: var(--cc-diff-del); } .cc-dl.del .g { background: var(--cc-diff-del-gutter); }
+.cc-dl.mark { background: var(--cc-diff-mark); box-shadow: inset 3px 0 0 var(--cc-ac); } .cc-dl.mark .g { background: var(--cc-diff-mark-gutter); }
+.cc-dl.add i { font-style: normal; background: var(--cc-diff-add-word); border-radius: 3px; } .cc-dl.del i { font-style: normal; background: var(--cc-diff-del-word); border-radius: 3px; }
+.cc-perm { border: 1px solid var(--cc-bd2); border-radius: calc(12px * var(--rr)); background: var(--cc-bg); box-shadow: var(--cc-shadow-overlay); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.cc-perm-h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.cc-perm-h .tri { width: 14px; height: 14px; fill: var(--cc-wn-ink); stroke: none; }
+.cc-perm-h .dim { margin-left: auto; font-size: 12px; color: var(--cc-t3); }
+.cc-perm pre { margin: 0; font: 12.5px var(--f-mono); background: var(--cc-code); border: 1px solid var(--cc-bd); border-radius: 8px; padding: 6px 10px; color: var(--cc-t1); }
+.cc-perm .acts { display: flex; gap: 8px; }
+.cc-perm .acts span { font-size: 13px; padding: 5px 14px; border-radius: calc(8px * var(--rr)); }
+.cc-perm .p { background: var(--cc-ac2); color: var(--cc-on-ac); font-weight: 600; }
+.cc-perm .s { background: var(--cc-ac-soft); color: var(--cc-ac-ink); border: 1px solid var(--cc-ac-border); }
+.cc-perm .o { border: 1px solid var(--cc-bd-strong); color: var(--cc-t1); }
+.cc-heat { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--cc-t3); }
+.cc-heat .cells { display: grid; grid-template-columns: repeat(26, 11px); grid-template-rows: repeat(3, 11px); gap: 3px; grid-auto-flow: column; }
+.cc-heat .cells i { border-radius: 3px; }
+
+/* ── Responsive ──────────────────────────────────────── */
+@media (max-width: 1080px) { .work { grid-template-columns: minmax(0, 1fr) 330px; } }
+@media (max-width: 820px) {
+  html, body { height: auto; }
+  .app { height: auto; display: block; }
+  .work { grid-template-columns: minmax(0, 1fr); }
+  .stage { flex: none; aspect-ratio: 1200 / 760; min-height: 0; width: 100%; }
+  .panel { overflow: visible; }
+  .pbody { overflow: visible; }
+  .scenes { order: 3; width: 100%; }
+  .scenes button { flex: 1; }
+  .cand { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px; }
+  .cand small { font-size: 11px; }
+  .cand .sw { justify-self: start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cc, .cc * { transition: background-color .25s ease, color .25s ease, border-color .25s ease; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-4.9M19 4v4h-4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-8 3-12 8"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/></symbol>
+  <symbol id="i-repo" viewBox="0 0 24 24"><path d="M6 4h11a1 1 0 0 1 1 1v15H8a2 2 0 0 1-2-2zM6 18a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M15 5v14"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M10 10a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.6M12 16.5v.01"/></symbol>
+  <symbol id="i-tri" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="mark">cc-haha-skin</span><span class="sub">主题工坊</span><span class="tag">原型</span></div>
+    <div class="seg scenes" role="tablist" aria-label="预览场景">
+      <button role="tab" data-scene="home" aria-selected="false">新会话</button>
+      <button role="tab" data-scene="chat" aria-selected="true">会话</button>
+      <button role="tab" data-scene="review" aria-selected="false">审阅</button>
+    </div>
+    <div class="tools">
+      <div class="seg" aria-label="明暗">
+        <button id="vLight" data-variant="light" aria-pressed="true">浅色</button>
+        <button id="vDark" data-variant="dark" aria-pressed="false">深色</button>
+      </div>
+      <button class="iconbtn" id="undo" title="撤销（Ctrl+Z）" aria-label="撤销"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-undo"/></svg></button>
+      <button class="iconbtn" id="redo" title="重做（Ctrl+Shift+Z）" aria-label="重做"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg></button>
+      <button class="badge" id="readBadge" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span><span id="readText">可读性检查中</span></button>
+    </div>
+  </header>
+
+  <div class="work">
+    <section class="stage-col" aria-label="预览">
+      <div class="stage" id="stage">
+        <div class="stage-inner" id="stageInner">
+          <div class="cc" id="cc" data-scene="chat">
+            <div class="cc-wall" id="wall"></div>
+            <aside class="cc-side">
+              <div class="cc-tl"><i></i><i></i><i></i></div>
+              <div class="cc-brand"><b>cc-<em>haha</em></b><svg><use href="#i-bell"/></svg><svg><use href="#i-repo"/></svg><svg><use href="#i-left"/></svg></div>
+              <nav class="cc-nav"><a><svg><use href="#i-plus"/></svg>新建会话</a><a><svg><use href="#i-clock"/></svg>定时任务</a><a><svg><use href="#i-grid"/></svg>技能·连接器</a></nav>
+              <div class="cc-searchrow"><div class="cc-search"><svg><use href="#i-search"/></svg>搜索…<kbd>⌘K</kbd></div><span class="cc-sq"><svg><use href="#i-refresh"/></svg></span><span class="cc-sq"><svg><use href="#i-list"/></svg></span></div>
+              <div class="cc-label">项目</div>
+              <div class="cc-proj"><svg><use href="#i-folder"/></svg>cc-haha-skin</div>
+              <ul class="cc-sess">
+                <li><span>主题包格式草案</span><svg style="width:12px;height:12px;color:var(--cc-t3)"><use href="#i-branch"/></svg><time>12 分钟前</time></li>
+                <li data-for="chat"><span>把主题导入做成三步</span><time>4 分钟前</time></li>
+                <li data-for="review"><span>审阅：主题导入校验</span><svg class="tri"><use href="#i-tri"/></svg><time>刚刚</time></li>
+                <li><span>配色生成器单测</span><time>1 小时前</time></li>
+                <li><span>可读性检查规则</span><time>3 小时前</time></li>
+              </ul>
+              <div class="cc-more">展开显示</div>
+              <div class="cc-proj"><svg><use href="#i-folder"/></svg>tmp</div>
+              <ul class="cc-sess">
+                <li><span>整理 README 截图</span><time>2 天前</time></li>
+                <li><span>修复拖拽导入</span><time>3 天前</time></li>
+                <li><span>hello</span><time>4 天前</time></li>
+              </ul>
+              <div class="cc-settings"><svg><use href="#i-sliders"/></svg>设置</div>
+            </aside>
+            <main class="cc-main">
+              <div class="cc-tabs">
+                <span class="cc-tab">主题包格式草案</span>
+                <span class="cc-tab" data-for="chat">把主题导入做成三步</span>
+                <span class="cc-tab" data-for="review">审阅：主题导入校验</span>
+                <span class="sp"></span><span class="cc-ic"><svg><use href="#i-panel"/></svg></span>
+              </div>
+
+              <section class="cc-scene" data-scene="home">
+                <div class="cc-home">
+                  <div class="cc-home-mark">cc-<em>haha</em></div>
+                  <h2>新建会话</h2>
+                  <p>开始一个新的编码会话。Claude 已准备好帮你构建、调试和设计你的项目。</p>
+                  <div class="cc-comp"><div class="cc-ph">随便问点什么…</div><div class="cc-tool"><span class="cc-round"><svg><use href="#i-plus"/></svg></span><span class="cc-pill"><i class="dot"></i>跳过<svg><use href="#i-down"/></svg></span><span class="cc-pill"><svg><use href="#i-repo"/></svg>cc-haha-skin<i class="sep"></i>main<svg><use href="#i-down"/></svg></span><span class="sp"></span><span class="cc-model">sonnet · 最大</span><span class="cc-send"><svg><use href="#i-up"/></svg></span></div></div>
+                </div>
+              </section>
+
+              <section class="cc-scene" data-scene="chat">
+                <header class="cc-head"><div><h3>把主题导入做成三步</h3><p>1.2m tokens（含缓存） · 最后更新 4 分钟前 · 86 条消息</p></div><span class="cc-ic"><svg><use href="#i-help"/></svg></span></header>
+                <div class="cc-flow"><div class="cc-col">
+                  <div class="cc-run"><span>执行了 3 条命令，思考</span><span>35s</span></div>
+                  <div class="cc-think">已思考　用户想把导入缩短到三步。先看桌宠导入现有的校验，再决定主题要复用哪些。</div>
+                  <div class="cc-md">
+                    <p>桌宠导入已经有一套现成的校验，主题可以直接照着做：</p>
+                    <ol><li>读取 <code>manifest.json</code>，确认格式版本</li><li>检查图片尺寸和字节上限，拒绝符号链接</li><li>写入 <code>~/.claude/cc-haha/themes/</code>，和内置主题并列</li></ol>
+                    <p>参考实现见 <a>electron/services/pets.ts</a>，改动只涉及外观层。</p>
+                  </div>
+                  <div class="cc-chips"><span class="cc-chip ok">测试 128 项通过</span><span class="cc-chip wn">2 个警告</span><span class="cc-chip er">1 项失败</span><span class="cc-chip info">已同步到分支</span><span class="cc-chip ac">主题</span></div>
+                  <div class="cc-code"><div class="cc-code-h"><span>CODE</span><span class="dim">8 lines</span><span class="cp">Copy</span></div><pre><span class="k">const</span> root = <span class="k">await</span> <span class="f">ensureThemesRoot</span>()
+<span class="k">for</span> (<span class="k">const</span> entry <span class="k">of</span> <span class="k">await</span> <span class="f">readdir</span>(root)) {
+  <span class="k">if</span> (entry.<span class="f">isSymbolicLink</span>()) <span class="k">continue</span>  <span class="c">// 拒绝链接</span>
+  <span class="k">const</span> manifest = <span class="k">await</span> <span class="f">readManifest</span>(entry)
+  <span class="k">if</span> (manifest.formatVersion !== <span class="s">1</span>) skipped.<span class="f">push</span>(entry.name)
+}</pre></div>
+                  <div class="cc-foot"><svg><use href="#i-copy"/></svg><svg><use href="#i-branch"/></svg><span>10月13日 14:20 · 耗时 1 分 12 秒</span></div>
+                  <div class="cc-user">好，再加一个导入前的预览确认，别直接生效。</div>
+                </div></div>
+                <div class="cc-comp"><div class="cc-ph">让 Claude 编辑、调试或解释代码…</div><div class="cc-tool"><span class="cc-round"><svg><use href="#i-plus"/></svg></span><span class="cc-pill"><i class="dot"></i>跳过<svg><use href="#i-down"/></svg></span><span class="cc-pill"><svg><use href="#i-repo"/></svg>cc-haha-skin<i class="sep"></i>main</span><span class="sp"></span><span class="cc-model">sonnet · 最大</span><span class="cc-send"><svg><use href="#i-up"/></svg></span></div></div>
+              </section>
+
+              <section class="cc-scene" data-scene="review">
+                <header class="cc-head"><div><h3>审阅：主题导入校验</h3><p>electron/services/themes.ts · 2 个文件 · +18 −4</p></div><span class="cc-ic"><svg><use href="#i-help"/></svg></span></header>
+                <div class="cc-flow"><div class="cc-col">
+                  <div class="cc-chips"><span class="cc-chip teal">审阅员 Agent</span><span class="cc-think" style="font-style:normal">正在检查 2 个文件，发现 1 处需要你确认</span></div>
+                  <div class="cc-diff">
+                    <div class="cc-diff-h"><span>electron/services/themes.ts</span><span class="a">+18</span><span class="d">−4</span></div>
+                    <div class="cc-dl"><span class="g">41</span><span></span><span>export async function importTheme(zipPath: string) {</span></div>
+                    <div class="cc-dl del"><span class="g">42</span><span>−</span><span>  const files = await <i>unzip</i>(zipPath)</span></div>
+                    <div class="cc-dl add"><span class="g">42</span><span>+</span><span>  const files = await <i>unzipSafely</i>(zipPath, <i>LIMITS</i>)</span></div>
+                    <div class="cc-dl"><span class="g">43</span><span></span><span>  const manifest = parseManifest(files)</span></div>
+                    <div class="cc-dl add"><span class="g">44</span><span>+</span><span>  await verifyHashes(manifest, files)</span></div>
+                    <div class="cc-dl add"><span class="g">45</span><span>+</span><span>  if (!(await confirmPreview(manifest))) return</span></div>
+                    <div class="cc-dl mark"><span class="g">46</span><span></span><span>  return install(manifest, files)</span></div>
+                  </div>
+                  <div class="cc-perm">
+                    <div class="cc-perm-h"><svg class="tri"><use href="#i-tri"/></svg><b>Claude 想运行一条命令</b><span class="dim">需要你确认</span></div>
+                    <pre>bun run verify --lane theme</pre>
+                    <div class="acts"><span class="p">允许</span><span class="s">本次会话都允许</span><span class="o">拒绝</span></div>
+                  </div>
+                  <div class="cc-heat"><span>本周活动</span><span class="cells" id="heat"></span></div>
+                </div></div>
+                <div class="cc-comp"><div class="cc-ph">回复审阅员，或输入 / 调用技能…</div><div class="cc-tool"><span class="cc-round"><svg><use href="#i-plus"/></svg></span><span class="cc-pill"><i class="dot"></i>跳过<svg><use href="#i-down"/></svg></span><span class="cc-pill"><svg><use href="#i-repo"/></svg>cc-haha-skin<i class="sep"></i>theme-import</span><span class="sp"></span><span class="cc-model">sonnet · 最大</span><span class="cc-send"><svg><use href="#i-up"/></svg></span></div></div>
+              </section>
+            </main>
+          </div>
+        </div>
+        <div class="drop-hint" id="dropHint" hidden>松开即可换成这张图</div>
+      </div>
+      <div class="cands" id="cands" role="group" aria-label="候选配色"></div>
+      <p class="stage-note">示意界面，颜色对应 cc-haha v0.7.1 的 61 个颜色变量。图片只在你的浏览器里处理，不会上传。</p>
+    </section>
+
+    <aside class="panel" aria-label="设置">
+      <div class="ptabs" role="tablist">
+        <button role="tab" data-tab="basic" aria-selected="true">基础</button>
+        <button role="tab" data-tab="more" aria-selected="false">细调</button>
+        <button role="tab" data-tab="adv" aria-selected="false">高级</button>
+        <button role="tab" data-tab="out" aria-selected="false">导出</button>
+      </div>
+
+      <div class="pbody" data-tab="basic">
+        <div class="sec">
+          <h3><span class="n">1</span>放一张图<span class="aside">或从模板开始</span></h3>
+          <div class="dropzone">
+            <button class="btn" id="pick"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-image"/></svg>选择图片</button>
+            <p>也可以拖进左边预览区，或直接粘贴。</p>
+            <input type="file" id="file" accept="image/*" hidden>
+          </div>
+          <div class="tpls" id="tpls"></div>
+        </div>
+        <div class="sec" id="secFocus">
+          <h3><span class="n">2</span>摆好图片<span class="aside">拖动方框</span></h3>
+          <div class="focus" id="focus"><img id="focusImg" alt="当前背景图"><div class="vp" id="vp"><i style="left:0;top:0;width:18%;height:100%"></i><i style="left:29%;top:12%;width:60%;height:72%"></i><i style="left:27%;top:86%;width:64%;height:11%"></i></div></div>
+          <div class="field"><label for="zoom">放大<output id="zoomOut"></output></label><input type="range" id="zoom" min="1" max="2.5" step="0.01"></div>
+          <div class="field"><label for="read">阅读面<span class="hint" id="readFor" style="margin-left:auto;margin-right:8px"></span><output id="readOut"></output></label><input type="range" id="read" min="0.5" max="1" step="0.01"><div class="ends"><span>透出图片</span><span>保护阅读</span></div></div>
+          <div class="field"><label for="blur">背景柔化<output id="blurOut"></output></label><input type="range" id="blur" min="0" max="24" step="1"></div>
+        </div>
+        <div class="sec">
+          <h3><span class="n" id="accentN">3</span>强调色<span class="aside">按钮、发送键、选中</span></h3>
+          <div class="swatches" id="swatches"></div>
+          <p class="hint">候选配色在预览下方。主题同时包含浅色和深色两版，跟随系统时会自动切换。</p>
+        </div>
+      </div>
+
+      <div class="pbody" data-tab="more" hidden>
+        <div class="sec">
+          <h3>底色</h3>
+          <div class="field"><label for="nh">色相<output id="nhOut"></output></label><input type="range" class="hue" id="nh" min="0" max="359" step="1"></div>
+          <div class="field"><label for="nc">浓淡<output id="ncOut"></output></label><input type="range" id="nc" min="0" max="0.035" step="0.001"><div class="ends"><span>近乎中性</span><span>明显带色</span></div></div>
+        </div>
+        <div class="sec">
+          <h3>强调色</h3>
+          <div class="field"><label for="ah">色相<output id="ahOut"></output></label><input type="range" class="hue" id="ah" min="0" max="359" step="1"></div>
+          <div class="field"><label for="acc">浓度<output id="accOut"></output></label><input type="range" id="acc" min="0.03" max="0.2" step="0.005"></div>
+        </div>
+        <div class="sec">
+          <h3>形状</h3>
+          <div class="field"><label for="radius">圆角<output id="radiusOut"></output></label><input type="range" id="radius" min="0.4" max="1.6" step="0.05"><div class="ends"><span>利落</span><span>圆润</span></div></div>
+          <p class="hint">状态色（成功、警告、错误）保持原有含义，只调整明暗保证看得清。</p>
+        </div>
+        <button class="btn" id="resetCand">恢复到所选候选</button>
+      </div>
+
+      <div class="pbody" data-tab="adv" hidden>
+        <div class="sec">
+          <h3>颜色变量<span class="aside" id="advVariant"></span></h3>
+          <p class="hint">直接改 cc-haha 的颜色变量。改过的带 ● 标记，可以单独恢复；改坏了可读性会提示你。</p>
+          <input type="text" id="tokFilter" placeholder="筛选，如 ac、diff、t3" aria-label="筛选颜色变量">
+          <div class="tokens" id="tokens"></div>
+          <button class="btn" id="resetAll">恢复全部自动值</button>
+        </div>
+        <div class="sec">
+          <h3>theme.json</h3>
+          <div class="codebox"><pre id="jsonView"></pre></div>
+          <button class="btn" id="copyJson"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制 JSON</button>
+        </div>
+      </div>
+
+      <div class="pbody" data-tab="out" hidden>
+        <div class="sec">
+          <h3>作品信息</h3>
+          <div class="field"><label for="tName">名称</label><input type="text" id="tName" maxlength="40"></div>
+          <div class="field"><label for="tAuthor">作者（可不填）</label><input type="text" id="tAuthor" maxlength="40"></div>
+          <div class="field"><label for="tLicense">别人可以怎么用</label>
+            <select id="tLicense">
+              <option value="remix">允许改作，需署名</option>
+              <option value="personal">仅限个人使用</option>
+              <option value="reserved">保留所有权利</option>
+            </select>
+          </div>
+        </div>
+        <div class="sec">
+          <h3>保存与分享</h3>
+          <button class="btn primary wide" id="dlZip"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-save"/></svg>下载主题包 .zip</button>
+          <p class="hint" id="dlHint">包含浅色、深色两版颜色和背景图，可以再导入继续修改。</p>
+          <div class="field"><span class="lab">主题码（不含图片，适合发到群里）</span><textarea id="codeOut" rows="3" readonly></textarea></div>
+          <button class="btn" id="copyCode"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制主题码</button>
+        </div>
+        <div class="sec">
+          <h3>导入</h3>
+          <div class="row"><button class="btn" id="pickZip">打开主题包 .zip</button><input type="file" id="zipFile" accept=".zip,application/zip" hidden></div>
+          <div class="field"><label for="codeIn">粘贴主题码</label><textarea id="codeIn" rows="2" placeholder="HS1-…"></textarea></div>
+          <button class="btn" id="applyCode">应用主题码</button>
+        </div>
+        <div class="sec">
+          <h3>整套桌面<span class="aside">同一套配色用到别处</span></h3>
+          <div class="seg" id="kitSeg" role="tablist">
+            <button role="tab" data-kit="vscode" aria-selected="true">VS Code</button>
+            <button role="tab" data-kit="wt" aria-selected="false">Windows Terminal</button>
+            <button role="tab" data-kit="ghostty" aria-selected="false">Ghostty</button>
+          </div>
+          <div class="codebox"><pre id="kitOut"></pre></div>
+          <button class="btn" id="copyKit"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制配置</button>
+        </div>
+        <div class="note"><b>装进 cc-haha：</b>颜色部分对应 cc-haha 现有的 61 个颜色变量。背景图、透明度和圆角需要 cc-haha 原生支持自定义主题，这项支持还在提议中。在那之前，主题包用于预览、分享和继续修改。</div>
+      </div>
+
+      <div class="pfoot"><span id="saveState">草稿只保存在这台设备</span></div>
+    </aside>
+  </div>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-label="可读性检查" hidden>
+  <h3>可读性检查<button class="iconbtn" id="sheetClose" aria-label="关闭"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-x"/></svg></button></h3>
+  <p class="hint">按 cc-haha 自己的规则测量：小字 4.5:1，控件边框 3:1。有背景图时，按图片最不利的位置计算。</p>
+  <ul class="checks" id="checks"></ul>
+  <button class="btn primary" id="fixAll" hidden>一键提高可读性</button>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
