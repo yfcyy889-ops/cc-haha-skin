@@ -122,7 +122,9 @@ export async function start(settings) {
   return { server, url, close: () => new Promise(r => server.close(() => { db.close(); r() })) }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Started directly (not imported by the checks)? Windows paths may differ in drive-letter case.
+const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b)
+if (process.argv[1] && samePath(resolve(process.argv[1]), fileURLToPath(import.meta.url))) {
   const settings = readSettings()
   if (!existsSync(join(settings.siteDir, 'index.html'))) {
     console.error(`找不到网站文件 ${settings.siteDir}。先运行 npm run build。`)
