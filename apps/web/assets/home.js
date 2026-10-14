@@ -9,6 +9,7 @@ $('#patchLink').href = `${REPO}/tree/main/integrations/cc-haha`
 
 const frame = $('#frame')
 const cc = mountPreview(frame, { scene: 'home', label: '套上主题的 cc-haha 界面示意图' })
+cc.style.visibility = 'hidden' // until the first theme is painted
 new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` }).observe(frame)
 
 /* ── a picture straight into the studio ────────────────────── */
@@ -38,6 +39,7 @@ loadCatalog(BASE).then(catalog => {
   const picker = $('#picker')
   const show = entry => {
     paintEntry(cc, entry, entry.defaultVariant, BASE, catalog.tokenOrder)
+    cc.style.visibility = ''
     picker.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === entry.id)))
     $('#cap').innerHTML = `「${esc(entry.name)}」，${entry.defaultVariant === 'dark' ? '深色' : '浅色'}版。示意界面，按 cc-haha v0.7.1 的布局绘制。 <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">查看这个主题</a>`
   }

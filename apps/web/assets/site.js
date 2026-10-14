@@ -49,9 +49,10 @@ export async function copy(text, done) {
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
+/** Dates are shown as written (UTC), so a theme published “on the 14th” says the 14th everywhere. */
 export function fmtDate(iso) {
   const d = new Date(iso)
-  return isNaN(d) ? '' : `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
+  return isNaN(d) ? '' : `${d.getUTCFullYear()} 年 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`
 }
 
 export function fmtBytes(n) {
