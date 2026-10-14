@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>主题 · cc-haha-skin</title>
+<meta name="description" content="一个 cc-haha 主题：套在 cc-haha 界面上的效果、作者、许可，下载主题包或以此制作。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../shared/preview.css">
+<style>
+.crumbs { display: flex; gap: 8px; align-items: baseline; padding-block: 22px 14px; font-size: 13.5px; color: var(--ink-3); }
+.crumbs a { color: var(--ink-2); text-underline-offset: 3px; }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+.d-stage { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.d-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.d-frame { position: relative; aspect-ratio: 1200 / 760; border-radius: 14px; overflow: hidden; background: var(--well); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+.d-frame .cc { position: absolute; left: 0; top: 0; border-radius: 0; box-shadow: none; }
+.d-cap { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+.d-info { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.d-title h1 { margin: 0 0 4px; font: 700 32px/1.15 var(--f-display); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.d-by { margin: 0; color: var(--ink-2); font-size: 14px; }
+.d-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.d-desc { margin: 0; color: var(--ink-2); }
+.d-actions { display: grid; gap: 8px; }
+.d-actions .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.d-why { margin: 0; font-size: 13px; color: var(--ink-3); }
+.d-box { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px 14px; font-size: 13.5px; }
+.d-box h2 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; }
+.d-box p { margin: 0; color: var(--ink-2); }
+.d-box p + p { margin-top: 6px; }
+.d-box a { color: var(--ink); text-underline-offset: 3px; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; margin: 0; font-size: 13.5px; }
+.facts dt { color: var(--ink-3); white-space: nowrap; }
+.facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.facts .ok { color: var(--good); }
+.lineage { display: flex; flex-direction: column; gap: 6px; }
+.lineage a { display: inline-flex; gap: 6px; align-items: center; }
+.pal { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 10px; }
+.pal div { display: grid; gap: 4px; font-size: 12px; color: var(--ink-3); }
+.pal i { height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+.pal code { font: 11.5px var(--f-mono); color: var(--ink-2); }
+.d-pal { margin-top: 36px; }
+.missing { padding: 64px 0; text-align: center; }
+.missing h1 { font: 700 28px/1.2 var(--f-display); margin: 0 0 8px; }
+.missing p { color: var(--ink-3); margin: 0 0 18px; }
+@media (max-width: 1000px) {
+  .detail { grid-template-columns: minmax(0, 1fr); }
+  .d-stage { position: static; }
+}
+@media (max-width: 520px) {
+  .d-title h1 { font-size: 26px; }
+  .d-actions .row { grid-template-columns: 1fr; }
+  .pal { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .d-bar .seg button { padding-inline: 9px; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主题内容</a>
+<header data-site-top></header>
+<main id="main" class="wrap">
+  <nav class="crumbs" aria-label="位置"><a href="../themes/">主题库</a><span aria-hidden="true">/</span><span id="crumb">…</span></nav>
+  <div id="view" hidden>
+    <div class="detail">
+      <section class="d-stage" aria-label="效果预览">
+        <div class="d-bar">
+          <div class="seg" role="group" aria-label="预览场景" id="scenes"></div>
+          <div class="seg" role="group" aria-label="明暗" id="variants">
+            <button type="button" data-v="light">浅色</button><button type="button" data-v="dark">深色</button>
+          </div>
+        </div>
+        <div class="d-frame" id="frame"></div>
+        <p class="d-cap" id="cap">示意界面：按 cc-haha v0.7.1 的布局绘制，颜色就是主题设置的 61 个颜色变量。</p>
+      </section>
+
+      <aside class="d-info">
+        <div class="d-title">
+          <h1 id="name"></h1>
+          <p class="d-by" id="by"></p>
+          <div class="d-badges" id="badges"></div>
+        </div>
+        <p class="d-desc" id="desc" hidden></p>
+        <p class="notice" id="demoNote" hidden><b>演示</b><span>这件作品是测试网站用的示例，作者是虚构的。下载和以此制作都能正常使用。</span></p>
+
+        <div class="d-actions">
+          <a class="btn primary big" id="remix" href="#">以此制作</a>
+          <p class="d-why" id="remixWhy" hidden></p>
+          <div class="row">
+            <a class="btn" id="download" href="#" download>下载主题包</a>
+            <button class="btn" type="button" id="copyLink">复制链接</button>
+          </div>
+          <button class="btn ghost" type="button" id="copyCode">复制主题码（只含配色）</button>
+        </div>
+
+        <div class="d-box" id="licBox"><h2>别人可以怎么用</h2><p id="lic"></p></div>
+        <div class="d-box lineage" id="lineage" hidden><h2>改作关系</h2></div>
+
+        <div class="d-box">
+          <dl class="facts" id="facts"></dl>
+        </div>
+
+        <div class="d-box"><h2>装进 cc-haha</h2>
+          <p>cc-haha 现在还不能直接导入主题。颜色部分对应 cc-haha 已有的 61 个颜色变量；导入、背景图和透明度需要 cc-haha 原生支持自定义主题，这项支持在提议中。</p>
+          <p>想先试用的开发者，可以用仓库里的<a id="patchLink" rel="noopener">原型补丁</a>从源码构建 cc-haha。</p>
+        </div>
+      </aside>
+    </div>
+
+    <section class="d-pal" aria-labelledby="palH">
+      <div class="sec-h"><h2 id="palH">主要颜色</h2><p id="palNote"></p></div>
+      <div class="pal" id="pal"></div>
+    </section>
+  </div>
+
+  <div class="missing" id="missing" hidden>
+    <h1>找不到这个主题</h1>
+    <p id="missingWhy">链接可能不完整，或者这个主题已经不在主题库里了。</p>
+    <a class="btn" href="../themes/">去主题库看看</a>
+  </div>
+  <p id="loading" style="color:var(--ink-3)">正在读取主题…</p>
+</main>
+<footer data-site-foot></footer>
+<script type="module" src="../assets/detail.js"></script>
+</body>
+</html>

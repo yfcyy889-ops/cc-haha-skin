@@ -1,4 +1,7 @@
-import * as E from '../engine/index.js';
+// Paths are those of the built site (npm run site): /studio/src/main.js, /engine/, /shared/.
+import * as E from '../../engine/index.js';
+import { mountPreview, paintPreview, setScene, wallGeom, W, H, PAD } from '../../shared/preview.js';
+import * as D from '../../shared/drafts.js';
 import { HSArt } from './art.js';
 
 /* The studio's view of the engine (packages/engine), under the names the page uses. */
@@ -14,13 +17,14 @@ const PACK_MESSAGES = {
   'unsafe-archive': '主题包里有不安全或过大的文件，已拒绝导入。',
   'checksum-mismatch': '主题包里的文件和清单对不上，可能被改动过。',
 };
+const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof E.ThemeFileError ? e.message : null);
 
 (() => {
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
-  const W = 1200, H = 760, PAD = 40, K = 8;
+  const K = 8;
   const REGIONS = { side: { x0: 0, x1: 27, y0: 5, y1: 95 }, tabs: { x0: 27, x1: 100, y0: 1, y1: 5 }, chat: { x0: 43, x1: 133, y0: 7, y1: 80 }, home: { x0: 56, x1: 119, y0: 31, y1: 52 } };
-  const LICENSES = { remix: '允许改作，需署名', personal: '仅限个人使用', reserved: '保留所有权利' };
+  const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, l.label]));
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
   const TEMPLATES = [
     { id: 'dawn', label: '晨山' }, { id: 'harbor', label: '夜港' }, { id: 'ink', label: '纸本' },
@@ -30,7 +34,7 @@ const PACK_MESSAGES = {
   const DEFAULT_STATE = {
     tpl: 'dawn', img: null, useImage: true, mode: 'light', nh: 80, nc: 0.01, ah: 38, acc: 0.12, cand: 'soft',
     read: { light: 0.86, dark: 0.86 }, blur: 6, radius: 1, fx: 0.5, fy: 0.5, zoom: 1, ov: { light: {}, dark: {} },
-    name: '', nameEdited: false, author: '', license: 'remix', remixOf: null,
+    name: '', nameEdited: false, author: '', license: 'remix', remixOf: null, version: '1.0.0',
   };
 
   let S = structuredClone(DEFAULT_STATE);
@@ -40,6 +44,10 @@ const PACK_MESSAGES = {
   const hist = { stack: [], i: -1 };
   let sample = { key: null };
   let tokCache = { key: null };
+  const cc = mountPreview($('#stageInner'), { scene: view.scene, label: '预览：套上当前主题的 cc-haha 界面示意图' });
+  cc.id = 'cc';
+  let dbOk = false;
+  let draft = { id: null, createdAt: null };   // the draft being edited
 
   /* ── helpers ─────────────────────────────────────────── */
   const enc = new TextEncoder();
@@ -55,12 +63,7 @@ const PACK_MESSAGES = {
     if (tokCache.key !== key) tokCache = { key, light: HS.generate(inputs(), 'light', S.ov.light), dark: HS.generate(inputs(), 'dark', S.ov.dark) };
     return tokCache;
   }
-  const round3 = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 1000) / 1000]));
-  function alphas(read) {
-    // margins open up as the reading column gets lighter; at full strength everything is solid
-    const gap = HS.clamp((1 - read) * 2.4, 0, 0.42), sgap = HS.clamp((1 - read) * 1.3, 0, 0.22);
-    return { col: read, amb: read - gap, side: read - sgap, home: read - gap, comp: Math.max(read, 0.9) };
-  }
+  const alphas = read => E.surfaceAlphas(read);
   function encodeCanvas(c, q = 0.86) {
     let u = c.toDataURL('image/webp', q);
     if (!u.startsWith('data:image/webp')) u = c.toDataURL('image/jpeg', 0.9);
@@ -75,13 +78,6 @@ const PACK_MESSAGES = {
     const c = document.createElement('canvas'); c.width = 120; c.height = Math.max(1, Math.round(120 * h / w));
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, c.width, c.height);
     return HS.extractPalette(x.getImageData(0, 0, c.width, c.height).data, 6);
-  }
-  function wallGeom(img, fx, fy, zoom) {
-    const EW = W + 2 * PAD, EH = H + 2 * PAD;
-    const s = Math.max(EW / img.w, EH / img.h) * zoom, dw = img.w * s, dh = img.h * s;
-    const mx = EW / (2 * dw), my = EH / (2 * dh);
-    fx = HS.clamp(fx, mx, 1 - mx); fy = HS.clamp(fy, my, 1 - my);
-    return { dw, dh, x: EW / 2 - fx * dw, y: EH / 2 - fy * dh, fx, fy };
   }
   function bytesFromDataURL(u) {
     const b = atob(u.slice(u.indexOf(',') + 1)); const out = new Uint8Array(b.length);
@@ -110,7 +106,16 @@ const PACK_MESSAGES = {
   }
   function ensureUrl(img) { if (!img.url) img.url = encodeCanvas(img.el); return img.url; }
 
-  async function imageFromBlob(blob) {
+  function blobToDataURL(blob) {
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+  }
+  /**
+   * A picture ready for the preview. Photos are always redrawn, which drops their
+   * EXIF/GPS data. `keepBytes` (pictures from a theme pack or a saved draft, which
+   * were redrawn once already) keeps the original file when it needs no resizing,
+   * so saving again writes the same bytes.
+   */
+  async function imageFromBlob(blob, { keepBytes = false } = {}) {
     if (blob.type && !blob.type.startsWith('image/')) throw new Error('这不是图片文件，请选 JPG、PNG 或 WebP。');
     if (blob.size > 40 * 1024 * 1024) throw new Error('图片超过 40 MB，请先缩小再试。');
     let src;
@@ -122,7 +127,9 @@ const PACK_MESSAGES = {
     const c = document.createElement('canvas'); c.width = Math.round(sw * s); c.height = Math.round(sh * s);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     const clusters = analyze(c, c.width, c.height);
-    const img = { key: 'user:' + Date.now().toString(36), w: c.width, h: c.height, el: c, url: encodeCanvas(c), thumb: thumbOf(c, c.width, c.height), clusters, cands: HS.candidatesFrom(clusters) };
+    const same = keepBytes && s === 1 && /^image\/(webp|png|jpeg)$/.test(blob.type);
+    const url = same ? await blobToDataURL(blob) : encodeCanvas(c);
+    const img = { key: 'user:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), w: c.width, h: c.height, el: c, url, blob: same ? blob : null, thumb: thumbOf(c, c.width, c.height), clusters, cands: HS.candidatesFrom(clusters) };
     IMGS.set(img.key, img);
     return img;
   }
@@ -211,59 +218,144 @@ const PACK_MESSAGES = {
   function undo() { if (hist.i > 0) { hist.i--; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast('已撤销'); } }
   function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast('已重做'); } }
 
-  /* ── draft autosave (this browser only) ──────────────── */
-  function scheduleSave() { clearTimeout(scheduleSave.t); scheduleSave.t = setTimeout(saveDraft, 700); }
+  /* ── drafts (IndexedDB, this browser only: shared/drafts.js) ── */
+  const STATE_NUMBERS = ['nh', 'nc', 'ah', 'acc', 'blur', 'radius', 'fx', 'fy', 'zoom'];
+  let saving = Promise.resolve();
+  function setSaveState(html) { $('#saveState').innerHTML = html; }
+  function scheduleSave() { clearTimeout(scheduleSave.t); scheduleSave.t = setTimeout(() => { saveDraft(); }, 600); }
+  /** Save now, after any save already running; resolves when the draft is on disk. */
   function saveDraft() {
-    const img = S.img && IMGS.get(S.img);
-    const draft = { v: 1, S, img: img && img.key.startsWith('user:') ? { key: img.key, url: img.url, w: img.w, h: img.h } : null };
-    const el = $('#saveState');
-    try { localStorage.setItem('hs-draft', JSON.stringify(draft)); el.innerHTML = '<span class="ok">●</span> 草稿已自动保存在这台设备'; }
-    catch {
-      try { draft.img = null; localStorage.setItem('hs-draft', JSON.stringify(draft)); el.textContent = '草稿已保存，但图片太大没能一起保存'; }
-      catch { el.textContent = '这个浏览器不允许保存草稿，关闭后改动会丢失'; }
+    clearTimeout(scheduleSave.t);
+    saving = saving.then(writeDraft).catch(() => setSaveState('草稿没能保存：浏览器拒绝了本地存储，关闭后改动会丢失'));
+    return saving;
+  }
+  async function writeDraft() {
+    if (!dbOk || !draft.id) { setSaveState('这个浏览器不允许保存草稿，关闭后改动会丢失。可以先下载主题包。'); return; }
+    const img = S.img ? IMGS.get(S.img) : null;
+    let picture = null, thumb = null;
+    if (img && img.key.startsWith('user:')) {
+      if (!img.blob) img.blob = await (await fetch(img.url)).blob();
+      picture = img.blob;
+    }
+    if (img) { if (!img.small) img.small = thumbOf(img.el, img.w, img.h, 160); thumb = img.small; }
+    const T = tokens()[S.mode];
+    const now = new Date().toISOString();
+    await D.putDraft({ id: draft.id, name: themeName(), createdAt: draft.createdAt || now, updatedAt: now, state: structuredClone(S), picture, thumb: S.useImage ? thumb : null, swatch: [T.bg, T.s1, T.ac, T.t1] });
+    setSaveState('<span class="ok">●</span> 草稿已自动保存在这台设备');
+    refreshDraftCount();
+  }
+  /** Rebuild a state saved in a draft; returns null when it is not usable. */
+  async function stateFromRecord(rec) {
+    const st = { ...structuredClone(DEFAULT_STATE), ...(rec && rec.state) };
+    for (const k of STATE_NUMBERS) if (typeof st[k] !== 'number' || !isFinite(st[k])) return null;
+    if (!st.read || typeof st.read.light !== 'number' || typeof st.read.dark !== 'number') return null;
+    if (!st.ov || typeof st.ov !== 'object') st.ov = { light: {}, dark: {} };
+    if (st.img && st.img.startsWith('user:')) {
+      if (!rec.picture) { st.img = null; st.useImage = false; }
+      else {
+        try { st.img = (await imageFromBlob(rec.picture, { keepBytes: true })).key; }
+        catch { st.img = null; st.useImage = false; }
+      }
+    } else if (st.img && st.img.startsWith('tpl:')) {
+      const id = st.img.slice(4);
+      if (HSArt.draw[id]) templateImage(id); else { st.img = null; st.useImage = false; }
+    }
+    return st;
+  }
+  function showDraftInUrl() {
+    const url = new URL(location.href);
+    url.search = draft.id ? '?draft=' + encodeURIComponent(draft.id) : ''; url.hash = '';
+    history.replaceState(null, '', url);
+  }
+  function resetHistory() { hist.stack = [JSON.stringify(S)]; hist.i = 0; tokCache.key = null; sample.key = null; swKey = null; }
+  /** Make `state` a new draft and switch to it. The draft being edited stays saved. */
+  async function startDraft(state) {
+    await saving;
+    S = state;
+    draft = { id: D.newDraftId(), createdAt: new Date().toISOString() };
+    resetHistory(); showDraftInUrl(); render();
+    await saveDraft();
+  }
+  async function openDraft(id) {
+    if (!dbOk) return false;
+    await saving;
+    const rec = await D.getDraft(id);
+    const st = rec && await stateFromRecord(rec);
+    if (!st) return false;
+    S = st; draft = { id: rec.id, createdAt: rec.createdAt };
+    resetHistory(); showDraftInUrl(); render();
+    setSaveState('<span class="ok">●</span> 已打开草稿，改动会自动保存');
+    return true;
+  }
+  function stateFromImage(img, tplId) {
+    S = structuredClone(DEFAULT_STATE);
+    useImage(img, tplId);
+    return S;
+  }
+  /** Drafts kept by earlier versions of the studio in localStorage move to IndexedDB once. */
+  async function migrateLegacyDraft() {
+    let old;
+    try { old = JSON.parse(localStorage.getItem('hs-draft') || 'null'); } catch { return; }
+    if (!old || old.v !== 1 || !old.S || !dbOk) return;
+    let picture = null;
+    if (old.img && old.img.url) { try { picture = await (await fetch(old.img.url)).blob(); } catch { picture = null; } }
+    const now = new Date().toISOString();
+    await D.putDraft({ id: D.newDraftId(), name: old.S.name || '之前的草稿', createdAt: now, updatedAt: now, state: old.S, picture, thumb: null, swatch: null });
+    try { localStorage.removeItem('hs-draft'); } catch { /* ignore */ }
+  }
+
+  /* drafts sheet */
+  async function refreshDraftCount() {
+    if (!dbOk) { $('#draftCount').textContent = ''; return; }
+    const n = (await D.listDrafts()).length;
+    $('#draftCount').textContent = n > 1 ? String(n) : '';
+  }
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    return s < 60 ? '刚刚' : s < 3600 ? Math.floor(s / 60) + ' 分钟前' : s < 86400 ? Math.floor(s / 3600) + ' 小时前' : Math.floor(s / 86400) + ' 天前';
+  };
+  async function renderDraftList() {
+    const ul = $('#draftList');
+    if (!dbOk) { ul.innerHTML = '<li><span></span><span class="hint">这个浏览器不允许保存草稿。</span><span></span></li>'; return; }
+    await saving;
+    const list = await D.listDrafts();
+    ul.innerHTML = '';
+    for (const d of list) {
+      const li = document.createElement('li');
+      if (d.id === draft.id) li.setAttribute('aria-current', 'true');
+      const th = d.thumb ? `<span class="th" style="background-image:url(${d.thumb})"></span>`
+        : `<span class="th">${(d.swatch || []).map(c => `<i style="background:${c}"></i>`).join('')}</span>`;
+      li.innerHTML = `${th}<span class="nm"><b></b><small>${ago(d.updatedAt)}</small></span><span class="acts">${d.id === draft.id ? '' : '<button class="open">打开</button>'}<button class="del">删除</button></span>`;
+      li.querySelector('b').textContent = d.name || '未命名';
+      const open = li.querySelector('.open');
+      if (open) open.onclick = async () => { if (await openDraft(d.id)) { openDrafts(false); toast('已打开「' + (d.name || '未命名') + '」。'); } else toast('这份草稿读不出来了。'); };
+      const del = li.querySelector('.del');
+      del.onclick = async () => {
+        if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = '确认删除'; setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = '删除'; } }, 4000); return; }
+        await D.deleteDraft(d.id);
+        if (d.id === draft.id) {
+          const rest = await D.listDrafts();
+          if (!(rest.length && await openDraft(rest[0].id))) await startDraft(stateFromImage(templateImage('dawn'), 'dawn'));
+        }
+        toast('已删除「' + (d.name || '未命名') + '」。');
+        renderDraftList(); refreshDraftCount();
+      };
+      ul.appendChild(li);
     }
   }
-  async function loadDraft() {
-    let d;
-    try { d = JSON.parse(localStorage.getItem('hs-draft') || 'null'); } catch { d = null; }
-    if (!d || d.v !== 1 || !d.S) return false;
-    const st = { ...structuredClone(DEFAULT_STATE), ...d.S };
-    for (const k of ['nh', 'nc', 'ah', 'acc', 'blur', 'radius', 'fx', 'fy', 'zoom']) if (typeof st[k] !== 'number' || !isFinite(st[k])) return false;
-    if (!st.read || typeof st.read.light !== 'number' || typeof st.read.dark !== 'number') return false;
-    if (st.img && st.img.startsWith('user:')) {
-      if (!d.img || d.img.key !== st.img) { st.img = null; st.useImage = false; }
-      else {
-        try {
-          const el = await loadEl(d.img.url);
-          const clusters = analyze(el, d.img.w, d.img.h);
-          IMGS.set(d.img.key, { ...d.img, el, thumb: thumbOf(el, d.img.w, d.img.h), clusters, cands: HS.candidatesFrom(clusters) });
-        } catch { st.img = null; st.useImage = false; }
-      }
-    } else if (st.img && st.img.startsWith('tpl:')) templateImage(st.img.slice(4));
-    S = st; return true;
+  function openDrafts(open) {
+    $('#draftsSheet').hidden = !open; $('#draftsBtn').setAttribute('aria-expanded', String(open));
+    if (open) { openSheet(false); renderDraftList(); $('#newDraft').focus(); }
   }
 
   /* ── rendering ───────────────────────────────────────── */
-  const rgbStr = h => { const p = HS.parseHex(h); return p.map(c => Math.round(c * 255)).join(', '); };
-  let wallUrl = null;
   function paint(T) {
-    const cc = $('#cc'), st = cc.style;
-    for (const k of HS.TOKEN_ORDER) st.setProperty('--cc-' + k, T[k]);
-    st.setProperty('--s0-rgb', rgbStr(T.s0)); st.setProperty('--bd-rgb', rgbStr(T.bd));
     const img = currentImg();
-    const a = img ? alphas(S.read[S.mode]) : { col: 1, amb: 1, side: 1, home: 1, comp: 1 };
-    for (const k of ['col', 'amb', 'side', 'home', 'comp']) st.setProperty('--' + k + '-a', a[k]);
-    st.setProperty('--r', S.radius); st.setProperty('--blur', (img ? S.blur : 0) + 'px');
-    const wall = $('#wall');
-    if (img) {
-      const url = ensureUrl(img);
-      if (wallUrl !== url) { wall.style.backgroundImage = `url("${url}")`; wallUrl = url; }
-      const g = wallGeom(img, S.fx, S.fy, S.zoom);
-      wall.style.backgroundSize = `${g.dw}px ${g.dh}px`; wall.style.backgroundPosition = `${g.x}px ${g.y}px`;
-      wall.hidden = false;
-    } else { wall.hidden = true; }
-    cc.dataset.scene = view.scene;
-    $$('#cc [data-for]').forEach(el => el.classList.toggle('act', el.dataset.for === view.scene));
+    paintPreview(cc, T, {
+      wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.read[S.mode]) } : null,
+      radius: S.radius, order: HS.TOKEN_ORDER,
+    });
+    setScene(cc, view.scene);
   }
 
   function renderCands() {
@@ -412,24 +504,21 @@ const PACK_MESSAGES = {
       if (document.activeElement !== color) color.value = T[k].toLowerCase();
       row.querySelector('.rs').disabled = !(k in ov);
     }
-    $('#jsonView').textContent = JSON.stringify(themeJson(null), null, 2);
+    $('#jsonView').textContent = JSON.stringify(themeJson(currentImg() ? 'background.(webp|png|jpg)' : null), null, 2);
   }
 
   function themeName() { return (S.nameEdited && S.name.trim()) || HS.nameFor(inputs(), !!currentImg()); }
-  function themeJson(bgFile) {
-    const t = tokens(), img = currentImg();
-    const pref = T => Object.fromEntries(HS.TOKEN_ORDER.map(k => ['--cc-' + k, T[k]]));
+  /** The theme as the engine sees it (packages/engine/src/theme-file.ts). */
+  function design() {
+    const img = currentImg();
     return {
-      $format: E.CUSTOM_THEME_FORMAT,
-      target: { app: 'cc-haha', tokens: 'cc-haha 0.7 · 61 个颜色变量' },
-      defaultVariant: S.mode,
-      inputs: { neutralHue: +fmt(S.nh, 1), neutralChroma: +fmt(S.nc, 4), accentHue: +fmt(S.ah, 1), accentChroma: +fmt(S.acc, 4), textBoost: inputs().boost },
-      variants: { light: pref(t.light), dark: pref(t.dark) },
-      overrides: S.ov,
-      shape: { radiusScale: S.radius },
-      background: img ? { file: bgFile || 'background.(webp|jpg)', focus: { x: +fmt(S.fx, 4), y: +fmt(S.fy, 4) }, zoom: S.zoom, blur: S.blur, readingSurface: { ...S.read }, surfaceAlpha: { light: round3(alphas(S.read.light)), dark: round3(alphas(S.read.dark)) } } : null,
+      mode: S.mode, nh: S.nh, nc: S.nc, ah: S.ah, acc: S.acc, radius: S.radius, overrides: S.ov,
+      background: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, read: { ...S.read } } : null,
+      name: themeName(), author: S.author.trim(), license: E.licenseId(S.license) || 'remix', version: S.version || '1.0.0', remixOf: S.remixOf,
     };
   }
+  function themeJson(bgFile) { return E.buildThemeJson(design(), bgFile); }
+  function shareCode() { return HS.encodeCode({ ...inputs(), radius: S.radius }, S.ov); }
 
   function kitText() {
     const T = tokens()[S.mode];
@@ -440,8 +529,15 @@ const PACK_MESSAGES = {
   function renderExport() {
     const n = $('#tName'); if (document.activeElement !== n) n.value = themeName();
     const a = $('#tAuthor'); if (document.activeElement !== a) a.value = S.author;
-    $('#tLicense').value = S.license;
-    $('#codeOut').value = HS.encodeCode({ ...inputs(), radius: S.radius }, S.ov);
+    const sel = $('#tLicense');
+    if (!sel.options.length) sel.innerHTML = Object.entries(LICENSES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+    sel.value = E.licenseId(S.license) || 'remix';
+    const rn = $('#remixNote');
+    rn.hidden = !S.remixOf;
+    if (S.remixOf) rn.textContent = `改自「${S.remixOf.name}」${S.remixOf.author ? '（作者 ' + S.remixOf.author + '）' : ''}。导出的主题包会记下这层关系。`;
+    const code = shareCode();
+    $('#codeOut').value = code;
+    const link = $('#linkOut'); if (document.activeElement !== link) link.value = new URL('../theme/?code=' + encodeURIComponent(code), location.href).href;
     $$('#kitSeg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.kit === view.kit)));
     $('#kitOut').textContent = kitText();
   }
@@ -451,6 +547,7 @@ const PACK_MESSAGES = {
     paint(t[S.mode]);
     syncControls(); renderTemplates(); renderFocus(); renderSwatches(); renderCands(); renderChecks();
     if (view.tab === 'adv') renderTokens();
+    document.title = themeName() + ' · 主题工坊 · cc-haha-skin';
     if (view.tab === 'out') renderExport();
   }
 
@@ -479,37 +576,15 @@ const PACK_MESSAGES = {
     catch (e) { throw new Error(PACK_MESSAGES[e && e.code] || '主题包读不出来。'); }
   }
 
+  function pictureOf(img) {
+    const url = ensureUrl(img);
+    const ext = url.startsWith('data:image/webp') ? 'webp' : url.startsWith('data:image/png') ? 'png' : 'jpg';
+    return { data: bytesFromDataURL(url), ext };
+  }
   async function buildZip() {
-    const img = currentImg(), files = [];
-    let bgName = null;
-    if (img) {
-      const url = ensureUrl(img); const ext = url.startsWith('data:image/webp') ? 'webp' : 'jpg';
-      bgName = 'background.' + ext; files.push({ path: bgName, data: bytesFromDataURL(url) });
-    }
-    const theme = enc.encode(JSON.stringify(themeJson(bgName), null, 2));
-    files.unshift({ path: 'theme.json', data: theme });
-    const listed = [];
-    for (const f of files) listed.push({ path: f.path, bytes: f.data.length, sha256: await sha256(f.data) });
-    const manifest = {
-      format: 'cc-haha-skin-theme', formatVersion: 1,
-      id: 'hs-' + (await sha256(theme)).slice(0, 12), version: '1.0.0',
-      name: themeName(), author: S.author.trim() || null,
-      license: { id: S.license, label: LICENSES[S.license] },
-      remixOf: S.remixOf, createdWith: 'cc-haha-skin 主题工坊', createdAt: new Date().toISOString(),
-      variants: ['light', 'dark'], defaultVariant: S.mode,
-      requires: { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha 原生自定义主题支持（提议中）' },
-      files: listed,
-    };
-    const readme = [
-      `「${manifest.name}」—— cc-haha-skin 主题包（格式 v1）`, '',
-      'theme.json      浅色、深色两版 cc-haha 颜色变量，以及背景设置',
-      'manifest.json   名称、作者、许可和每个文件的 SHA-256',
-      bgName ? `${bgName.padEnd(16)}背景图（已去除拍摄信息）` : '（这个主题没有背景图）', '',
-      `许可：${LICENSES[S.license]}`, '',
-      '在 cc-haha-skin 主题工坊里选「导出 → 打开主题包」可以继续修改。',
-      '装进 cc-haha 需要 cc-haha 原生支持自定义主题（提议中）。',
-    ].join('\n');
-    return makeZip([{ path: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2)) }, ...files, { path: 'README.txt', data: enc.encode(readme) }]);
+    const img = currentImg();
+    const files = await E.buildThemePack(design(), img ? pictureOf(img) : null, { createdAt: new Date().toISOString() });
+    return makeZip(files);
   }
 
   async function downloadZip() {
@@ -523,52 +598,74 @@ const PACK_MESSAGES = {
     btn.disabled = false;
   }
 
+  /**
+   * Open a theme pack as a new draft. `remix` starts a new work from someone
+   * else's (their name goes into remixOf); `continue` reopens a pack to keep
+   * working on it, keeping its name, author and licence.
+   */
+  async function openPack(buf, intent) {
+    const files = await readZip(buf);
+    let pack;
+    try { pack = await E.readThemePack(files); }
+    catch (e) { throw new Error(packMessage(e) || '主题包读不出来。'); }
+    const d = pack.design;
+    const next = structuredClone(DEFAULT_STATE);
+    Object.assign(next, { mode: d.mode, nh: d.nh, nc: d.nc, ah: d.ah, acc: d.acc, radius: d.radius, ov: structuredClone(d.overrides), useImage: false, img: null, tpl: null, cand: null });
+    if (pack.picture && d.background) {
+      const img = await imageFromBlob(new Blob([pack.picture.data], { type: pack.picture.mimeType }), { keepBytes: true });
+      Object.assign(next, { img: img.key, useImage: true, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, read: { ...d.background.read } });
+    }
+    const info = pack.info;
+    if (intent === 'remix' && info) {
+      Object.assign(next, { name: `${info.name || '未命名'}（改）`, nameEdited: true, author: '', license: 'remix', version: '1.0.0',
+        remixOf: info.id ? { id: info.id, name: info.name || info.id, author: info.author } : null });
+    } else {
+      Object.assign(next, { name: d.name, nameEdited: !!d.name, author: d.author, license: d.license, version: d.version, remixOf: d.remixOf });
+    }
+    await startDraft(next);
+    return pack;
+  }
+
   async function importZip(file) {
     try {
       if (file.size > 40 * 1024 * 1024) throw new Error('主题包超过 40 MB，已拒绝导入。');
-      const files = await readZip(await file.arrayBuffer());
-      const tj = files.get('theme.json'); if (!tj) throw new Error('主题包里没有 theme.json，不像是 cc-haha-skin 主题包。');
-      let manifest = null;
-      if (files.has('manifest.json')) {
-        manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
-        for (const f of manifest.files || []) {
-          const data = files.get(f.path);
-          if (!data) throw new Error(`清单里列出的 ${f.path} 不在包里。`);
-          if (data.length !== f.bytes || (await sha256(data)) !== f.sha256) throw new Error(`${f.path} 和清单记录的不一致，主题包可能被改动过。`);
-        }
-      }
-      const theme = JSON.parse(new TextDecoder().decode(tj));
-      const i = theme.inputs || {};
-      const num = (x, lo, hi, d) => (typeof x === 'number' && isFinite(x) ? HS.clamp(x, lo, hi) : d);
-      const next = structuredClone(DEFAULT_STATE);
-      Object.assign(next, {
-        mode: theme.defaultVariant === 'dark' ? 'dark' : 'light',
-        nh: num(i.neutralHue, 0, 360, 80), nc: num(i.neutralChroma, 0, 0.04, 0.01), ah: num(i.accentHue, 0, 360, 38), acc: num(i.accentChroma, 0.02, 0.2, 0.12),
-        radius: num(theme.shape && theme.shape.radiusScale, 0.4, 1.6, 1), useImage: false, img: null, tpl: null, cand: 'soft',
-      });
-      for (const v of ['light', 'dark']) {
-        const o = (theme.overrides && theme.overrides[v]) || {};
-        for (const [k, h] of Object.entries(o)) if (EDITABLE.includes(k) && HS.parseHex(h)) next.ov[v][k] = HS.hex(HS.parseHex(h));
-      }
-      const bg = theme.background;
-      if (bg && bg.file && files.has(bg.file)) {
-        const ext = bg.file.split('.').pop().toLowerCase();
-        const type = ext === 'webp' ? 'image/webp' : ext === 'png' ? 'image/png' : 'image/jpeg';
-        const img = await imageFromBlob(new Blob([files.get(bg.file)], { type }));
-        Object.assign(next, { img: img.key, useImage: true, fx: num(bg.focus && bg.focus.x, 0, 1, 0.5), fy: num(bg.focus && bg.focus.y, 0, 1, 0.5),
-          zoom: num(bg.zoom, 1, 2.5, 1), blur: num(bg.blur, 0, 24, 6) });
-        const rs = bg.readingSurface;
-        next.read = typeof rs === 'number' ? { light: num(rs, 0.5, 1, 0.86), dark: num(rs, 0.5, 1, 0.86) } : { light: num(rs && rs.light, 0.5, 1, 0.86), dark: num(rs && rs.dark, 0.5, 1, 0.86) };
-      }
-      const allowRemix = !manifest || !manifest.license || manifest.license.id === 'remix';
-      if (manifest) {
-        next.name = allowRemix ? `${manifest.name}（改）` : manifest.name; next.nameEdited = true;
-        next.author = ''; next.license = manifest.license && manifest.license.id in LICENSES ? manifest.license.id : 'remix';
-        next.remixOf = manifest.id ? { id: manifest.id, name: manifest.name, author: manifest.author || null } : null;
-      }
-      S = next; commit();
-      toast(allowRemix ? '已打开主题包，可以接着改。' : '已打开。作者没有允许改作：可以预览和自用，请不要再发布改动后的版本。');
-    } catch (e) { toast(e instanceof SyntaxError ? '主题包里的 JSON 格式有误。' : e.message); }
+      const pack = await openPack(await file.arrayBuffer(), 'continue');
+      toast(pack.remixAllowed ? '已打开主题包，存成了一份新草稿，可以接着改。' : '已打开。作者没有允许改作：可以预览和自用，请不要再发布改动后的版本。');
+    } catch (e) { toast(e.message); }
+  }
+
+  /** ?theme=<id>: “以此制作” from the theme library. */
+  async function openFromCatalog(id) {
+    const res = await fetch('../data/catalog.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('主题目录读不出来，没能打开这个主题。');
+    const entry = (await res.json()).themes.find(t => t.id === id);
+    if (!entry) throw new Error('主题库里没有这个主题，已打开你最近的草稿。');
+    if (!entry.license.remix) throw new Error(`「${entry.name}」的作者选择了“${entry.license.label}”，不能以它为起点。已打开你最近的草稿。`);
+    const pack = await fetch('../' + entry.pack.url);
+    if (!pack.ok) throw new Error('主题包下载失败，已打开你最近的草稿。');
+    await openPack(await pack.arrayBuffer(), 'remix');
+    toast(`已从「${entry.name}」开始一份新草稿${entry.license.id === 'cc0' ? '' : '，原作者记在“改自”里'}。你的其他草稿都还在。`);
+    return true;
+  }
+
+  function stateFromCode(code) {
+    const { inp, overrides } = HS.decodeCode(code);
+    const next = structuredClone(DEFAULT_STATE);
+    Object.assign(next, { mode: inp.mode, nh: inp.nh, nc: HS.clamp(inp.nc, 0, 0.04), ah: inp.ah, acc: HS.clamp(inp.acc, 0.02, 0.2), radius: HS.clamp(inp.radius || 1, 0.4, 1.6), useImage: false, img: null, tpl: null, cand: null });
+    next.ov = { light: { ...(overrides.light || {}) }, dark: { ...(overrides.dark || {}) } };
+    for (const v of ['light', 'dark']) for (const [k, h] of Object.entries(next.ov[v])) { if (!EDITABLE.includes(k) || !HS.parseHex(h)) delete next.ov[v][k]; else next.ov[v][k] = HS.hex(HS.parseHex(h)); }
+    return next;
+  }
+
+  /** ?from=inbox: a picture handed over by the home page. */
+  async function openFromInbox() {
+    let blob = null;
+    try { blob = await D.takeInbox(); } catch { blob = null; }
+    if (!blob) return false;
+    const img = await imageFromBlob(blob);
+    await startDraft(stateFromImage(img, null));
+    toast('已用这张图新建一份草稿，配好了 3 套颜色。照片里的拍摄信息已去除。');
+    return true;
   }
 
   /* ── events ──────────────────────────────────────────── */
@@ -591,7 +688,7 @@ const PACK_MESSAGES = {
   $('#resetAll').onclick = () => { S.ov[S.mode] = {}; commit(); };
   $('#tokFilter').oninput = () => renderTokens();
 
-  const openSheet = open => { $('#sheet').hidden = !open; $('#readBadge').setAttribute('aria-expanded', String(open)); if (open) renderChecks(); };
+  const openSheet = open => { $('#sheet').hidden = !open; $('#readBadge').setAttribute('aria-expanded', String(open)); if (open) { openDrafts(false); renderChecks(); } };
   $('#readBadge').onclick = () => openSheet($('#sheet').hidden);
   $('#sheetClose').onclick = () => openSheet(false);
   $('#fixAll').onclick = () => { fixAll(); renderChecks(); };
@@ -644,19 +741,19 @@ const PACK_MESSAGES = {
   $('#copyCode').onclick = () => { $('#codeOut').select(); copy($('#codeOut').value, '主题码已复制，发给朋友就能看到同一套配色。'); };
   $('#copyKit').onclick = () => copy($('#kitOut').textContent, '配置已复制。');
   $('#copyJson').onclick = () => copy($('#jsonView').textContent, 'theme.json 已复制。');
-  $('#applyCode').onclick = () => {
-    try {
-      const { inp, overrides } = HS.decodeCode($('#codeIn').value);
-      Object.assign(S, { mode: inp.mode, nh: inp.nh, nc: HS.clamp(inp.nc, 0, 0.04), ah: inp.ah, acc: HS.clamp(inp.acc, 0.02, 0.2), radius: HS.clamp(inp.radius || 1, 0.4, 1.6) });
-      S.ov = { light: { ...(overrides.light || {}) }, dark: { ...(overrides.dark || {}) } };
-      for (const v of ['light', 'dark']) for (const [k, h] of Object.entries(S.ov[v])) if (!EDITABLE.includes(k) || !HS.parseHex(h)) delete S.ov[v][k];
-      S.useImage = false; S.img = null; S.tpl = null; S.cand = null;
-      commit(); toast('已应用主题码。主题码不含图片，可以再放一张自己的图。');
-    } catch (e) { toast(e.message || '主题码读不出来，请检查是否复制完整。'); }
+  $('#applyCode').onclick = async () => {
+    let next;
+    try { next = stateFromCode($('#codeIn').value); } catch (e) { toast(e.message || '主题码读不出来，请检查是否复制完整。'); return; }
+    await startDraft(next); $('#codeIn').value = '';
+    toast('已用主题码新建一份草稿，原来的草稿还在“草稿”里。主题码不含图片，可以再放一张自己的图。');
   };
+  $('#copyLink').onclick = () => { $('#linkOut').select(); copy($('#linkOut').value, '链接已复制。网站上线前，它只能在你自己的电脑上打开。'); };
+  $('#draftsBtn').onclick = () => openDrafts($('#draftsSheet').hidden);
+  $('#draftsClose').onclick = () => openDrafts(false);
+  $('#newDraft').onclick = async () => { await startDraft(stateFromImage(templateImage('dawn'), 'dawn')); openDrafts(false); toast('已新建草稿。原来的草稿还在“草稿”里。'); };
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') openSheet(false);
+    if (e.key === 'Escape') { openSheet(false); openDrafts(false); }
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -668,21 +765,28 @@ const PACK_MESSAGES = {
     const r = stage.getBoundingClientRect();
     const s = Math.max(0.1, Math.min((r.width - 24) / W, (r.height - 24) / H));
     const inner = $('#stageInner'); inner.style.width = W * s + 'px'; inner.style.height = H * s + 'px';
-    $('#cc').style.transform = `scale(${s})`;
+    cc.style.transform = `scale(${s})`;
   }
   new ResizeObserver(fit).observe(stage);
   new ResizeObserver(() => renderFocus()).observe(focus);
 
-  // static activity cells for the review scene
-  const heat = $('#heat'), lv = [0, 1, 0, 2, 3, 1, 0, 4, 2, 1, 3, 0, 2, 4, 3, 1, 0, 0, 2, 1, 3, 4, 2, 0, 1, 2];
-  for (let i = 0; i < 78; i++) { const c = document.createElement('i'); c.style.background = `var(--cc-heat-${lv[(i * 7) % lv.length]})`; heat.appendChild(c); }
-
   /* ── boot ────────────────────────────────────────────── */
+  // Entry links: ?theme=<id> (以此制作), #code=HS1-… (theme code links), ?from=inbox
+  // (a picture from the home page), ?draft=<id>. Anything that brings a theme in
+  // starts a new draft; otherwise the most recent draft opens.
   (async () => {
-    const restored = await loadDraft();
-    if (!restored) { useImage(templateImage('dawn'), 'dawn'); }
-    hist.stack = [JSON.stringify(S)]; hist.i = 0;
-    render(); fit();
-    if (restored) $('#saveState').innerHTML = '<span class="ok">●</span> 已恢复上次的草稿';
+    dbOk = await D.available();
+    if (dbOk) { try { await migrateLegacyDraft(); } catch { /* keep going */ } }
+    const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+    let opened = false;
+    try {
+      if (q.get('theme')) opened = await openFromCatalog(q.get('theme'));
+      else if (h.get('code')) { await startDraft(stateFromCode(h.get('code'))); opened = true; toast('已用链接里的配色新建一份草稿。'); }
+      else if (q.get('from') === 'inbox') opened = await openFromInbox();
+      else if (q.get('draft')) opened = await openDraft(q.get('draft'));
+    } catch (e) { toast(e.message); }
+    if (!opened && dbOk) { const list = await D.listDrafts(); if (list.length) opened = await openDraft(list[0].id); }
+    if (!opened) await startDraft(stateFromImage(templateImage('dawn'), 'dawn'));
+    render(); fit(); refreshDraftCount();
   })();
 })();

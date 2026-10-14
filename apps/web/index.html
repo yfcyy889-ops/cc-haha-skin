@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>cc-haha-skin · 给 cc-haha 做主题</title>
+<meta name="description" content="放一张图，得到一套浅色、深色都看得清的 cc-haha 主题。浏览别人的作品，下载、试用或改成你的。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="shared/preview.css">
+<style>
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; padding-block: 56px 64px; }
+.eyebrow { margin: 0 0 14px; font: 500 13px/1 var(--f-mono); color: var(--ink-3); letter-spacing: .04em; }
+.hero h1 { margin: 0; font: 700 clamp(34px, 4.6vw, 56px)/1.08 var(--f-display); letter-spacing: -.025em; }
+.hero .lede { margin: 18px 0 28px; font-size: 17px; color: var(--ink-2); max-width: 30em; }
+.ctas { display: flex; flex-wrap: wrap; gap: 10px; }
+.try { margin: 22px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13.5px; color: var(--ink-3); }
+.try button { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-size: 13.5px; }
+.show { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.frame { position: relative; aspect-ratio: 1200 / 760; border-radius: 16px; overflow: hidden; background: var(--well); box-shadow: 0 0 0 1px var(--line), var(--shadow-lift); }
+.frame .cc { position: absolute; left: 0; top: 0; border-radius: 0; box-shadow: none; }
+.drop { position: absolute; inset: 10px; border: 2px dashed var(--accent); border-radius: 12px; display: grid; place-items: center; text-align: center; padding: 16px; background: color-mix(in srgb, var(--paper) 78%, transparent); font-size: 17px; z-index: 3; }
+.picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pick { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 6px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); font-size: 13.5px; color: var(--ink-2); }
+.pick .sw { display: inline-flex; border-radius: 99px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.pick .sw i { width: 10px; height: 22px; }
+.pick[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.picker .more { margin-left: auto; font-size: 13.5px; color: var(--ink-2); text-underline-offset: 3px; }
+.cap { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+
+.band { padding-block: 56px; border-top: 1px solid var(--line); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; counter-reset: step; }
+.steps li { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 20px; }
+.steps li::before { counter-increment: step; content: "0" counter(step); display: block; font: 500 13px/1 var(--f-mono); color: var(--ink-3); margin-bottom: 14px; }
+.steps h3 { margin: 0 0 6px; font-size: 17px; }
+.steps p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+
+.status { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: start; }
+.status p { margin: 0 0 10px; color: var(--ink-2); }
+.status a { color: var(--ink); text-underline-offset: 3px; }
+.rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 12px 16px; border-top: 1px solid var(--line); font-size: 14.5px; }
+.rows li:first-child { border-top: 0; }
+.rows .st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.rows .st::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+.rows .st.ok::before { background: var(--good); }
+.rows .st.wip::before { background: var(--warn); }
+@media (max-width: 960px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 32px 44px; }
+  .status { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+}
+@media (max-width: 720px) {
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .band { padding-block: 40px; }
+  .hero .lede { font-size: 16px; }
+  .ctas .btn { flex: 1 1 auto; }
+  .rows li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header data-site-top></header>
+<main id="main">
+  <section class="wrap hero">
+    <div>
+      <p class="eyebrow">CC-HAHA 主题</p>
+      <h1>自己的图片，<br>自己的工作区</h1>
+      <p class="lede">放一张图，得到一套浅色、深色都看得清的 cc-haha 主题。也可以挑一套别人做好的，下载下来用，或者改成你的。</p>
+      <div class="ctas">
+        <a class="btn primary big" href="studio/">制作自己的主题</a>
+        <a class="btn big" href="themes/">找一套直接用</a>
+      </div>
+      <p class="try"><span>想马上看看效果？</span><button type="button" id="pickImg">选一张图</button><span>或把图拖到右边的界面上。图片只在你的浏览器里处理。</span></p>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+    <div class="show">
+      <div class="frame" id="frame">
+        <div class="drop" id="drop" hidden>松开，在工坊里用这张图做主题</div>
+      </div>
+      <div class="picker" role="group" aria-label="换一个官方主题看看" id="picker"></div>
+      <p class="cap" id="cap">示意界面，按 cc-haha v0.7.1 的布局绘制。</p>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="stepsH">
+    <div class="wrap">
+      <div class="sec-h"><h2 id="stepsH">三步做好一个主题</h2><p>不用写 CSS，不用改 cc-haha 的文件。</p></div>
+      <ol class="steps">
+        <li><h3>放一张图</h3><p>照片、插画、截图都行；不想用图，就从纯色开始。照片里的拍摄时间、地点等信息会被去掉。</p></li>
+        <li><h3>选一套配色</h3><p>按图片给出柔和、鲜明、素雅三套。浅色、深色两版都按 cc-haha 的规则检查可读性，不过的一键修好。</p></li>
+        <li><h3>导出或分享</h3><p>下载主题包，以后还能打开接着改；只想分享配色，就复制一串主题码发给朋友。</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="featH">
+    <div class="wrap">
+      <div class="sec-h"><h2 id="featH">官方主题</h2><p>随项目发布，CC0 许可，可以随意改。</p><a class="more" href="themes/" id="allLink">看全部主题 →</a></div>
+      <div class="cards" id="featured"></div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="statusH">
+    <div class="wrap status">
+      <div>
+        <div class="sec-h"><h2 id="statusH">装进 cc-haha</h2></div>
+        <p>cc-haha 还不能直接导入自定义主题。我们做了一个原型，让 cc-haha 像导入自定义桌宠那样导入主题包，正准备和 cc-haha 的维护者讨论。</p>
+        <p>在那之前，主题包可以在这里预览、分享、继续修改；开发者可以用<a id="patchLink" rel="noopener">原型补丁</a>从源码构建试用。</p>
+      </div>
+      <ul class="rows">
+        <li><span>在工坊里制作、预览、检查可读性、导出</span><span class="st ok">可以用</span></li>
+        <li><span>浏览主题、下载、以此制作</span><span class="st ok">可以用（本地预览版）</span></li>
+        <li><span>在 cc-haha 里导入主题包并生效</span><span class="st wip">原型补丁，未合并</span></li>
+        <li><span>投稿、审核、收藏</span><span class="st">之后</span></li>
+        <li><span>从网站一键装进 cc-haha</span><span class="st">之后，需要 cc-haha 支持</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+<footer data-site-foot></footer>
+<script type="module" src="assets/home.js"></script>
+</body>
+</html>

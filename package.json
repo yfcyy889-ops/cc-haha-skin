@@ -11,8 +11,10 @@
   },
   "scripts": {
     "test": "node --test --experimental-strip-types \"packages/engine/test/*.test.ts\"",
-    "build:studio": "node scripts/build-studio.mjs",
-    "studio": "node scripts/build-studio.mjs && node scripts/serve.mjs",
+    "build": "node scripts/build-site.mjs",
+    "site": "node scripts/build-site.mjs && node scripts/serve.mjs",
+    "studio": "node scripts/build-site.mjs && node scripts/serve.mjs",
+    "check:site": "node scripts/build-site.mjs && node scripts/check-site.mjs",
     "typecheck": "npx --yes -p typescript@6.0.3 tsc -p tsconfig.json"
   },
   "engines": {

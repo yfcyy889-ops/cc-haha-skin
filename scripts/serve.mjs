@@ -1,14 +1,15 @@
-// A tiny static server for local development: `pnpm studio` (no dependencies).
+// A tiny read-only static server for the built site (`npm run site`), no dependencies.
+// Binds to 127.0.0.1 only and logs nothing.
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = resolve(join(dirname(fileURLToPath(import.meta.url)), '..', process.argv[2] ?? 'apps/studio'))
+const root = resolve(join(dirname(fileURLToPath(import.meta.url)), '..', process.argv[2] ?? 'dist/site'))
 const port = Number(process.env.PORT ?? 5175)
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.zip': 'application/zip',
 }
 
 createServer(async (req, res) => {
@@ -22,4 +23,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Not found')
   }
-}).listen(port, '127.0.0.1', () => console.log(`studio: http://127.0.0.1:${port}/`))
+}).listen(port, '127.0.0.1', () => console.log(`site:   http://127.0.0.1:${port}/\nstudio: http://127.0.0.1:${port}/studio/`))
