@@ -20,6 +20,7 @@ process.removeAllListeners('warning') // type stripping is still marked experime
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const out = join(root, 'dist/site')
 const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts')).href)
+const { headersFile } = await import(pathToFileURL(join(root, 'apps/api/security-headers.mjs')).href)
 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
@@ -151,5 +152,6 @@ const catalog = {
   themes: entries,
 }
 writeFileSync(join(out, 'data/catalog.json'), JSON.stringify(catalog))
+writeFileSync(join(out, '_headers'), headersFile()) // security headers on Cloudflare (Workers static assets)
 const counts = entries.reduce((m, e) => ({ ...m, [e.kind]: (m[e.kind] ?? 0) + 1 }), {})
 console.log(`site → ${out}  (${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ')})`)

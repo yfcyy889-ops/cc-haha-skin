@@ -10,6 +10,7 @@ const params = new URLSearchParams(location.search)
 for (const k of FILTERS) state[k] = params.get(k) ?? ''
 if (!['new', 'name'].includes(state.sort)) state.sort = 'new'
 
+$('#filters').addEventListener('submit', e => e.preventDefault())
 $('#hues').innerHTML = HUES.map(h => `<button type="button" class="hue" data-hue="${h.id}" aria-pressed="false"><i class="dot" style="background:${h.swatch}"></i>${h.label}</button>`).join('')
 
 let catalog = null

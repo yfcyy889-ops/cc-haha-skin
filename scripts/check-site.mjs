@@ -14,6 +14,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SECURITY_HEADERS } from '../apps/api/security-headers.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const site = join(root, 'dist/site')
@@ -37,8 +38,8 @@ const server = createServer((req, res) => {
   let file = normalize(join(site, decodeURIComponent(new URL(req.url, 'http://x').pathname)))
   if (!file.startsWith(site)) { res.writeHead(403).end(); return }
   if (file.endsWith(sep)) file = join(file, 'index.html')
-  try { res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file)) }
-  catch { try { res.writeHead(200, { 'content-type': types['.html'] }).end(readFileSync(join(file, 'index.html'))) } catch { res.writeHead(404).end() } }
+  try { res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', ...SECURITY_HEADERS }).end(readFileSync(file)) }
+  catch { try { res.writeHead(200, { 'content-type': types['.html'], ...SECURITY_HEADERS }).end(readFileSync(join(file, 'index.html'))) } catch { res.writeHead(404).end() } }
 })
 await new Promise(r => server.listen(0, '127.0.0.1', r))
 const BASE = `http://127.0.0.1:${server.address().port}/`
