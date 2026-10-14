@@ -10,6 +10,8 @@ compatibility_date = "2026-10-01"
 [assets]
 directory = "dist/site"
 binding = "ASSETS"
+# /api/* 先交给后端，其余是静态页面
+run_worker_first = ["/api/*"]
 
 # 数据库：npx wrangler d1 create cc-haha-skin 之后，把输出里的 database_id 填到下面
 [[d1_databases]]

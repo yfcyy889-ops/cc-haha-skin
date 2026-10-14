@@ -9,7 +9,8 @@
 
 ```bash
 npm test             # 引擎测试 + 官方主题检查
-npm run site         # 构建 dist/site 并打开 http://127.0.0.1:5175 （工坊在 /studio/）
+npm run dev          # 网站 + 后端，http://127.0.0.1:5175 ，数据在 .data/dev（开发模式登录，名字 admin 是审核员）
+npm run site         # 只有页面，不带后端
 npm run typecheck    # 严格类型检查（会临时下载 TypeScript）
 npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程（需要 Playwright，见下）
 ```
@@ -23,6 +24,7 @@ npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程
 - **改 `packages/engine/src/contract.ts` 时，同步改 `integrations/cc-haha/` 里的补丁**，并在 PR 里说明。
 - **只依赖 cc-haha 的颜色变量层**，不依赖它的 class 名和页面结构。
 - **测试跟着改动走。** 修 bug 先写一个能复现的测试。
+- **后端只用 Web 标准接口**（`Request`/`Response`、`crypto.subtle`），存储只通过 `apps/api/src/types.ts` 的两个接口，这样 Node 和 Cloudflare 两边都能跑。
 
 ## 提交主题
 

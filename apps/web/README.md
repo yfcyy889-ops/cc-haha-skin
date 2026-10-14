@@ -3,7 +3,8 @@
 cc-haha-skin 的网站：首页、主题库、作品页。主题工坊在 [apps/studio](../studio/)，构建时放到 `/studio/`。
 
 ```bash
-npm run site         # 构建 dist/site 并打开 http://127.0.0.1:5175
+npm run dev          # 网站 + 后端（投稿、审核、收藏）
+npm run site         # 只有页面
 npm run check:site   # 浏览器检查（需要 Playwright）
 ```
 
@@ -16,6 +17,7 @@ index.html           首页
 themes/index.html    主题库
 theme/index.html     作品页（?id=主题 id，或 ?code=主题码）
 help/index.html      帮助：做主题、用主题、装进 cc-haha、恢复、隐私、许可、支持情况
+submit/ me/ review/ author/   投稿、我的作品和收藏、审核、作者页（需要后端：npm run dev）
 assets/              页面脚本和样式（site.css、site.js、home.js、gallery.js、detail.js）
 shared/              和工坊共用：preview.js/.css（cc-haha 界面示意）、drafts.js（本机草稿）
 data/official.json   官方主题在网站上的说明和标签

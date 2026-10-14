@@ -153,5 +153,9 @@ const catalog = {
 }
 writeFileSync(join(out, 'data/catalog.json'), JSON.stringify(catalog))
 writeFileSync(join(out, '_headers'), headersFile()) // security headers on Cloudflare (Workers static assets)
+// Served as-is by static hosts, so pages learn there is no backend without a 404 in the console.
+// With a backend, /api/* reaches the app first (Node server; run_worker_first on Cloudflare).
+mkdirSync(join(out, 'api'))
+writeFileSync(join(out, 'api', 'health'), JSON.stringify({ ok: true, api: 0, note: 'static site, no backend' }))
 const counts = entries.reduce((m, e) => ({ ...m, [e.kind]: (m[e.kind] ?? 0) + 1 }), {})
 console.log(`site → ${out}  (${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ')})`)

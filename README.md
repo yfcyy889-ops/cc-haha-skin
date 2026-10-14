@@ -4,7 +4,7 @@
 
 给 [cc-haha](https://github.com/NanmiCoder/cc-haha) 做主题：放一张图，得到一套浅色、深色都看得清的配色和背景，导出成主题包，装进 cc-haha。
 
-> **开发中，尚未发布。** 现在能用的是在你电脑上运行的网站预览版（首页、主题库、作品页、主题工坊）、主题引擎和五个官方主题。网站还没有上线，主题库里除官方主题外都是标明了的演示数据。“装进 cc-haha”需要 cc-haha 原生支持自定义主题，这一步还在原型阶段，见 [integrations/cc-haha](integrations/cc-haha/)。
+> **开发中，尚未发布。** 现在能用的是在你电脑上运行的网站（首页、主题库、作品页、主题工坊，以及投稿、审核、收藏的后端）、主题引擎和五个官方主题。网站还没有上线；不带后端运行时，主题库里除官方主题外都是标明了的演示数据。“装进 cc-haha”需要 cc-haha 原生支持自定义主题，这一步还在原型阶段，见 [integrations/cc-haha](integrations/cc-haha/)。
 >
 > 本项目是社区项目，不是 cc-haha 官方出品。
 
@@ -20,6 +20,9 @@
 | 主题库：按明暗、色系、有没有背景图筛选，点开看套在界面上的效果 | 本地预览版，作品为演示数据 |
 | 作品页：许可说明、改作关系、下载、以此制作 | 本地预览版 |
 | 主题码和分享链接：一串文字分享一套配色 | 可用（链接要等网站上线才能发给别人） |
+| 投稿、自动检查、人工审核、发布新版本、收藏、举报、下架、删除账号 | 本地可用（`npm run dev`），还没部署上线 |
+| GitHub 登录 | 代码完成并有测试；需要你建一个 GitHub 登录应用才能用 |
+| 部署到 Cloudflare 或自己的服务器 | 代码和步骤写好了，还没在真实环境部署过，见 [apps/api](apps/api/) |
 | 同一套配色导出到 VS Code、Windows Terminal、Ghostty | 实验 |
 | 在 cc-haha 里导入主题包并生效 | 原型补丁，未合并进 cc-haha |
 
@@ -32,8 +35,9 @@
 ```bash
 git clone https://github.com/yfcyy889-ops/cc-haha-skin.git
 cd cc-haha-skin
-npm run site        # 构建并打开 http://127.0.0.1:5175 ，工坊在 /studio/
-npm test            # 引擎和官方主题的测试
+npm run dev         # 网站 + 后端，打开 http://127.0.0.1:5175 （开发模式登录，名字填 admin 是审核员）
+npm run site        # 只有页面，不带后端
+npm test            # 引擎、官方主题和后端的测试
 ```
 
 图片只在你的浏览器里处理，不会上传。
@@ -44,7 +48,7 @@ npm test            # 引擎和官方主题的测试
 packages/engine      主题引擎：配色生成、可读性规则、主题包读写与校验，没有依赖
 apps/web             网站：首页、主题库、作品页（本地预览版）
 apps/studio          主题工坊
-apps/api             投稿与审核后端（规划中）
+apps/api             社区后端：登录、投稿、审核、收藏、举报（Node 或 Cloudflare 上跑）
 themes/              官方主题，每个一个文件夹，带许可
 integrations/cc-haha 给 cc-haha 的原生主题支持原型补丁
 docs/                主题包格式、架构、安装、隐私

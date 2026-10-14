@@ -1,0 +1,10 @@
+{
+  "port": 5175,
+  "host": "127.0.0.1",
+  "dataDir": ".data/site",
+  "publicOrigin": "https://skins.example.com",
+  "trustProxy": true,
+  "githubClientId": "填 GitHub 登录应用的 Client ID",
+  "githubClientSecret": "填 GitHub 登录应用的 Client secret",
+  "adminLogins": ["你的GitHub用户名"]
+}

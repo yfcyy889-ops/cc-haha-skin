@@ -61,8 +61,7 @@ async function open(url, width, height = 900) {
   await page.setViewportSize({ width, height })
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
-  // Pages probe api/health to see whether the backend is there; on a static server that probe is an expected 404.
-  page.on('console', m => { if (m.type() === 'error' && !(m.location().url || '').endsWith('/api/health')) errors.push(m.text()) })
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   await page.goto(BASE + url, { waitUntil: 'networkidle' })
   await page.waitForTimeout(400)
   return { page, errors }

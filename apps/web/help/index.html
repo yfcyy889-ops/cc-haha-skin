@@ -49,6 +49,7 @@
   <nav class="toc" aria-label="本页目录">
     <a href="#make">做一个主题</a>
     <a href="#use">用别人的主题</a>
+    <a href="#submit">投稿</a>
     <a href="#install">装进 cc-haha</a>
     <a href="#restore">恢复原样</a>
     <a href="#scope">主题能改什么</a>
@@ -81,6 +82,17 @@
         <li><b>主题码</b>：一串 <code>HS1-</code> 开头的文字，只含配色。在工坊“导出 → 粘贴主题码”里用。</li>
       </ul>
       <p>主题库里标着“演示”的作品是测试网站用的示例数据，作者是虚构的；官方主题是真实的。</p>
+    </section>
+
+    <section id="submit">
+      <h2>投稿</h2>
+      <p>投稿需要用 GitHub 账号登录。在工坊里做好主题、可读性全部通过后，点“导出 → 投稿到主题库”，再写明背景图从哪来、确认你有权发布。</p>
+      <ol>
+        <li><b>自动检查</b>：主题包是否完整安全、许可、可读性、图片格式和尺寸、图片里有没有拍摄信息、改作的原作是否允许改作。没通过会逐条告诉你原因。</li>
+        <li><b>人工审核</b>：审核员看效果、背景图和素材来源。驳回会写明原因，在“我的作品和收藏”里能看到。</li>
+        <li><b>发布</b>：通过后出现在主题库里。发布的版本不会再变；之后的修改要在工坊里把版本号改大，投新版本，重新审核。</li>
+      </ol>
+      <p>发现侵权、真人隐私或不适内容，可以在主题页点“举报”。核实后主题会被下架，下架原因会写在主题页上。</p>
     </section>
 
     <section id="install">
@@ -139,7 +151,7 @@
           <tr><td>网站和工坊</td><td><span class="st ok">本地预览版</span></td><td>在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
           <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
           <tr><td>在 cc-haha 里导入</td><td><span class="st wip">原型补丁</span></td><td>未合并进 cc-haha；只在 Linux 上测过，Windows 和 macOS 没有实测</td></tr>
-          <tr><td>投稿、收藏、账号</td><td><span class="st">之后</span></td><td>需要后端，托管方案还没定</td></tr>
+          <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">本地可用</span></td><td>后端已完成，在自己电脑上用 <code>npm run dev</code> 能走完整个流程；还没部署上线</td></tr>
           <tr><td>一键从网站装进 cc-haha</td><td><span class="st">之后</span></td><td>需要 cc-haha 先支持自定义主题</td></tr>
         </tbody>
       </table></div>

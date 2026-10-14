@@ -29,6 +29,7 @@
 | `/themes/` | `apps/web/themes/` | 主题库 |
 | `/theme/?id=…`、`/theme/?code=…` | `apps/web/theme/` | 作品页；`code` 是只含配色的主题码 |
 | `/help/` | `apps/web/help/` | 帮助 |
+| `/submit/`、`/me/`、`/review/`、`/author/` | `apps/web/…` | 投稿、我的作品和收藏、审核、作者页（需要后端） |
 | `/studio/` | `apps/studio/` | 主题工坊 |
 | `/shared/` | `apps/web/shared/` | 网站和工坊共用：cc-haha 界面示意（`preview.js/.css`）、本机草稿（`drafts.js`） |
 | `/engine/` | `packages/engine/src/` | 用 Node 自带的 `stripTypeScriptTypes` 去掉类型，浏览器直接加载 |
@@ -40,9 +41,17 @@
 - **为什么暂时不用框架。** 原计划网站用 React + Vite。现在的页面量不大，用原生 ES 模块写，贡献者不用安装任何东西，构建也只是复制文件。等账号、投稿这些需要较多状态的功能开工时，再评估是否引入框架；共用的部分（引擎、示意界面、草稿）都是普通模块，到时可以直接复用。
 - **浏览器检查。** `npm run check:site` 用 Playwright 打开每个页面（1440 / 1024 / 390 宽），检查脚本错误和横向滚动，并把主要流程走一遍。
 
-## apps/api（规划中）
+## apps/api
 
-后端负责 GitHub 登录、投稿、审核、不可变版本和举报。投稿先过引擎的自动检查，再人工审核。托管方案确定后开工。
+社区后端：GitHub 登录、投稿、自动检查、人工审核、不可变版本、收藏、举报、下架、删除账号。
+
+- `src/` 只用 Web 标准的 `Request`/`Response`，存储只通过两个接口（`types.ts`）：一个 SQL 数据库、一个文件存储。
+- `node/`：`node:sqlite` + 文件夹，网站和接口在同一个端口（同源，登录 cookie 才好用）。`npm run dev` 用于本机，`npm start` 用于服务器。
+- `worker/`：Cloudflare Workers，D1 + R2，页面走 Workers 静态资源，`/api/*` 先交给后端。还没在真实账号上部署过。
+- 投稿检查用引擎的同一套规则（`src/checks.ts`），再加发布才需要的几项：不许多余文件、图片不带 EXIF/XMP、不是动图、改作许可、版本号递增。
+- 页面通过 `api/health` 判断有没有后端：静态托管时这是构建出的一个静态文件（`{"api":0}`），有后端时由后端回答。所以同一份 `dist/site` 既能静态托管，也能配后端。
+
+详见 [apps/api/README.md](../apps/api/README.md)。
 
 ## integrations/cc-haha
 
