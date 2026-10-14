@@ -11,7 +11,7 @@ export function renderChrome({ base, active }) {
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
       <a class="brand" href="${base}"><b>cc-haha-skin</b></a>
-      <nav class="site-nav" aria-label="主导航">${link('themes', 'themes/', '发现主题')}${link('studio', 'studio/', '制作主题')}<a class="ext" href="${REPO}" rel="noopener">GitHub</a></nav>
+      <nav class="site-nav" aria-label="主导航">${link('themes', 'themes/', '发现主题')}${link('studio', 'studio/', '制作主题')}${link('help', 'help/', '帮助')}<a class="ext" href="${REPO}" rel="noopener">GitHub</a></nav>
       <span class="tag" title="网站还没上线，这是在你电脑上运行的版本">本地预览版</span>
     </div>`
     const onScroll = () => top.classList.toggle('scrolled', scrollY > 4)
@@ -23,7 +23,8 @@ export function renderChrome({ base, active }) {
     foot.innerHTML = `<div class="wrap">
       <p>cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。</p>
       <nav aria-label="说明文档">
-        <a href="${REPO}/blob/main/docs/install.md" rel="noopener">安装与恢复</a>
+        <a href="${base}help/">帮助</a>
+        <a href="${base}help/#install">安装与恢复</a>
         <a href="${REPO}/blob/main/docs/theme-format.md" rel="noopener">主题包格式</a>
         <a href="${REPO}/blob/main/docs/privacy.md" rel="noopener">隐私</a>
         <a href="${REPO}/blob/main/ASSETS-LICENSE.md" rel="noopener">素材许可</a>

@@ -68,7 +68,7 @@ async function open(url, width, height = 900) {
 const qingci = byId('demo-qingci')
 const pages = [
   ['home', ''], ['library', 'themes/'], ['theme', 'theme/?id=official-harbor'], ['theme-code', `theme/?code=${encodeURIComponent(qingci.code)}`],
-  ['theme-missing', 'theme/?id=nope'], ['studio', 'studio/'],
+  ['theme-missing', 'theme/?id=nope'], ['help', 'help/'], ['studio', 'studio/'],
 ]
 console.log('Pages')
 for (const width of [1440, 1024, 390]) {
@@ -180,12 +180,13 @@ const readZipEntries = async (page, path) => page.evaluate(async b64 => {
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(600)
   ok(new URL(page.url()).searchParams.get('draft') === id && await page.evaluate(() => document.title) === name, 'the draft survives a reload')
   await page.click('#draftsBtn')
+  await page.waitForSelector('#draftList li') // the list is read from IndexedDB after the panel opens
   const before = await page.locator('#draftList li').count()
   ok(before >= 3, `the drafts list keeps every draft (${before})`)
   ok(await page.locator('#draftList li[aria-current="true"]').count() === 1, 'the draft being edited is marked')
   const other = page.locator('#draftList li:not([aria-current="true"]) .del').first()
   await other.click(); await other.click()
-  await page.waitForTimeout(300)
+  await page.waitForFunction(n => document.querySelectorAll('#draftList li').length === n, before - 1, { timeout: 3000 }).catch(() => {})
   ok(await page.locator('#draftList li').count() === before - 1, 'deleting a draft takes two clicks and removes it')
   await page.keyboard.press('Escape')
   ok(await page.locator('#draftsSheet').isHidden(), 'Escape closes the drafts panel')

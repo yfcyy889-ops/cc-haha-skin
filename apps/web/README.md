@@ -15,6 +15,7 @@ npm run check:site   # 浏览器检查（需要 Playwright）
 index.html           首页
 themes/index.html    主题库
 theme/index.html     作品页（?id=主题 id，或 ?code=主题码）
+help/index.html      帮助：做主题、用主题、装进 cc-haha、恢复、隐私、许可、支持情况
 assets/              页面脚本和样式（site.css、site.js、home.js、gallery.js、detail.js）
 shared/              和工坊共用：preview.js/.css（cc-haha 界面示意）、drafts.js（本机草稿）
 data/official.json   官方主题在网站上的说明和标签

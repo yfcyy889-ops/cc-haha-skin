@@ -28,6 +28,7 @@
 | `/` | `apps/web/index.html` | 首页 |
 | `/themes/` | `apps/web/themes/` | 主题库 |
 | `/theme/?id=…`、`/theme/?code=…` | `apps/web/theme/` | 作品页；`code` 是只含配色的主题码 |
+| `/help/` | `apps/web/help/` | 帮助 |
 | `/studio/` | `apps/studio/` | 主题工坊 |
 | `/shared/` | `apps/web/shared/` | 网站和工坊共用：cc-haha 界面示意（`preview.js/.css`）、本机草稿（`drafts.js`） |
 | `/engine/` | `packages/engine/src/` | 用 Node 自带的 `stripTypeScriptTypes` 去掉类型，浏览器直接加载 |
