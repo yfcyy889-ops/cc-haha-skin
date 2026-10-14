@@ -1,0 +1,401 @@
+import { strict as assert } from 'node:assert'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, describe, it } from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
+import { buildThemePack, designTokens, writeZip, type PackFile, type Picture, type ThemeDesign } from '../../../packages/engine/src/index.ts'
+import { createApp } from '../src/app.ts'
+import type { Blobs, Config, Db } from '../src/types.ts'
+import worker, { d1, r2, type D1Database, type D1PreparedStatement, type R2Bucket } from '../worker/worker.ts'
+// @ts-ignore — plain JS module
+import { fileBlobs, openSqlite } from '../node/storage.mjs'
+
+process.removeAllListeners('warning')
+
+const ORIGIN = 'http://127.0.0.1:5175'
+const harborPicture: Picture = { data: new Uint8Array(readFileSync(new URL('../../../themes/harbor/background.webp', import.meta.url))), ext: 'webp' }
+
+const design = (over: Partial<ThemeDesign> = {}): ThemeDesign => ({
+  mode: 'light', nh: 190, nc: 0.012, ah: 182, acc: 0.09, radius: 1, overrides: { light: {}, dark: {} }, background: null,
+  name: '青瓷', author: 'tester', license: 'remix', version: '1.0.0', remixOf: null, ...over,
+})
+const withPicture = (over: Partial<ThemeDesign> = {}) => design({ mode: 'dark', name: '夜色', background: { fx: 0.5, fy: 0.5, zoom: 1, blur: 6, read: { light: 0.92, dark: 0.8 } }, ...over })
+
+async function packOf(d: ThemeDesign, picture: Picture | null = null, edit?: (files: PackFile[]) => PackFile[]): Promise<Blob> {
+  let files = await buildThemePack(d, picture, { createdAt: '2026-10-14T00:00:00.000Z' })
+  if (edit) files = edit(files)
+  return new Blob([writeZip(files)], { type: 'application/zip' })
+}
+
+function form(pack: Blob, fields: Record<string, string> = {}): FormData {
+  const f = new FormData()
+  f.set('pack', pack, 'theme.zip')
+  const all = { sourceNote: '程序生成', ownsAssets: 'yes', hasPeople: 'no', ...fields }
+  for (const [k, v] of Object.entries(all)) f.set(k, v)
+  return f
+}
+
+/* ── backends: node:sqlite + files, and the Workers adapters over an emulated D1/R2 ── */
+
+function fakeD1(): D1Database {
+  const db = new DatabaseSync(':memory:')
+  const stmt = (sql: string, params: unknown[] = []): D1PreparedStatement => ({
+    bind: (...p) => stmt(sql, p),
+    first: async () => { const r = db.prepare(sql).get(...(params as never[])); return (r ? { ...r } : null) as never },
+    all: async () => ({ results: db.prepare(sql).all(...(params as never[])).map(r => ({ ...r })) as never[] }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...(params as never[])).changes) } }),
+    // the batch below needs the raw pieces
+    ...({ sql, params } as object),
+  })
+  return {
+    prepare: sql => stmt(sql),
+    batch: async list => {
+      db.exec('BEGIN')
+      try { for (const s of list as unknown as Array<{ sql: string; params: never[] }>) db.prepare(s.sql).run(...s.params); db.exec('COMMIT') }
+      catch (e) { db.exec('ROLLBACK'); throw e }
+      return []
+    },
+  }
+}
+function fakeR2(): R2Bucket & { size(): number } {
+  const m = new Map<string, { data: Uint8Array; type?: string }>()
+  return {
+    put: async (k, v, o) => { m.set(k, { data: v.slice(), type: o?.httpMetadata?.contentType }) },
+    get: async k => { const o = m.get(k); return o ? { arrayBuffer: async () => o.data.slice().buffer, httpMetadata: { contentType: o.type } } : null },
+    delete: async k => { m.delete(k) },
+    size: () => m.size,
+  }
+}
+
+const dirs: string[] = []
+after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }) })
+
+type Backend = { name: string; make(): { db: Db; blobs: Blobs } }
+const BACKENDS: Backend[] = [
+  { name: 'Node (SQLite + files)', make: () => { const d = mkdtempSync(join(tmpdir(), 'hs-api-')); dirs.push(d); return { db: openSqlite(':memory:'), blobs: fileBlobs(d) } } },
+  { name: 'Workers adapters (emulated D1 + R2)', make: () => ({ db: d1(fakeD1()), blobs: r2(fakeR2()) }) },
+]
+
+function setup(backend: Backend, config: Partial<Config> = {}, extra: { fetch?: typeof fetch } = {}) {
+  const { db, blobs } = backend.make()
+  const app = createApp({ db, blobs, config: { adminLogins: ['dev-admin'], devLogin: true, secret: 'test-secret', ...config }, ...extra })
+  const client = () => {
+    let cookie = ''
+    const call = async (method: string, path: string, opts: { json?: unknown; form?: FormData; ip?: string; origin?: string | null; base?: string; headers?: Record<string, string> } = {}) => {
+      const h = new Headers(opts.headers)
+      if (cookie) h.set('cookie', cookie)
+      if (method !== 'GET' && opts.origin !== null) h.set('origin', opts.origin ?? ORIGIN)
+      let body: BodyInit | undefined
+      if (opts.json !== undefined) { body = JSON.stringify(opts.json); h.set('content-type', 'application/json') }
+      if (opts.form) body = opts.form
+      const res = await app.fetch(new Request((opts.base ?? ORIGIN) + path, { method, headers: h, body }), { clientIp: opts.ip ?? '10.0.0.1' })
+      for (const c of res.headers.getSetCookie()) {
+        const [kv] = c.split(';'); const i = kv.indexOf('='); const k = kv.slice(0, i), v = kv.slice(i + 1)
+        if (k === 'hs_session') cookie = v ? `hs_session=${v}` : ''
+        if (k === 'hs_oauth') cookie = [cookie.split('; ').filter(x => x && !x.startsWith('hs_oauth=')).join('; '), v ? `hs_oauth=${v}` : ''].filter(Boolean).join('; ')
+      }
+      return res
+    }
+    return {
+      call,
+      get cookie() { return cookie },
+      json: async (method: string, path: string, opts = {}) => { const r = await call(method, path, opts); return { status: r.status, body: await r.json() as any } },
+      login: async (name: string) => { const r = await call('POST', '/api/auth/dev', { json: { login: name } }); assert.equal(r.status, 200); return (await r.json() as any).user },
+    }
+  }
+  return { app, db, blobs, client }
+}
+
+for (const backend of BACKENDS) {
+  describe(`community API — ${backend.name}`, () => {
+    it('runs the whole path: submit → checks → review → listed → download → favourite', async () => {
+      const { client, db } = setup(backend)
+      const alice = client(), admin = client(), anon = client()
+      assert.equal((await anon.json('GET', '/api/health')).body.devLogin, true)
+      assert.equal((await alice.login('alice')).login, 'dev-alice')
+      assert.equal((await admin.login('admin')).admin, true)
+
+      const sub = await alice.json('POST', '/api/submissions', { form: form(await packOf(withPicture(), harborPicture), { description: '夜里的港口', tags: '夜景, 冷色' }) })
+      assert.equal(sub.status, 201, JSON.stringify(sub.body))
+      assert.equal(sub.body.status, 'pending')
+      const id = sub.body.themeId
+      assert.match(id, /^t-[a-z0-9]{10}$/)
+      assert.ok(sub.body.checks.some((c: any) => c.id === 'picture-readability' && c.level === 'info'), 'says the picture is checked by a person')
+
+      // not public until reviewed
+      assert.equal((await anon.json('GET', '/api/themes')).body.themes.length, 0)
+      assert.equal((await anon.call('GET', `/api/themes/${id}`)).status, 404)
+      assert.equal((await anon.call('GET', `/api/themes/${id}/versions/1.0.0/pack`)).status, 404)
+      assert.equal((await alice.call('GET', `/api/themes/${id}/versions/1.0.0/pack`)).status, 200, 'the author can fetch their own pending pack')
+
+      assert.equal((await alice.call('GET', '/api/admin/queue')).status, 403)
+      const q = await admin.json('GET', '/api/admin/queue')
+      assert.equal(q.body.queue.length, 1)
+      const item = q.body.queue[0]
+      assert.equal(item.sourceNote, '程序生成')
+      const pic = await admin.call('GET', '/' + item.entry.picture.url)
+      assert.equal(pic.status, 200, 'reviewers see the picture before it is public')
+      assert.equal((await anon.call('GET', '/' + item.entry.picture.url)).status, 404, 'nobody else does')
+
+      assert.equal((await admin.json('POST', `/api/admin/versions/${item.versionId}/decision`, { json: { decision: 'approve' } })).status, 200)
+      const list = (await anon.json('GET', '/api/themes')).body.themes
+      assert.equal(list.length, 1)
+      const e = list[0]
+      assert.equal(e.name, '夜色'); assert.equal(e.author, 'dev-alice'); assert.deepEqual(e.tags, ['夜景', '冷色'])
+      assert.deepEqual(e.tokens, designTokens(withPicture()), 'the site gets exactly the colours the pack holds')
+      assert.equal(e.license.id, 'remix'); assert.equal(e.license.remix, true)
+      const pub = await anon.call('GET', '/' + e.picture.url)
+      assert.equal(pub.status, 200)
+      assert.match(pub.headers.get('cache-control') ?? '', /immutable/)
+
+      // downloads: once per address and day, and the address itself is not stored
+      for (const ip of ['10.0.0.1', '10.0.0.1', '10.0.0.2']) assert.equal((await anon.call('GET', `/${e.pack.url}`, { ip })).status, 200)
+      const detail = (await anon.json('GET', `/api/themes/${id}`)).body
+      assert.equal(detail.theme.stats.downloads, 2)
+      const seen = await db.all<{ hash: string }>('SELECT hash FROM download_seen')
+      assert.ok(seen.every(r => /^[0-9a-f]{64}$/.test(r.hash) && !r.hash.includes('10.0.0')))
+      assert.equal(detail.versions.length, 1)
+
+      const fav = await alice.json('PUT', `/api/themes/${id}/favorite`)
+      assert.deepEqual(fav.body, { favorited: true, favorites: 1 })
+      assert.equal((await alice.json('GET', '/api/me/favorites')).body.themes[0].id, id)
+      assert.equal((await alice.json('DELETE', `/api/themes/${id}/favorite`)).body.favorites, 0)
+      assert.equal((await anon.call('PUT', `/api/themes/${id}/favorite`)).status, 401)
+
+      const author = (await anon.json('GET', '/api/users/dev-alice')).body
+      assert.equal(author.themes.length, 1)
+    })
+
+    it('turns away packs that fail a check, and says why', async () => {
+      const { client } = setup(backend)
+      const bob = client()
+      await bob.login('bob')
+      const reject = async (pack: Blob, check: string, fields = {}) => {
+        const r = await bob.json('POST', '/api/submissions', { form: form(pack, fields) })
+        assert.equal(r.status, 422, `${check}: ${JSON.stringify(r.body)}`)
+        const failed = r.body.checks.filter((c: any) => !c.ok && c.level === 'error').map((c: any) => c.id)
+        assert.ok(failed.includes(check), `${check} should fail, failed: ${failed}`)
+        return r.body.checks.find((c: any) => c.id === check)
+      }
+      const unreadable = await reject(await packOf(design({ overrides: { light: { t1: '#F6FAFA', t2: '#F0F4F4' }, dark: {} } })), 'readability')
+      assert.match(unreadable.detail, /一键提高可读性/)
+
+      // a JPEG that still carries its camera data
+      const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x10, ...new TextEncoder().encode('Exif\0\0'), 0, 0, 0, 0, 0, 0, 0, 0,
+        0xff, 0xc0, 0x00, 0x11, 0x08, 0x03, 0x20, 0x05, 0x00, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xda, 0x00, 0x02])
+      const exif = await reject(await packOf(withPicture(), { data: jpeg, ext: 'jpg' }), 'picture-metadata')
+      assert.match(exif.detail, /EXIF/)
+
+      await reject(await packOf(withPicture(), harborPicture, files => files.map(f => (f.path === 'background.webp' ? { ...f, data: f.data.slice(0, -10) } : f))), 'theme')
+      await reject(await packOf(design(), null, files => [...files, { path: 'run-me.js', data: new TextEncoder().encode('alert(1)') }]), 'files')
+      await reject(await packOf(design(), null, files => files.map(f => {
+        if (f.path !== 'manifest.json') return f
+        const m = JSON.parse(new TextDecoder().decode(f.data)); m.license = { id: 'all-yours', label: '?' }
+        return { ...f, data: new TextEncoder().encode(JSON.stringify(m)) }
+      })), 'license')
+      await reject(await packOf(design(), null, files => files.filter(f => f.path !== 'manifest.json')), 'manifest')
+
+      // the form itself
+      const missing = await bob.json('POST', '/api/submissions', { form: form(await packOf(design()), { sourceNote: '' }) })
+      assert.equal(missing.body.error, 'need-source')
+      const rights = await bob.json('POST', '/api/submissions', { form: form(await packOf(design()), { ownsAssets: 'no' }) })
+      assert.equal(rights.body.error, 'need-rights')
+      const people = await bob.json('POST', '/api/submissions', { form: form(await packOf(design()), { hasPeople: 'yes' }) })
+      assert.equal(people.body.error, 'need-consent')
+      const big = await bob.json('POST', '/api/submissions', { form: form(await packOf(design())), headers: { 'content-length': String(40 * 1024 * 1024) } })
+      assert.equal(big.status, 413)
+    })
+
+    it('keeps published versions immutable: changes are new versions, reviewed again', async () => {
+      const { client } = setup(backend)
+      const carol = client(), admin = client()
+      await carol.login('carol'); await admin.login('admin')
+      const first = await carol.json('POST', '/api/submissions', { form: form(await packOf(design())) })
+      const id = first.body.themeId
+      const approveNext = async () => {
+        const q = (await admin.json('GET', '/api/admin/queue')).body.queue
+        assert.equal((await admin.json('POST', `/api/admin/versions/${q[0].versionId}/decision`, { json: { decision: 'approve' } })).status, 200)
+      }
+      await approveNext()
+      assert.equal((await carol.json('POST', '/api/submissions', { form: form(await packOf(design())) })).body.checks.find((c: any) => c.id === 'duplicate').ok, false)
+
+      const same = await carol.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 30 })), { themeId: id }) })
+      assert.equal(same.status, 422)
+      assert.ok(same.body.checks.some((c: any) => c.id === 'version' && !c.ok))
+
+      const next = await carol.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 30, version: '1.1.0' })), { themeId: id }) })
+      assert.equal(next.status, 201)
+      const again = await carol.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 60, version: '1.2.0' })), { themeId: id }) })
+      assert.equal(again.body.error, 'pending', 'one pending version at a time')
+
+      // the listed version does not change while the new one waits
+      assert.equal((await carol.json('GET', `/api/themes/${id}`)).body.theme.version, '1.0.0')
+      const mine = (await carol.json('GET', '/api/me/submissions')).body.themes[0]
+      const pending = mine.versions.find((v: any) => v.status === 'pending')
+      assert.equal((await carol.json('POST', `/api/me/versions/${pending.id}/withdraw`)).status, 200)
+      assert.equal((await carol.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 60, version: '1.2.0' })), { themeId: id }) })).status, 201)
+      await approveNext()
+      const d = (await carol.json('GET', `/api/themes/${id}`)).body
+      assert.equal(d.theme.version, '1.2.0')
+      assert.deepEqual(d.versions.map((v: any) => v.version), ['1.2.0', '1.0.0'])
+      assert.equal((await carol.call('GET', `/api/themes/${id}/versions/1.0.0/pack`)).status, 200, 'older versions stay downloadable')
+
+      // someone else cannot add versions to it
+      const dave = client(); await dave.login('dave')
+      assert.equal((await dave.json('POST', '/api/submissions', { form: form(await packOf(design({ version: '9.0.0', ah: 90 })), { themeId: id }) })).status, 404)
+
+      // rejected: the author sees the reason
+      await carol.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 120, version: '2.0.0' })), { themeId: id }) })
+      const q = (await admin.json('GET', '/api/admin/queue')).body.queue
+      assert.equal((await admin.json('POST', `/api/admin/versions/${q[0].versionId}/decision`, { json: { decision: 'reject' } })).body.error, 'need-reason')
+      await admin.json('POST', `/api/admin/versions/${q[0].versionId}/decision`, { json: { decision: 'reject', reason: '强调色太刺眼' } })
+      const rejected = (await carol.json('GET', '/api/me/submissions')).body.themes[0].versions.find((v: any) => v.status === 'rejected')
+      assert.equal(rejected.reason, '强调色太刺眼')
+    })
+
+    it('handles reports, take-downs and restores, with an audit trail', async () => {
+      const { client } = setup(backend)
+      const erin = client(), admin = client(), frank = client(), anon = client()
+      await erin.login('erin'); await admin.login('admin'); await frank.login('frank')
+      const id = (await erin.json('POST', '/api/submissions', { form: form(await packOf(design())) })).body.themeId
+      const q = (await admin.json('GET', '/api/admin/queue')).body.queue
+      await admin.json('POST', `/api/admin/versions/${q[0].versionId}/decision`, { json: { decision: 'approve' } })
+
+      assert.equal((await frank.json('POST', `/api/themes/${id}/reports`, { json: { reason: 'nope' } })).status, 400)
+      assert.equal((await frank.json('POST', `/api/themes/${id}/reports`, { json: { reason: 'other' } })).body.error, 'need-detail')
+      assert.equal((await frank.json('POST', `/api/themes/${id}/reports`, { json: { reason: 'copyright', detail: '背景图是某摄影师的作品' } })).status, 201)
+      const reports = (await admin.json('GET', '/api/admin/reports')).body.reports
+      assert.equal(reports.length, 1)
+      assert.equal(reports[0].reporter, 'dev-frank')
+      assert.equal((await admin.json('POST', `/api/admin/reports/${reports[0].id}/resolve`, { json: { action: 'remove' } })).body.error, 'need-reason')
+      assert.equal((await admin.json('POST', `/api/admin/reports/${reports[0].id}/resolve`, { json: { action: 'remove', note: '核实为他人作品' } })).status, 200)
+
+      const gone = await anon.json('GET', `/api/themes/${id}`)
+      assert.equal(gone.status, 410)
+      assert.equal(gone.body.removed.reason, '核实为他人作品')
+      assert.equal((await anon.json('GET', '/api/themes')).body.themes.length, 0)
+      assert.equal((await anon.call('GET', `/api/themes/${id}/versions/1.0.0/pack`)).status, 410)
+      assert.equal((await erin.json('POST', '/api/submissions', { form: form(await packOf(design({ version: '1.0.1', ah: 50 })), { themeId: id }) })).body.error, 'removed')
+
+      assert.equal((await admin.json('POST', `/api/admin/themes/${id}/restore`)).status, 200)
+      assert.equal((await anon.json('GET', '/api/themes')).body.themes.length, 1)
+      const audit = (await admin.json('GET', '/api/admin/audit')).body.audit.map((a: any) => a.action)
+      for (const a of ['submit', 'approve', 'report', 'remove', 'restore']) assert.ok(audit.includes(a), `audit has ${a}`)
+    })
+
+    it('checks remix licences against the original', async () => {
+      const { client } = setup(backend)
+      const gina = client(), hank = client(), admin = client()
+      await gina.login('gina'); await hank.login('hank'); await admin.login('admin')
+      const own = (await gina.json('POST', '/api/submissions', { form: form(await packOf(design({ license: 'personal', name: '只给自己' }))) })).body.themeId
+      await admin.json('POST', `/api/admin/versions/${(await admin.json('GET', '/api/admin/queue')).body.queue[0].versionId}/decision`, { json: { decision: 'approve' } })
+      const remixOf = { id: own, name: '只给自己', author: 'dev-gina' }
+      const r = await hank.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 300, remixOf }))) })
+      assert.equal(r.status, 422)
+      assert.ok(r.body.checks.some((c: any) => c.id === 'remix' && !c.ok && c.level === 'error'))
+      const official = await hank.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 310, remixOf: { id: 'official-harbor', name: '夜港', author: 'cc-haha-skin' } }))) })
+      assert.equal(official.status, 201)
+      assert.ok(official.body.checks.some((c: any) => c.id === 'remix' && c.ok))
+    })
+
+    it('protects accounts: same-origin writes, dev login on localhost only, admin rights, daily limits', async () => {
+      const { client } = setup(backend)
+      const ivy = client()
+      await ivy.login('ivy')
+      assert.equal((await ivy.call('POST', '/api/auth/logout', { origin: null })).status, 403, 'no Origin, no write')
+      assert.equal((await ivy.call('POST', '/api/auth/logout', { origin: 'https://evil.example' })).status, 403)
+      const away = client()
+      assert.equal((await away.call('POST', '/api/auth/dev', { json: { login: 'x' }, base: 'https://skins.example.com', origin: 'https://skins.example.com' })).status, 404)
+      assert.equal((await away.json('GET', '/api/health', { base: 'https://skins.example.com' })).body.devLogin, false)
+      assert.equal((await ivy.call('POST', '/api/admin/themes/t-0000000000/remove', { json: { reason: 'x' } })).status, 403)
+      for (let i = 0; i < 10; i++) await ivy.call('POST', '/api/submissions', { form: form(new Blob([new Uint8Array([1, 2, 3])])) })
+      assert.equal((await ivy.json('POST', '/api/submissions', { form: form(await packOf(design())) })).status, 429)
+      assert.equal((await ivy.json('POST', '/api/auth/logout')).status, 200)
+      assert.equal((await ivy.json('GET', '/api/me')).body.user, null)
+
+      const off = setup(backend, { devLogin: false }).client()
+      assert.equal((await off.call('POST', '/api/auth/dev', { json: { login: 'x' } })).status, 404)
+    })
+
+    it('deletes an account with everything it published', async () => {
+      const { client, blobs } = setup(backend)
+      const jo = client(), admin = client(), kim = client()
+      await jo.login('jo'); await admin.login('admin'); await kim.login('kim')
+      const id = (await jo.json('POST', '/api/submissions', { form: form(await packOf(withPicture(), harborPicture), {}) })).body.themeId
+      await admin.json('POST', `/api/admin/versions/${(await admin.json('GET', '/api/admin/queue')).body.queue[0].versionId}/decision`, { json: { decision: 'approve' } })
+      const e = (await kim.json('GET', `/api/themes/${id}`)).body.theme
+      await kim.json('PUT', `/api/themes/${id}/favorite`)
+      const packKey = `packs/${e.pack.sha256}.zip`
+      assert.ok(await blobs.get(packKey))
+
+      assert.equal((await jo.json('DELETE', '/api/me', { json: {} })).body.error, 'confirm')
+      const del = await jo.json('DELETE', '/api/me', { json: { confirm: 'dev-jo' } })
+      assert.equal(del.body.deletedThemes, 1)
+      assert.equal((await kim.call('GET', `/api/themes/${id}`)).status, 404)
+      assert.equal((await kim.json('GET', '/api/me/favorites')).body.themes.length, 0)
+      assert.equal(await blobs.get(packKey), null, 'the pack file is gone')
+      assert.equal(await blobs.get(`media/${e.picture.url.split('/').pop()}`), null, 'so is the picture')
+      assert.equal((await jo.json('GET', '/api/me')).body.user, null)
+    })
+  })
+}
+
+describe('GitHub login', () => {
+  const ghFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.startsWith('https://github.com/login/oauth/access_token')) {
+      const body = JSON.parse(String(init?.body))
+      return Response.json(body.code === 'good' ? { access_token: 'gho_test' } : { error: 'bad_verification_code' })
+    }
+    if (url === 'https://api.github.com/user') return Response.json({ id: 42, login: 'octo-cat', name: 'Octo', avatar_url: 'https://avatars.githubusercontent.com/u/42' })
+    throw new Error('unexpected ' + url)
+  }) as typeof fetch
+
+  it('signs in through GitHub with a state check, and keeps only the public profile', async () => {
+    const { client, db } = setup(BACKENDS[0], { githubClientId: 'cid', githubClientSecret: 'secret', devLogin: false }, { fetch: ghFetch })
+    const c = client()
+    assert.equal((await c.json('GET', '/api/health')).body.github, true)
+    const start = await c.call('GET', '/api/auth/github?return=/submit/')
+    assert.equal(start.status, 302)
+    const loc = new URL(start.headers.get('location')!)
+    assert.equal(loc.origin + loc.pathname, 'https://github.com/login/oauth/authorize')
+    assert.equal(loc.searchParams.get('redirect_uri'), `${ORIGIN}/api/auth/github/callback`)
+    assert.equal(loc.searchParams.get('scope'), null, 'no extra permissions asked')
+    const state = loc.searchParams.get('state')!
+
+    const bad = await c.call('GET', `/api/auth/github/callback?code=good&state=forged`)
+    assert.match(bad.headers.get('location')!, /login_error=state/)
+
+    const again = await c.call('GET', '/api/auth/github?return=/submit/')
+    const state2 = new URL(again.headers.get('location')!).searchParams.get('state')!
+    assert.notEqual(state2, state)
+    const ok = await c.call('GET', `/api/auth/github/callback?code=good&state=${state2}`)
+    assert.equal(ok.status, 302)
+    assert.equal(ok.headers.get('location'), '/submit/')
+    const cookie = ok.headers.getSetCookie().find(x => x.startsWith('hs_session='))!
+    assert.match(cookie, /HttpOnly/); assert.match(cookie, /SameSite=Lax/)
+    const me = (await c.json('GET', '/api/me')).body.user
+    assert.equal(me.login, 'octo-cat')
+    const row = await db.get<Record<string, unknown>>('SELECT * FROM users WHERE github_id = 42')
+    assert.ok(row && !Object.values(row).includes('gho_test'), 'the GitHub token is not stored')
+  })
+
+  it('does not offer GitHub login until it is configured', async () => {
+    const { client } = setup(BACKENDS[0], { devLogin: false })
+    const c = client()
+    assert.equal((await c.json('GET', '/api/health')).body.github, false)
+    assert.equal((await c.call('GET', '/api/auth/github')).status, 404)
+  })
+})
+
+describe('Workers entry', () => {
+  it('serves pages from static assets and /api from the app', async () => {
+    const assets = { fetch: async (r: Request) => new Response('asset:' + new URL(r.url).pathname) }
+    const env = { DB: fakeD1(), PACKS: fakeR2(), ASSETS: assets, SECRET: 's', ADMIN_LOGINS: 'someone' }
+    assert.equal(await (await worker.fetch(new Request('https://x.example/themes/'), env)).text(), 'asset:/themes/')
+    const health = await (await worker.fetch(new Request('https://x.example/api/health'), env)).json() as any
+    assert.equal(health.ok, true)
+    assert.equal(health.devLogin, false, 'never a development login on Workers')
+  })
+})

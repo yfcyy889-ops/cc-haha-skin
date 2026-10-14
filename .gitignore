@@ -10,3 +10,9 @@ Thumbs.db
 
 # output of the old build-studio script; safe to delete
 apps/studio/engine/
+
+# local data for npm run dev / npm start
+.data/
+server.json
+wrangler.toml
+.wrangler/

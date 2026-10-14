@@ -1,0 +1,137 @@
+// The site and the API on one Node server (one origin, so the login cookie
+// just works). Used for local development (npm run dev) and for running on
+// your own server (a VPS); see apps/api/README.md.
+//
+//   node apps/api/node/server.mjs --dev           local: development login, data in .data/dev
+//   node apps/api/node/server.mjs --config x.json  a server: settings from a file (see server.example.json)
+//
+// Settings can also come from environment variables: PORT, HOST, DATA_DIR,
+// SITE_DIR, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, ADMIN_LOGINS, SECRET,
+// PUBLIC_ORIGIN, TRUST_PROXY.
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+// node:sqlite still prints an "experimental" warning once; keep every other warning.
+process.removeAllListeners('warning')
+process.on('warning', w => { if (w.name !== 'ExperimentalWarning') console.warn(w) })
+
+const { createApp, MAX_UPLOAD_BYTES } = await import('../src/app.ts')
+const { openSqlite, fileBlobs } = await import('./storage.mjs')
+const { SECURITY_HEADERS } = await import('../security-headers.mjs')
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
+  '.jpg': 'image/jpeg', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8',
+}
+
+export function readSettings(argv = process.argv.slice(2), env = process.env) {
+  const flag = name => argv.includes(name)
+  const value = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined }
+  const file = value('--config') ? JSON.parse(readFileSync(resolve(value('--config')), 'utf8')) : {}
+  const pick = (key, envKey, fallback) => file[key] ?? env[envKey] ?? fallback
+  const dev = flag('--dev')
+  const s = {
+    dev,
+    port: Number(value('--port') ?? pick('port', 'PORT', 5175)),
+    host: pick('host', 'HOST', '127.0.0.1'),
+    dataDir: resolve(root, value('--data') ?? pick('dataDir', 'DATA_DIR', dev ? '.data/dev' : '.data/site')),
+    siteDir: resolve(root, pick('siteDir', 'SITE_DIR', 'dist/site')),
+    githubClientId: pick('githubClientId', 'GITHUB_CLIENT_ID', undefined) || undefined,
+    githubClientSecret: pick('githubClientSecret', 'GITHUB_CLIENT_SECRET', undefined) || undefined,
+    adminLogins: String(pick('adminLogins', 'ADMIN_LOGINS', dev ? 'dev-admin' : '')).split(/[,\s]+/).filter(Boolean),
+    publicOrigin: pick('publicOrigin', 'PUBLIC_ORIGIN', undefined) || undefined,
+    trustProxy: String(pick('trustProxy', 'TRUST_PROXY', '')) === 'true' || String(pick('trustProxy', 'TRUST_PROXY', '')) === '1',
+    secret: pick('secret', 'SECRET', undefined),
+  }
+  if (Array.isArray(file.adminLogins)) s.adminLogins = file.adminLogins
+  return s
+}
+
+/** Start the server. Returns { server, url, close }. */
+export async function start(settings) {
+  mkdirSync(settings.dataDir, { recursive: true })
+  let secret = settings.secret
+  if (!secret) {
+    // A random secret kept next to the data, so download counts survive restarts.
+    const secretFile = join(settings.dataDir, 'secret.txt')
+    if (!existsSync(secretFile)) writeFileSync(secretFile, randomBytes(32).toString('hex'), { mode: 0o600 })
+    secret = readFileSync(secretFile, 'utf8').trim()
+  }
+  const db = openSqlite(join(settings.dataDir, 'site.db'))
+  const app = createApp({
+    db,
+    blobs: fileBlobs(join(settings.dataDir, 'files')),
+    config: {
+      githubClientId: settings.githubClientId, githubClientSecret: settings.githubClientSecret,
+      adminLogins: settings.adminLogins, devLogin: !!settings.dev, secret, publicOrigin: settings.publicOrigin,
+    },
+  })
+  const siteRoot = settings.siteDir
+
+  const server = createServer(async (req, res) => {
+    try {
+      const proto = settings.trustProxy && req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'
+      const host = req.headers.host ?? `${settings.host}:${settings.port}`
+      const url = new URL(req.url ?? '/', `${proto}://${host}`)
+      if (url.pathname.startsWith('/api/')) {
+        const chunks = []
+        let size = 0
+        for await (const c of req) {
+          size += c.length
+          if (size > MAX_UPLOAD_BYTES + 1024 * 1024) { res.writeHead(413, { 'content-type': 'application/json' }).end('{"error":"too-large","message":"请求太大。"}'); return }
+          chunks.push(c)
+        }
+        const headers = new Headers()
+        for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v)
+        const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks)
+        const clientIp = settings.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress : req.socket.remoteAddress
+        const response = await app.fetch(new Request(url, { method: req.method, headers, body }), { clientIp })
+        const out = {}
+        response.headers.forEach((v, k) => { if (k !== 'set-cookie') out[k] = v })
+        const cookies = response.headers.getSetCookie()
+        if (cookies.length) out['set-cookie'] = cookies
+        res.writeHead(response.status, out)
+        res.end(req.method === 'HEAD' ? undefined : Buffer.from(await response.arrayBuffer()))
+        return
+      }
+      // static site
+      let file = normalize(join(siteRoot, decodeURIComponent(url.pathname)))
+      if (file !== siteRoot && !file.startsWith(siteRoot + sep)) { res.writeHead(403).end(); return }
+      try {
+        if ((await stat(file)).isDirectory()) file = join(file, 'index.html')
+        const body = await readFile(file)
+        res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', ...SECURITY_HEADERS }).end(req.method === 'HEAD' ? undefined : body)
+      } catch {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS }).end('Not found')
+      }
+    } catch (e) {
+      console.error(e)
+      if (!res.headersSent) res.writeHead(500).end()
+    }
+  })
+  await new Promise(r => server.listen(settings.port, settings.host, r))
+  const url = `http://${settings.host === '0.0.0.0' ? '127.0.0.1' : settings.host}:${server.address().port}/`
+  return { server, url, close: () => new Promise(r => server.close(() => { db.close(); r() })) }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const settings = readSettings()
+  if (!existsSync(join(settings.siteDir, 'index.html'))) {
+    console.error(`找不到网站文件 ${settings.siteDir}。先运行 npm run build。`)
+    process.exit(1)
+  }
+  const { url } = await start(settings)
+  console.log(`site:   ${url}`)
+  console.log(`studio: ${url}studio/`)
+  console.log(`data:   ${settings.dataDir}`)
+  if (settings.dev) console.log('开发模式：可以用“开发模式登录”，名字填 admin 就是审核员（dev-admin）。只在本机有效。')
+  if (!settings.githubClientId) console.log('没有配置 GitHub 登录（GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET），登录按钮不会出现。')
+}

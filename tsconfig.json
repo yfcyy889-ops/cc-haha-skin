@@ -14,5 +14,5 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
   },
-  "include": ["packages/engine/src"]
+  "include": ["packages/engine/src", "apps/api/src", "apps/api/worker"]
 }
