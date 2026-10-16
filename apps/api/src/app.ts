@@ -1,5 +1,5 @@
 import { LICENSES, licenseId, sanitizeCustomThemeText, sha256Hex } from '../../../packages/engine/src/index.ts'
-import { compareVersions, inspectPack, type CheckItem, type Summary } from './checks.ts'
+import { compareVersions, inspectPack, withDetail, type CheckItem, type Summary } from './checks.ts'
 import {
   HttpError, assertSameOrigin, attachment, bytes, errorResponse, isLocalHost, json, parseCookies, randomToken, readJson,
   redirect, setCookie, sha256Text, siteOrigin, withCookies,
@@ -381,13 +381,13 @@ const submit: Handler = async ctx => {
 
   const remix = inspection.pack?.info?.remixOf ?? null
   if (remix) {
-    if (remix.id.startsWith('official-')) items.push({ id: 'remix', label: '改作关系', ok: true, level: 'info', detail: `改自官方主题「${remix.name}」（CC0）` })
+    if (remix.id.startsWith('official-')) items.push({ id: 'remix', label: '改作关系', ok: true, level: 'info', ...withDetail('改自官方主题「{t_name}」（CC0）', { t_name: remix.name }) })
     else {
       const orig = await ctx.env.db.get<{ license: string; status: string; name: string }>(
         'SELECT v.license, t.status, v.name FROM themes t JOIN versions v ON v.id = t.current_version_id WHERE t.id = ?', remix.id)
-      if (!orig || orig.status !== 'listed') items.push({ id: 'remix', label: '改作关系', ok: false, level: 'warning', detail: `改自「${remix.name}」（${remix.id}），它不在主题库里。审核时请核实来源和许可。` })
-      else if (!LICENSES[licenseId(orig.license) ?? 'reserved'].remix) items.push({ id: 'remix', label: '原作允许改作', ok: false, level: 'error', detail: `「${orig.name}」的作者没有允许改作。` })
-      else items.push({ id: 'remix', label: '改作关系', ok: true, level: 'info', detail: `改自主题库里的「${orig.name}」，原作允许改作` })
+      if (!orig || orig.status !== 'listed') items.push({ id: 'remix', label: '改作关系', ok: false, level: 'warning', ...withDetail('改自「{name}」（{id}），它不在主题库里。审核时请核实来源和许可。', { name: remix.name, id: remix.id }) })
+      else if (!LICENSES[licenseId(orig.license) ?? 'reserved'].remix) items.push({ id: 'remix', label: '原作允许改作', ok: false, level: 'error', ...withDetail('「{name}」的作者没有允许改作。', { name: orig.name }) })
+      else items.push({ id: 'remix', label: '改作关系', ok: true, level: 'info', ...withDetail('改自主题库里的「{name}」，原作允许改作', { name: orig.name }) })
     }
   }
 
@@ -403,7 +403,7 @@ const submit: Handler = async ctx => {
     const versions = await ctx.env.db.all<{ version: string }>('SELECT version FROM versions WHERE theme_id = ?', themeId)
     const newest = versions.map(v => v.version).sort(compareVersions).pop()
     if (newest && compareVersions(version, newest) <= 0) {
-      items.push({ id: 'version', label: '版本号比上一版大', ok: false, level: 'error', detail: `上一版是 ${newest}，这一版是 ${version}。在工坊导出前把版本号改大，或用新的主题包。` })
+      items.push({ id: 'version', label: '版本号比上一版大', ok: false, level: 'error', ...withDetail('上一版是 {previous}，这一版是 {version}。在工坊导出前把版本号改大，或用新的主题包。', { previous: newest, version }) })
     }
   }
 

@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="../shared/lang.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>帮助 · cc-haha-skin</title>
 <meta name="description" content="怎么做主题、怎么用别人的主题、怎么装进 cc-haha 和恢复原样，以及草稿、隐私和许可。">
@@ -96,7 +97,8 @@
     <section id="install">
       <h2>装进 cc-haha</h2>
       <p>cc-haha 现在还不能直接导入自定义主题。我们做了一个原型补丁，让 cc-haha 像导入自定义桌宠那样导入主题包，准备和 cc-haha 的维护者讨论；能不能合并由他们决定。</p>
-      <p>在那之前，想试用的开发者可以从源码构建：步骤见仓库里的 <a id="patchLink" rel="noopener">integrations/cc-haha</a>。打上补丁后，在 cc-haha 的 设置 → 通用 → 自定义主题 里导入 <code>.zip</code>。</p>
+      <p>在那之前，想试用的人可以自己构建一个带这个功能的 cc-haha：步骤见仓库里的 <a id="patchLink" rel="noopener">integrations/cc-haha</a>。打上补丁后，在 cc-haha 的 设置 → 通用 → 自定义主题 里导入 <code>.zip</code>。</p>
+      <p>在 Windows 上，双击仓库里的 <code>try-cc-haha.cmd</code> 就会自动完成构建并打开试用版。试用版的数据放在单独的文件夹里，不影响你平时用的 cc-haha；第一次要下载 1–2 GB、构建十几分钟。</p>
       <p>我们不提供改写 cc-haha 安装目录的工具：那样每次 cc-haha 自动更新都会被覆盖，在 macOS 上还会破坏应用签名。</p>
     </section>
 
@@ -123,7 +125,7 @@
         <li>草稿（包括图片）存在这个浏览器的本地数据库里，只有你自己能看到。清除浏览器的网站数据会删掉它们，所以重要的作品请下载主题包备份。</li>
         <li>无痕窗口里的草稿会在关闭窗口后消失；在禁止本地存储的浏览器里保存不了，工坊会提示你。</li>
         <li>主题码和分享链接只含配色参数，不含图片、名字或作者。</li>
-        <li>网站不用 Cookie，不做统计。界面字体从 Google Fonts 加载。</li>
+        <li>浏览和制作不用 Cookie，网站不做统计；登录后用一个 Cookie 记住登录状态。字体由本站自己提供，打开页面不会向其他网站发请求。</li>
       </ul>
     </section>
 
@@ -146,9 +148,9 @@
       <div class="tablewrap"><table>
         <thead><tr><th>部分</th><th>状态</th><th>说明</th></tr></thead>
         <tbody>
-          <tr><td>网站和工坊</td><td><span class="st ok">本地预览版</span></td><td>在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
+          <tr><td>网站和工坊</td><td><span class="st ok">本地预览版</span></td><td>中文和英文；在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
           <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
-          <tr><td>在 cc-haha 里导入</td><td><span class="st wip">原型补丁</span></td><td>未合并进 cc-haha；只在 Linux 上测过，Windows 和 macOS 没有实测</td></tr>
+          <tr><td>在 cc-haha 里导入</td><td><span class="st wip">原型补丁</span></td><td>未合并进 cc-haha；在 Linux 上测过，Windows 有一键试用脚本、等待实测，macOS 没有测试环境</td></tr>
           <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">本地可用</span></td><td>后端已完成，在自己电脑上用 <code>npm run dev</code> 能走完整个流程；还没部署上线</td></tr>
           <tr><td>一键从网站装进 cc-haha</td><td><span class="st">之后</span></td><td>需要 cc-haha 先支持自定义主题</td></tr>
         </tbody>

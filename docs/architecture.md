@@ -31,7 +31,7 @@
 | `/help/` | `apps/web/help/` | 帮助 |
 | `/submit/`、`/me/`、`/review/`、`/author/` | `apps/web/…` | 投稿、我的作品和收藏、审核、作者页（需要后端） |
 | `/studio/` | `apps/studio/` | 主题工坊 |
-| `/shared/` | `apps/web/shared/` | 网站和工坊共用：cc-haha 界面示意（`preview.js/.css`）、本机草稿（`drafts.js`） |
+| `/shared/` | `apps/web/shared/` | 网站和工坊共用：cc-haha 界面示意（`preview.js/.css`）、本机草稿（`drafts.js`）、中英文（`lang.js`、`i18n.js`、`i18n/en.js`） |
 | `/engine/` | `packages/engine/src/` | 用 Node 自带的 `stripTypeScriptTypes` 去掉类型，浏览器直接加载 |
 | `/data/catalog.json`、`/packs/`、`/media/` | `themes/`、`apps/web/data/` | 主题目录、每个主题的 `.zip` 和背景图 |
 
@@ -39,7 +39,8 @@
 - **演示数据。** `apps/web/data/demo-works.json` 里是虚构作者的示例作品，用来测试主题库、作品页和以此制作。页面上每一件都标着“演示”。投稿功能上线后删除。
 - **草稿在浏览器里。** 工坊的草稿存在 IndexedDB（`shared/drafts.js`），图片以 Blob 存放。任何“带进一个主题”的动作（以此制作、打开主题包、主题码、链接、首页拖图）都新建一份草稿。
 - **为什么暂时不用框架。** 原计划网站用 React + Vite。现在的页面量不大，用原生 ES 模块写，贡献者不用安装任何东西，构建也只是复制文件。等账号、投稿这些需要较多状态的功能开工时，再评估是否引入框架；共用的部分（引擎、示意界面、草稿）都是普通模块，到时可以直接复用。
-- **浏览器检查。** `npm run check:site` 用 Playwright 打开每个页面（1440 / 1024 / 390 宽），检查脚本错误和横向滚动，并把主要流程走一遍。
+- **中文和英文。** 页面用中文写，中文本身就是键：脚本里写 `t('发现主题')`，页面里的静态文字由 `translatePage()` 就地替换（句子里带链接或代码的，整句按 HTML 查）。英文全在 `apps/web/shared/i18n/en.js` 一个文件里。语言由 `shared/lang.js` 在画页面之前决定：地址里的 `?lang=en|zh`（会记住），然后是上次的选择，最后看浏览器语言。英文页面在翻译完之前不显示，不会闪一下中文。官方主题和演示作品的英文名称、标签、介绍写在各自的数据文件里（`en` 字段），社区作品按作者写的原样显示。后端的检查结果除了中文 `detail`，还带模板 `detailKey` 和参数 `params`，网站按模板翻译。工坊用英文时，默认主题名和主题包里的 README 也是英文，`theme.json` 不变，所以主题包的 id 不随语言变。
+- **浏览器检查。** `npm run check:site` 用 Playwright 打开每个页面（1440 / 1024 / 390 宽），检查脚本错误和横向滚动，并把主要流程走一遍；再用英文把所有页面、工坊的面板和社区流程走一遍，词典缺词或页面上还有中文都会失败。`npm test` 里的 `scripts/test/i18n.test.mjs` 检查脚本、后端和引擎会显示的每句中文都有英文。
 
 ## apps/api
 

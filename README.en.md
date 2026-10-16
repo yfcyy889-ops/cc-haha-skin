@@ -13,6 +13,7 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha): drop in a picture, 
 | Feature | Status |
 | --- | --- |
 | Theme studio: drop in a picture, get 3 colour schemes, reframe the picture, tune transparency | Runs locally |
+| Site and studio in Chinese and English, picked from the browser's language, switchable at the top | Works |
 | Readability check: 14 contrast rules per variant, one-click repair | Works |
 | Text readability over the background, measured on the picture's actual pixels | Works |
 | Export a theme pack (`.zip`) and reopen it to keep editing; export → reopen → export gives the same pack | Works |

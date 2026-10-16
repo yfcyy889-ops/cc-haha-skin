@@ -8,6 +8,8 @@
  * much as, cc-haha with the custom-theme patch does (see previewSurfaces).
  */
 
+import { LANG, t, translatePage } from './i18n.js'
+
 export const W = 1200
 export const H = 760
 /** The wallpaper overhangs the window by this much, so blur never shows an edge. */
@@ -127,6 +129,17 @@ const MARKUP = `<div class="cc-wall"></div>
 
 const HEAT = [0, 1, 0, 2, 3, 1, 0, 4, 2, 1, 3, 0, 2, 4, 3, 1, 0, 0, 2, 1, 3, 4, 2, 0, 1, 2]
 
+/** The window's text in the page's language, worked out once. */
+let markup = null
+function localMarkup(doc) {
+  if (markup) return markup
+  if (LANG !== 'en') return (markup = MARKUP)
+  const box = doc.createElement('div')
+  box.innerHTML = MARKUP
+  translatePage(box)
+  return (markup = box.innerHTML)
+}
+
 function ensureSprite(doc) {
   if (doc.querySelector('[data-cc-sprite]')) return
   doc.body.insertAdjacentHTML('afterbegin', SPRITE)
@@ -136,14 +149,14 @@ function ensureSprite(doc) {
  * Put a preview into `host` and return its root element. `mini` previews are
  * thumbnails: inert, no transitions, hidden from assistive technology.
  */
-export function mountPreview(host, { scene = 'chat', mini = false, label = 'cc-haha 界面示意' } = {}) {
+export function mountPreview(host, { scene = 'chat', mini = false, label = t('cc-haha 界面示意') } = {}) {
   ensureSprite(host.ownerDocument)
   const cc = host.ownerDocument.createElement('div')
   cc.className = 'cc' + (mini ? ' cc-mini' : '')
   cc.dataset.scene = scene
   if (mini) { cc.setAttribute('aria-hidden', 'true'); cc.inert = true }
   else { cc.setAttribute('role', 'img'); cc.setAttribute('aria-label', label) }
-  cc.innerHTML = MARKUP
+  cc.innerHTML = localMarkup(host.ownerDocument)
   const cells = cc.querySelector('.cc-heat .cells')
   for (let i = 0; i < 78; i++) {
     const c = host.ownerDocument.createElement('i')

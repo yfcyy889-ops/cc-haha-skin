@@ -7,7 +7,9 @@
 // scrolling. Then the flows end to end: library filters, licence gating,
 // “以此制作” into a new draft, export → reopen → export giving the same theme,
 // theme-code links, a picture from the home page, drafts surviving a reload,
-// and keyboard basics. Screenshots go to dist/check/.
+// keyboard basics, and the community path with its backend. Then everything a
+// second time in English: no string the dictionary lacks, no Chinese left on
+// the page. Screenshots go to dist/check/.
 import { execSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -52,7 +54,8 @@ let failures = 0, passes = 0
 const ok = (cond, label) => { if (cond) { passes++; console.log('  ✓ ' + label) } else { failures++; console.log('  ✗ ' + label) } }
 
 const browser = await chromium.launch()
-const context = await browser.newContext({ acceptDownloads: true })
+// Chinese first: the browser's language picks the page language (shared/lang.js).
+const context = await browser.newContext({ acceptDownloads: true, locale: 'zh-CN' })
 // Pages must not reach other sites (fonts are self-hosted). GitHub avatars are the
 // one allowed exception; record anything else and refuse it.
 const thirdParty = []
@@ -228,6 +231,68 @@ console.log('Keyboard')
   await page.close()
 }
 
+/* ── English: every page, the studio's panels ─────────────────── */
+const CJK_RE = '[\\u3400-\\u9fff\\u3000-\\u303f\\uff01-\\uff60]'
+/** Chinese still visible on an English page (the “中文” switch excepted), and dictionary misses. */
+async function englishLeftovers(page) {
+  return page.evaluate(re => {
+    const cjk = new RegExp(re)
+    const out = []
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement
+      if (!el || !cjk.test(n.nodeValue) || el.closest('[lang^="zh"], script, style, [hidden]')) continue
+      if (!el.getClientRects().length) continue
+      out.push(n.nodeValue.trim().slice(0, 60))
+    }
+    for (const el of document.querySelectorAll('[title], [placeholder], [aria-label], [alt]')) {
+      if (el.closest('[lang^="zh"]')) continue
+      for (const a of ['title', 'placeholder', 'aria-label', 'alt']) { const v = el.getAttribute(a); if (v && cjk.test(v)) out.push(`${a}="${v.slice(0, 60)}"`) }
+    }
+    return { visible: out, missing: [...(window.__i18nMissing || [])], lang: document.documentElement.lang }
+  }, CJK_RE)
+}
+const english = await browser.newContext({ acceptDownloads: true, locale: 'en-US' })
+await english.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
+console.log('English')
+for (const width of [1440, 390]) {
+  for (const [name, url] of pages) {
+    const page = await english.newPage()
+    await page.setViewportSize({ width, height: 900 })
+    const errors = []
+    page.on('pageerror', e => errors.push(e.message))
+    await page.goto(BASE + url, { waitUntil: 'networkidle' })
+    await page.waitForTimeout(400)
+    const left = await englishLeftovers(page)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    ok(left.lang === 'en' && !left.visible.length && !left.missing.length && !errors.length,
+      `${name} @${width} in English: nothing left in Chinese${left.visible.length || left.missing.length ? ' — ' + [...left.visible, ...left.missing].slice(0, 6).join(' | ') : ''}${errors.length ? ' — ' + errors.join(' | ') : ''}`)
+    ok(overflow <= 1, `${name} @${width} in English: no sideways scrolling (${overflow}px)`)
+    await page.screenshot({ path: join(shots, `en-${name}-${width}.png`), fullPage: name !== 'studio' || width < 821 })
+    await page.close()
+  }
+}
+{
+  const page = await english.newPage()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(BASE + 'studio/', { waitUntil: 'networkidle' }); await page.waitForTimeout(500)
+  for (const tab of ['more', 'adv', 'out']) { await page.click(`.ptabs [data-tab="${tab}"]`); await page.waitForTimeout(150) }
+  await page.click('#readBadge'); await page.waitForTimeout(200)
+  let left = await englishLeftovers(page)
+  ok(!left.visible.length && !left.missing.length, 'studio panels and readability sheet in English' + (left.visible.length || left.missing.length ? ' — ' + [...left.visible, ...left.missing].slice(0, 6).join(' | ') : ''))
+  await page.keyboard.press('Escape'); await page.click('#draftsBtn'); await page.waitForTimeout(300)
+  left = await englishLeftovers(page)
+  ok(!left.visible.length && !left.missing.length, 'drafts sheet in English' + (left.visible.length || left.missing.length ? ' — ' + [...left.visible, ...left.missing].slice(0, 6).join(' | ') : ''))
+  ok(/^[\x20-\x7e·]+ · Theme studio · cc-haha-skin$/.test(await page.title()), `the studio names new themes in English (${await page.title()})`)
+  // switching back to Chinese is one click away and sticks
+  await page.goto(BASE + 'themes/', { waitUntil: 'networkidle' })
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.click('.site-nav .lang')])
+  ok((await page.evaluate(() => document.documentElement.lang)) === 'zh-CN' && (await page.locator('h1').first().textContent()).includes('主题'), 'the “中文” switch turns the page Chinese')
+  await page.goto(BASE + 'help/', { waitUntil: 'networkidle' })
+  ok((await page.evaluate(() => document.documentElement.lang)) === 'zh-CN', 'and the choice is remembered on the next page')
+  await page.close()
+}
+
 /* ── 6. with the backend: the community path end to end ──────── */
 console.log('Community (Node server with API, development login)')
 {
@@ -237,7 +302,7 @@ console.log('Community (Node server with API, development login)')
   const data = mkdtempSync(join(tmpdir(), 'hs-check-'))
   const api = await start({ dev: true, port: 0, host: '127.0.0.1', dataDir: data, siteDir: site, adminLogins: ['dev-admin'], secret: 'check' })
   const A = api.url
-  const ctx = await browser.newContext({ acceptDownloads: true })
+  const ctx = await browser.newContext({ acceptDownloads: true, locale: 'zh-CN' })
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
   const errors = []
   const page = await ctx.newPage()
@@ -345,6 +410,73 @@ console.log('Community (Node server with API, development login)')
   await go('themes/'); await page.click('#loginBtn'); await page.keyboard.press('Escape')
   ok(await page.locator('#loginDialog[open]').count() === 0, 'Escape closes the login dialog')
   ok(errors.length === 0, 'no script errors on the community pages' + (errors.length ? ' — ' + errors.join(' | ') : ''))
+  await ctx.close()
+  await api.close()
+  rmSync(data, { recursive: true, force: true })
+}
+
+/* ── English: the community path, on a fresh backend ─────────── */
+console.log('Community in English')
+{
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { start } = await import('../apps/api/node/server.mjs')
+  const data = mkdtempSync(join(tmpdir(), 'hs-check-en-'))
+  const api = await start({ dev: true, port: 0, host: '127.0.0.1', dataDir: data, siteDir: site, adminLogins: ['dev-admin'], secret: 'check-en' })
+  const A = api.url
+  const ctx = await browser.newContext({ acceptDownloads: true, locale: 'en-US' })
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
+  const errors = []
+  const page = await ctx.newPage()
+  page.on('pageerror', e => errors.push(e.message))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const go = async path => { await page.goto(A + path, { waitUntil: 'networkidle' }); await page.waitForTimeout(300) }
+  const clean = async label => {
+    const left = await englishLeftovers(page)
+    ok(!left.visible.length && !left.missing.length, `${label}${left.visible.length || left.missing.length ? ' — ' + [...left.visible, ...left.missing].slice(0, 6).join(' | ') : ''}`)
+  }
+  const login = async name => {
+    await page.click('#loginBtn, #gateLogin')
+    await clean('the sign-in dialog is in English')
+    await page.fill('#devName', name)
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.click('#devGo')])
+    await page.waitForTimeout(300)
+  }
+
+  await go('submit/')
+  await clean('submit page asks you to sign in, in English')
+  await login('carol')
+  await go('studio/')
+  await page.click('.tpl[data-tpl="aurora"]'); await page.waitForTimeout(300)
+  await page.click('.ptabs [data-tab="out"]')
+  await page.fill('#tName', 'Starfield'); await page.press('#tName', 'Tab')
+  await page.click('#toSubmit')
+  await page.waitForURL(/submit\/\?from=studio/); await page.waitForTimeout(800)
+  await clean('the submit page shows the pack and the quick check in English')
+  await page.click('#go'); await page.waitForTimeout(600)
+  ok(/where the picture and colours come from/i.test(await page.locator('#formErr').textContent()), 'server messages arrive in English')
+  await page.fill('#sourceNote', 'Generated in the studio'); await page.check('#ownsAssets'); await page.fill('#tags', 'night, cool')
+  await page.click('#go'); await page.waitForSelector('#result:not([hidden])')
+  await clean('the server’s check list is in English')
+  ok(/All \d+ light and \d+ dark rules pass/.test(await page.locator('#result').textContent()), 'check details with numbers in them are in English too')
+  await page.screenshot({ path: join(shots, 'en-community-submitted-1440.png'), fullPage: true })
+  await go('me/')
+  await clean('“My themes” is in English')
+  await page.click('#acctBtn'); await page.click('#logoutBtn'); await page.waitForTimeout(800)
+  await go('review/'); await login('admin')
+  await clean('the review queue is in English')
+  await page.click('[data-decide="approve"]'); await page.waitForTimeout(600)
+  await page.click('.tabs [data-tab="audit"]'); await page.waitForTimeout(500)
+  await clean('the activity log is in English')
+  await page.screenshot({ path: join(shots, 'en-community-review-1440.png'), fullPage: true })
+  await go('themes/')
+  await clean('the library with a community theme, in English')
+  await page.click('#cards .card >> text=Starfield'); await page.waitForLoadState('networkidle'); await page.waitForTimeout(400)
+  await clean('a community theme page is in English')
+  await page.click('#reportBtn'); await page.waitForTimeout(300)
+  await clean('the report dialog is in English')
+  await page.keyboard.press('Escape')
+  ok(errors.length === 0, 'no script errors on the English community pages' + (errors.length ? ' — ' + errors.join(' | ') : ''))
   await ctx.close()
   await api.close()
   rmSync(data, { recursive: true, force: true })

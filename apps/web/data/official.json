@@ -1,28 +1,33 @@
 {
-  "$comment": "官方主题在网站上的说明和标签。主题本身在仓库根目录的 themes/ 里；这里只放网站展示用的文字。",
+  "$comment": "官方主题在网站上的说明和标签。主题本身在仓库根目录的 themes/ 里；这里只放网站展示用的文字；en 是英文页面用的名称、标签和介绍。",
   "official-dawn": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["山景", "暖色", "柔和"],
-    "description": "清晨的远山。浅色为主，阅读面足够厚，背景只在边缘透出来。"
+    "description": "清晨的远山。浅色为主，阅读面足够厚，背景只在边缘透出来。",
+    "en": {"name": "Dawn Hills", "tags": ["mountains", "warm", "soft"], "description": "Distant hills in the morning. Mostly light, with a solid reading surface; the picture comes through at the edges."}
   },
   "official-harbor": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜景", "冷色"],
-    "description": "夜里的港口和灯火。深色为主，侧栏和标签栏透出一点夜景。"
+    "description": "夜里的港口和灯火。深色为主，侧栏和标签栏透出一点夜景。",
+    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "A harbour and its lights at night. Mostly dark; the sidebar and tab bar let a little of the night through."}
   },
   "official-ink": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["纸感", "水墨"],
-    "description": "宣纸、远山和一方印。浅色为主，强调色取自印泥。"
+    "description": "宣纸、远山和一方印。浅色为主，强调色取自印泥。",
+    "en": {"name": "Paper & Ink", "tags": ["paper", "ink wash"], "description": "Rice paper, far hills and a seal. Mostly light, with an accent taken from seal ink."}
   },
   "official-moss": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["绿色", "柔焦"],
-    "description": "林间的苔绿和散开的光斑。深色为主，没有具体的景物，适合不想被图片分心的人。"
+    "description": "林间的苔绿和散开的光斑。深色为主，没有具体的景物，适合不想被图片分心的人。",
+    "en": {"name": "Moss", "tags": ["green", "soft focus"], "description": "Mossy greens and scattered light in a wood. Mostly dark, with nothing in particular to look at — for people who would rather not be distracted by a picture."}
   },
   "official-aurora": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜空", "冷色"],
-    "description": "星空下的极光。深色为主，光带集中在上半部分，聊天区保持安静。"
+    "description": "星空下的极光。深色为主，光带集中在上半部分，聊天区保持安静。",
+    "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "Northern lights under the stars. Mostly dark; the bands of light stay in the upper half and the chat area stays calm."}
   }
 }

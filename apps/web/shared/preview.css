@@ -7,7 +7,8 @@
   font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; color: var(--cc-t1); background: var(--cc-bg);
   box-shadow: 0 24px 60px rgba(0,0,0,.18); --rr: var(--r, 1);
   --pv-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --pv-body: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; text-align: left; }
+  --pv-body: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; text-align: left;
+  font-variant-ligatures: none; /* like cc-haha: `!==` stays three characters in code */ }
 .cc svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .cc-wall { position: absolute; inset: -40px; z-index: -1; background-repeat: no-repeat; filter: blur(var(--blur, 0px)); }
 .cc-side { background: rgba(var(--s0-rgb), var(--side-a, 1)); border-right: 1px solid rgba(var(--bd-rgb), .7); display: flex; flex-direction: column; padding: 12px 10px 10px; gap: 4px; min-height: 0; color: var(--cc-t1); }

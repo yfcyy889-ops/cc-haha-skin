@@ -1,35 +1,36 @@
 import * as E from '../engine/index.js'
 import { W, mountPreview, paintPreview } from '../shared/preview.js'
 import { takeInbox } from '../shared/drafts.js'
-import { THEME_STATUS, api, checklist, esc, fmtBytes, gate, renderChrome } from './site.js'
+import { THEME_STATUS, api, checklist, esc, fmtBytes, gate, renderChrome, t } from './site.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'submit' })
 const $ = s => document.querySelector(s)
 const params = new URLSearchParams(location.search)
 const PACK_MESSAGES = { 'not-a-zip': '这不是有效的 .zip 文件。', 'too-large': '主题包超过 32 MB。', 'unsafe-archive': '主题包里有不安全或过大的文件。', 'checksum-mismatch': '主题包里的文件和清单对不上，可能被改动过。' }
+const packError = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES[e.code]) : e?.template ? t(e.template, e.params) : e?.message ? t(e.message) : t('主题包读不出来。'))
 
 let pack = null       // { blob, read }
 let objectUrl = null
 
-const ctx = await gate(BASE, { needLogin: true, why: '投稿需要登录。浏览、下载、制作主题都不用。' })
+const ctx = await gate(BASE, { needLogin: true, why: t('投稿需要登录。浏览、下载、制作主题都不用。') })
 if (ctx) init()
 
 async function init() {
   $('#view').hidden = false
   // where it can go: a new theme, or a new version of one of mine
   try {
-    const mine = (await api(BASE, 'api/me/submissions')).themes.filter(t => t.status !== 'removed')
-    $('#target').insertAdjacentHTML('beforeend', mine.map(t => `<option value="${esc(t.id)}">新版本：${esc(t.preview?.name || t.id)}（${THEME_STATUS[t.status] || t.status}）</option>`).join(''))
+    const mine = (await api(BASE, 'api/me/submissions')).themes.filter(x => x.status !== 'removed')
+    $('#target').insertAdjacentHTML('beforeend', mine.map(x => `<option value="${esc(x.id)}">${t('新版本：{name}（{status}）', { name: esc(x.preview?.name || x.id), status: THEME_STATUS[x.status] || x.status })}</option>`).join(''))
     const want = params.get('theme')
-    if (want && mine.some(t => t.id === want)) $('#target').value = want
+    if (want && mine.some(x => x.id === want)) $('#target').value = want
   } catch { /* new theme only */ }
 
   if (params.get('from') === 'studio') {
     let blob = null
     try { blob = await takeInbox('pack') } catch { blob = null }
-    if (blob) await usePack(blob, '从工坊带过来的主题包')
-    else $('#packNote').textContent = '没收到工坊带过来的主题包（可能等太久了）。回工坊再点一次“投稿到主题库”，或者选一个 .zip。'
+    if (blob) await usePack(blob, t('从工坊带过来的主题包'))
+    else $('#packNote').textContent = t('没收到工坊带过来的主题包（可能等太久了）。回工坊再点一次“投稿到主题库”，或者选一个 .zip。')
   }
   $('#file').onchange = e => { const f = e.target.files[0]; if (f) usePack(f, f.name); e.target.value = '' }
   for (const r of document.querySelectorAll('input[name="hasPeople"]')) r.onchange = () => { $('#peopleBox').hidden = r.value !== 'yes' || !r.checked }
@@ -43,7 +44,7 @@ async function usePack(blob, label) {
     read = await E.readThemePack(await E.readZip(new Uint8Array(await blob.arrayBuffer())))
   } catch (e) {
     pack = null; $('#go').disabled = true
-    $('#formErr').textContent = (e && e.code && PACK_MESSAGES[e.code]) || e.message || '主题包读不出来。'
+    $('#formErr').textContent = packError(e)
     $('#formErr').hidden = false
     return
   }
@@ -69,14 +70,14 @@ async function usePack(blob, label) {
 
   const lic = info.license ? E.LICENSES[info.license] : null
   $('#meta').innerHTML = [
-    ['来自', esc(label)],
-    ['名称', esc(info.name || '（没有名称）')],
-    ['作者', esc(info.author || '（没填，会显示你的用户名）')],
-    ['许可', esc(lic ? lic.label : '（没写）')],
-    ['版本', esc(info.version || '1.0.0')],
-    ['背景图', read.picture ? '有' : '没有，纯配色'],
-    info.remixOf && ['改自', `「${esc(info.remixOf.name)}」${info.remixOf.author ? '，' + esc(info.remixOf.author) : ''}`],
-    ['大小', fmtBytes(blob.size)],
+    [t('来自'), esc(label)],
+    [t('名称'), esc(info.name || t('（没有名称）'))],
+    [t('作者'), esc(info.author || t('（没填，会显示你的用户名）'))],
+    [t('许可'), esc(lic ? t(lic.label) : t('（没写）'))],
+    [t('版本'), esc(info.version || '1.0.0')],
+    [t('背景图'), read.picture ? t('有') : t('没有，纯配色')],
+    info.remixOf && [t('改自'), `${t('「{name}」', { name: esc(info.remixOf.name) })}${info.remixOf.author ? t('，') + esc(info.remixOf.author) : ''}`],
+    [t('大小'), fmtBytes(blob.size)],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
 
   const rules = ['light', 'dark'].map(v => E.check(tokens[v]))
@@ -85,7 +86,7 @@ async function usePack(blob, label) {
     { label: '本地预检，提交后服务器会再完整查一遍', ok: true, level: 'info' },
     { label: '有名称', ok: !!info.name, level: 'error', detail: info.name ? '' : '回工坊“导出 → 作品信息”里填一个名称，重新导出。' },
     { label: '写明了许可', ok: !!lic, level: 'error' },
-    { label: '浅色、深色都通过可读性规则', ok: !failing, level: 'error', detail: failing ? `有 ${failing} 条没过。回工坊点“一键提高可读性”，重新导出。` : '' },
+    { label: '浅色、深色都通过可读性规则', ok: !failing, level: 'error', ...(failing ? { detailKey: '有 {n} 条没过。回工坊点“一键提高可读性”，重新导出。', params: { n: failing } } : {}) },
   ])
   $('#go').disabled = false
 }
@@ -93,7 +94,7 @@ async function usePack(blob, label) {
 async function send() {
   const err = $('#formErr')
   err.hidden = true
-  if (!pack) { err.textContent = '先选一个主题包。'; err.hidden = false; return }
+  if (!pack) { err.textContent = t('先选一个主题包。'); err.hidden = false; return }
   const people = document.querySelector('input[name="hasPeople"]:checked').value
   const form = new FormData()
   form.set('pack', pack.blob, 'theme.zip')
@@ -105,7 +106,7 @@ async function send() {
   form.set('hasPeople', people)
   form.set('peopleNote', $('#peopleNote').value)
   const go = $('#go')
-  go.disabled = true; go.textContent = '正在检查…'
+  go.disabled = true; go.textContent = t('正在检查…')
   try {
     const r = await api(BASE, 'api/submissions', { method: 'POST', form })
     result(true, r)
@@ -113,22 +114,22 @@ async function send() {
     if (e.status === 422 && e.body?.checks) result(false, e.body)
     else { err.textContent = e.message; err.hidden = false }
   } finally {
-    go.disabled = false; go.textContent = '提交审核'
+    go.disabled = false; go.textContent = t('提交审核')
   }
 }
 
 function result(ok, body) {
   const box = $('#result')
-  const name = pack?.read.info?.name || '主题'
+  const name = pack?.read.info?.name || t('主题')
   box.innerHTML = ok
-    ? `<h2>已提交「${esc(name)}」，等待审核</h2>
-       <p class="hint">审核员通过后，它会出现在主题库里。审核进度和驳回原因都在“我的作品和收藏”里。</p>
+    ? `<h2>${t('已提交「{name}」，等待审核', { name: esc(name) })}</h2>
+       <p class="hint">${t('审核员通过后，它会出现在主题库里。审核进度和驳回原因都在“我的作品和收藏”里。')}</p>
        <ul class="checklist" style="margin:12px 0">${checklist(body.checks)}</ul>
-       <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${BASE}me/">查看我的作品</a><a class="btn" href="${BASE}studio/">回工坊</a></p>`
-    : `<h2>没有通过自动检查</h2>
-       <p class="hint">下面标 ✕ 的项目需要改。大多数可以在工坊里改好后重新导出。</p>
+       <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${BASE}me/">${t('查看我的作品')}</a><a class="btn" href="${BASE}studio/">${t('回工坊')}</a></p>`
+    : `<h2>${t('没有通过自动检查')}</h2>
+       <p class="hint">${t('下面标 ✕ 的项目需要改。大多数可以在工坊里改好后重新导出。')}</p>
        <ul class="checklist" style="margin:12px 0">${checklist(body.checks)}</ul>
-       <p><button class="btn" type="button" id="back">返回修改</button></p>`
+       <p><button class="btn" type="button" id="back">${t('返回修改')}</button></p>`
   box.hidden = false
   $('#view').hidden = ok
   box.scrollIntoView({ block: 'start' })

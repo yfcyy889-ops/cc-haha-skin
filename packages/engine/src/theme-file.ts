@@ -138,6 +138,18 @@ export type PackOptions = {
   createdWith?: string
   /** Defaults to `hs-` and the first 12 hex digits of theme.json's SHA-256. */
   id?: string
+  /**
+   * Language of the words written for people: README.txt and a few manifest
+   * fields. theme.json never changes with it, so neither does the pack's id.
+   */
+  lang?: 'zh' | 'en'
+}
+
+const LICENSE_LABELS_EN: Record<LicenseId, string> = {
+  cc0: 'CC0 1.0 (free to use, remix and share)',
+  remix: 'Remixes allowed, with credit',
+  personal: 'Personal use only',
+  reserved: 'All rights reserved',
 }
 
 /** Every file of a theme pack, ready for `writeZip`: manifest.json, theme.json, the picture and README.txt. */
@@ -148,7 +160,9 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
   const content: PackFile[] = [{ path: 'theme.json', data: theme }]
   if (bgName && picture) content.push({ path: bgName, data: picture.data })
   const id = options.id && isCustomThemeId(options.id) ? options.id : 'hs-' + (await sha256Hex(theme)).slice(0, 12)
-  const name = sanitizeCustomThemeText(design.name, 60) ?? '未命名主题'
+  const en = options.lang === 'en'
+  const name = sanitizeCustomThemeText(design.name, 60) ?? (en ? 'Untitled theme' : '未命名主题')
+  const licenseLabel = en ? LICENSE_LABELS_EN[design.license] : LICENSES[design.license].label
   const manifest = {
     format: 'cc-haha-skin-theme',
     formatVersion: 1,
@@ -156,16 +170,26 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
     version: parseCustomThemeVersion(design.version),
     name,
     author: sanitizeCustomThemeText(design.author, 60),
-    license: { id: design.license, label: LICENSES[design.license].label },
+    license: { id: design.license, label: licenseLabel },
     remixOf: design.remixOf,
-    createdWith: options.createdWith ?? 'cc-haha-skin 主题工坊',
+    createdWith: options.createdWith ?? (en ? 'cc-haha-skin theme studio' : 'cc-haha-skin 主题工坊'),
     createdAt: options.createdAt,
     variants: ['light', 'dark'],
     defaultVariant: design.mode,
-    requires: { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha 原生自定义主题支持（提议中）' },
+    requires: en
+      ? { colors: 'the 61 colour variables of cc-haha 0.7 and later', background: 'native custom-theme support in cc-haha (proposed)' }
+      : { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha 原生自定义主题支持（提议中）' },
     files: await describeFiles(content),
   }
-  const readme = [
+  const readme = en ? [
+    `"${name}" — a cc-haha-skin theme pack (format v1)`, '',
+    'theme.json      cc-haha colour variables for light and dark, and the background settings',
+    'manifest.json   name, author, licence and the SHA-256 of every file',
+    bgName ? `${bgName.padEnd(16)}background picture (camera data removed)` : '(this theme has no background picture)', '',
+    `Licence: ${licenseLabel}`, '',
+    'To keep editing, open it in the cc-haha-skin theme studio: Export → Open a theme pack.',
+    'Installing it in cc-haha needs native custom-theme support in cc-haha (proposed).',
+  ].join('\n') : [
     `「${name}」—— cc-haha-skin 主题包（格式 v1）`, '',
     'theme.json      浅色、深色两版 cc-haha 颜色变量，以及背景设置',
     'manifest.json   名称、作者、许可和每个文件的 SHA-256',
@@ -181,10 +205,15 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
 
 export class ThemeFileError extends Error {
   readonly code: 'no-theme-json' | 'bad-json' | 'not-a-theme'
-  constructor(code: ThemeFileError['code'], message: string) {
-    super(message)
+  /** The message with {placeholders} left in, and their values, for pages that show it in another language. */
+  readonly template: string
+  readonly params: Record<string, string>
+  constructor(code: ThemeFileError['code'], template: string, params: Record<string, string> = {}) {
+    super(template.replace(/\{(\w+)\}/g, (m, k) => params[k] ?? m))
     this.name = 'ThemeFileError'
     this.code = code
+    this.template = template
+    this.params = params
   }
 }
 
@@ -211,7 +240,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 function parseJson(bytes: Uint8Array, file: string): unknown {
   try { return JSON.parse(new TextDecoder().decode(bytes)) }
-  catch { throw new ThemeFileError('bad-json', `${file} 里的 JSON 格式有误。`) }
+  catch { throw new ThemeFileError('bad-json', '{file} 里的 JSON 格式有误。', { file }) }
 }
 
 function remixRef(raw: unknown): RemixRef | null {
@@ -250,7 +279,7 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
 
   const theme = parseJson(themeBytes, 'theme.json')
   const parsed = parseCustomThemeJson(theme)
-  if (!parsed.ok) throw new ThemeFileError('not-a-theme', `theme.json 读不懂：${parsed.reason}`)
+  if (!parsed.ok) throw new ThemeFileError('not-a-theme', 'theme.json 读不懂：{reason}', { reason: parsed.reason })
   const t = theme as Record<string, unknown>
   const inputs = isRecord(t.inputs) ? t.inputs : {}
   const shape = isRecord(t.shape) ? t.shape : {}

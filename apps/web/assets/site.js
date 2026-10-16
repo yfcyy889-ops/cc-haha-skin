@@ -1,5 +1,8 @@
 /* Pieces every page of the site shares: header and footer, the catalog, theme cards, small helpers. */
 import { mountPreview, paintPreview, W } from '../shared/preview.js'
+import { LANG, fmtDate as fmtDateIn, langSwitch, pick, t, translatePage } from '../shared/i18n.js'
+
+export { LANG, pick, t }
 
 export const REPO = 'https://github.com/yfcyy889-ops/cc-haha-skin'
 
@@ -7,14 +10,15 @@ const IS_LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
 /** Paths are relative so the site works from any folder, e.g. a GitHub Pages sub-path. */
 export function renderChrome({ base, active }) {
+  translatePage()
   const top = document.querySelector('[data-site-top]')
   if (top) {
     const link = (key, href, label) => `<a href="${base}${href}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
       <a class="brand" href="${base}"><b>cc-haha-skin</b></a>
-      <nav class="site-nav" aria-label="主导航">${link('themes', 'themes/', '发现主题')}${link('studio', 'studio/', '制作主题')}${link('help', 'help/', '帮助')}<a class="ext" href="${REPO}" rel="noopener">GitHub</a></nav>
-      ${IS_LOCAL ? '<span class="tag" title="在你电脑上运行的版本">本地运行</span>' : ''}
+      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('studio', 'studio/', t('制作主题'))}${link('help', 'help/', t('帮助'))}<a class="ext" href="${REPO}" rel="noopener">GitHub</a>${langSwitch('lang')}</nav>
+      ${IS_LOCAL ? `<span class="tag" title="${t('在你电脑上运行的版本')}">${t('本地运行')}</span>` : ''}
       <span class="acct" id="acct"></span>
     </div>`
     const onScroll = () => top.classList.toggle('scrolled', scrollY > 4)
@@ -25,13 +29,13 @@ export function renderChrome({ base, active }) {
   if (foot) {
     foot.className = 'site-foot'
     foot.innerHTML = `<div class="wrap">
-      <p>cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。</p>
-      <nav aria-label="说明文档">
-        <a href="${base}help/">帮助</a>
-        <a href="${base}help/#install">安装与恢复</a>
-        <a href="${REPO}/blob/main/docs/theme-format.md" rel="noopener">主题包格式</a>
-        <a href="${REPO}/blob/main/docs/privacy.md" rel="noopener">隐私</a>
-        <a href="${REPO}/blob/main/ASSETS-LICENSE.md" rel="noopener">素材许可</a>
+      <p>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</p>
+      <nav aria-label="${t('说明文档')}">
+        <a href="${base}help/">${t('帮助')}</a>
+        <a href="${base}help/#install">${t('安装与恢复')}</a>
+        <a href="${REPO}/blob/main/docs/theme-format.md" rel="noopener">${t('主题包格式')}</a>
+        <a href="${REPO}/blob/main/docs/privacy.md" rel="noopener">${t('隐私')}</a>
+        <a href="${REPO}/blob/main/ASSETS-LICENSE.md" rel="noopener">${t('素材许可')}</a>
       </nav>
     </div>`
   }
@@ -49,16 +53,13 @@ export function toast(msg) {
 
 export async function copy(text, done) {
   try { await navigator.clipboard.writeText(text); toast(done) }
-  catch { toast('浏览器不允许直接复制。请手动选中复制：' + (text.length > 60 ? text.slice(0, 60) + '…' : text)) }
+  catch { toast(t('浏览器不允许直接复制。请手动选中复制：') + (text.length > 60 ? text.slice(0, 60) + '…' : text)) }
 }
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
 /** Dates are shown as written (UTC), so a theme published “on the 14th” says the 14th everywhere. */
-export function fmtDate(iso) {
-  const d = new Date(iso)
-  return isNaN(d) ? '' : `${d.getUTCFullYear()} 年 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`
-}
+export const fmtDate = fmtDateIn
 
 export function fmtBytes(n) {
   return n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
@@ -67,7 +68,7 @@ export function fmtBytes(n) {
 /* ── the community API (only when the site runs with its backend) ── */
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.message || `请求失败（${status}）`)
+    super(body?.message ? t(body.message) : t('请求失败（{status}）', { status }))
     this.status = status; this.code = body?.error; this.body = body
   }
 }
@@ -105,19 +106,19 @@ async function initAccount(base, active) {
   if (!box || !health) return
   const user = await getMe(base)
   if (!user) {
-    box.innerHTML = '<button type="button" class="btn" id="loginBtn">登录</button>'
+    box.innerHTML = `<button type="button" class="btn" id="loginBtn">${t('登录')}</button>`
     box.querySelector('#loginBtn').onclick = () => openLogin(base)
     return
   }
   const face = user.avatarUrl ? `<img src="${esc(user.avatarUrl)}" alt="">` : `<span class="avatar" aria-hidden="true">${esc(user.login.replace(/^dev-/, '').slice(0, 1).toUpperCase())}</span>`
   box.innerHTML = `<button type="button" class="acct-btn" id="acctBtn" aria-haspopup="menu" aria-expanded="false">${face}<span class="nm">${esc(user.login)}</span></button>
     <div class="acct-menu" id="acctMenu" role="menu" hidden>
-      <div class="who">${esc(user.name || user.login)}${user.dev ? ' · 开发模式账号' : ''}${user.admin ? ' · 审核员' : ''}</div>
-      <a role="menuitem" href="${base}me/"${active === 'me' ? ' aria-current="page"' : ''}>我的作品和收藏</a>
-      <a role="menuitem" href="${base}submit/">投稿</a>
-      ${user.admin ? `<a role="menuitem" href="${base}review/">审核</a>` : ''}
-      <a role="menuitem" href="${base}author/?login=${encodeURIComponent(user.login)}">我的作者页</a>
-      <button type="button" role="menuitem" id="logoutBtn">退出登录</button>
+      <div class="who">${esc(displayName(user))}${user.dev ? ' · ' + t('开发模式账号') : ''}${user.admin ? ' · ' + t('审核员') : ''}</div>
+      <a role="menuitem" href="${base}me/"${active === 'me' ? ' aria-current="page"' : ''}>${t('我的作品和收藏')}</a>
+      <a role="menuitem" href="${base}submit/">${t('投稿')}</a>
+      ${user.admin ? `<a role="menuitem" href="${base}review/">${t('审核')}</a>` : ''}
+      <a role="menuitem" href="${base}author/?login=${encodeURIComponent(user.login)}">${t('我的作者页')}</a>
+      <button type="button" role="menuitem" id="logoutBtn">${t('退出登录')}</button>
     </div>`
   const btn = box.querySelector('#acctBtn'), menu = box.querySelector('#acctMenu')
   const set = open => { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)) }
@@ -141,17 +142,17 @@ export async function openLogin(base, why = '') {
   }
   const back = location.pathname + location.search
   dlg.innerHTML = `<form method="dialog" class="modal-box">
-    <h2 id="loginTitle">登录</h2>
-    <p class="hint">${esc(why || '浏览、下载、制作都不用登录。登录后可以投稿和收藏。')}</p>
-    ${health?.github ? `<a class="btn primary big" href="${base}api/auth/github?return=${encodeURIComponent(back)}">用 GitHub 登录</a>
-      <p class="hint">只读取你在 GitHub 上公开的用户名、昵称和头像，不会要求别的权限。</p>` : ''}
-    ${health?.devLogin ? `<h3>开发模式登录 <span class="badge demo">只在本机</span></h3>
-      <p class="hint">在自己电脑上试流程用，换到别的网址就不能用了。名字填 <b>admin</b> 就是审核员。</p>
-      <label class="field"><span>名字（字母、数字或 -）</span><input type="text" id="devName" autocomplete="off" maxlength="30" value="me"></label>
+    <h2 id="loginTitle">${t('登录')}</h2>
+    <p class="hint">${esc(why || t('浏览、下载、制作都不用登录。登录后可以投稿和收藏。'))}</p>
+    ${health?.github ? `<a class="btn primary big" href="${base}api/auth/github?return=${encodeURIComponent(back)}">${t('用 GitHub 登录')}</a>
+      <p class="hint">${t('只读取你在 GitHub 上公开的用户名、昵称和头像，不会要求别的权限。')}</p>` : ''}
+    ${health?.devLogin ? `<h3>${t('开发模式登录')} <span class="badge demo">${t('只在本机')}</span></h3>
+      <p class="hint">${t('在自己电脑上试流程用，换到别的网址就不能用了。名字填 <b>admin</b> 就是审核员。')}</p>
+      <label class="field"><span>${t('名字（字母、数字或 -）')}</span><input type="text" id="devName" autocomplete="off" maxlength="30" value="me"></label>
       <p class="err" id="devErr" hidden></p>
-      <button type="button" class="btn" id="devGo">用开发模式登录</button>` : ''}
-    ${!health?.github && !health?.devLogin ? '<p>这个站点还没有配置登录。</p>' : ''}
-    <div class="row"><button class="btn ghost" value="cancel">取消</button></div>
+      <button type="button" class="btn" id="devGo">${t('用开发模式登录')}</button>` : ''}
+    ${!health?.github && !health?.devLogin ? `<p>${t('这个站点还没有配置登录。')}</p>` : ''}
+    <div class="row"><button class="btn ghost" value="cancel">${t('取消')}</button></div>
   </form>`
   const go = dlg.querySelector('#devGo')
   if (go) {
@@ -170,7 +171,7 @@ export function loginErrorNote() {
   const code = new URLSearchParams(location.search).get('login_error')
   if (!code) return
   const text = { state: '登录过程被打断了（可能是页面开得太久），请再试一次。', denied: '你在 GitHub 上取消了授权。', token: 'GitHub 没有确认这次登录，请再试一次。', profile: '没能读到你的 GitHub 资料。', network: '连不上 GitHub，请稍后再试。', 'not-configured': '这个站点还没有配置 GitHub 登录。' }[code] || '登录没有成功，请再试一次。'
-  toast(text)
+  toast(t(text))
 }
 
 /* ── catalog ───────────────────────────────────────────────── */
@@ -183,7 +184,7 @@ let catalogPromise = null
 export function loadCatalog(base) {
   catalogPromise ??= (async () => {
     const r = await fetch(base + 'data/catalog.json', { cache: 'no-store' })
-    if (!r.ok) throw new Error('主题目录读取失败（' + r.status + '）')
+    if (!r.ok) throw new Error(t('主题目录读取失败（{status}）', { status: r.status }))
     const c = await r.json()
     if (!(await getApi(base))) return { ...c, mode: 'static' }
     let community = []
@@ -198,19 +199,19 @@ export function popularity(entry) {
   const s = entry.stats
   if (!s) return ''
   const parts = []
-  if (s.favorites >= 10) parts.push(`${s.favorites} 人收藏`)
-  if (s.downloads >= 10) parts.push(`${s.downloads} 次下载`)
+  if (s.favorites >= 10) parts.push(t('{n} 人收藏', { n: s.favorites }))
+  if (s.downloads >= 10) parts.push(t('{n} 次下载', { n: s.downloads }))
   return parts.join(' · ')
 }
 
 /** Colour families for browsing, by accent hue. Below this accent chroma a theme counts as neutral. */
 export const HUES = [
-  { id: 'red', label: '红', swatch: '#C2453D', test: h => h >= 345 || h < 20 },
-  { id: 'orange', label: '橙黄', swatch: '#C98A2B', test: h => h >= 20 && h < 95 },
-  { id: 'green', label: '绿', swatch: '#4F8F4A', test: h => h >= 95 && h < 170 },
-  { id: 'blue', label: '青蓝', swatch: '#2F7FA8', test: h => h >= 170 && h < 255 },
-  { id: 'purple', label: '紫', swatch: '#8A5CC2', test: h => h >= 255 && h < 345 },
-  { id: 'neutral', label: '中性', swatch: '#8A9096', test: () => false },
+  { id: 'red', label: t('红'), swatch: '#C2453D', test: h => h >= 345 || h < 20 },
+  { id: 'orange', label: t('橙黄'), swatch: '#C98A2B', test: h => h >= 20 && h < 95 },
+  { id: 'green', label: t('绿'), swatch: '#4F8F4A', test: h => h >= 95 && h < 170 },
+  { id: 'blue', label: t('青蓝'), swatch: '#2F7FA8', test: h => h >= 170 && h < 255 },
+  { id: 'purple', label: t('紫'), swatch: '#8A5CC2', test: h => h >= 255 && h < 345 },
+  { id: 'neutral', label: t('中性'), swatch: '#8A9096', test: () => false },
 ]
 export function hueFamily(entry) {
   if (entry.inputs.acc < 0.06) return 'neutral'
@@ -237,9 +238,20 @@ const sizer = new ResizeObserver(items => {
 })
 
 export function kindBadge(entry) {
-  return entry.kind === 'official' ? '<span class="badge official">官方</span>' : entry.kind === 'demo' ? '<span class="badge demo" title="示例数据，不是真实投稿">演示</span>'
-    : entry.status === 'pending' ? '<span class="status pending">审核中</span>' : entry.status === 'rejected' ? '<span class="status rejected">已驳回</span>' : ''
+  return entry.kind === 'official' ? `<span class="badge official">${t('官方')}</span>` : entry.kind === 'demo' ? `<span class="badge demo" title="${t('示例数据，不是真实投稿')}">${t('演示')}</span>`
+    : entry.status === 'pending' ? `<span class="status pending">${t('审核中')}</span>` : entry.status === 'rejected' ? `<span class="status rejected">${t('已驳回')}</span>` : ''
 }
+
+/**
+ * Words that come with a theme: official themes and demo works carry English
+ * in the catalog (entry.en); community themes are shown as their authors wrote them.
+ */
+export const themeName = entry => pick(entry.name, entry.en?.name)
+export const themeDescription = entry => pick(entry.description || '', entry.en?.description)
+export const themeTags = entry => (LANG === 'en' && entry.en?.tags ? entry.en.tags : entry.tags || [])
+export const authorName = entry => pick(entry.author, entry.en?.author) || t('未署名')
+/** The dev-mode backend names people “x（开发模式）”; show that part in the page's language. */
+export const displayName = user => (user.name || user.login).replace(/（开发模式）$/, t('（开发模式）'))
 
 export function themeCard(entry, { base, order }) {
   const a = document.createElement('a')
@@ -248,11 +260,11 @@ export function themeCard(entry, { base, order }) {
   const v = entry.defaultVariant, T = entry.tokens[v]
   a.innerHTML = `<div class="card-shot"></div>
     <div class="card-meta">
-      <b>${esc(entry.name)}</b>
+      <b>${esc(themeName(entry))}</b>
       <span class="badges">${kindBadge(entry)}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.s1}"></i><i style="background:${T.ac}"></i></span></span>
-      <span class="by">${esc(entry.author || '未署名')} · ${entry.picture ? '有背景图' : '纯配色'} · 默认${v === 'dark' ? '深色' : '浅色'}${popularity(entry) ? ' · ' + popularity(entry) : ''}</span>
+      <span class="by">${esc(authorName(entry))} · ${entry.picture ? t('有背景图') : t('纯配色')} · ${v === 'dark' ? t('默认深色') : t('默认浅色')}${popularity(entry) ? ' · ' + popularity(entry) : ''}</span>
     </div>`
-  a.setAttribute('aria-label', `${entry.name}，${entry.author || '未署名'}${entry.kind === 'demo' ? '，演示数据' : entry.kind === 'official' ? '，官方主题' : ''}`)
+  a.setAttribute('aria-label', `${themeName(entry)}${t('，')}${authorName(entry)}${entry.kind === 'demo' ? t('，演示数据') : entry.kind === 'official' ? t('，官方主题') : ''}`)
   const shot = a.querySelector('.card-shot')
   const cc = mountPreview(shot, { scene: 'home', mini: true })
   paintEntry(cc, entry, v, base, order)
@@ -289,11 +301,24 @@ export function miniPreview(box, entry, variant, base, order) {
   return cc
 }
 
-export const VERSION_STATUS = { pending: '审核中', approved: '已通过', rejected: '已驳回', withdrawn: '已撤回' }
-export const THEME_STATUS = { listed: '已公开', unlisted: '未公开', removed: '已下架' }
+export const VERSION_STATUS = { pending: t('审核中'), approved: t('已通过'), rejected: t('已驳回'), withdrawn: t('已撤回') }
+export const THEME_STATUS = { listed: t('已公开'), unlisted: t('未公开'), removed: t('已下架') }
+
+/** A check template in the page's language: params named t_… are words to translate, arrays are lists. */
+function fillCheck(key, params = {}) {
+  const vals = {}
+  for (const [k, v] of Object.entries(params)) {
+    if (Array.isArray(v)) vals[k] = v.map(x => (typeof x === 'string' ? t(x) : fillCheck(x.key, x.params))).join(t('；'))
+    else vals[k] = k.startsWith('t_') ? t(String(v)) : v
+  }
+  return t(key, vals)
+}
 
 export function checklist(items) {
   const cls = c => (c.ok ? 'ok' : c.level === 'error' ? 'bad' : c.level === 'warning' ? 'warn' : 'info')
   const icon = c => (c.ok ? (c.level === 'info' ? 'i' : '✓') : c.level === 'error' ? '✕' : c.level === 'warning' ? '!' : 'i')
-  return items.map(c => `<li class="${cls(c)}"><span class="ic" aria-hidden="true">${icon(c)}</span><span>${esc(c.label)}${c.detail ? `<small>${esc(c.detail)}</small>` : ''}</span></li>`).join('')
+  // Labels are fixed strings; details may carry names and numbers, so the server also
+  // sends the template (detailKey) and its values (params) — see apps/api/src/checks.ts.
+  const detail = c => (c.detailKey ? fillCheck(c.detailKey, c.params) : c.detail ? t(c.detail) : '')
+  return items.map(c => `<li class="${cls(c)}"><span class="ic" aria-hidden="true">${icon(c)}</span><span>${esc(t(c.label))}${detail(c) ? `<small>${esc(detail(c))}</small>` : ''}</span></li>`).join('')
 }

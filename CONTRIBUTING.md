@@ -25,6 +25,7 @@ npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程
 - **只依赖 cc-haha 的颜色变量层**，不依赖它的 class 名和页面结构。
 - **测试跟着改动走。** 修 bug 先写一个能复现的测试。
 - **后端只用 Web 标准接口**（`Request`/`Response`、`crypto.subtle`），存储只通过 `apps/api/src/types.ts` 的两个接口，这样 Node 和 Cloudflare 两边都能跑。
+- **界面文字中英两份。** 照常写中文；脚本里的文字用 `t('…')` 包起来（带变量写成 `t('{n} 个主题', { n })`），再把英文加进 `apps/web/shared/i18n/en.js`。`node scripts/i18n-keys.mjs` 列出缺的词，`npm test` 和 `npm run check:site` 会拦住漏掉的。
 
 ## 提交主题
 

@@ -105,6 +105,8 @@ async function addTheme(kind, files, extra) {
     remixOf: info.remixOf,
     tags: extra.tags ?? [],
     description: extra.description ?? '',
+    // Words for the English pages; the theme itself (manifest.json) keeps its own name.
+    ...(extra.en ? { en: extra.en } : {}),
     radius: design.radius,
     inputs: { nh: design.nh, nc: design.nc, ah: design.ah, acc: design.acc },
     picture: pic,
@@ -124,7 +126,7 @@ for (const folder of readdirSync(themesDir).filter(n => statSync(join(themesDir,
   const files = folderFiles(join(themesDir, folder))
   const id = readJson(join(themesDir, folder, 'manifest.json')).id
   const meta = official[id] ?? {}
-  await addTheme('official', files, { source: `themes/${folder}`, publishedAt: meta.publishedAt ?? '2026-10-14T00:00:00Z', tags: meta.tags, description: meta.description })
+  await addTheme('official', files, { source: `themes/${folder}`, publishedAt: meta.publishedAt ?? '2026-10-14T00:00:00Z', tags: meta.tags, description: meta.description, en: meta.en })
 }
 
 for (const work of demo.works) {
@@ -141,7 +143,7 @@ for (const work of demo.works) {
   }
   Object.assign(design, work.design, { name: work.name, author: work.author, license: work.license, version: '1.0.0', remixOf })
   const files = await E.buildThemePack(design, picture, { createdAt: work.createdAt, id: work.id, createdWith: 'cc-haha-skin 演示数据' })
-  await addTheme('demo', files, { source: `demo ${work.id}`, publishedAt: work.createdAt, tags: work.tags, description: work.description })
+  await addTheme('demo', files, { source: `demo ${work.id}`, publishedAt: work.createdAt, tags: work.tags, description: work.description, en: work.en })
 }
 
 const catalog = {

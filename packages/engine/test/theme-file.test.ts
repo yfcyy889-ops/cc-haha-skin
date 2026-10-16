@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import {
   EDITABLE_TOKENS, PackError, ThemeFileError, allowsRemix, buildCustomThemeCss, buildThemeJson, buildThemePack, ccHahaSurfaces,
-  designTokens, isCustomThemeId, parseCustomThemeJson, readThemePack, readZip, surfaceAlphas, writeZip, type ThemeDesign,
+  designTokens, isCustomThemeId, nameFor, parseCustomThemeJson, readThemePack, readZip, surfaceAlphas, writeZip, type ThemeDesign,
 } from '../src/index.ts'
 
 const design = (over: Partial<ThemeDesign> = {}): ThemeDesign => ({
@@ -141,6 +141,40 @@ describe('what cc-haha paints', () => {
       const want = ccHahaSurfaces(surfaceAlphas(design().background!.read[v]))
       assert.ok(css.includes(`--color-background: rgba(var(--cc-bg-rgb), ${Math.round(want.main * 1000) / 1000});`), `${v} main ${want.main}`)
     }
+  })
+})
+
+describe('English', () => {
+  it('names themes in English when asked, from the same inputs', () => {
+    const inp = { mode: 'dark' as const, nc: 0.01, ah: 268 }
+    assert.equal(nameFor(inp, true), '夜 · 群青')
+    assert.equal(nameFor(inp, true, 'en'), 'Night · Ultramarine')
+    assert.equal(nameFor({ mode: 'light', nc: 0.02, ah: 10 }, false, 'en'), 'Paper · Rouge')
+  })
+
+  it('writes README.txt and the manifest words in English without touching theme.json or the id', async () => {
+    const zh = await buildThemePack(design(), picture, { createdAt })
+    const en = await buildThemePack(design(), picture, { createdAt, lang: 'en' })
+    const file = (files: typeof zh, path: string) => new TextDecoder().decode(files.find(f => f.path === path)!.data)
+    assert.equal(file(en, 'theme.json'), file(zh, 'theme.json'))
+    assert.equal(JSON.parse(file(en, 'manifest.json')).id, JSON.parse(file(zh, 'manifest.json')).id)
+    assert.match(file(en, 'README.txt'), /theme pack/)
+    assert.doesNotMatch(file(en, 'README.txt').split('\n').slice(1).join('\n'), /[\u4e00-\u9fff]/, 'only the theme’s own name may be Chinese')
+    assert.equal(JSON.parse(file(en, 'manifest.json')).license.label, 'Remixes allowed, with credit')
+    const back = await readThemePack(await readZip(writeZip(en)))
+    assert.deepEqual(back.design, design())
+  })
+
+  it('keeps the message template and its values on a pack error', async () => {
+    const files = (await buildThemePack(design(), picture, { createdAt })).map(f => f.path === 'theme.json' ? { ...f, data: new TextEncoder().encode('{not json') } : f)
+    await assert.rejects(readThemePack(await readZip(writeZip(files))), (e: unknown) => {
+      assert.ok(e instanceof ThemeFileError || e instanceof PackError)
+      if (e instanceof ThemeFileError) {
+        assert.equal(e.template, '{file} 里的 JSON 格式有误。')
+        assert.equal(e.message, 'theme.json 里的 JSON 格式有误。')
+      }
+      return true
+    })
   })
 })
 

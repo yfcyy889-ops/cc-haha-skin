@@ -70,6 +70,7 @@ main { flex: 1 0 auto; }
 .site-nav a:hover { background: var(--well); color: var(--ink); }
 .site-nav a[aria-current="page"] { color: var(--ink); font-weight: 600; background: var(--well); }
 .site-nav .ext::after { content: " ↗"; color: var(--ink-3); font-size: 12px; }
+.site-nav .lang { color: var(--ink-3); font-size: 13.5px; border: 1px solid var(--line); padding: 5px 10px; margin-left: 6px; }
 
 .site-foot { margin-top: 72px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13px; }
 .site-foot .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24px 32px; align-items: baseline; }
