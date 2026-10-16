@@ -111,7 +111,7 @@ async function addTheme(kind, files, extra) {
     inputs: { nh: design.nh, nc: design.nc, ah: design.ah, acc: design.acc },
     picture: pic,
     layout: design.background,
-    alphas: design.background ? { light: E.surfaceAlphas(design.background.read.light), dark: E.surfaceAlphas(design.background.read.dark) } : null,
+    alphas: design.background ? { light: E.layoutAlphas(design.background, 'light'), dark: E.layoutAlphas(design.background, 'dark') } : null,
     tokens,
     code: E.encodeShareCode({ mode: design.mode, nh: design.nh, nc: design.nc, ah: design.ah, acc: design.acc, radius: design.radius }, design.overrides),
     pack: { url: `packs/${info.id}.zip`, bytes: zip.length, sha256: await E.sha256Hex(zip) },

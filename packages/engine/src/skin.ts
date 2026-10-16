@@ -29,6 +29,8 @@ export type SkinRegions = {
   side: number
   /** The composer and the suggestion buttons. */
   comp: number
+  /** The soft backing behind the new-session title and subtitle (see heroScrim). */
+  scrim: number
 }
 
 /**
@@ -37,7 +39,9 @@ export type SkinRegions = {
  * beside the reading column carry no running text, so the picture may show
  * there in full; the hero title gets its own soft backing instead.
  */
-export const SKIN_FLOORS: Readonly<SkinRegions> = { home: 0, amb: 0, col: 0.5, side: 0.4, comp: 0.6 }
+export const SKIN_FLOORS: Readonly<Omit<SkinRegions, 'scrim'>> = { home: 0, amb: 0, col: 0.5, side: 0.4, comp: 0.6 }
+/** The most the title's backing may take: past this it is a box, not a glow. */
+export const SKIN_MAX_SCRIM = 0.9
 
 export const SKIN_LIMITS = {
   glass: 32,
@@ -72,17 +76,29 @@ export type SkinTheme = {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : fallback)
 
+/** The new-session title's own soft backing over the picture: as much as the page leaves out, never none. */
+export function heroScrim(home: number): number {
+  return clamp(0.72 - home, 0.3, 0.72)
+}
+
+/** How opaque the new-session title's background ends up: the page's veil and the scrim together. */
+export function heroBacking(home: number, scrim: number = heroScrim(home)): number {
+  return 1 - (1 - home) * (1 - scrim)
+}
+
 /** Regions as a pack states them, floored. Older packs state `{main, sidebar}` only, or the studio's `{col, amb, side, home, comp}`. */
 export function skinRegions(raw: unknown): SkinRegions {
   const r = isRecord(raw) ? raw : {}
   const col = num(r.col ?? r.main, SKIN_FLOORS.col, 1, 0.86)
-  const pick = (key: keyof SkinRegions, fallback: number) => num(r[key], SKIN_FLOORS[key], 1, Math.max(SKIN_FLOORS[key], fallback))
+  const pick = (key: keyof typeof SKIN_FLOORS, fallback: number) => num(r[key], SKIN_FLOORS[key], 1, Math.max(SKIN_FLOORS[key], fallback))
+  const home = pick('home', col)
   return {
     col,
     amb: pick('amb', col),
-    home: pick('home', col),
+    home,
     side: num(r.side ?? r.sidebar, SKIN_FLOORS.side, 1, col),
     comp: pick('comp', 1),
+    scrim: num(r.scrim, heroScrim(home), SKIN_MAX_SCRIM, heroScrim(home)),
   }
 }
 
@@ -222,7 +238,7 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   --skin-comp: ${f3(r.comp)};
   --skin-side-rgb: ${side};
   /* The hero's own backing: as much as the page itself leaves out, and never none. */
-  --skin-scrim: ${f3(clamp(0.72 - r.home, 0.3, 0.72))};
+  --skin-scrim: ${f3(r.scrim)};
 }`)
   }
 

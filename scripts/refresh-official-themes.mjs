@@ -14,15 +14,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts')).href)
 
-/** How each official theme sits over its picture. Everything else comes from its theme.json. */
+/**
+ * How each official theme sits over its picture. `lift` raises the sidebar
+ * and the new-session title's backing where the picture needs it: the values
+ * the studio's readability fixes arrive at for these pictures, with a little margin (the browser
+ * check in scripts/check-site.mjs opens every official theme in the studio and
+ * fails if any readability check does).
+ */
 export const LOOK = {
-  dawn: { read: { light: 0.9, dark: 0.82 }, glass: 18, workBlur: 8, blur: 0 },
-  harbor: { read: { light: 0.9, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
-  ink: { read: { light: 0.9, dark: 0.84 }, glass: 14, workBlur: 6, blur: 0 },
-  moss: { read: { light: 0.88, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
-  aurora: { read: { light: 0.9, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
-  stardust: { read: { light: 0.9, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
-  sunset: { read: { light: 0.9, dark: 0.82 }, glass: 18, workBlur: 8, blur: 0 },
+  dawn: { read: { light: 0.9, dark: 0.88 }, lift: { dark: { side: 0.78, scrim: 0.86 } }, glass: 18, workBlur: 8, blur: 0 },
+  harbor: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 } }, glass: 18, workBlur: 8, blur: 0 },
+  ink: { read: { light: 0.9, dark: 0.88 }, lift: { dark: { side: 0.8, scrim: 0.84 } }, glass: 14, workBlur: 6, blur: 0 },
+  moss: { read: { light: 0.88, dark: 0.84 }, lift: { light: { side: 0.74, scrim: 0.58 }, dark: { side: 0.7, scrim: 0.78 } }, glass: 18, workBlur: 8, blur: 0 },
+  aurora: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 }, dark: { scrim: 0.68 } }, glass: 18, workBlur: 8, blur: 0 },
+  stardust: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 }, dark: { scrim: 0.7 } }, glass: 18, workBlur: 8, blur: 0 },
+  sunset: { read: { light: 0.9, dark: 0.88 }, lift: { light: { side: 0.74, scrim: 0.56 }, dark: { side: 0.74, scrim: 0.82 } }, glass: 18, workBlur: 8, blur: 0 },
 }
 
 /** Official themes added after the first five: created from these when their folder has no theme.json yet. */

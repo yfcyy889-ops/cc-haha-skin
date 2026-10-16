@@ -64,7 +64,7 @@ async function usePack(blob, label) {
     objectUrl = URL.createObjectURL(new Blob([read.picture.data], { type: read.picture.mimeType }))
     const img = new Image(); img.src = objectUrl
     try { await img.decode() } catch { /* painted without the picture */ }
-    if (img.naturalWidth) wall = { url: objectUrl, w: img.naturalWidth, h: img.naturalHeight, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, alphas: E.surfaceAlphas(d.background.read[d.mode]) }
+    if (img.naturalWidth) wall = { url: objectUrl, w: img.naturalWidth, h: img.naturalHeight, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, glass: d.background.glass, workBlur: d.background.workBlur, alphas: E.layoutAlphas(d.background, d.mode) }
   }
   paintPreview(cc, tokens[d.mode], { wall, radius: d.radius, order: E.TOKEN_ORDER })
 

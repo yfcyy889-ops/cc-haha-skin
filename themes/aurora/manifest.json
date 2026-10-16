@@ -23,8 +23,8 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 5470,
-      "sha256": "1dc521ff97de1c5b537cbaf1db977263fe079b6e25d2c31413da58468cca3728"
+      "bytes": 5516,
+      "sha256": "a24d87cd78f4f277bcec0073712cc0c09cc5b2293161016ca03c52567daea182"
     },
     {
       "path": "background.webp",

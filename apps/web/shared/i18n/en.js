@@ -486,6 +486,8 @@ export default {
   "夜港": "Night Harbour",
   "纸本": "Paper & Ink",
   "苔原": "Moss",
+  "星河": "Stardust",
+  "落日": "Sunset Sea",
   "极光": "Aurora",
   "纯色": "Plain",
   "不用图": "no picture",

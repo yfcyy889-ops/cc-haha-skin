@@ -222,7 +222,7 @@ export function hueFamily(entry) {
 /** Wallpaper settings for paintPreview, or null for a theme without a picture. */
 export function wallFor(entry, variant, base) {
   if (!entry.picture || !entry.layout) return null
-  return { url: base + entry.picture.url, w: entry.picture.w || 1600, h: entry.picture.h || 1000, fx: entry.layout.fx, fy: entry.layout.fy, zoom: entry.layout.zoom, blur: entry.layout.blur, alphas: entry.alphas[variant] }
+  return { url: base + entry.picture.url, w: entry.picture.w || 1600, h: entry.picture.h || 1000, fx: entry.layout.fx, fy: entry.layout.fy, zoom: entry.layout.zoom, blur: entry.layout.blur, glass: entry.layout.glass, workBlur: entry.layout.workBlur, alphas: entry.alphas[variant] }
 }
 
 export function paintEntry(cc, entry, variant, base, order) {

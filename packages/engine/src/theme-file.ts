@@ -2,6 +2,7 @@ import { clamp, hex, parseHex } from './color.ts'
 import { CUSTOM_THEME_FORMAT, CUSTOM_THEME_MIN_SURFACE_ALPHA, isCustomThemeId, parseCustomThemeJson, parseCustomThemeVersion, sanitizeCustomThemeText, type CustomThemeBackgroundMime } from './contract.ts'
 import { generate, TOKEN_ORDER, type ThemeInputs, type ThemeTokens, type TokenOverrides, type Variant } from './generate.ts'
 import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
+import { SKIN_MAX_SCRIM, heroScrim } from './skin.ts'
 
 /**
  * A theme as the studio edits it — the few numbers it is generated from, the
@@ -51,7 +52,15 @@ export type BackgroundLayout = {
   glass?: number
   /** Extra blur of the picture while a conversation is open, px (default 6). */
   workBlur?: number
+  /**
+   * Regions raised above what the reading strength gives, per variant, where
+   * the picture needs it for the text on them to read well (set by the
+   * studio's readability fixes): the sidebar, and the new-session title's backing.
+   */
+  lift?: Partial<Record<Variant, RegionLift>>
 }
+
+export type RegionLift = { side?: number; scrim?: number }
 
 export type ThemeDesign = {
   mode: Variant
@@ -70,7 +79,7 @@ export type ThemeDesign = {
   remixOf: RemixRef | null
 }
 
-export type SurfaceAlphas = { col: number; amb: number; side: number; home: number; comp: number }
+export type SurfaceAlphas = { col: number; amb: number; side: number; home: number; comp: number; scrim: number }
 
 /**
  * Opacity of each region over the picture for one reading-surface strength.
@@ -80,12 +89,26 @@ export type SurfaceAlphas = { col: number; amb: number; side: number; home: numb
  */
 export function surfaceAlphas(read: number): SurfaceAlphas {
   const r3 = (x: number) => Math.round(x * 1000) / 1000
+  const home = r3(clamp(read - 0.7, 0, 1))
   return {
     col: r3(read),
     amb: r3(clamp(read - 0.52, 0, 1)),
     side: r3(clamp(read - 0.26, 0.4, 1)),
-    home: r3(clamp(read - 0.7, 0, 1)),
+    home,
     comp: r3(clamp(read - 0.04, 0.6, 1)),
+    scrim: r3(heroScrim(home)),
+  }
+}
+
+/** The opacities a layout ends up with for one variant: the reading strength's, raised where the layout lifts them. */
+export function layoutAlphas(bg: Pick<BackgroundLayout, 'read' | 'lift'>, variant: Variant): SurfaceAlphas {
+  const a = surfaceAlphas(bg.read[variant])
+  const lift = bg.lift?.[variant] ?? {}
+  const r3 = (x: number) => Math.round(x * 1000) / 1000
+  return {
+    ...a,
+    side: r3(Math.max(a.side, clamp(lift.side ?? 0, 0, 1))),
+    scrim: r3(Math.max(a.scrim, clamp(lift.scrim ?? 0, 0, SKIN_MAX_SCRIM))),
   }
 }
 
@@ -135,7 +158,7 @@ export function buildThemeJson(design: ThemeDesign, backgroundFile: string | nul
           zoom: bg.zoom,
           blur: bg.blur,
           readingSurface: { ...bg.read },
-          surfaceAlpha: { light: round3(surfaceAlphas(bg.read.light)), dark: round3(surfaceAlphas(bg.read.dark)) },
+          surfaceAlpha: { light: round3(layoutAlphas(bg, 'light')), dark: round3(layoutAlphas(bg, 'dark')) },
           ...(bg.glass !== undefined ? { glass: bg.glass } : {}),
           ...(bg.workBlur !== undefined ? { workBlur: bg.workBlur } : {}),
         }
@@ -317,6 +340,18 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
     background = { fx: parsed.background.focusX, fy: parsed.background.focusY, zoom: num(bg.zoom, 1, 2.5, 1), blur: parsed.background.blur, read }
     if (typeof bg.glass === 'number') background.glass = num(bg.glass, 0, 32, 16)
     if (typeof bg.workBlur === 'number') background.workBlur = num(bg.workBlur, 0, 24, 6)
+    // Regions stored higher than the reading strength gives were lifted for readability: keep them.
+    const stored = isRecord(bg.surfaceAlpha) ? bg.surfaceAlpha : {}
+    const lift: Partial<Record<Variant, RegionLift>> = {}
+    for (const v of ['light', 'dark'] as const) {
+      const s = isRecord(stored[v]) ? stored[v] : {}
+      const base = surfaceAlphas(read[v])
+      const l: RegionLift = {}
+      if (typeof s.side === 'number' && s.side > base.side + 0.0005) l.side = num(s.side, 0, 1, base.side)
+      if (typeof s.scrim === 'number' && s.scrim > base.scrim + 0.0005) l.scrim = num(s.scrim, 0, SKIN_MAX_SCRIM, base.scrim)
+      if (Object.keys(l).length) lift[v] = l
+    }
+    if (Object.keys(lift).length) background.lift = lift
     picture = { file: parsed.background.file, data: files.get(parsed.background.file)!, mimeType: parsed.background.mimeType }
   }
 

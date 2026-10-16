@@ -31,12 +31,15 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
   const TEMPLATES = [
     { id: 'dawn', label: t('晨山') }, { id: 'harbor', label: t('夜港') }, { id: 'ink', label: t('纸本') },
-    { id: 'moss', label: t('苔原') }, { id: 'aurora', label: t('极光') },
+    { id: 'moss', label: t('苔原') }, { id: 'aurora', label: t('极光') }, { id: 'stardust', label: t('星河') }, { id: 'sunset', label: t('落日') },
     { id: 'plain', label: t('纯色'), plain: { mode: 'light', nh: 200, nc: 0.012, ah: 196, acc: 0.095 } },
   ];
+  const TEMPLATE_IDS = new Set(TEMPLATES.filter(x => !x.plain).map(x => x.id));
+  /** The official themes' own pictures (scripts/art/paint.py), loaded once at start; see preloadTemplates. */
+  const TPL_PICS = new Map();
   const DEFAULT_STATE = {
     tpl: 'dawn', img: null, useImage: true, mode: 'light', nh: 80, nc: 0.01, ah: 38, acc: 0.12, cand: 'soft',
-    read: { light: 0.86, dark: 0.86 }, blur: 6, radius: 1, fx: 0.5, fy: 0.5, zoom: 1, ov: { light: {}, dark: {} },
+    read: { light: 0.86, dark: 0.86 }, lift: { light: {}, dark: {} }, blur: 6, radius: 1, fx: 0.5, fy: 0.5, zoom: 1, ov: { light: {}, dark: {} },
     name: '', nameEdited: false, author: '', license: 'remix', remixOf: null, version: '1.0.0',
   };
 
@@ -66,7 +69,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (tokCache.key !== key) tokCache = { key, light: HS.generate(inputs(), 'light', S.ov.light), dark: HS.generate(inputs(), 'dark', S.ov.dark) };
     return tokCache;
   }
-  const alphas = read => E.surfaceAlphas(read);
+  /** Opacities of the regions for one variant: the reading strength's, raised where the readability fixes lifted them. */
+  const alphas = (v, read = S.read[v], lift = S.lift[v]) => E.layoutAlphas({ read: { [v]: read }, lift: { [v]: lift || {} } }, v);
   function encodeCanvas(c, q = 0.86) {
     let u = c.toDataURL('image/webp', q);
     if (!u.startsWith('data:image/webp')) u = c.toDataURL('image/jpeg', 0.9);
@@ -93,10 +97,27 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   /* ── images ──────────────────────────────────────────── */
+  /** Load the official pictures the templates start from. Where one cannot load (offline, a bare checkout), a drawn stand-in is used. */
+  async function preloadTemplates() {
+    await Promise.all([...TEMPLATE_IDS].map(async id => {
+      try {
+        const res = await fetch(`../media/official-${id}/background.webp`);
+        if (!res.ok) return;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const el = await loadEl(URL.createObjectURL(new Blob([bytes], { type: 'image/webp' })));
+        TPL_PICS.set(id, { el, bytes });
+      } catch { /* the drawn stand-in will do */ }
+    }));
+  }
   function templateCanvas(id) {
     if (TPL_CANVAS.has(id)) return TPL_CANVAS.get(id);
-    const c = document.createElement('canvas'); c.width = 1600; c.height = 1000;
-    HSArt.draw[id](c.getContext('2d'), c.width, c.height);
+    const pic = TPL_PICS.get(id);
+    const c = document.createElement('canvas');
+    c.width = pic ? pic.el.naturalWidth : 1600; c.height = pic ? pic.el.naturalHeight : 1000;
+    const x = c.getContext('2d');
+    if (pic) x.drawImage(pic.el, 0, 0);
+    else if (HSArt.draw[id]) HSArt.draw[id](x, c.width, c.height);
+    else { const g = x.createLinearGradient(0, 0, 0, c.height); g.addColorStop(0, '#2b3a6b'); g.addColorStop(1, '#f2b38a'); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height); }
     TPL_CANVAS.set(id, c); return c;
   }
   function templateImage(id) {
@@ -105,6 +126,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const c = templateCanvas(id);
     const clusters = analyze(c, c.width, c.height);
     const img = { key, w: c.width, h: c.height, el: c, url: null, thumb: thumbOf(c, c.width, c.height), clusters, cands: HS.candidatesFrom(clusters) };
+    // An official picture goes into the pack as it is, not re-encoded from the canvas.
+    if (TPL_PICS.has(id)) { img.original = { data: TPL_PICS.get(id).bytes, ext: 'webp' }; img.url = TPL_PICS.get(id).el.src; }
     IMGS.set(key, img); return img;
   }
   function ensureUrl(img) { if (!img.url) img.url = encodeCanvas(img.el); return img.url; }
@@ -139,17 +162,34 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function applyCandidate(c) {
     Object.assign(S, { mode: c.mode, nh: c.nh, nc: c.nc, ah: c.ah, acc: c.acc }); S.cand = c.id; S.ov = { light: {}, dark: {} };
     tokCache.key = null;
-    if (currentImg()) for (const v of ['light', 'dark']) S.read[v] = Math.max(S.read[v], minRead(v));
+    if (currentImg()) for (const v of ['light', 'dark']) fitRegions(v);
   }
-  /** Lowest reading-surface strength at which this variant stays readable over the image. */
-  function minRead(v, from = 0.7) {
+  /**
+   * Raise, only where the picture needs it, what carries text: the reading
+   * strength (conversation text), the sidebar, and the backing behind the
+   * new-session title. The picture stays as open as it can everywhere else.
+   * Returns how many of the three moved.
+   */
+  function fitRegions(v) {
     tokCache.key = null;
     const T = tokens()[v];
-    for (let r = from; r < 1; r = +(r + 0.02).toFixed(2)) if (imageChecks(T, r).every(c => c.pass)) return r;
-    return 1;
+    const ok = (id, read, lift) => imageChecks(T, read, lift, v).every(c => c.id !== id || c.pass);
+    const before = JSON.stringify([S.read[v], S.lift[v]]);
+    let read = S.read[v];
+    while (read < 1 && !ok('chat', read, S.lift[v])) read = Math.min(1, +(read + 0.02).toFixed(2));
+    const lift = { ...(S.lift[v] || {}) };
+    const base = alphas(v, read, lift), plain = E.surfaceAlphas(read);
+    let side = base.side;
+    while (side < 1 && !(ok('side', read, { ...lift, side }) && ok('tabs', read, { ...lift, side }))) side = Math.min(1, +(side + 0.02).toFixed(2));
+    if (side > plain.side) lift.side = side; else delete lift.side;
+    let scrim = base.scrim;
+    while (scrim < 0.9 && !ok('home', read, { ...lift, scrim })) scrim = Math.min(0.9, +(scrim + 0.02).toFixed(2));
+    if (scrim > plain.scrim) lift.scrim = scrim; else delete lift.scrim;
+    S.read[v] = read; S.lift[v] = lift;
+    return before === JSON.stringify([S.read[v], S.lift[v]]) ? 0 : 1;
   }
   function useImage(img, tplId) {
-    S.img = img.key; S.useImage = true; S.tpl = tplId || null; S.fx = 0.5; S.fy = 0.5; S.zoom = 1; S.blur = 6; S.read = { light: 0.7, dark: 0.7 };
+    S.img = img.key; S.useImage = true; S.tpl = tplId || null; S.fx = 0.5; S.fy = 0.5; S.zoom = 1; S.blur = 6; S.read = { light: 0.7, dark: 0.7 }; S.lift = { light: {}, dark: {} };
     applyCandidate(img.cands[0]);
     if (!S.nameEdited) S.name = '';
   }
@@ -186,16 +226,16 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     sample = { key, d: x.getImageData(0, 0, cw, ch).data, w: cw, off: PAD / K };
     return sample;
   }
-  function imageChecks(T, read) {
+  function imageChecks(T, read, lift, v) {
     const s = sampleWall(); if (!s) return [];
-    // Measured with the opacities cc-haha really paints (see E.ccHahaSurfaces).
-    const a = E.ccHahaSurfaces(alphas(read));
+    // Measured with the opacities the manager really paints on cc-haha (E.skinRegions, E.heroBacking).
+    const a = E.skinRegions(alphas(v, read, lift));
     const R = r => ({ x0: r.x0 + s.off, x1: r.x1 + s.off, y0: r.y0 + s.off, y1: r.y1 + s.off });
     return [
-      { label: '侧栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.side), T.s0, a.sidebar, T.t2), min: 4.5 },
-      { label: '标签栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.tabs), T.s0, a.sidebar, T.t2), min: 4.5 },
-      { label: '对话里的弱文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.chat), T.bg, a.main, T.t3), min: 4.5 },
-      { label: '新会话页文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.home), T.bg, a.main, T.t2), min: 4.5 },
+      { id: 'side', label: '侧栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.side), T.s0, a.side, T.t2), min: 4.5 },
+      { id: 'tabs', label: '标签栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.tabs), T.s0, a.side, T.t2), min: 4.5 },
+      { id: 'chat', label: '对话里的弱文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.chat), T.bg, a.col, T.t3), min: 4.5 },
+      { id: 'home', label: '新会话页文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.home), T.bg, E.heroBacking(a.home, a.scrim), T.t3), min: 4.5 },
     ].map(c => ({ ...c, pass: c.ratio >= c.min - 0.005 }));
   }
   function allChecks() {
@@ -203,7 +243,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     return ['light', 'dark'].map(v => {
       const T = all[v];
       const list = HS.check(T).map(r => ({ label: r.label, ratio: r.ratio, min: r.min, pass: r.pass }));
-      list.push(...imageChecks(T, S.read[v]));
+      list.push(...imageChecks(T, S.read[v], S.lift[v], v));
       return { v, list };
     });
   }
@@ -253,6 +293,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const st = { ...structuredClone(DEFAULT_STATE), ...(rec && rec.state) };
     for (const k of STATE_NUMBERS) if (typeof st[k] !== 'number' || !isFinite(st[k])) return null;
     if (!st.read || typeof st.read.light !== 'number' || typeof st.read.dark !== 'number') return null;
+    if (!st.lift || typeof st.lift !== 'object') st.lift = { light: {}, dark: {} };
     if (!st.ov || typeof st.ov !== 'object') st.ov = { light: {}, dark: {} };
     if (st.img && st.img.startsWith('user:')) {
       if (!rec.picture) { st.img = null; st.useImage = false; }
@@ -262,7 +303,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       }
     } else if (st.img && st.img.startsWith('tpl:')) {
       const id = st.img.slice(4);
-      if (HSArt.draw[id]) templateImage(id); else { st.img = null; st.useImage = false; }
+      if (TEMPLATE_IDS.has(id)) templateImage(id); else { st.img = null; st.useImage = false; }
     }
     return st;
   }
@@ -356,7 +397,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function paint(T) {
     const img = currentImg();
     paintPreview(cc, T, {
-      wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.read[S.mode]) } : null,
+      wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.mode) } : null,
       radius: S.radius, order: HS.TOKEN_ORDER,
     });
     setScene(cc, view.scene);
@@ -517,7 +558,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const img = currentImg();
     return {
       mode: S.mode, nh: S.nh, nc: S.nc, ah: S.ah, acc: S.acc, radius: S.radius, overrides: S.ov,
-      background: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, read: { ...S.read } } : null,
+      background: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, read: { ...S.read }, lift: structuredClone(S.lift) } : null,
       name: themeName(), author: S.author.trim(), license: E.licenseId(S.license) || 'remix', version: S.version || '1.0.0', remixOf: S.remixOf,
     };
   }
@@ -565,11 +606,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       for (const k of changed) { S.ov[v][k] = fixed[k]; n++; }
     }
     tokCache.key = null;
-    if (currentImg()) for (const v of ['light', 'dark']) {
-      let r = S.read[v];
-      while (r < 1 && imageChecks(tokens()[v], r).some(c => !c.pass)) r = Math.min(1, +(r + 0.02).toFixed(2));
-      if (r !== S.read[v]) { S.read[v] = r; n++; }
-    }
+    if (currentImg()) for (const v of ['light', 'dark']) n += fitRegions(v);
     commit();
     const left = allChecks().reduce((m, g) => m + g.list.filter(c => !c.pass).length, 0);
     toast(n ? t('已调整 {n} 处。', { n }) + (left ? t('还有 {left} 处需要换一张更柔和的图或手动修改。', { left }) : t('现在全部检查都通过了。')) : t('没有需要调整的地方。'));
@@ -583,6 +620,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   function pictureOf(img) {
+    if (img.original) return img.original;
     const url = ensureUrl(img);
     const ext = url.startsWith('data:image/webp') ? 'webp' : url.startsWith('data:image/png') ? 'png' : 'jpg';
     return { data: bytesFromDataURL(url), ext };
@@ -619,7 +657,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     Object.assign(next, { mode: d.mode, nh: d.nh, nc: d.nc, ah: d.ah, acc: d.acc, radius: d.radius, ov: structuredClone(d.overrides), useImage: false, img: null, tpl: null, cand: null });
     if (pack.picture && d.background) {
       const img = await imageFromBlob(new Blob([pack.picture.data], { type: pack.picture.mimeType }), { keepBytes: true });
-      Object.assign(next, { img: img.key, useImage: true, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, read: { ...d.background.read } });
+      Object.assign(next, { img: img.key, useImage: true, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, read: { ...d.background.read },
+        lift: { light: { ...(d.background.lift?.light || {}) }, dark: { ...(d.background.lift?.dark || {}) } } });
     }
     const info = pack.info;
     if (intent === 'remix' && info) {
@@ -804,6 +843,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   // (a picture from the home page), ?draft=<id>. Anything that brings a theme in
   // starts a new draft; otherwise the most recent draft opens.
   (async () => {
+    await preloadTemplates();
     dbOk = await D.available();
     if (dbOk) { try { await migrateLegacyDraft(); } catch { /* keep going */ } }
     const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));

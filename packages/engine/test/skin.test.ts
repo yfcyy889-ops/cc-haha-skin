@@ -15,14 +15,17 @@ const harbor = () => {
 
 describe('the look the manager applies', () => {
   it('reads the regions a pack states, and floors them where there is text', () => {
-    assert.deepEqual(skinRegions({ col: 0.9, amb: 0.2, side: 0.6, home: 0, comp: 0.95 }), { col: 0.9, amb: 0.2, side: 0.6, home: 0, comp: 0.95 })
+    assert.deepEqual(skinRegions({ col: 0.9, amb: 0.2, side: 0.6, home: 0, comp: 0.95 }), { col: 0.9, amb: 0.2, side: 0.6, home: 0, comp: 0.95, scrim: 0.72 })
+    assert.equal(skinRegions({ col: 0.9, home: 0.2, scrim: 0.85 }).scrim, 0.85, 'a lifted title backing is kept')
+    assert.equal(skinRegions({ col: 0.9, home: 0.2, scrim: 0.1 }).scrim, 0.52, 'and never thinner than the page needs')
+    assert.equal(skinRegions({ col: 0.9, home: 0.2, scrim: 5 }).scrim, 0.9)
     const thin = skinRegions({ col: 0.1, amb: 0, side: 0.05, home: 0, comp: 0.1 })
     assert.equal(thin.col, SKIN_FLOORS.col)
     assert.equal(thin.side, SKIN_FLOORS.side)
     assert.equal(thin.comp, SKIN_FLOORS.comp)
     assert.equal(thin.home, 0, 'the new-session page may show the picture in full')
     // A pack written for the patch: {main, sidebar}.
-    assert.deepEqual(skinRegions({ main: 0.8, sidebar: 0.7 }), { col: 0.8, amb: 0.8, home: 0.8, side: 0.7, comp: 1 })
+    assert.deepEqual(skinRegions({ main: 0.8, sidebar: 0.7 }), { col: 0.8, amb: 0.8, home: 0.8, side: 0.7, comp: 1, scrim: 0.3 })
     assert.equal(skinRegions('nonsense').col, 0.86)
   })
 

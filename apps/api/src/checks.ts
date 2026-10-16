@@ -1,5 +1,5 @@
 import {
-  LICENSES, PackError, ThemeFileError, check, designTokens, encodeShareCode, licenseId, readThemePack, readZip, surfaceAlphas,
+  LICENSES, PackError, ThemeFileError, check, designTokens, encodeShareCode, licenseId, layoutAlphas, readThemePack, readZip, surfaceAlphas,
   type ReadPack, type ThemeTokens, type Variant,
 } from '../../../packages/engine/src/index.ts'
 
@@ -194,7 +194,7 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     radius: d.radius,
     inputs: { nh: d.nh, nc: d.nc, ah: d.ah, acc: d.acc },
     layout: d.background,
-    alphas: d.background ? { light: surfaceAlphas(d.background.read.light), dark: surfaceAlphas(d.background.read.dark) } : null,
+    alphas: d.background ? { light: layoutAlphas(d.background, 'light'), dark: layoutAlphas(d.background, 'dark') } : null,
     tokens,
     code: encodeShareCode({ mode: d.mode, nh: d.nh, nc: d.nc, ah: d.ah, acc: d.acc, radius: d.radius }, d.overrides),
     readability,

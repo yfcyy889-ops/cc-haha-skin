@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import {
   EDITABLE_TOKENS, PackError, ThemeFileError, allowsRemix, buildCustomThemeCss, buildThemeJson, buildThemePack, ccHahaSurfaces,
-  designTokens, isCustomThemeId, nameFor, parseCustomThemeJson, readThemePack, readZip, surfaceAlphas, writeZip, type ThemeDesign,
+  designTokens, heroScrim, isCustomThemeId, layoutAlphas, nameFor, parseCustomThemeJson, readThemePack, readZip, skinRegions, surfaceAlphas, writeZip, type ThemeDesign,
 } from '../src/index.ts'
 
 const design = (over: Partial<ThemeDesign> = {}): ThemeDesign => ({
@@ -116,9 +116,21 @@ describe('theme files', () => {
 
 describe('what cc-haha paints', () => {
   it('keeps the reading surface for the column and opens up the regions without running text', () => {
-    assert.deepEqual(surfaceAlphas(0.9), { col: 0.9, amb: 0.38, side: 0.64, home: 0.2, comp: 0.86 })
+    assert.deepEqual(surfaceAlphas(0.9), { col: 0.9, amb: 0.38, side: 0.64, home: 0.2, comp: 0.86, scrim: 0.52 })
     // Floors where there is text to read; the new-session page may show the picture in full.
-    assert.deepEqual(surfaceAlphas(0.5), { col: 0.5, amb: 0, side: 0.4, home: 0, comp: 0.6 })
+    assert.deepEqual(surfaceAlphas(0.5), { col: 0.5, amb: 0, side: 0.4, home: 0, comp: 0.6, scrim: 0.72 })
+  })
+
+  it('lifts the sidebar and the title backing where a layout says so, and reads the lift back', async () => {
+    const lifted = { ...design().background!, lift: { dark: { side: 0.82, scrim: 0.8 } } }
+    assert.deepEqual(layoutAlphas(lifted, 'dark'), { ...surfaceAlphas(lifted.read.dark), side: 0.82, scrim: 0.8 })
+    assert.deepEqual(layoutAlphas(lifted, 'light'), surfaceAlphas(lifted.read.light))
+    // Never lower than the reading strength gives, and the backing never past 0.9.
+    assert.equal(layoutAlphas({ read: lifted.read, lift: { dark: { side: 0.1, scrim: 2 } } }, 'dark').side, surfaceAlphas(lifted.read.dark).side)
+    assert.equal(layoutAlphas({ read: lifted.read, lift: { dark: { scrim: 2 } } }, 'dark').scrim, 0.9)
+    const files = await buildThemePack(design({ background: lifted }), picture, { createdAt })
+    const back = await readThemePack(await readZip(writeZip(files)))
+    assert.deepEqual(back.design.background!.lift, { dark: { side: 0.82, scrim: 0.8 } })
   })
 
   it('with the patch, uses the reading surface for the whole main area and floors both surfaces', () => {
@@ -127,12 +139,14 @@ describe('what cc-haha paints', () => {
     assert.deepEqual(ccHahaSurfaces(surfaceAlphas(1)), { main: 1, sidebar: 0.74 })
   })
 
-  it('the site preview draws the same opacities (apps/web/shared/preview.js)', async () => {
-    const { previewSurfaces } = await import('../../../apps/web/shared/preview.js')
+  it('the site preview draws the same opacities as the manager (apps/web/shared/preview.js)', async () => {
+    const { previewRegions, heroScrim: previewScrim } = await import('../../../apps/web/shared/preview.js')
     for (let read = 0.5; read <= 1.0001; read += 0.01) {
       const a = surfaceAlphas(read)
-      assert.deepEqual(previewSurfaces(a), ccHahaSurfaces(a), `read ${read.toFixed(2)}`)
+      assert.deepEqual(previewRegions(a), skinRegions(a), `read ${read.toFixed(2)}`)
+      assert.equal(previewScrim(a.home), heroScrim(a.home))
     }
+    assert.deepEqual(previewRegions({ col: 0.1, amb: 0, side: 0, home: 0, comp: 0 }), skinRegions({ col: 0.1, amb: 0, side: 0, home: 0, comp: 0 }))
   })
 
   it('matches the stylesheet the patch builds from a stored theme', async () => {

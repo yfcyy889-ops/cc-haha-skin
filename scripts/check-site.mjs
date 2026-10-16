@@ -148,6 +148,20 @@ console.log('Theme pages')
 
 /* ── 4. remix → export → reopen → export ─────────────────────── */
 console.log('Studio flows')
+{
+  // Every official theme, opened in the studio over its own picture, passes every readability check —
+  // the same numbers the manager paints on cc-haha (lifted sidebar and title backing included).
+  const { readdirSync, statSync } = await import('node:fs')
+  const official = readdirSync(join(root, 'themes')).filter(n => statSync(join(root, 'themes', n)).isDirectory())
+  for (const name of official) {
+    const { page } = await open(`studio/?theme=official-${name}`, 1440)
+    await page.waitForURL(/draft=/)
+    await page.waitForTimeout(300)
+    const text = await page.locator('#readText').textContent()
+    ok(/全部通过/.test(text), `official-${name} reads well in the studio over its picture (${text})`)
+    await page.close()
+  }
+}
 const readZipEntries = async (page, path) => page.evaluate(async b64 => {
   const E = await import('/engine/index.js')
   const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0))
@@ -334,11 +348,11 @@ console.log('Community (Node server with API, development login)')
   await go('studio/')
   await page.click('.tpl[data-tpl="aurora"]'); await page.waitForTimeout(300)
   await page.click('.ptabs [data-tab="out"]')
-  await page.fill('#tName', '星河'); await page.press('#tName', 'Tab')
+  await page.fill('#tName', '北斗'); await page.press('#tName', 'Tab')
   ok(await page.locator('#toSubmit').isVisible(), 'the studio offers “投稿到主题库” when the backend is there')
   await page.click('#toSubmit')
   await page.waitForURL(/submit\/\?from=studio/); await page.waitForTimeout(800)
-  ok((await page.locator('#meta').textContent()).includes('星河'), 'the pack arrives on the submit page with its name')
+  ok((await page.locator('#meta').textContent()).includes('北斗'), 'the pack arrives on the submit page with its name')
   await page.click('#go'); await page.waitForTimeout(600)
   ok(await page.locator('#formErr').isVisible() && (await page.locator('#formErr').textContent()).includes('来源'), 'the form asks where the picture comes from')
   await page.fill('#sourceNote', '工坊模板生成'); await page.check('#ownsAssets'); await page.fill('#tags', '夜空, 冷色')
@@ -348,7 +362,7 @@ console.log('Community (Node server with API, development login)')
   await go('me/')
   ok((await page.locator('#works').textContent()).includes('审核中'), '“我的作品” shows it as under review')
   await go('themes/')
-  ok(!(await page.locator('#cards').textContent()).includes('星河'), 'nothing is public before review')
+  ok(!(await page.locator('#cards').textContent()).includes('北斗'), 'nothing is public before review')
 
   // review
   await logout()
@@ -364,7 +378,7 @@ console.log('Community (Node server with API, development login)')
   ok((await page.locator('#queue').textContent()).includes('没有待审核'), 'approved: the queue is empty')
 
   await go('themes/?src=community')
-  const card = page.locator('#cards .card').filter({ hasText: '星河' })
+  const card = page.locator('#cards .card').filter({ hasText: '北斗' })
   ok(await card.count() === 1, 'the approved theme is in the library under 社区')
   await card.click(); await page.waitForURL(/theme\/\?id=t-/); await page.waitForTimeout(500)
   const themeUrl = page.url()
@@ -376,7 +390,7 @@ console.log('Community (Node server with API, development login)')
   await page.check('input[name="reason"][value="copyright"]'); await page.fill('#reportDetail', '测试举报'); await page.click('#reportGo'); await page.waitForTimeout(400)
   ok(await page.locator('#reportDialog[open]').count() === 0, 'report sent')
   await go('me/#favs')
-  ok((await page.locator('#favs').textContent()).includes('星河'), 'it shows under 收藏')
+  ok((await page.locator('#favs').textContent()).includes('北斗'), 'it shows under 收藏')
   await go('review/')
   await page.click('.tabs [data-tab="reports"]')
   await page.fill('#reports [data-note]', '测试下架'); await page.click('#reports [data-act="remove"]'); await page.waitForTimeout(500)

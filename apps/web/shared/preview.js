@@ -4,8 +4,11 @@
  * It shows what a theme does to the variables cc-haha really has; it is not
  * cc-haha itself, and the site labels it as a mock wherever it appears.
  *
- * With a background picture it lets the picture through exactly where, and as
- * much as, cc-haha with the custom-theme patch does (see previewSurfaces).
+ * With a background picture it lets the picture through where, and as much as,
+ * the cc-haha-skin manager does on the real cc-haha: each region by its own
+ * amount, floored where there is text (see previewRegions and the engine's
+ * buildSkinCss), frosted glass behind the translucent parts, the picture a
+ * little softer while a conversation is open.
  */
 
 import { LANG, t, translatePage } from './i18n.js'
@@ -184,30 +187,47 @@ export function wallGeom(img, fx, fy, zoom) {
 
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ')
 
+/** The least each region keeps over the picture; the same numbers as the engine's SKIN_FLOORS. */
+const FLOORS = { home: 0, amb: 0, col: 0.5, side: 0.4, comp: 0.6 }
+
 /**
- * How opaque the two surfaces cc-haha lets the picture through are, for the
- * engine's surfaceAlphas(): the whole main area at the reading-surface value,
- * sidebar and tab bar at the sidebar value, never below 0.5 — the same as the
- * engine's ccHahaSurfaces() (an engine test keeps the two in step; this file
- * does not import the engine so thumbnails stay light).
+ * How opaque each region is for the engine's surfaceAlphas(), floored like the
+ * manager floors them — the same as the engine's skinRegions() (an engine test
+ * keeps the two in step; this file does not import the engine so thumbnails
+ * stay light).
  */
-export function previewSurfaces(alphas) {
-  const floor = v => Math.min(1, Math.max(0.5, v))
-  return { main: floor(alphas.col), sidebar: floor(alphas.side) }
+export function previewRegions(alphas) {
+  const f = (k, fallback) => {
+    const v = typeof alphas[k] === 'number' && Number.isFinite(alphas[k]) ? alphas[k] : fallback
+    return Math.min(1, Math.max(FLOORS[k], v))
+  }
+  const col = f('col', 0.86)
+  const home = f('home', col)
+  const scrim = typeof alphas.scrim === 'number' && Number.isFinite(alphas.scrim) ? Math.min(0.9, Math.max(heroScrim(home), alphas.scrim)) : heroScrim(home)
+  return { col, amb: f('amb', col), home, side: f('side', col), comp: f('comp', 1), scrim }
+}
+
+/** The new-session title's own backing, as the manager's stylesheet draws it (engine: heroBacking). */
+export function heroScrim(home) {
+  return Math.min(0.72, Math.max(0.3, 0.72 - home))
 }
 
 /**
  * Colour the preview. `tokens` is one finished variant (every token, no prefix).
- * `wall` is optional: { url, w, h, fx, fy, zoom, blur, alphas } where `alphas`
- * comes from the engine's surfaceAlphas() for the variant shown.
+ * `wall` is optional: { url, w, h, fx, fy, zoom, blur, alphas, glass?, workBlur? }
+ * where `alphas` comes from the engine's surfaceAlphas() for the variant shown.
  */
 export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens) } = {}) {
   const st = cc.style
   for (const k of order) st.setProperty('--cc-' + k, tokens[k])
   st.setProperty('--s0-rgb', rgbOf(tokens.s0)); st.setProperty('--bd-rgb', rgbOf(tokens.bd))
-  const a = wall ? previewSurfaces(wall.alphas) : { main: 1, sidebar: 1 }
-  st.setProperty('--main-a', a.main); st.setProperty('--side-a', a.sidebar)
+  const a = wall ? previewRegions(wall.alphas) : { col: 1, amb: 1, home: 1, side: 1, comp: 1, scrim: 0 }
+  for (const k of ['col', 'amb', 'home', 'side', 'comp']) st.setProperty(`--${k}-a`, a[k])
+  st.setProperty('--scrim', wall ? a.scrim : 0)
+  st.setProperty('--glass', (wall ? (wall.glass ?? 16) : 0) + 'px')
+  st.setProperty('--wblur', (wall ? (wall.workBlur ?? 6) : 0) + 'px')
   st.setProperty('--r', radius); st.setProperty('--blur', (wall ? wall.blur : 0) + 'px')
+  cc.toggleAttribute('data-wall', Boolean(wall))
   const el = cc.querySelector('.cc-wall')
   if (wall) {
     if (el.dataset.url !== wall.url) { el.style.backgroundImage = `url("${wall.url}")`; el.dataset.url = wall.url }

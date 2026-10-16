@@ -163,16 +163,18 @@
       "light": {
         "col": 0.9,
         "amb": 0.38,
-        "side": 0.64,
+        "side": 0.76,
         "home": 0.2,
-        "comp": 0.86
+        "comp": 0.86,
+        "scrim": 0.76
       },
       "dark": {
         "col": 0.8,
         "amb": 0.28,
         "side": 0.54,
         "home": 0.1,
-        "comp": 0.76
+        "comp": 0.76,
+        "scrim": 0.7
       }
     },
     "glass": 18,
