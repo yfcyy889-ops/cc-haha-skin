@@ -27,7 +27,19 @@
 | 同一套配色导出到 VS Code、Windows Terminal、Ghostty | 实验 |
 | 在 cc-haha 里导入主题包并生效 | 原型补丁，未合并进 cc-haha；Windows 上双击 `try-cc-haha.cmd` 可以构建一个带这个功能的试用版（不影响你平时用的 cc-haha） |
 
-截图会在首个公开版本时补上，并标明哪些是实测、哪些是示意。
+## 看起来什么样
+
+![网站首页：两个入口和官方主题的实时预览](docs/images/site-home-zh.webp)
+
+![主题工坊：放一张图，选一套配色，看可读性](docs/images/site-studio-zh.webp)
+
+上面两张是本仓库网站在本机运行时的截图。
+
+| 晨山，浅色 | 夜港，深色 |
+| --- | --- |
+| ![晨山主题下的 cc-haha](docs/images/cc-haha-dawn-zh.webp) | ![夜港主题下的 cc-haha](docs/images/cc-haha-harbor-zh.webp) |
+
+这两张是**官方 cc-haha v0.7.3** 的界面，套上了原型补丁为这两个主题生成的样式（通过开发者工具注入）。它们不是从补丁源码构建出来的 cc-haha；从源码构建的实测截图，等 Windows 一键试用脚本在真机上跑过后补上。每张图怎么来的见 [docs/screenshots.md](docs/screenshots.md)。
 
 ## 快速开始
 

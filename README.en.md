@@ -27,7 +27,19 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha): drop in a picture, 
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
 | Import a theme pack in cc-haha | Prototype patch, not merged into cc-haha; on Windows, double-click `try-cc-haha.cmd` to build a test copy with it (your everyday cc-haha is left alone) |
 
-Screenshots will be added with the first public release, labelled as tested or illustrative.
+## What it looks like
+
+![Home page: two ways in and a live preview of the official themes](docs/images/site-home-en.webp)
+
+![Theme studio: drop in a picture, pick a colour scheme, check readability](docs/images/site-studio-en.webp)
+
+These two are screenshots of this repository's site running locally.
+
+| Dawn Hills, light | Night Harbour, dark |
+| --- | --- |
+| ![cc-haha with Dawn Hills](docs/images/cc-haha-dawn-en.webp) | ![cc-haha with Night Harbour](docs/images/cc-haha-harbor-en.webp) |
+
+These two show the **official cc-haha v0.7.3** with the styles the prototype patch generates for these themes, injected through the developer tools. They are not a cc-haha built from the patched source; screenshots of a real patched build will follow once the one-click Windows trial script has run on a real machine. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
 
 ## Quick start
 
