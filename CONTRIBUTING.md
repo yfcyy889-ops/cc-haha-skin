@@ -42,6 +42,14 @@ npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程
 - 提交前跑一遍 `npm test`；改了网站或工坊，再跑一遍 `npm run check:site`。
 - 目前没有自动 CI，维护者会在本地复跑测试。
 
+## 发版（维护者）
+
+```bash
+npm run release -- --version 0.1.0
+```
+
+在 `dist/release/v0.1.0/` 准备好要附在 GitHub Release 上的文件：官方主题包、cc-haha 原型补丁、`SHA256SUMS.txt`，以及从本文件“未发布”一节整理出的 `RELEASE-NOTES.md`。脚本只准备文件，不联网；建 Release、上传附件由人在 GitHub 上手动做。发版前把 `CHANGELOG.md` 的“未发布”改成版本号和日期。
+
 ## 行为准则
 
 就事论事，友善待人。骚扰、歧视和人身攻击的内容会被删除。

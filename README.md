@@ -86,3 +86,5 @@ docs/                主题包格式、架构、安装、隐私
 ## 许可
 
 代码使用 [MIT](LICENSE)。主题里的图片等素材各自声明许可，官方主题为 CC0 1.0，详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
+
+本项目是社区项目，不是 cc-haha 官方出品。cc-haha 自 2026-10-15 起改用 cc-haha Community Source License 1.0；[integrations/cc-haha](integrations/cc-haha/) 里的补丁是对 cc-haha 源码的修改，受 cc-haha 的许可约束，不受本仓库 MIT 许可约束。本仓库不分发改过的 cc-haha 程序，试用脚本只在你自己的电脑上构建。
