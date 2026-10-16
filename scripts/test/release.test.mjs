@@ -22,14 +22,15 @@ describe('release files', () => {
     assert.equal(notes, '### 新增\n\n- 一')
   })
 
-  it('collects the official packs and the patch, with checksums that verify', () => {
+  it('collects the official packs, the patch and the cc-haha licence, with checksums that verify', () => {
     const out = mkdtempSync(join(tmpdir(), 'release-'))
     try {
       const { dir } = makeRelease({ version: '0.1.0', out, build: true })
       const themes = readdirSync(join(dir, 'cc-haha-skin-themes-v0.1.0')).sort()
       assert.deepEqual(themes, ['official-aurora.zip', 'official-dawn.zip', 'official-harbor.zip', 'official-ink.zip', 'official-moss.zip'])
       const lines = readFileSync(join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n')
-      assert.equal(lines.length, 6)
+      assert.equal(lines.length, 7)
+      assert.ok(lines.some(l => l.endsWith('  LICENSE-cc-haha.txt')))
       for (const line of lines) {
         const [hash, file] = line.split('  ')
         assert.equal(createHash('sha256').update(readFileSync(join(dir, file))).digest('hex'), hash, file)

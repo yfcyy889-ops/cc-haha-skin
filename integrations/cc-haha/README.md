@@ -2,6 +2,15 @@
 
 `0001-custom-themes.patch` 让 cc-haha 桌面端能导入主题包（`.zip`）并立刻生效。它是给上游讨论用的**原型**，还没有提交给 cc-haha，也不代表 cc-haha 官方的计划。
 
+> 非官方修改。补丁修改的是 cc-haha 的源码，其中的上下文行来自 cc-haha：
+>
+> ```text
+> Based on cc-haha: https://github.com/NanmiCoder/cc-haha
+> Copyright (c) 2026 cc-haha
+> ```
+>
+> cc-haha v0.7.3 的许可全文见 [LICENSE-cc-haha.txt](LICENSE-cc-haha.txt)。补丁做的实质修改：新增“导入自定义主题”（主进程校验并保存主题包、5 个 IPC 通道、设置 → 通用里的管理界面、`globals.css` 里一层只认 `--cc-*` 颜色变量和背景图的样式）。
+
 ## 基于哪个版本
 
 | 项 | 值 |
@@ -105,6 +114,7 @@ bunx vitest run src/lib/customThemes/contract.test.ts
   - 自己构建、自己用：允许。
   - 把构建好的修改版发给别人：只能免费、非商业，要附上它的许可证和 `Based on cc-haha` 署名，并标明是非官方修改版、说明改了什么。
   - 本项目不分发修改版的 cc-haha，`try-cc-haha.cmd` 只在你自己的电脑上构建。
+- 补丁文件里有 cc-haha 的源码片段（上下文行），所以本目录按它的要求附上许可全文（`LICENSE-cc-haha.txt`）和来源署名，并标明是非官方修改。
 - 如果补丁提交给 cc-haha，上游要求贡献者说明新代码按什么许可提供，到时由提交的人在 PR 里写明。
 
 以上是对条款的理解，不是法律意见；以 cc-haha 仓库里的 `LICENSE` 为准。

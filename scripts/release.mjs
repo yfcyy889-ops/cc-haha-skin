@@ -5,6 +5,7 @@
 // → dist/release/v0.1.0/
 //     cc-haha-skin-themes-v0.1.0/official-*.zip   the official theme packs
 //     0001-custom-themes.patch                     the cc-haha prototype patch
+//     LICENSE-cc-haha.txt                          cc-haha's licence, which the patch's context lines fall under
 //     SHA256SUMS.txt                               `sha256sum -c` format
 //     RELEASE-NOTES.md                             the “未发布” part of CHANGELOG.md, ready to paste
 //
@@ -55,9 +56,10 @@ export function makeRelease({ version, out, build }, repo = root) {
   const official = readdirSync(packs).filter(n => n.startsWith('official-') && n.endsWith('.zip')).sort()
   if (!official.length) throw new Error('No official theme packs in dist/site/packs; run the site build first.')
   for (const n of official) copyFileSync(join(packs, n), join(themesDir, n))
-  copyFileSync(join(repo, 'integrations', 'cc-haha', '0001-custom-themes.patch'), join(dir, '0001-custom-themes.patch'))
+  const integration = ['0001-custom-themes.patch', 'LICENSE-cc-haha.txt']
+  for (const n of integration) copyFileSync(join(repo, 'integrations', 'cc-haha', n), join(dir, n))
 
-  const files = [...official.map(n => join(themesDir, n)), join(dir, '0001-custom-themes.patch')]
+  const files = [...official.map(n => join(themesDir, n)), ...integration.map(n => join(dir, n))]
   const sums = files.map(f => `${sha256(readFileSync(f))}  ${relative(dir, f).split(sep).join('/')}`).join('\n') + '\n'
   writeFileSync(join(dir, 'SHA256SUMS.txt'), sums)
 
@@ -70,6 +72,7 @@ export function makeRelease({ version, out, build }, repo = root) {
     '',
     `- \`cc-haha-skin-themes-v${version}/\`：官方主题包（CC0 1.0）/ official theme packs (CC0 1.0)`,
     '- `0001-custom-themes.patch`：cc-haha 原生自定义主题的原型补丁 / prototype patch for native custom themes in cc-haha (v0.7.3)',
+    '- `LICENSE-cc-haha.txt`：补丁修改的是 cc-haha 源码，适用 cc-haha 的许可（Based on cc-haha: https://github.com/NanmiCoder/cc-haha）/ the patch modifies cc-haha source, which is under this licence',
     '- `SHA256SUMS.txt`：`sha256sum -c SHA256SUMS.txt`',
     '',
     '本项目是社区项目，不是 cc-haha 官方出品。/ A community project, not made by the cc-haha team.',
