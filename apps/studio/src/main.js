@@ -185,13 +185,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   }
   function imageChecks(T, read) {
     const s = sampleWall(); if (!s) return [];
-    const a = alphas(read);
+    // Measured with the opacities cc-haha really paints (see E.ccHahaSurfaces).
+    const a = E.ccHahaSurfaces(alphas(read));
     const R = r => ({ x0: r.x0 + s.off, x1: r.x1 + s.off, y0: r.y0 + s.off, y1: r.y1 + s.off });
     return [
-      { label: '侧栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.side), T.s0, a.side, T.t2), min: 4.5 },
-      { label: '标签栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.tabs), T.s0, a.side, T.t2), min: 4.5 },
-      { label: '对话里的弱文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.chat), T.bg, a.col, T.t3), min: 4.5 },
-      { label: '新会话页文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.home), T.bg, a.home, T.t2), min: 4.5 },
+      { label: '侧栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.side), T.s0, a.sidebar, T.t2), min: 4.5 },
+      { label: '标签栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.tabs), T.s0, a.sidebar, T.t2), min: 4.5 },
+      { label: '对话里的弱文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.chat), T.bg, a.main, T.t3), min: 4.5 },
+      { label: '新会话页文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.home), T.bg, a.main, T.t2), min: 4.5 },
     ].map(c => ({ ...c, pass: c.ratio >= c.min - 0.005 }));
   }
   function allChecks() {

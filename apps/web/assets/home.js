@@ -41,7 +41,7 @@ loadCatalog(BASE).then(catalog => {
     paintEntry(cc, entry, entry.defaultVariant, BASE, catalog.tokenOrder)
     cc.style.visibility = ''
     picker.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === entry.id)))
-    $('#cap').innerHTML = `「${esc(entry.name)}」，${entry.defaultVariant === 'dark' ? '深色' : '浅色'}版。示意界面，按 cc-haha v0.7.1 的布局绘制。 <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">查看这个主题</a>`
+    $('#cap').innerHTML = `「${esc(entry.name)}」，${entry.defaultVariant === 'dark' ? '深色' : '浅色'}版。示意界面，按 cc-haha v0.7.3 绘制，背景透出的程度和 cc-haha 实际一致。 <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">查看这个主题</a>`
   }
   picker.innerHTML = official.map(t => {
     const T = t.tokens[t.defaultVariant]

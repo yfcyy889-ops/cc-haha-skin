@@ -1,8 +1,11 @@
 /**
  * The cc-haha preview shared by the site and the studio: a 1200×760 drawing of
- * the cc-haha window (v0.7.1 layout) whose every colour is a --cc-* variable.
+ * the cc-haha window (v0.7.3 layout) whose every colour is a --cc-* variable.
  * It shows what a theme does to the variables cc-haha really has; it is not
  * cc-haha itself, and the site labels it as a mock wherever it appears.
+ *
+ * With a background picture it lets the picture through exactly where, and as
+ * much as, cc-haha with the custom-theme patch does (see previewSurfaces).
  */
 
 export const W = 1200
@@ -37,7 +40,7 @@ const MARKUP = `<div class="cc-wall"></div>
   <div class="cc-tl"><i></i><i></i><i></i></div>
   <div class="cc-brand"><b>cc-<em>haha</em></b><svg><use href="#cc-i-bell"/></svg><svg><use href="#cc-i-repo"/></svg><svg><use href="#cc-i-left"/></svg></div>
   <nav class="cc-nav"><a><svg><use href="#cc-i-plus"/></svg>新建会话</a><a><svg><use href="#cc-i-clock"/></svg>定时任务</a><a><svg><use href="#cc-i-grid"/></svg>技能·连接器</a></nav>
-  <div class="cc-searchrow"><div class="cc-search"><svg><use href="#cc-i-search"/></svg>搜索…<kbd>⌘K</kbd></div><span class="cc-sq"><svg><use href="#cc-i-refresh"/></svg></span><span class="cc-sq"><svg><use href="#cc-i-list"/></svg></span></div>
+  <div class="cc-searchrow"><div class="cc-search"><svg><use href="#cc-i-search"/></svg>搜索聊天<kbd>⌘K</kbd></div></div>
   <div class="cc-label">项目</div>
   <div class="cc-proj"><svg><use href="#cc-i-folder"/></svg>cc-haha-skin</div>
   <ul class="cc-sess">
@@ -54,7 +57,7 @@ const MARKUP = `<div class="cc-wall"></div>
     <li><span>修复拖拽导入</span><time>3 天前</time></li>
     <li><span>hello</span><time>4 天前</time></li>
   </ul>
-  <div class="cc-settings"><svg><use href="#cc-i-sliders"/></svg>设置</div>
+  <div class="cc-settings"><svg><use href="#cc-i-sliders"/></svg>设置<span class="cc-ver">v0.7.3</span></div>
 </aside>
 <main class="cc-main">
   <div class="cc-tabs">
@@ -67,9 +70,10 @@ const MARKUP = `<div class="cc-wall"></div>
   <section class="cc-scene" data-scene="home">
     <div class="cc-home">
       <div class="cc-home-mark">cc-<em>haha</em></div>
-      <h2>新建会话</h2>
-      <p>开始一个新的编码会话。Claude 已准备好帮你构建、调试和设计你的项目。</p>
-      <div class="cc-comp"><div class="cc-ph">随便问点什么…</div><div class="cc-tool"><span class="cc-round"><svg><use href="#cc-i-plus"/></svg></span><span class="cc-pill"><i class="dot"></i>跳过<svg><use href="#cc-i-down"/></svg></span><span class="cc-pill"><svg><use href="#cc-i-repo"/></svg>cc-haha-skin<i class="sep"></i>main<svg><use href="#cc-i-down"/></svg></span><span class="sp"></span><span class="cc-model">sonnet · 最大</span><span class="cc-send"><svg><use href="#cc-i-up"/></svg></span></div></div>
+      <h2>今天想做点什么？</h2>
+      <p>Claude 可以读取项目、修改代码并运行命令。</p>
+      <div class="cc-comp"><div class="cc-ph">随便问点什么...</div><div class="cc-tool"><span class="cc-round"><svg><use href="#cc-i-plus"/></svg></span><span class="cc-pill"><i class="dot ok"></i>询问权限<svg><use href="#cc-i-down"/></svg></span><span class="cc-pill"><svg><use href="#cc-i-folder"/></svg>cc-haha-skin<svg><use href="#cc-i-down"/></svg></span><span class="sp"></span><span class="cc-model">sonnet · 最大</span><span class="cc-send"><svg><use href="#cc-i-up"/></svg></span></div></div>
+      <div class="cc-sugs"><span><svg><use href="#cc-i-search"/></svg>解释这个仓库的结构</span><span><svg><use href="#cc-i-help"/></svg>修复失败的测试</span><span><svg><use href="#cc-i-copy"/></svg>审查未提交的改动</span><span><svg><use href="#cc-i-branch"/></svg>写一个新功能</span></div>
     </div>
   </section>
 
@@ -166,7 +170,18 @@ export function wallGeom(img, fx, fy, zoom) {
 }
 
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ')
-const SOLID = { col: 1, amb: 1, side: 1, home: 1, comp: 1 }
+
+/**
+ * How opaque the two surfaces cc-haha lets the picture through are, for the
+ * engine's surfaceAlphas(): the whole main area at the reading-surface value,
+ * sidebar and tab bar at the sidebar value, never below 0.5 — the same as the
+ * engine's ccHahaSurfaces() (an engine test keeps the two in step; this file
+ * does not import the engine so thumbnails stay light).
+ */
+export function previewSurfaces(alphas) {
+  const floor = v => Math.min(1, Math.max(0.5, v))
+  return { main: floor(alphas.col), sidebar: floor(alphas.side) }
+}
 
 /**
  * Colour the preview. `tokens` is one finished variant (every token, no prefix).
@@ -177,8 +192,8 @@ export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Obje
   const st = cc.style
   for (const k of order) st.setProperty('--cc-' + k, tokens[k])
   st.setProperty('--s0-rgb', rgbOf(tokens.s0)); st.setProperty('--bd-rgb', rgbOf(tokens.bd))
-  const a = wall ? wall.alphas : SOLID
-  for (const k of ['col', 'amb', 'side', 'home', 'comp']) st.setProperty('--' + k + '-a', a[k])
+  const a = wall ? previewSurfaces(wall.alphas) : { main: 1, sidebar: 1 }
+  st.setProperty('--main-a', a.main); st.setProperty('--side-a', a.sidebar)
   st.setProperty('--r', radius); st.setProperty('--blur', (wall ? wall.blur : 0) + 'px')
   const el = cc.querySelector('.cc-wall')
   if (wall) {

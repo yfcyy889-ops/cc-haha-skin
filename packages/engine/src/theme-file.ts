@@ -1,5 +1,5 @@
 import { clamp, hex, parseHex } from './color.ts'
-import { CUSTOM_THEME_FORMAT, isCustomThemeId, parseCustomThemeJson, parseCustomThemeVersion, sanitizeCustomThemeText, type CustomThemeBackgroundMime } from './contract.ts'
+import { CUSTOM_THEME_FORMAT, CUSTOM_THEME_MIN_SURFACE_ALPHA, isCustomThemeId, parseCustomThemeJson, parseCustomThemeVersion, sanitizeCustomThemeText, type CustomThemeBackgroundMime } from './contract.ts'
 import { generate, TOKEN_ORDER, type ThemeInputs, type ThemeTokens, type TokenOverrides, type Variant } from './generate.ts'
 import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
 
@@ -77,6 +77,19 @@ export function surfaceAlphas(read: number): SurfaceAlphas {
   const gap = clamp((1 - read) * 2.4, 0, 0.42)
   const sideGap = clamp((1 - read) * 1.3, 0, 0.22)
   return { col: read, amb: read - gap, side: read - sideGap, home: read - gap, comp: Math.max(read, 0.9) }
+}
+
+/**
+ * What cc-haha with the custom-theme patch actually paints for a set of surface
+ * opacities (checked against cc-haha v0.7.3): the whole main area — new-session
+ * page and conversations alike — at the reading-surface value, the sidebar and
+ * tab bar at the sidebar value, both floored like the patch floors them; the
+ * composer and popovers stay opaque. `amb`, `home` and `comp` stay in theme.json
+ * for when cc-haha offers regions; nothing reads them today.
+ */
+export function ccHahaSurfaces(a: Pick<SurfaceAlphas, 'col' | 'side'>): { main: number; sidebar: number } {
+  const floor = (v: number) => Math.min(1, Math.max(CUSTOM_THEME_MIN_SURFACE_ALPHA, v))
+  return { main: floor(a.col), sidebar: floor(a.side) }
 }
 
 export function designInputs(design: Pick<ThemeDesign, 'mode' | 'nh' | 'nc' | 'ah' | 'acc' | 'background'>): ThemeInputs {

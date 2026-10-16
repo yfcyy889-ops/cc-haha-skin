@@ -3,8 +3,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import {
-  EDITABLE_TOKENS, PackError, ThemeFileError, allowsRemix, buildThemeJson, buildThemePack, designTokens,
-  isCustomThemeId, parseCustomThemeJson, readThemePack, readZip, writeZip, type ThemeDesign,
+  EDITABLE_TOKENS, PackError, ThemeFileError, allowsRemix, buildCustomThemeCss, buildThemeJson, buildThemePack, ccHahaSurfaces,
+  designTokens, isCustomThemeId, parseCustomThemeJson, readThemePack, readZip, surfaceAlphas, writeZip, type ThemeDesign,
 } from '../src/index.ts'
 
 const design = (over: Partial<ThemeDesign> = {}): ThemeDesign => ({
@@ -113,3 +113,34 @@ describe('theme files', () => {
     await assert.rejects(readThemePack(new Map([['theme.json', new TextEncoder().encode('{"$format":"other"}')]])), (e: unknown) => e instanceof ThemeFileError && e.code === 'not-a-theme')
   })
 })
+
+describe('what cc-haha paints', () => {
+  it('uses the reading surface for the whole main area and floors both surfaces like the patch does', () => {
+    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(0.82)), { main: 0.82, sidebar: surfaceAlphas(0.82).side })
+    assert.ok(surfaceAlphas(0.82).amb < 0.82, 'theme.json keeps a lighter margin value nothing reads yet')
+    // A very light reading surface: the sidebar would go below the patch's floor.
+    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(0.5)), { main: 0.5, sidebar: 0.5 })
+    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(1)), { main: 1, sidebar: 1 })
+  })
+
+  it('the site preview draws the same opacities (apps/web/shared/preview.js)', async () => {
+    const { previewSurfaces } = await import('../../../apps/web/shared/preview.js')
+    for (let read = 0.5; read <= 1.0001; read += 0.01) {
+      const a = surfaceAlphas(read)
+      assert.deepEqual(previewSurfaces(a), ccHahaSurfaces(a), `read ${read.toFixed(2)}`)
+    }
+  })
+
+  it('matches the stylesheet the patch builds from a stored theme', async () => {
+    const files = await buildThemePack(design(), picture, { createdAt })
+    const theme = parseCustomThemeJson(JSON.parse(new TextDecoder().decode(files.find(f => f.path === 'theme.json')!.data)))
+    assert.ok(theme.ok)
+    if (!theme.ok) return
+    const css = buildCustomThemeCss(theme, 'data:image/webp;base64,AAAA')
+    for (const v of ['light', 'dark'] as const) {
+      const want = ccHahaSurfaces(surfaceAlphas(design().background!.read[v]))
+      assert.ok(css.includes(`--color-background: rgba(var(--cc-bg-rgb), ${Math.round(want.main * 1000) / 1000});`), `${v} main ${want.main}`)
+    }
+  })
+})
+
