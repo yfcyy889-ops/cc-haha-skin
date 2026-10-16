@@ -87,4 +87,4 @@ Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING
 
 Code is [MIT](LICENSE). Pictures and other assets in themes carry their own licences; the official themes are CC0 1.0. See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 
-This is a community project, not made by the cc-haha team. Since 2026-10-15 cc-haha is under the cc-haha Community Source License 1.0; the patch in [integrations/cc-haha](integrations/cc-haha/) modifies cc-haha source and is governed by cc-haha's licence, not by this repository's MIT licence. This repository does not distribute modified cc-haha builds; the trial script builds one on your own computer only.
+This is a community project, not made by the cc-haha team. Since 2026-10-15 cc-haha is under the cc-haha Community Source License 1.0; the code we wrote in the [integrations/cc-haha](integrations/cc-haha/) patch is offered under MIT, but what you build with the patch applied is a modified cc-haha and falls under cc-haha's licence (see the licence section there). This repository does not distribute modified cc-haha builds; the trial script builds one on your own computer only.

@@ -88,7 +88,7 @@ bunx vitest run src/lib/customThemes/contract.test.ts
 
 ## 测试结果
 
-2026-10-15，Linux，Bun 1.4.2，v0.7.3 打补丁后（没有装 cc-haha 的依赖，所以没跑 Vitest、eslint、tsc 和构建）：
+2026-10-15，Linux，Bun 1.4.3，v0.7.3 打补丁后（没有装 cc-haha 的依赖，所以没跑 Vitest、eslint、tsc 和构建）：
 
 - `customThemes.test.ts` 20 项、`contract.test.ts` 5 项通过；连同 cc-haha 原有的 IPC 和桌宠测试一起跑，99 项通过。
 - 本仓库的 5 个官方主题包能经补丁的主进程服务导入；`try-cc-haha` 生成的坏包被拒绝，错误是 `checksum-mismatch`，不留下任何文件。
