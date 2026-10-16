@@ -53,8 +53,15 @@ const ok = (cond, label) => { if (cond) { passes++; console.log('  ✓ ' + label
 
 const browser = await chromium.launch()
 const context = await browser.newContext({ acceptDownloads: true })
-// The pages ask Google Fonts for two typefaces; answer locally so checks run offline.
-await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }))
+// Pages must not reach other sites (fonts are self-hosted). GitHub avatars are the
+// one allowed exception; record anything else and refuse it.
+const thirdParty = []
+const refuseOtherSites = route => {
+  const url = route.request().url()
+  if (!url.startsWith('https://avatars.githubusercontent.com/')) thirdParty.push(url)
+  return route.abort()
+}
+await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
 
 async function open(url, width, height = 900) {
   const page = await context.newPage()
@@ -81,6 +88,13 @@ for (const width of [1440, 1024, 390]) {
     await page.screenshot({ path: join(shots, `${name}-${width}.png`), fullPage: name !== 'studio' || width < 821 })
     ok(errors.length === 0, `${name} @${width}: no script errors${errors.length ? ' — ' + errors.join(' | ') : ''}`)
     ok(overflow <= 1, `${name} @${width}: no sideways scrolling (${overflow}px)`)
+    if (width === 1440) {
+      const fonts = await page.evaluate(async () => {
+        await document.fonts.ready
+        return [...document.fonts].filter(f => f.status === 'loaded').map(f => `${f.family} ${f.weight}`)
+      })
+      ok(fonts.some(f => f.includes('Bricolage')), `${name}: headings use the site's own Bricolage Grotesque (${fonts.join(', ') || 'none loaded'})`)
+    }
     await page.close()
   }
 }
@@ -224,7 +238,7 @@ console.log('Community (Node server with API, development login)')
   const api = await start({ dev: true, port: 0, host: '127.0.0.1', dataDir: data, siteDir: site, adminLogins: ['dev-admin'], secret: 'check' })
   const A = api.url
   const ctx = await browser.newContext({ acceptDownloads: true })
-  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }))
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
   const errors = []
   const page = await ctx.newPage()
   page.on('pageerror', e => errors.push(e.message))
@@ -336,6 +350,7 @@ console.log('Community (Node server with API, development login)')
   rmSync(data, { recursive: true, force: true })
 }
 
+ok(thirdParty.length === 0, 'no page asks another site for anything' + (thirdParty.length ? ' — ' + [...new Set(thirdParty)].join(' | ') : ''))
 await browser.close()
 server.close()
 console.log(`\n${passes} passed, ${failures} failed. Screenshots: ${shots}`)
