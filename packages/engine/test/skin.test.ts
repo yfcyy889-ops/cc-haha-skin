@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, it } from 'node:test'
+import { CC_HAHA_PARTS, SKIN_FLOORS, buildSkinCss, cssString, parseSkinTheme, skinRegions } from '../src/index.ts'
+
+const ROOT = join(import.meta.dirname, '..', '..', '..')
+const harbor = () => JSON.parse(readFileSync(join(ROOT, 'themes', 'harbor', 'theme.json'), 'utf8'))
+
+describe('the look the manager applies', () => {
+  it('reads the regions a pack states, and floors them where there is text', () => {
+    assert.deepEqual(skinRegions({ col: 0.9, amb: 0.2, side: 0.6, home: 0, comp: 0.95 }), { col: 0.9, amb: 0.2, side: 0.6, home: 0, comp: 0.95 })
+    const thin = skinRegions({ col: 0.1, amb: 0, side: 0.05, home: 0, comp: 0.1 })
+    assert.equal(thin.col, SKIN_FLOORS.col)
+    assert.equal(thin.side, SKIN_FLOORS.side)
+    assert.equal(thin.comp, SKIN_FLOORS.comp)
+    assert.equal(thin.home, 0, 'the new-session page may show the picture in full')
+    // A pack written for the patch: {main, sidebar}.
+    assert.deepEqual(skinRegions({ main: 0.8, sidebar: 0.7 }), { col: 0.8, amb: 0.8, home: 0.8, side: 0.7, comp: 1 })
+    assert.equal(skinRegions('nonsense').col, 0.86)
+  })
+
+  it('parses an official theme with its picture and defaults for what older packs do not say', () => {
+    const r = parseSkinTheme(harbor())
+    assert.ok(r.ok)
+    const look = r.theme.look!
+    assert.equal(look.picture.file, 'background.webp')
+    assert.equal(look.glass, 16)
+    assert.equal(look.workBlur, 6)
+    assert.deepEqual(look.hero, { title: null, subtitle: null })
+    const noPicture = { ...harbor(), background: null }
+    const r2 = parseSkinTheme(noPicture)
+    assert.ok(r2.ok && r2.theme.look === null)
+  })
+
+  it('writes token rules for both grounds, and the look only with a picture', () => {
+    const r = parseSkinTheme({ ...harbor(), background: null })
+    assert.ok(r.ok)
+    const css = buildSkinCss(r.theme)
+    assert.match(css, /:root\[data-skin\]\[data-skin-ground="light"\] \{\n {2}--cc-bg: #/)
+    assert.match(css, /\[data-skin-ground="dark"\]/)
+    assert.ok(!css.includes('--skin-wall'), 'no picture, no picture rules')
+    const full = parseSkinTheme(harbor())
+    assert.ok(full.ok)
+    const lookCss = buildSkinCss(full.theme)
+    for (const part of [CC_HAHA_PARTS.sidebar, CC_HAHA_PARTS.home, CC_HAHA_PARTS.scrollArea, CC_HAHA_PARTS.composer]) assert.ok(lookCss.includes(part), part)
+    assert.match(lookCss, /var\(--skin-wall\)/)
+    assert.match(lookCss, /backdrop-filter: blur\(16px\)/)
+  })
+
+  it('never lets a value out of its declaration', () => {
+    const t = harbor()
+    t.variants.light['--cc-t1'] = '#000; } body { display: none'
+    t.background.blur = '99px; } *{'
+    t.background.glass = 1e9
+    t.background.hero = { title: '我的"主题"\\ } body { display:none } /*', subtitle: 'line\nbreak' }
+    const r = parseSkinTheme(t)
+    assert.ok(r.ok)
+    const css = buildSkinCss(r.theme)
+    assert.ok(!css.includes('#000; }'), 'the bad colour is dropped')
+    assert.match(css, /blur\(32px\)/, 'glass is capped')
+    assert.ok(css.includes('content: "我的\\"主题\\"\\\\ } body { display:none } /*";'), 'the title stays inside one string')
+    assert.ok(!css.includes('line\nbreak'), 'a subtitle with a control character is dropped')
+    assert.equal(cssString('a"b\\c'), '"a\\"b\\\\c"')
+  })
+
+  it('puts the theme\'s own words in place of the new-session title', () => {
+    const t = harbor()
+    t.background.hero = { title: '今晚也写点代码', subtitle: '港口的灯还亮着' }
+    const r = parseSkinTheme(t)
+    assert.ok(r.ok)
+    const css = buildSkinCss(r.theme)
+    assert.match(css, /h1::after \{\n {2}content: "今晚也写点代码";/)
+    assert.match(css, /h1 \+ p::after \{\n {2}content: "港口的灯还亮着";/)
+  })
+})
