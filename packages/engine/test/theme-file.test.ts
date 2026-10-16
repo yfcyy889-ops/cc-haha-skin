@@ -115,12 +115,16 @@ describe('theme files', () => {
 })
 
 describe('what cc-haha paints', () => {
-  it('uses the reading surface for the whole main area and floors both surfaces like the patch does', () => {
-    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(0.82)), { main: 0.82, sidebar: surfaceAlphas(0.82).side })
-    assert.ok(surfaceAlphas(0.82).amb < 0.82, 'theme.json keeps a lighter margin value nothing reads yet')
-    // A very light reading surface: the sidebar would go below the patch's floor.
+  it('keeps the reading surface for the column and opens up the regions without running text', () => {
+    assert.deepEqual(surfaceAlphas(0.9), { col: 0.9, amb: 0.38, side: 0.64, home: 0.2, comp: 0.86 })
+    // Floors where there is text to read; the new-session page may show the picture in full.
+    assert.deepEqual(surfaceAlphas(0.5), { col: 0.5, amb: 0, side: 0.4, home: 0, comp: 0.6 })
+  })
+
+  it('with the patch, uses the reading surface for the whole main area and floors both surfaces', () => {
+    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(0.82)), { main: 0.82, sidebar: 0.56 })
     assert.deepEqual(ccHahaSurfaces(surfaceAlphas(0.5)), { main: 0.5, sidebar: 0.5 })
-    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(1)), { main: 1, sidebar: 1 })
+    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(1)), { main: 1, sidebar: 0.74 })
   })
 
   it('the site preview draws the same opacities (apps/web/shared/preview.js)', async () => {

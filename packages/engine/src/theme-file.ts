@@ -47,6 +47,10 @@ export type BackgroundLayout = {
   blur: number
   /** Strength of the reading surface over the picture, per variant (0.5–1). */
   read: Record<Variant, number>
+  /** Frosted-glass blur behind translucent regions, px (default 16). */
+  glass?: number
+  /** Extra blur of the picture while a conversation is open, px (default 6). */
+  workBlur?: number
 }
 
 export type ThemeDesign = {
@@ -69,14 +73,20 @@ export type ThemeDesign = {
 export type SurfaceAlphas = { col: number; amb: number; side: number; home: number; comp: number }
 
 /**
- * Opacity of each surface over the picture for one reading-surface strength:
- * the margins open up as the reading column gets lighter; at full strength
- * everything is solid.
+ * Opacity of each region over the picture for one reading-surface strength.
+ * The reading column keeps the strength itself; the regions without running
+ * text open up much further, so the picture is really there — most of all on
+ * the new-session page. The manager floors each region again (SKIN_FLOORS).
  */
 export function surfaceAlphas(read: number): SurfaceAlphas {
-  const gap = clamp((1 - read) * 2.4, 0, 0.42)
-  const sideGap = clamp((1 - read) * 1.3, 0, 0.22)
-  return { col: read, amb: read - gap, side: read - sideGap, home: read - gap, comp: Math.max(read, 0.9) }
+  const r3 = (x: number) => Math.round(x * 1000) / 1000
+  return {
+    col: r3(read),
+    amb: r3(clamp(read - 0.52, 0, 1)),
+    side: r3(clamp(read - 0.26, 0.4, 1)),
+    home: r3(clamp(read - 0.7, 0, 1)),
+    comp: r3(clamp(read - 0.04, 0.6, 1)),
+  }
 }
 
 /**
@@ -126,6 +136,8 @@ export function buildThemeJson(design: ThemeDesign, backgroundFile: string | nul
           blur: bg.blur,
           readingSurface: { ...bg.read },
           surfaceAlpha: { light: round3(surfaceAlphas(bg.read.light)), dark: round3(surfaceAlphas(bg.read.dark)) },
+          ...(bg.glass !== undefined ? { glass: bg.glass } : {}),
+          ...(bg.workBlur !== undefined ? { workBlur: bg.workBlur } : {}),
         }
       : null,
   }
@@ -177,8 +189,8 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
     variants: ['light', 'dark'],
     defaultVariant: design.mode,
     requires: en
-      ? { colors: 'the 61 colour variables of cc-haha 0.7 and later', background: 'native custom-theme support in cc-haha (proposed)' }
-      : { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha 原生自定义主题支持（提议中）' },
+      ? { colors: 'the 61 colour variables of cc-haha 0.7 and later', background: 'the cc-haha-skin manager, or native custom-theme support in cc-haha (proposed)' }
+      : { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）' },
     files: await describeFiles(content),
   }
   const readme = en ? [
@@ -187,16 +199,16 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
     'manifest.json   name, author, licence and the SHA-256 of every file',
     bgName ? `${bgName.padEnd(16)}background picture (camera data removed)` : '(this theme has no background picture)', '',
     `Licence: ${licenseLabel}`, '',
+    'To use it: open cc-haha with the cc-haha-skin manager, then Themes → Import a theme pack….',
     'To keep editing, open it in the cc-haha-skin theme studio: Export → Open a theme pack.',
-    'Installing it in cc-haha needs native custom-theme support in cc-haha (proposed).',
   ].join('\n') : [
     `「${name}」—— cc-haha-skin 主题包（格式 v1）`, '',
     'theme.json      浅色、深色两版 cc-haha 颜色变量，以及背景设置',
     'manifest.json   名称、作者、许可和每个文件的 SHA-256',
     bgName ? `${bgName.padEnd(16)}背景图（已去除拍摄信息）` : '（这个主题没有背景图）', '',
     `许可：${LICENSES[design.license].label}`, '',
+    '使用：用 cc-haha-skin 换肤器打开 cc-haha，在「主题」面板里选「导入主题包…」。',
     '在 cc-haha-skin 主题工坊里选「导出 → 打开主题包」可以继续修改。',
-    '装进 cc-haha 需要 cc-haha 原生支持自定义主题（提议中）。',
   ].join('\n')
   return [{ path: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2)) }, ...content, { path: 'README.txt', data: enc.encode(readme) }]
 }
@@ -303,6 +315,8 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
       ? { light: num(rs, 0.5, 1, 0.86), dark: num(rs, 0.5, 1, 0.86) }
       : { light: num(isRecord(rs) ? rs.light : null, 0.5, 1, 0.86), dark: num(isRecord(rs) ? rs.dark : null, 0.5, 1, 0.86) }
     background = { fx: parsed.background.focusX, fy: parsed.background.focusY, zoom: num(bg.zoom, 1, 2.5, 1), blur: parsed.background.blur, read }
+    if (typeof bg.glass === 'number') background.glass = num(bg.glass, 0, 32, 16)
+    if (typeof bg.workBlur === 'number') background.workBlur = num(bg.workBlur, 0, 24, 6)
     picture = { file: parsed.background.file, data: files.get(parsed.background.file)!, mimeType: parsed.background.mimeType }
   }
 

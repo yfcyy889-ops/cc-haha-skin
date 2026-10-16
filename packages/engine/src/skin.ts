@@ -123,6 +123,8 @@ export function parseSkinTheme(raw: unknown): { ok: true; theme: SkinTheme } | {
 export type CcHahaParts = {
   shell: string
   sidebar: string
+  /** Inside the sidebar; gets colour without a second blur (nested backdrop filters misdraw). */
+  sidebarDock: string
   tabBar: string
   home: string
   hero: string
@@ -143,7 +145,8 @@ const HOME = 'div:has(> [data-testid="empty-session-composer-shell"])'
 
 export const CC_HAHA_PARTS: CcHahaParts = {
   shell: '.app-shell',
-  sidebar: ':is(.sidebar-panel, [data-testid="sidebar-settings-dock"])',
+  sidebar: '.sidebar-panel',
+  sidebarDock: '[data-testid="sidebar-settings-dock"]',
   tabBar: '[data-testid="tab-bar"]',
   home: HOME,
   hero: `${HOME} > div:has(> div > h1)`,
@@ -218,9 +221,8 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   --skin-side: ${f3(r.side)};
   --skin-comp: ${f3(r.comp)};
   --skin-side-rgb: ${side};
-  /* The hero title's own backing: as much as the page itself leaves out. */
-  --skin-scrim: ${f3(clamp(0.62 - r.home, 0, 0.62))};
-  --skin-glow: ${v === 'dark' ? '0, 0, 0' : '255, 255, 255'};
+  /* The hero's own backing: as much as the page itself leaves out, and never none. */
+  --skin-scrim: ${f3(clamp(0.72 - r.home, 0.3, 0.72))};
 }`)
   }
 
@@ -268,6 +270,15 @@ ${LOOK} ${P.tabBar} {
   background-color: rgba(var(--skin-side-rgb), var(--skin-side));
   ${frost}
 }
+${LOOK} ${P.sidebarDock} {
+  background-color: rgba(var(--skin-side-rgb), calc(var(--skin-side) * 0.6));
+}
+/* With no conversation open the tab bar has nothing to hold: let the picture run to the top. */
+${LOOK} body:not(:has(${P.workPage})) ${P.tabBar} {
+  background-color: rgba(var(--skin-side-rgb), calc(var(--skin-home) * 0.5));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 ${LOOK} ${P.sessionHeader} {
   background-color: rgba(var(--cc-bg-rgb), max(var(--skin-side), var(--skin-col)));
   ${frost}
@@ -277,19 +288,24 @@ ${LOOK} ${P.sessionHeader} {
 ${LOOK} ${P.home} {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-home));
 }
-${LOOK} ${P.hero} {
-  position: relative;
-}
-${LOOK} ${P.hero}::before {
+/* The hero's own soft backing, drawn where the manager measured the title and subtitle
+   (--skin-hero-*): an element of the page itself would be clipped by its overflow. */
+${LOOK} body::after {
   content: "";
-  position: absolute;
-  inset: -12% -18% -20%;
+  position: fixed;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(closest-side, rgba(var(--cc-bg-rgb), var(--skin-scrim)), rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.55)) 60%, transparent);
+  background: radial-gradient(var(--skin-hero-w, 0px) var(--skin-hero-h, 0px) at var(--skin-hero-x, -9999px) var(--skin-hero-y, -9999px),
+    rgba(var(--cc-bg-rgb), var(--skin-scrim)) 0%, rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.86)) 32%,
+    rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.45)) 62%, rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.12)) 84%, transparent 100%);
 }
+${LOOK} body:has(${P.workPage})::after {
+  display: none;
+}
+/* A halo in the page colour keeps the words clear of whatever the picture does behind them. */
 ${LOOK} ${P.hero} :is(h1, p) {
-  text-shadow: 0 1px 2px rgba(var(--skin-glow), 0.45), 0 0 18px rgba(var(--cc-bg-rgb), 0.7);
+  text-shadow: 0 0 2px rgba(var(--cc-bg-rgb), 0.9), 0 0 10px rgba(var(--cc-bg-rgb), 0.75), 0 0 26px rgba(var(--cc-bg-rgb), 0.55);
 }
 ${LOOK} ${P.homeComposer},
 ${LOOK} ${P.composer} {

@@ -48,7 +48,7 @@ export function versionFromUserAgent(ua: string): string | null {
 }
 
 /** The script registered in every new document of cc-haha's windows, with the theme's stylesheet already inside. */
-export function rendererSource(initial: { id: string; css: string; picture: { sha256: string; mimeType: string } | null } | null): string {
+export function rendererSource(initial: { id: string; css: string; hero?: string; picture: { sha256: string; mimeType: string } | null } | null): string {
   // JSON is valid JavaScript; </script> cannot matter here (not HTML), but U+2028/9 are escaped for older engines.
   const json = JSON.stringify(initial).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
   return RENDERER.replace('/*INITIAL*/ null', json)
@@ -283,7 +283,7 @@ export class Manager {
     lib.setCurrent(id)
     const initial = await this.#initial()
     for (const page of this.#pages.values()) page.scriptId = await this.#register(page, initial).catch(() => page.scriptId)
-    await this.#broadcast({ t: 'theme', ...(initial ?? { id: null, css: '', picture: null }) })
+    await this.#broadcast({ t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
     this.#o.log(`now wearing ${id ?? 'nothing (original cc-haha)'}`)
   }
 
@@ -292,7 +292,7 @@ export class Manager {
     switch (msg.t) {
       case 'hello': {
         const initial = await this.#initial()
-        await this.#reply(page, { t: 'theme', ...(initial ?? { id: null, css: '', picture: null }) })
+        await this.#reply(page, { t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
         return
       }
       case 'list':

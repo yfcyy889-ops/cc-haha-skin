@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
-  LICENSES, PACK_LIMITS, PackError, ThemeFileError, buildSkinCss, isCustomThemeId, parseSkinTheme, readThemePack, readZip,
+  CC_HAHA_PARTS, LICENSES, PACK_LIMITS, PackError, ThemeFileError, buildSkinCss, isCustomThemeId, parseSkinTheme, readThemePack, readZip,
   type CcHahaParts, type SkinTheme,
 } from '../../../packages/engine/src/index.ts'
 
@@ -208,10 +208,11 @@ export class Library {
   }
 
   /** The stylesheet and picture that dress cc-haha in a theme. */
-  static payload(t: LoadedTheme, parts?: CcHahaParts) {
+  static payload(t: LoadedTheme, parts: CcHahaParts = CC_HAHA_PARTS) {
     return {
       id: t.entry.id,
       css: buildSkinCss(t.theme, parts),
+      hero: `${parts.heroTitle}, ${parts.heroSubtitle}`,
       picture: t.picture && t.theme.look ? { sha256: t.picture.sha256, mimeType: t.picture.mimeType } : null,
     }
   }

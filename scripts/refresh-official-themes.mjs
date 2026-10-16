@@ -1,0 +1,67 @@
+// Rewrite theme.json and manifest.json of the official themes after their
+// pictures or the engine's look settings change, keeping each theme's name,
+// id, licence, inputs and hand-picked colours.
+//
+//   node scripts/refresh-official-themes.mjs          # all of themes/*
+//   node scripts/refresh-official-themes.mjs --check  # only report what would change
+//
+// The pictures come from scripts/art/paint.py. Run `npm test` afterwards:
+// packages/engine/test/official-themes.test.ts checks every readability rule.
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts')).href)
+
+/** How each official theme sits over its picture. Everything else comes from its theme.json. */
+export const LOOK = {
+  dawn: { read: { light: 0.9, dark: 0.82 }, glass: 18, workBlur: 8, blur: 0 },
+  harbor: { read: { light: 0.9, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
+  ink: { read: { light: 0.9, dark: 0.84 }, glass: 14, workBlur: 6, blur: 0 },
+  moss: { read: { light: 0.88, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
+  aurora: { read: { light: 0.9, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
+}
+
+/** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
+export const VERSION = '1.1.0'
+
+const json = v => JSON.stringify(v, null, 2) + '\n'
+
+export async function refresh(dir, look) {
+  const files = new Map()
+  for (const n of readdirSync(dir)) if (statSync(join(dir, n)).isFile() && n !== 'LICENSE.txt') files.set(n, new Uint8Array(readFileSync(join(dir, n))))
+  const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')))
+  // The manifest's checksums describe the old files; read the theme without them.
+  const { design } = await E.readThemePack(new Map([...files].filter(([n]) => n !== 'manifest.json')))
+  if (look && design.background) Object.assign(design.background, look)
+  const bgName = design.background ? 'background.webp' : null
+  const themeBytes = new TextEncoder().encode(JSON.stringify(E.buildThemeJson(design, bgName), null, 2))
+  const content = [{ path: 'theme.json', data: themeBytes }]
+  if (bgName) content.push({ path: bgName, data: files.get(bgName) })
+  const next = {
+    ...manifest,
+    version: VERSION,
+    requires: { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）' },
+    files: await E.describeFiles(content),
+  }
+  return { theme: new TextDecoder().decode(themeBytes), manifest: json(next) }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const check = process.argv.includes('--check')
+  let changed = 0
+  for (const name of readdirSync(join(root, 'themes')).sort()) {
+    const dir = join(root, 'themes', name)
+    if (!statSync(dir).isDirectory()) continue
+    const out = await refresh(dir, LOOK[name])
+    const same = readFileSync(join(dir, 'theme.json'), 'utf8') === out.theme && readFileSync(join(dir, 'manifest.json'), 'utf8') === out.manifest
+    if (!same) changed++
+    if (!check && !same) {
+      writeFileSync(join(dir, 'theme.json'), out.theme)
+      writeFileSync(join(dir, 'manifest.json'), out.manifest)
+    }
+    console.log(`${name}: ${same ? 'up to date' : check ? 'would change' : 'updated'}`)
+  }
+  if (check && changed) process.exitCode = 1
+}

@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-ink",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "纸本",
   "author": "cc-haha-skin",
   "license": {
@@ -18,18 +18,18 @@
   "defaultVariant": "light",
   "requires": {
     "colors": "cc-haha 0.7 起的 61 个颜色变量",
-    "background": "cc-haha 原生自定义主题支持（提议中）"
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
   },
   "files": [
     {
       "path": "theme.json",
-      "bytes": 5390,
-      "sha256": "1057a52b74ac0fa3dea37f8a0856526d0c1e73f731bbbac8e214c2aa71ac6dec"
+      "bytes": 5417,
+      "sha256": "e7b1995272f85a37c805707756f225d0ad31b6688911bd797e2ee8725c42dcd1"
     },
     {
       "path": "background.webp",
-      "bytes": 14414,
-      "sha256": "d8597f6cf71faf7480622331095951cda311c0dba0d79b28260c1675f3b26b93"
+      "bytes": 62554,
+      "sha256": "ac35e7b06a94310d4ca72451fe26d5793bb7d04667c81d8694aa3192b182f5e8"
     }
   ]
 }

@@ -5,7 +5,13 @@ import { describe, it } from 'node:test'
 import { CC_HAHA_PARTS, SKIN_FLOORS, buildSkinCss, cssString, parseSkinTheme, skinRegions } from '../src/index.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
-const harbor = () => JSON.parse(readFileSync(join(ROOT, 'themes', 'harbor', 'theme.json'), 'utf8'))
+/** The official harbour theme as an older pack would state it: no glass or work-page blur. */
+const harbor = () => {
+  const t = JSON.parse(readFileSync(join(ROOT, 'themes', 'harbor', 'theme.json'), 'utf8'))
+  delete t.background.glass
+  delete t.background.workBlur
+  return t
+}
 
 describe('the look the manager applies', () => {
   it('reads the regions a pack states, and floors them where there is text', () => {

@@ -22,6 +22,7 @@
     id: null,
     css: '',
     picture: null, // { sha256, mimeType }
+    hero: null, // selector of the new-session title and subtitle, from the manager
     pictures: new Map(), // sha256 → object URL
     waiting: new Map(), // sha256 → [resolve]
     library: null, // { themes, current, version, verified }
@@ -163,7 +164,9 @@
     state.id = msg.id || null
     state.css = msg.css || ''
     state.picture = msg.picture || null
+    state.hero = typeof msg.hero === 'string' ? msg.hero : null
     render()
+    placeHero()
     if (state.picture) pictureUrl(state.picture.sha256).then(render)
     if (state.library) { state.library.current = state.id; drawPanel() }
   }
@@ -251,7 +254,26 @@ button { font: inherit; color: inherit; }
   }
 
   /** In the sidebar's bottom bar, left of the version number; bottom-left of the window when the sidebar is closed. */
+  /** Where the new-session title and subtitle are, for the soft backing the stylesheet draws behind them. */
+  function placeHero() {
+    const h = html()
+    const sel = state.hero
+    const els = sel ? [...document.querySelectorAll(sel)] : []
+    const boxes = els.map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
+    if (!boxes.length) {
+      for (const k of ['x', 'y', 'w', 'h']) h.style.removeProperty(`--skin-hero-${k}`)
+      return
+    }
+    const left = Math.min(...boxes.map(r => r.left)), right = Math.max(...boxes.map(r => r.right))
+    const top = Math.min(...boxes.map(r => r.top)), bottom = Math.max(...boxes.map(r => r.bottom))
+    h.style.setProperty('--skin-hero-x', `${Math.round((left + right) / 2)}px`)
+    h.style.setProperty('--skin-hero-y', `${Math.round((top + bottom) / 2)}px`)
+    h.style.setProperty('--skin-hero-w', `${Math.round((right - left) / 2 + 150)}px`)
+    h.style.setProperty('--skin-hero-h', `${Math.round((bottom - top) / 2 + 90)}px`)
+  }
+
   function placeButton() {
+    placeHero()
     if (!ui) return
     const b = ui.btn
     const version = document.querySelector('[data-testid="sidebar-app-version"]')
@@ -413,7 +435,7 @@ button { font: inherit; color: inherit; }
 
   /* ── Start ─────────────────────────────────────────────────────── */
 
-  if (INITIAL && INITIAL.id) { state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null }
+  if (INITIAL && INITIAL.id) { state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null; state.hero = INITIAL.hero || null }
 
   function isPet() {
     return html()?.dataset.windowKind === 'pet' || /[#?&/]pet\b/.test(location.href)
