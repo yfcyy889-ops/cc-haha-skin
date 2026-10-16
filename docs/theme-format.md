@@ -63,9 +63,11 @@ README.txt         可选：给人看的说明，程序不读
     "blur": 6,
     "readingSurface": { "light": 0.92, "dark": 0.7 },
     "surfaceAlpha": {
-      "light": { "col": 0.92, "amb": 0.728, "side": 0.816, "home": 0.728, "comp": 0.92 },
-      "dark":  { "col": 0.7, "amb": 0.28, "side": 0.48, "home": 0.28, "comp": 0.9 }
-    }
+      "light": { "col": 0.92, "amb": 0.4, "side": 0.66, "home": 0.22, "comp": 0.88, "scrim": 0.5 },
+      "dark":  { "col": 0.7, "amb": 0.18, "side": 0.44, "home": 0, "comp": 0.66, "scrim": 0.72 }
+    },
+    "glass": 16,
+    "workBlur": 6
   }
 }
 ```
@@ -110,9 +112,25 @@ bg-rgb s1-rgb t1-rgb t2-rgb bd2-rgb ac-rgb er-rgb scrim-rgb
 | --- | --- |
 | `file` | 只能是 `background.png`、`background.webp`、`background.jpg` 或 `background.jpeg` |
 | `focus.x` / `focus.y` | 图片的哪一点放在窗口中央，0–1 |
-| `blur` | 模糊半径，0–24 像素 |
-| `surfaceAlpha.light/dark` | 界面表面盖在图上的不透明度。`col` 是主区域，`side` 是侧栏；不低于 0.5，低于的按 0.5 处理 |
-| `zoom`、`readingSurface`、`surfaceAlpha` 里的 `amb` / `home` / `comp` | 工坊自己用来还原编辑状态；按页面区分的背景上线后，cc-haha 也会读 |
+| `zoom` | 放大倍数，1–2.5 |
+| `blur` | 整张图的模糊半径，0–24 像素 |
+| `surfaceAlpha.light/dark` | 各区域盖在图上的底有多不透明（0–1），见下表 |
+| `glass` | 可选：半透明区域后面的毛玻璃强度，0–32 像素，默认 16 |
+| `workBlur` | 可选：对话时背景额外的模糊，0–24 像素，默认 6 |
+| `readingSurface` | 工坊的“阅读面”滑块，用来还原编辑状态；`surfaceAlpha` 由它算出（可读性需要时再提高个别区域） |
+
+`surfaceAlpha` 的区域（换肤器按这些画；括号里是下限，低于的按下限处理）：
+
+| 键 | 区域 |
+| --- | --- |
+| `col` | 对话的阅读列（0.5） |
+| `amb` | 对话两侧（0） |
+| `side` | 侧栏和标签栏（0.4） |
+| `home` | 新会话页的整页（0） |
+| `comp` | 输入框和建议按钮（0.6） |
+| `scrim` | 新会话页标题后面那层底；不低于按 `home` 算出的值，最高 0.9 |
+
+旧的包只有 `col` 和 `side`（或 `main` / `sidebar`）时：`amb`、`home` 取 `col`，`comp` 取 1，`scrim` 按 `home` 算。原型补丁只读 `col` 和 `side`。
 
 ### 其他字段
 

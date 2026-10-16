@@ -2,9 +2,11 @@
 
 English · [中文](README.md)
 
-Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha): drop in a picture, get a colour scheme and background that stay readable in both light and dark mode, export it as a theme pack, and install it in cc-haha.
+Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the whole window and colours tuned to it, readable in both light and dark mode. Open your own, unmodified cc-haha through the manager and pick a theme from the Themes button in the corner; or drop in a picture of your own and make a theme.
 
-> **Work in progress, not released yet.** What works today is the website running on your computer (home, theme library, theme pages, theme studio, and a backend for submissions, review and favourites), the theme engine and five official themes. The site is not online yet; without the backend, everything in the library apart from the official themes is clearly labelled demo data. Installing a theme in cc-haha needs native custom-theme support in cc-haha itself; that part is a prototype patch, see [integrations/cc-haha](integrations/cc-haha/).
+![cc-haha wearing Aurora](docs/images/manager-aurora-home-en.webp)
+
+> **Work in progress, not released yet.** What works today: the **manager** (beta; tested on the official cc-haha 0.7.3, the Windows installer still waits for a run on a real machine), seven official themes, the website running on your computer (home, theme library, theme pages, theme studio, and a backend for submissions, review and favourites) and the theme engine. The site is not online yet; without the backend, everything in the library apart from the official themes is clearly labelled demo data.
 >
 > This is a community project, not an official cc-haha project.
 
@@ -12,6 +14,8 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha): drop in a picture, 
 
 | Feature | Status |
 | --- | --- |
+| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs and goes back to the original look; no cc-haha file is changed | Beta: every step tested on Linux; one-click Windows install (`cc-haha-skin-setup.cmd`) awaiting a real-machine run; macOS untested |
+| Seven official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, each with an original picture (CC0) | Works |
 | Theme studio: drop in a picture, get 3 colour schemes, reframe the picture, tune transparency | Runs locally |
 | Site and studio in Chinese and English, picked from the browser's language, switchable at the top | Works |
 | Readability check: 14 contrast rules per variant, one-click repair | Works |
@@ -25,23 +29,31 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha): drop in a picture, 
 | GitHub login | Implemented and tested; needs a GitHub OAuth app to be registered |
 | Deploying to Cloudflare or your own server | Code and steps written, not yet deployed for real; see [apps/api](apps/api/) |
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
-| Import a theme pack in cc-haha | Prototype patch, not merged into cc-haha; on Windows, double-click `try-cc-haha.cmd` to build a test copy with it (your everyday cc-haha is left alone) |
+| Native custom themes in cc-haha | A proposal to cc-haha (prototype patch), not merged; developers can build a test copy on Windows with `try-cc-haha.cmd`, see [integrations/cc-haha](integrations/cc-haha/) |
 
 ## What it looks like
 
-![Home page: two ways in and a live preview of the official themes](docs/images/site-home-en.webp)
+| Stardust, dark | Sunset Sea, light |
+| --- | --- |
+| ![cc-haha wearing Stardust](docs/images/manager-stardust-home-en.webp) | ![cc-haha wearing Sunset Sea](docs/images/manager-sunset-home-en.webp) |
+
+![A conversation in Dawn Hills](docs/images/manager-dawn-chat-en.webp)
+
+These are the **official cc-haha v0.7.3**, unmodified, opened through the manager with the theme picked in its own Themes panel, taken by [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts); the conversation is a test sample. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
 
 ![Theme studio: drop in a picture, pick a colour scheme, check readability](docs/images/site-studio-en.webp)
 
-These two are screenshots of this repository's site running locally.
+This one is the theme studio of this repository's site, running locally.
 
-| Dawn Hills, light | Night Harbour, dark |
-| --- | --- |
-| ![cc-haha with Dawn Hills](docs/images/cc-haha-dawn-en.webp) | ![cc-haha with Night Harbour](docs/images/cc-haha-harbor-en.webp) |
+## Install in cc-haha (Windows)
 
-These two show the **official cc-haha v0.7.3** with the styles the prototype patch generates for these themes, injected through the developer tools. They are not a cc-haha built from the patched source; screenshots of a real patched build will follow once the one-click Windows trial script has run on a real machine. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
+1. Download this project (on GitHub, **Code → Download ZIP**) and unzip it.
+2. Double-click `cc-haha-skin-setup.cmd`. It finds your cc-haha and puts **"cc-haha (themes)"** on the desktop and in the Start menu. No network, no administrator rights.
+3. Quit cc-haha completely (including its tray icon), open "cc-haha (themes)", and pick a theme from **Themes** in the bottom-left corner.
 
-## Quick start
+To go back: choose "Original cc-haha" under Themes, or open cc-haha with its usual icon. Uninstalling, troubleshooting, macOS and Linux, and how it works without changing cc-haha: see the [manager's README](apps/manager/) (in Chinese).
+
+## Make themes, run the site
 
 Requires Node.js 22.18 or later. There is nothing to install.
 
@@ -50,7 +62,7 @@ git clone https://github.com/yfcyy889-ops/cc-haha-skin.git
 cd cc-haha-skin
 npm run dev         # site + backend on http://127.0.0.1:5175 (development login; the name admin is a reviewer)
 npm run site        # pages only, no backend
-npm test            # engine, official theme and backend tests
+npm test            # engine, official theme, backend and manager tests
 ```
 
 Pictures are processed in your browser and never uploaded.
@@ -58,18 +70,20 @@ Pictures are processed in your browser and never uploaded.
 ## Layout
 
 ```
-packages/engine      Theme engine: palettes, readability rules, theme pack reading and checks. No dependencies.
+packages/engine      Theme engine: palettes, readability rules, theme pack reading and checks, the styles used in cc-haha. No dependencies.
+apps/manager         The manager: opens an unmodified cc-haha in a theme; Windows installer
 apps/web             Website: home, theme library, theme pages (local preview)
 apps/studio          Theme studio
 apps/api             Community backend: login, submissions, review, favourites, reports (runs on Node or Cloudflare)
 themes/              Official themes, one folder each, with licence
-integrations/cc-haha Prototype patch adding native custom themes to cc-haha
+scripts/art          The official themes' pictures (generated by code, CC0)
+integrations/cc-haha A proposal to cc-haha: prototype patch adding native custom themes
 docs/                Theme pack format, architecture, install, privacy
 ```
 
 ## What a theme can and cannot change
 
-A theme changes appearance only: cc-haha's 61 colour variables and a background picture, with region styles, fonts and decorations to follow (see the [roadmap](ROADMAP.md)).
+A theme changes appearance only: cc-haha's 61 colour variables (one set each for light and dark), a picture across the whole window, and how much of it shows through the sidebar, the new-session page and either side of a conversation. Wherever there is text, a backing stays underneath it so it reads clearly against the picture's actual pixels. More region styles, fonts and decorations will follow (see the [roadmap](ROADMAP.md)).
 
 Three things are left out on purpose:
 
@@ -87,4 +101,4 @@ Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING
 
 Code is [MIT](LICENSE). Pictures and other assets in themes carry their own licences; the official themes are CC0 1.0. See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 
-This is a community project, not made by the cc-haha team. Since 2026-10-15 cc-haha is under the cc-haha Community Source License 1.0; the code we wrote in the [integrations/cc-haha](integrations/cc-haha/) patch is offered under MIT, but what you build with the patch applied is a modified cc-haha and falls under cc-haha's licence (see the licence section there). This repository does not distribute modified cc-haha builds; the trial script builds one on your own computer only.
+This is a community project, not made by the cc-haha team. The manager contains, changes and distributes no cc-haha files; it starts the cc-haha you installed yourself. Since 2026-10-15 cc-haha is under the cc-haha Community Source License 1.0; the code we wrote in the [integrations/cc-haha](integrations/cc-haha/) patch is offered under MIT, but what you build with the patch applied is a modified cc-haha and falls under cc-haha's licence (see the licence section there). This repository does not distribute modified cc-haha builds; the trial script builds one on your own computer only.

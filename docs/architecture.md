@@ -1,22 +1,24 @@
 # 架构
 
 ```
-                        packages/engine
-  contract  generate  palette  pack  theme-file  share-code  exports  names
-         |                      |                          |
-   apps/web + apps/studio    apps/api (planned)    integrations/cc-haha
-   site and studio           submissions, review   cc-haha main process + UI
-         |                      |                          |
-         +------- theme pack .zip (docs/theme-format.md) --+
+                             packages/engine
+  contract  generate  palette  pack  theme-file  skin  share-code  exports  names
+        |                    |                    |                     |
+  apps/web + apps/studio   apps/api          apps/manager          integrations/cc-haha
+  site and studio          submissions,      opens an unmodified   proposal: native
+                           review            cc-haha in a theme    support in cc-haha
+        |                    |                    |                     |
+        +-------------- theme pack .zip (docs/theme-format.md) ---------+
 ```
 
-三处用的是同一份规则：网站和工坊在浏览器里，后端在服务器上，补丁在 cc-haha 的主进程里。
+四处用的是同一份规则：网站和工坊在浏览器里，后端在服务器上，换肤器在你的电脑上（借 cc-haha 自己的运行环境），补丁在 cc-haha 的主进程里。
 
 ## packages/engine
 
 - TypeScript，只用浏览器和 Node 都有的标准接口（`crypto.subtle`、`DecompressionStream`、`TextEncoder`），没有依赖。
 - 只用可擦除的类型语法（不用 `enum`、`namespace`），Node 22.18+ 可以直接运行 `.ts` 文件。
 - `contract.ts` 是和 cc-haha 之间的约定。`test/fixtures/cc-haha-builtin-palettes.json` 记录了 cc-haha 内置的六套配色；cc-haha 增删变量时，测试会先失败。
+- `skin.ts` 是 cc-haha 里看到的样子：`skinRegions()` 从主题包的透明度算出侧栏、新会话页、对话两侧、输入框各透出多少背景，以及标题后面那层底（`heroScrim`、`heroBacking`）；`buildSkinCss()` 用这些数和 `CC_HAHA_PARTS`（cc-haha 页面上的 `data-testid` 标记）生成换肤器放进 cc-haha 的样式。工坊的预览和可读性检查用的是同一组数，所以工坊里通过的，在 cc-haha 里也看得清。
 - `theme-file.ts` 把一个主题（几个生成参数、手动改过的颜色、背景摆放）写成 theme.json 和 manifest.json，也负责读回。工坊导出、网站构建和测试都用它，所以“导出 → 打开 → 再导出”得到同一个包。
 
 ## 网站和工坊（apps/web、apps/studio）
@@ -54,12 +56,24 @@
 
 详见 [apps/api/README.md](../apps/api/README.md)。
 
+## apps/manager
+
+换肤器。用户的 cc-haha 不改一个文件，主题从外面放进去：
+
+1. 用 cc-haha 自己的可执行文件以 `ELECTRON_RUN_AS_NODE=1` 运行 `src/run.ts`（Node 24，直接跑 `.ts`），不用另装 Node。Windows 上由一个本机编译的小启动程序 `cc-haha-skin.exe` 来做这一步，并把退出码翻译成对话框。
+2. 换肤器再以 `--remote-debugging-pipe` 启动 cc-haha 本身，在 fd 3 / fd 4 上说 Chromium 调试协议（`src/cdp.ts`，以 NUL 分隔的 JSON）。不开端口。
+3. `Target.setAutoAttach`（`waitForDebuggerOnStart`）让每个新窗口先停住；换肤器给它注册隔离环境里的脚本（`Page.addScriptToEvaluateOnNewDocument`，`worldName: cc-haha-skin`）和通信入口（`Runtime.addBinding`，只在这个环境里），再放行。所以窗口第一次画出来就已经是主题的样子，刷新后也还在。
+4. 窗口里的 `src/renderer.js` 负责：把样式放进页面、给 `<html>` 加 `data-skin*` 属性、测量标题的位置（标题后面那层底画在 `body::after` 上）、左下角的“主题”按钮和面板。消息经 binding 发给换肤器，换肤器用 `Runtime.evaluate` 在同一个隔离环境里回话。
+5. `src/library.ts` 管主题：官方主题来自仓库的 `themes/`，导入的以原样 `.zip` 存在数据文件夹，每次加载都用引擎重新检查；当前主题记在 `settings.json`。
+
+只依赖 cc-haha 已有的东西：运行环境、61 个颜色变量、页面上的 `data-testid`。cc-haha 改了页面结构时，颜色照常，背景透出的位置可能不对；面板会提示“这个版本还没核对过”（`SKIN_VERIFIED_VERSIONS`）。端到端测试（`test/e2e.test.ts`）在真的 cc-haha 上跑，换版本时先跑它。详见 [apps/manager/README.md](../apps/manager/README.md)。
+
 ## integrations/cc-haha
 
-给 cc-haha 加原生“导入主题”功能的原型，照着 cc-haha 现有的自定义桌宠实现：主进程校验并存到 `~/.claude/cc-haha/themes/`，界面只把校验过的值写成 CSS 变量。详见该目录的 README。
+给 cc-haha 的提议：原生“导入主题”功能的原型，照着 cc-haha 现有的自定义桌宠实现：主进程校验并存到 `~/.claude/cc-haha/themes/`，界面只把校验过的值写成 CSS 变量。如果 cc-haha 接受，换肤器就不再需要。详见该目录的 README。
 
-## 为什么只依赖颜色变量
+## 主题依赖 cc-haha 的哪些部分
 
-cc-haha 更新很快，界面的 class 名和页面结构经常变。颜色变量这一层在一次大改版里名字一个都没变，所以主题只依赖这一层；需要按区域定制时，由 cc-haha 提供稳定的区域标记，而不是让主题去猜页面结构。
+cc-haha 更新很快，界面的 class 名和页面结构经常变。颜色变量这一层在一次大改版里名字一个都没变，所以**主题包**只写颜色、图片和几个透明度，不写选择器、不写 CSS。页面结构只出现在一个地方：引擎的 `CC_HAHA_PARTS`，优先用 cc-haha 自己的 `data-testid`。cc-haha 改版时只改这一处，已经发布的主题包不用动。
 
-网站里的 cc-haha 界面是按 v0.7.3 的布局画出来的示意图，不是 cc-haha 本身；页面上凡是出现它的地方都这样标注。颜色就是 cc-haha 的 61 个变量；带背景图时，只有主区域和侧栏（含标签栏）透出图片，透明度用引擎的 `ccHahaSurfaces()` 算，和装上原型补丁的 cc-haha 一致（2026-10-15 在官方 v0.7.3 上核对过）。
+网站里的 cc-haha 界面是按 v0.7.3 的布局画出来的示意图，不是 cc-haha 本身；页面上凡是出现它的地方都这样标注。颜色就是 cc-haha 的 61 个变量；背景透出的程度用引擎的 `skinRegions()` 算，和换肤器在 cc-haha 里用的是同一组数（2026-10-16 在官方 v0.7.3 上核对过）。

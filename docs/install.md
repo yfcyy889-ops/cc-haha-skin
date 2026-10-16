@@ -14,21 +14,33 @@
 
 ## 找一个现成的主题
 
-在 http://127.0.0.1:5175/themes/ 浏览。点开一个主题能看到它套在 cc-haha 界面上的样子、许可和改作关系，可以下载主题包。主题库里标着“演示”的作品是测试用的示例数据。
+在 http://127.0.0.1:5175/themes/ 浏览。点开一个主题能看到它套在 cc-haha 界面上的样子、许可和改作关系，可以下载主题包。下载的 `.zip` 在换肤器的“主题 → 导入主题包…”里装上（见下面）。主题库里标着“演示”的作品是测试用的示例数据。
 
 ## 投稿（在自己电脑上试）
 
 运行 `npm run dev`（不是 `npm run site`），打开 http://127.0.0.1:5175 ，右上角“登录”用开发模式登录。在工坊“导出”里点“投稿到主题库”，填完来源提交；再用名字 `admin` 登录，在“审核”里通过，主题就会出现在主题库里。正式上线的步骤见 [apps/api/README.md](../apps/api/README.md)。
 
-## 装进 cc-haha
+## 装进 cc-haha（换肤器）
 
-cc-haha 目前还没有原生的自定义主题功能。本仓库在 [integrations/cc-haha](../integrations/cc-haha/) 提供了一个原型补丁，打上后可以在 设置 → 通用 → 自定义主题 里导入 `.zip`。
+主题由换肤器装进 cc-haha。换肤器用你电脑上原版的 cc-haha 打开它，把主题放进窗口，并在左下角加一个“主题”按钮；cc-haha 的程序文件、设置和会话都不动。
 
-在 Windows 上，双击仓库根目录的 `try-cc-haha.cmd`：它会下载 cc-haha v0.7.3 的源码、打上补丁、构建一个不用安装的试用版并打开。试用版的数据放在单独的文件夹里，不影响你平时用的 cc-haha。第一次要下载 1–2 GB、构建十几分钟，之后再双击就直接打开。详细说明见 [integrations/cc-haha/README.md](../integrations/cc-haha/README.md)。
+### Windows
 
-macOS 和 Linux 需要照那份说明里的命令自己构建。
+1. 下载本项目（GitHub 上 **Code → Download ZIP**），解压到任意位置。
+2. 双击 `cc-haha-skin-setup.cmd`。Windows 可能问“是否运行此文件”（点“运行”），或显示“Windows 已保护你的电脑”（点“更多信息” → “仍要运行”）。
+3. 安装窗口会找到你装的 cc-haha（找不到时让你自己选 `Claude Code Haha.exe`），然后在桌面和开始菜单放一个 **“cc-haha（主题版）”**。不联网、不下载、不需要管理员权限。装好后解压出来的文件夹可以删掉。
+4. 先完全退出正在运行的 cc-haha（包括任务栏右下角托盘里的图标），再点“cc-haha（主题版）”。
+5. 点左下角“主题”：选一个官方主题，或者“导入主题包…”选一个下载的 `.zip`。下次打开还是这个主题。
 
-这个功能被 cc-haha 接受并发布后，本文会改成普通用户的安装步骤。
+cc-haha 设置里的浅色 / 深色照常有效。出了问题，启动程序会弹窗说明原因；日志在 `%LOCALAPPDATA%\cc-haha-skin\logs\`。详见 [换肤器说明](../apps/manager/README.md)。
+
+### macOS 和 Linux
+
+还没有安装脚本，可以从命令行运行，见 [换肤器说明](../apps/manager/README.md#macos-和-linux)。macOS 上还没有测过。
+
+### cc-haha 原生支持（提议）
+
+我们也给 cc-haha 准备了一份原生支持自定义主题的提议，原型补丁在 [integrations/cc-haha](../integrations/cc-haha/)。开发者可以在 Windows 上双击 `try-cc-haha.cmd` 构建一个带这个功能的试用版（第一次要下载 1–2 GB、构建十几分钟）。如果 cc-haha 接受了，以后不用换肤器也能导入主题。
 
 ## 导出到其他软件（实验）
 
@@ -40,6 +52,7 @@ macOS 和 Linux 需要照那份说明里的命令自己构建。
 
 这些导出还在实验阶段，效果可能和 cc-haha 里不完全一样。
 
-## 恢复默认
+## 恢复原样
 
-在 cc-haha 的自定义主题设置里点“换回内置主题”，就回到 cc-haha 自带的配色（以原型补丁为准）。主题文件存在 `~/.claude/cc-haha/themes/`，删除对应文件夹即可彻底移除。
+- 在“主题”里选“原版 cc-haha”；或者直接用平时的 cc-haha 图标打开，那就是原版。
+- 不想要换肤器了：开始菜单 → cc-haha-skin → **卸载换肤器**。它删掉快捷方式和换肤器的程序，并问你要不要保留导入的主题（在 `%LOCALAPPDATA%\cc-haha-skin\themes`）。cc-haha 本身不受影响。

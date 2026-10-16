@@ -19,10 +19,11 @@ npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程
 
 ## 原则
 
-- **引擎不加运行时依赖。** 它要同时跑在浏览器、后端和 cc-haha 主进程里。
-- **规则只写一份。** 颜色变量清单、取值格式、可读性规则都在 `packages/engine`；网站、后端和 cc-haha 补丁都用同一套。
+- **引擎不加运行时依赖。** 它要同时跑在浏览器、后端、换肤器（cc-haha 自带的 Node）和 cc-haha 主进程里。
+- **规则只写一份。** 颜色变量清单、取值格式、可读性规则都在 `packages/engine`；网站、后端、换肤器和 cc-haha 补丁都用同一套。
 - **改 `packages/engine/src/contract.ts` 时，同步改 `integrations/cc-haha/` 里的补丁**，并在 PR 里说明。
-- **只依赖 cc-haha 的颜色变量层**，不依赖它的 class 名和页面结构。
+- **主题包只依赖 cc-haha 的颜色变量层**，不写选择器和 CSS。cc-haha 的页面结构只写在引擎的 `CC_HAHA_PARTS` 一处，优先用 `data-testid`；改它（或 cc-haha 出了新版本）要在真的 cc-haha 上跑一遍换肤器的端到端测试，见 [apps/manager/README.md](apps/manager/README.md#测试)。
+- **换肤器不改 cc-haha 的文件，不开网络端口。** 和 cc-haha 之间只用调试管道；页面里的部分只在隔离环境里运行；页面发来的消息逐条校验。
 - **测试跟着改动走。** 修 bug 先写一个能复现的测试。
 - **后端只用 Web 标准接口**（`Request`/`Response`、`crypto.subtle`），存储只通过 `apps/api/src/types.ts` 的两个接口，这样 Node 和 Cloudflare 两边都能跑。
 - **界面文字中英两份。** 照常写中文；脚本里的文字用 `t('…')` 包起来（带变量写成 `t('{n} 个主题', { n })`），再把英文加进 `apps/web/shared/i18n/en.js`。`node scripts/i18n-keys.mjs` 列出缺的词，`npm test` 和 `npm run check:site` 会拦住漏掉的。
