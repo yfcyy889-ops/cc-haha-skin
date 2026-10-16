@@ -24,7 +24,7 @@
 | GitHub 登录 | 代码完成并有测试；需要你建一个 GitHub 登录应用才能用 |
 | 部署到 Cloudflare 或自己的服务器 | 代码和步骤写好了，还没在真实环境部署过，见 [apps/api](apps/api/) |
 | 同一套配色导出到 VS Code、Windows Terminal、Ghostty | 实验 |
-| 在 cc-haha 里导入主题包并生效 | 原型补丁，未合并进 cc-haha |
+| 在 cc-haha 里导入主题包并生效 | 原型补丁，未合并进 cc-haha；Windows 上双击 `try-cc-haha.cmd` 可以构建一个带这个功能的试用版（不影响你平时用的 cc-haha） |
 
 截图会在首个公开版本时补上，并标明哪些是实测、哪些是示意。
 

@@ -16,3 +16,7 @@ apps/studio/engine/
 server.json
 wrangler.toml
 .wrangler/
+
+# try-cc-haha.cmd: the Bun it downloads, and the work folder when not on Windows
+.tools/
+.try/

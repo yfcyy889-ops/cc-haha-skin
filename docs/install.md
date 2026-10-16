@@ -22,7 +22,11 @@
 
 ## 装进 cc-haha
 
-cc-haha 目前还没有原生的自定义主题功能。本仓库在 [integrations/cc-haha](../integrations/cc-haha/) 提供了一个原型补丁，打上后可以在 设置 → 通用 → 自定义主题 里导入 `.zip`。这需要自己从源码构建 cc-haha，适合开发者试用。
+cc-haha 目前还没有原生的自定义主题功能。本仓库在 [integrations/cc-haha](../integrations/cc-haha/) 提供了一个原型补丁，打上后可以在 设置 → 通用 → 自定义主题 里导入 `.zip`。
+
+在 Windows 上，双击仓库根目录的 `try-cc-haha.cmd`：它会下载 cc-haha v0.7.3 的源码、打上补丁、构建一个不用安装的试用版并打开。试用版的数据放在单独的文件夹里，不影响你平时用的 cc-haha。第一次要下载 1–2 GB、构建十几分钟，之后再双击就直接打开。详细说明见 [integrations/cc-haha/README.md](../integrations/cc-haha/README.md)。
+
+macOS 和 Linux 需要照那份说明里的命令自己构建。
 
 这个功能被 cc-haha 接受并发布后，本文会改成普通用户的安装步骤。
 

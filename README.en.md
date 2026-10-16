@@ -24,7 +24,7 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha): drop in a picture, 
 | GitHub login | Implemented and tested; needs a GitHub OAuth app to be registered |
 | Deploying to Cloudflare or your own server | Code and steps written, not yet deployed for real; see [apps/api](apps/api/) |
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
-| Import a theme pack in cc-haha | Prototype patch, not merged into cc-haha |
+| Import a theme pack in cc-haha | Prototype patch, not merged into cc-haha; on Windows, double-click `try-cc-haha.cmd` to build a test copy with it (your everyday cc-haha is left alone) |
 
 Screenshots will be added with the first public release, labelled as tested or illustrative.
 

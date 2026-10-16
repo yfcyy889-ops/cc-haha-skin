@@ -10,7 +10,7 @@
     "url": "https://github.com/yfcyy889-ops/cc-haha-skin.git"
   },
   "scripts": {
-    "test": "node --test --experimental-strip-types \"packages/engine/test/*.test.ts\" \"apps/api/test/*.test.ts\"",
+    "test": "node --test --experimental-strip-types \"packages/engine/test/*.test.ts\" \"apps/api/test/*.test.ts\" \"scripts/test/*.test.mjs\"",
     "build": "node scripts/build-site.mjs",
     "site": "node scripts/build-site.mjs && node scripts/serve.mjs",
     "dev": "node scripts/build-site.mjs && node apps/api/node/server.mjs --dev",

@@ -1144,7 +1144,7 @@ index 00000000..f79cf7c5
 +  return { ok: true }
 +}
 diff --git a/desktop/src/i18n/locales/en.ts b/desktop/src/i18n/locales/en.ts
-index 02144b23..39b4eb1a 100644
+index bff6fd2f..dcc77700 100644
 --- a/desktop/src/i18n/locales/en.ts
 +++ b/desktop/src/i18n/locales/en.ts
 @@ -81,6 +81,33 @@ export const en = {
@@ -1182,7 +1182,7 @@ index 02144b23..39b4eb1a 100644
    "settings.chatAppearance.description": "Adjust chat text independently of UI zoom. Changes apply immediately on this device.",
    "settings.chatAppearance.reset": "Reset chat appearance",
 diff --git a/desktop/src/i18n/locales/jp.ts b/desktop/src/i18n/locales/jp.ts
-index 14be6353..c4375c76 100644
+index 173be49e..f614285c 100644
 --- a/desktop/src/i18n/locales/jp.ts
 +++ b/desktop/src/i18n/locales/jp.ts
 @@ -82,6 +82,33 @@ export const jp: Record<TranslationKey, string> = {
@@ -1220,7 +1220,7 @@ index 14be6353..c4375c76 100644
    "settings.chatAppearance.description": "UIの拡大率とは別にチャットの文字を調整します。変更はすぐに反映され、この端末に保存されます。",
    "settings.chatAppearance.reset": "チャットの外観をリセット",
 diff --git a/desktop/src/i18n/locales/kr.ts b/desktop/src/i18n/locales/kr.ts
-index dcae4aef..5fffa284 100644
+index 05268294..f19122e3 100644
 --- a/desktop/src/i18n/locales/kr.ts
 +++ b/desktop/src/i18n/locales/kr.ts
 @@ -82,6 +82,33 @@ export const kr: Record<TranslationKey, string> = {
@@ -1258,7 +1258,7 @@ index dcae4aef..5fffa284 100644
    "settings.chatAppearance.description": "UI 확대와 별도로 채팅 글자를 조정합니다. 변경 사항은 즉시 적용되며 이 기기에 저장됩니다.",
    "settings.chatAppearance.reset": "채팅 모양 초기화",
 diff --git a/desktop/src/i18n/locales/zh-TW.ts b/desktop/src/i18n/locales/zh-TW.ts
-index 5d975c88..5fe8c944 100644
+index 9925c7f0..859ceb5e 100644
 --- a/desktop/src/i18n/locales/zh-TW.ts
 +++ b/desktop/src/i18n/locales/zh-TW.ts
 @@ -82,6 +82,33 @@ export const zh: Record<TranslationKey, string> = {
@@ -1296,7 +1296,7 @@ index 5d975c88..5fe8c944 100644
    "settings.chatAppearance.description": "獨立於介面縮放調整聊天文字。修改立即生效，並儲存在目前裝置。",
    "settings.chatAppearance.reset": "還原聊天外觀預設值",
 diff --git a/desktop/src/i18n/locales/zh.ts b/desktop/src/i18n/locales/zh.ts
-index b53e186c..e871eba2 100644
+index 2387e1f5..abc82f53 100644
 --- a/desktop/src/i18n/locales/zh.ts
 +++ b/desktop/src/i18n/locales/zh.ts
 @@ -82,6 +82,33 @@ export const zh: Record<TranslationKey, string> = {
@@ -1851,7 +1851,7 @@ index ef396c04..839760bb 100644
  
        {uiZoomSection}
 diff --git a/desktop/src/theme/globals.css b/desktop/src/theme/globals.css
-index b49288dc..68e438f8 100644
+index 853afefc..1a6b18c7 100644
 --- a/desktop/src/theme/globals.css
 +++ b/desktop/src/theme/globals.css
 @@ -1367,6 +1367,14 @@

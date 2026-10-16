@@ -5,10 +5,10 @@
 | 内容 | 许可 |
 | --- | --- |
 | 仓库里的代码、文档、脚本 | MIT |
-| `themes/` 下的官方主题（配色和背景图） | 每个主题文件夹里的 `LICENSE.txt` 为准；目前三个都是 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，背景图由程序生成 |
+| `themes/` 下的官方主题（配色和背景图） | 每个主题文件夹里的 `LICENSE.txt` 为准；目前五个都是 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，背景图由程序生成 |
 | 主题工坊程序画出的背景图 | 和代码一起以 MIT 提供；你用它导出的主题，许可由你自己在主题包里填写 |
 | `packages/engine/test/fixtures/cc-haha-builtin-palettes.json` | 摘自 cc-haha（MIT，Copyright (c) 2026 cc-haha）的内置配色，用于兼容测试 |
-| `integrations/cc-haha/*.patch` | 针对 cc-haha（MIT）的改动，按 MIT 提供 |
+| `integrations/cc-haha/*.patch` | 本项目写的改动，按 MIT 提供。它改的 cc-haha v0.7.3 适用 cc-haha Community Source License 1.0，打上补丁构建出的程序是 cc-haha 的修改版，按那份许可使用，见 [integrations/cc-haha](integrations/cc-haha/README.md#许可) |
 
 ## 投稿主题的许可
 
