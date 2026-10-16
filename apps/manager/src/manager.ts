@@ -250,10 +250,16 @@ export class Manager {
 
   async #reply(page: Page, msg: Record<string, unknown>) {
     if (page.contextId === null) return
-    await this.#cdp!.send('Runtime.evaluate', {
-      expression: `globalThis.__ccHahaSkin && globalThis.__ccHahaSkin.receive(${JSON.stringify(msg)})`,
-      contextId: page.contextId,
-    }, page.sessionId)
+    try {
+      await this.#cdp!.send('Runtime.evaluate', {
+        expression: `globalThis.__ccHahaSkin && globalThis.__ccHahaSkin.receive(${JSON.stringify(msg)})`,
+        contextId: page.contextId,
+      }, page.sessionId)
+    } catch (error) {
+      // The document went away (a reload, a navigation); its successor says hello again.
+      if (error instanceof Error && /context/i.test(error.message)) return
+      throw error
+    }
   }
 
   async #broadcast(msg: Record<string, unknown>) {

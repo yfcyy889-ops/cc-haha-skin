@@ -10,7 +10,8 @@
 // The manager substitutes INITIAL with the current theme's stylesheet before
 // registering this script, so colours are there on the first paint.
 ;(() => {
-  if (globalThis.__ccHahaSkin) return
+  // The blank page a window shows before cc-haha's own page loads: nothing to dress.
+  if (globalThis.__ccHahaSkin || location.href === 'about:blank') return
   const INITIAL = /*INITIAL*/ null
 
   const DARK_PALETTES = ['dark', 'ink-blue']

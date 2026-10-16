@@ -1,6 +1,6 @@
 // cc-haha-skin manager: opens cc-haha in the chosen theme.
 //
-//   <cc-haha's own executable, with ELECTRON_RUN_AS_NODE=1> apps/manager/src/main.ts [options] [-- args for cc-haha]
+//   <cc-haha's own executable, with ELECTRON_RUN_AS_NODE=1> apps/manager/src/run.ts [options] [-- args for cc-haha]
 //   node apps/manager/src/main.ts --app "/opt/Claude Code Haha/claude-code-desktop"
 //
 // Options:
