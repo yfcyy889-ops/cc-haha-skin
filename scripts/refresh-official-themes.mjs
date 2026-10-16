@@ -7,7 +7,7 @@
 //
 // The pictures come from scripts/art/paint.py. Run `npm test` afterwards:
 // packages/engine/test/official-themes.test.ts checks every readability rule.
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -21,12 +21,32 @@ export const LOOK = {
   ink: { read: { light: 0.9, dark: 0.84 }, glass: 14, workBlur: 6, blur: 0 },
   moss: { read: { light: 0.88, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
   aurora: { read: { light: 0.9, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
+  stardust: { read: { light: 0.9, dark: 0.8 }, glass: 18, workBlur: 8, blur: 0 },
+  sunset: { read: { light: 0.9, dark: 0.82 }, glass: 18, workBlur: 8, blur: 0 },
+}
+
+/** Official themes added after the first five: created from these when their folder has no theme.json yet. */
+export const NEW = {
+  stardust: { name: '星河', mode: 'dark', nh: 285, nc: 0.012, ah: 52, acc: 0.09 },
+  sunset: { name: '落日', mode: 'light', nh: 300, nc: 0.01, ah: 40, acc: 0.11 },
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
 export const VERSION = '1.1.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
+
+/** theme.json, manifest.json and LICENSE.txt for a new official theme whose picture is already painted. */
+export async function create(dir, id, spec) {
+  const design = {
+    mode: spec.mode, nh: spec.nh, nc: spec.nc, ah: spec.ah, acc: spec.acc, radius: 1, overrides: { light: {}, dark: {} },
+    background: { fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.9, dark: 0.8 } },
+    name: spec.name, author: 'cc-haha-skin', license: 'cc0', version: VERSION, remixOf: null,
+  }
+  const files = await E.buildThemePack(design, { data: new Uint8Array(readFileSync(join(dir, 'background.webp'))), ext: 'webp' }, { createdAt: '2026-10-16T00:00:00Z', id })
+  for (const f of files) if (f.path === 'theme.json' || f.path === 'manifest.json') writeFileSync(join(dir, f.path), f.path === 'manifest.json' ? json(JSON.parse(new TextDecoder().decode(f.data))) : new TextDecoder().decode(f.data))
+  writeFileSync(join(dir, 'LICENSE.txt'), `「${spec.name}」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`)
+}
 
 export async function refresh(dir, look) {
   const files = new Map()
@@ -54,6 +74,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   for (const name of readdirSync(join(root, 'themes')).sort()) {
     const dir = join(root, 'themes', name)
     if (!statSync(dir).isDirectory()) continue
+    if (!existsSync(join(dir, 'theme.json')) && NEW[name] && !check) {
+      await create(dir, `official-${name}`, NEW[name])
+      console.log(`${name}: created`)
+    }
     const out = await refresh(dir, LOOK[name])
     const same = readFileSync(join(dir, 'theme.json'), 'utf8') === out.theme && readFileSync(join(dir, 'manifest.json'), 'utf8') === out.manifest
     if (!same) changed++

@@ -29,5 +29,17 @@
     "tags": ["夜空", "冷色"],
     "description": "星空下的极光。深色为主，光带集中在上半部分，聊天区保持安静。",
     "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "Northern lights under the stars. Mostly dark; the bands of light stay in the upper half and the chat area stays calm."}
+  },
+  "official-stardust": {
+    "publishedAt": "2026-10-16T00:00:00Z",
+    "tags": ["星空", "夜景", "冷色"],
+    "description": "银河横过沙丘，坡上一棵树。深色为主，侧栏和起始页都能看到星空。",
+    "en": {"name": "Stardust", "tags": ["starry sky", "night scene", "cool"], "description": "The Milky Way over the dunes, one tree on the crest. Mostly dark; the stars show in the sidebar and on the new-session page."}
+  },
+  "official-sunset": {
+    "publishedAt": "2026-10-16T00:00:00Z",
+    "tags": ["海景", "暖色", "黄昏"],
+    "description": "太阳落进海里，岬角上的灯塔刚亮。浅色为主，暖色的天空从界面后面透出来。",
+    "en": {"name": "Sunset Sea", "tags": ["seascape", "warm", "dusk"], "description": "The sun going down into the sea, the lighthouse on the headland just lit. Mostly light, with the warm sky showing behind the app."}
   }
 }

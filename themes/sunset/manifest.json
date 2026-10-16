@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-sunset",
+  "version": "1.1.0",
+  "name": "落日",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-10-16T00:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 5411,
+      "sha256": "4ec67e756e7f9b226a8651002aa8fdbefff5053da714c990e5866ace23e1f925"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 33812,
+      "sha256": "c1de6b15f7867b96521bee8beea73b05f73c072e5ba93db4237dba24279a8934"
+    }
+  ]
+}

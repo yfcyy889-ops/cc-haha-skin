@@ -577,12 +577,108 @@ def moss(w=W, h=H) -> Image.Image:
     return finish(img, 5)
 
 
+def stardust(w=W, h=H) -> Image.Image:
+    """星河: the Milky Way arching over dunes, one tree on the crest."""
+    x, y = coords(h, w)
+    img = gradient([(0, '#04050d'), (0.45, '#0b0f24'), (0.72, '#1d1a36'), (0.8, '#3a2440'), (1, '#0a0812')], h, w)
+    # The band: a tilted strip of dense faint stars, dust lanes and a warm core.
+    t = (y - (0.62 - 0.55 * x)) / 0.16  # distance across the band
+    along = x
+    band = np.exp(-t ** 2)
+    cloud = fbm2(h, w, 81, base=5, octaves=6)
+    dust = fbm2(h, w, 82, base=9, octaves=5, aspect=1.6)
+    glow = band * (0.45 + 0.8 * cloud) * smooth((along - 0.05) / 0.4)
+    lanes = np.clip((dust - 0.55) * 3, 0, 1) * np.exp(-(t * 1.6) ** 2)
+    img = add(img, hexrgb('#9fb0ff'), blur(glow, 6) * 0.3)
+    img = add(img, hexrgb('#ffd6b0'), blur(glow, 10) * np.exp(-((along - 0.6) / 0.16) ** 2) * 0.42)
+    img = img * (1 - blur(lanes, 3)[..., None] * 0.7)
+    dense = stars(h, w, 83, 7000, 1.0, size=(0.45, 1.4)) * (0.04 + band ** 1.5 * 1.3) * (1 - lanes * 0.8)
+    img = add(img, hexrgb('#e6ecff'), dense * 0.5)
+    img = add(img, hexrgb('#fff4e0'), stars(h, w, 84, 500, 0.75) * 0.65)
+    img = add(img, hexrgb('#ff8a6a'), np.exp(-np.abs(y - 0.74) / 0.05) * 0.1)
+    img = add(img, hexrgb('#7a5cff'), np.exp(-np.abs(y - 0.68) / 0.12) * 0.06)
+    # Dunes: smooth crests, the near one lit along its edge.
+    for i, (base, amp, col_top, col_bot, seed) in enumerate([
+        (0.76, 0.07, '#2a2140', '#140f22', 90),
+        (0.84, 0.10, '#1a1428', '#0b0912', 91),
+    ]):
+        line = (base - amp * (0.5 + 0.5 * fbm1(w, seed, base=2, octaves=4, gain=0.4))) * h
+        img = layer(img, line, col_top, col_bot, depth=0.12)
+        rim = np.clip(1 - (y * h - line[None, :]) / 2.5, 0, 1) * ridge_mask(h, w, line, 1.0)
+        img = add(img, hexrgb('#ffb48a'), rim * (0.25 + 0.2 * i))
+    # A lone tree on the near crest.
+    near = (0.84 - 0.08 * (0.5 + 0.5 * fbm1(w, 91, base=2, octaves=4, gain=0.4))) * h
+    tx = int(w * 0.8)
+    ty = near[tx]
+    tree = np.zeros((h, w), np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    trunk = (np.abs(xx - tx - (ty - yy) * 0.08) < h * 0.004) & (yy < ty + 2) & (yy > ty - h * 0.07)
+    tree += trunk
+    # An umbrella of a canopy: a flat, slightly ragged ellipse on short branches.
+    crown_y = ty - h * 0.085
+    for k in range(-3, 4):
+        bx_ = tx + k * h * 0.012
+        branch = (np.abs(xx - (tx + (bx_ - tx) * (ty - h * 0.05 - yy).clip(0) / (h * 0.035))) < h * 0.0022) & (yy > crown_y) & (yy < ty - h * 0.05)
+        tree += branch
+    rag = fbm1(w, 93, base=40, octaves=3)[None, :]
+    crown = (((xx - tx) / (h * 0.075)) ** 2 + ((yy - crown_y) / (h * 0.016 * (1 + 0.25 * rag))) ** 2) < 1
+    tree += crown
+    img = over(img, hexrgb('#07050c'), np.clip(tree, 0, 1))
+    img = tonemap(img)
+    return finish(img, 6)
+
+
+def sunset(w=W, h=H) -> Image.Image:
+    """落日: the sun going down into the sea under long bands of cloud."""
+    x, y = coords(h, w)
+    horizon = 0.66
+    img = gradient([(0, '#2b3a6b'), (0.25, '#6b5a8c'), (0.45, '#d9849a'), (0.58, '#f7b27a'), (0.66, '#ffd59a'), (0.661, '#3d4a78'), (1, '#141a33')], h, w)
+    sun = radial(h, w, 0.68, horizon - 0.02, 1.0)
+    img = screen(img, hexrgb('#ffe6b0'), np.exp(-sun / 0.2) * 0.8)
+    img = over(img, hexrgb('#fff3d6'), smooth((0.05 - sun) / 0.004) * (y < horizon))
+    # Long clouds lit from beneath.
+    cl = fbm2(h, w, 101, base=5, octaves=6, aspect=0.18)
+    clouds = np.clip((cl - 0.52) * 3.2, 0, 1) * smooth((horizon - 0.05 - y) / 0.1) * smooth((y - 0.05) / 0.1)
+    under = np.clip((cl - 0.5) * 4, 0, 1) - np.clip((np.roll(cl, 6, axis=0) - 0.5) * 4, 0, 1)
+    cloud_col = lerp(hexrgb('#5a4a7a'), hexrgb('#a86a8c'), smooth((y - 0.2) / 0.4)[..., None])
+    img = over(img, cloud_col, clouds * 0.85)
+    img = add(img, hexrgb('#ffb070'), np.clip(under, 0, 1) * clouds * np.exp(-sun / 0.5) * 0.8)
+    # Sea: the sky's colours broken into waves, and the sun's road.
+    waves = fbm2(h, w, 102, base=30, octaves=4, aspect=0.12)
+    depth = np.clip((y - horizon) / (1 - horizon), 0, 1)
+    sea = gradient([(0, '#e79a7c'), (0.04, '#8b6a8f'), (0.3, '#3a4676'), (1, '#121831')], h, w)
+    sea_mix = smooth((y - horizon) / 0.002)
+    img = over(img, sea * (0.85 + 0.3 * waves[..., None]), sea_mix)
+    road = np.exp(-((x - 0.68) / (0.025 + depth * 0.12)) ** 2) * (y > horizon) * np.clip((waves - 0.35) * 2.2, 0, 1)
+    img = add(img, hexrgb('#ffd19a'), road * (1 - depth * 0.6) * 0.9)
+    # A headland and a lighthouse on the left.
+    xs = x[0]
+    land = (horizon - (0.07 * smooth((0.36 - xs) / 0.28) + 0.012 * fbm1(w, 103, base=6, octaves=5))) * h
+    land = np.where(xs < 0.4, land, h * 2)
+    foot = (horizon + 0.012 * smooth((0.34 - xs) / 0.3)) * h
+    yy0 = np.arange(h, dtype=np.float32)[:, None]
+    land_mask = ridge_mask(h, w, land, 1.2) * (yy0 < foot[None, :])
+    img = over(img, lerp(hexrgb('#2c2442'), hexrgb('#151122'), smooth((y - 0.58) / 0.1)[..., None]), land_mask)
+    rim = np.clip(1 - (y * h - land[None, :]) / 2.5, 0, 1) * ridge_mask(h, w, land, 1.0)
+    img = add(img, hexrgb('#ff9a6a'), rim * 0.5)
+    lx, ly = int(w * 0.27), int(land[int(w * 0.27)])
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    tower = (np.abs(xx - lx) < (h * 0.006 + (yy - (ly - h * 0.09)) * 0.04)) & (yy > ly - h * 0.09) & (yy < ly + 2)
+    img = over(img, hexrgb('#120f1e'), tower.astype(np.float32))
+    lamp = np.exp(-(((xx - lx) / (h * 0.01)) ** 2 + ((yy - (ly - h * 0.095)) / (h * 0.01)) ** 2))
+    img = add(img, hexrgb('#fff0c0'), lamp * 1.4 + blur(lamp, 20) * 2)
+    img = tonemap(img)
+    return finish(img, 7)
+
+
 SCENES = {
     'dawn': dawn,
     'harbor': harbor,
     'ink': ink,
     'moss': moss,
     'aurora': aurora,
+    'stardust': stardust,
+    'sunset': sunset,
 }
 
 
