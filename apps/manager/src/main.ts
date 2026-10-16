@@ -56,7 +56,7 @@ function openFolder(path: string) {
   try { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false }).unref() } catch { /* no file manager */ }
 }
 
-function officialNames(): Record<string, string> {
+export function officialNames(): Record<string, string> {
   try {
     const data = JSON.parse(readFileSync(join(ROOT, 'apps', 'web', 'data', 'official.json'), 'utf8'))
     return Object.fromEntries(Object.entries(data).filter(([, v]) => (v as { en?: { name?: string } })?.en?.name).map(([k, v]) => [k, (v as { en: { name: string } }).en.name]))

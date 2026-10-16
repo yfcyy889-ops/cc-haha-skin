@@ -1,11 +1,10 @@
 import { W, mountPreview } from '../shared/preview.js'
 import { putInbox } from '../shared/drafts.js'
-import { REPO, esc, loadCatalog, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
+import { esc, loadCatalog, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
 
 const BASE = './'
 renderChrome({ base: BASE, active: 'home' })
 const $ = s => document.querySelector(s)
-$('#patchLink').href = `${REPO}/tree/main/integrations/cc-haha`
 
 const frame = $('#frame')
 const cc = mountPreview(frame, { scene: 'home', label: t('套上主题的 cc-haha 界面示意图') })

@@ -462,8 +462,11 @@ button { font: inherit; color: inherit; }
       const reflow = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placeButton() }) }
       window.addEventListener('resize', reflow)
       new MutationObserver(reflow).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'class', 'style'] })
-      document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.panelOpen) togglePanel(false) }, true)
-      document.addEventListener('pointerdown', e => {
+      // On window, in the capture phase, so cc-haha's own handlers cannot swallow the key first.
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && state.panelOpen) { togglePanel(false); e.stopPropagation() }
+      }, true)
+      window.addEventListener('pointerdown', e => {
         if (state.panelOpen && host && !e.composedPath().includes(host)) togglePanel(false)
       }, true)
     }

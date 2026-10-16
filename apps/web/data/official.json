@@ -3,32 +3,32 @@
   "official-dawn": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["山景", "暖色", "柔和"],
-    "description": "清晨的远山。浅色为主，阅读面足够厚，背景只在边缘透出来。",
-    "en": {"name": "Dawn Hills", "tags": ["mountains", "warm", "soft"], "description": "Distant hills in the morning. Mostly light, with a solid reading surface; the picture comes through at the edges."}
+    "description": "清晨层层叠叠的远山和晨雾。浅色为主，新会话页能看到整片山景，对话时只在两侧透出。",
+    "en": {"name": "Dawn Hills", "tags": ["mountains", "warm", "soft"], "description": "Ranges of hills in the morning mist. Mostly light; the whole view shows on the new-session page, and only at the sides while you work."}
   },
   "official-harbor": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜景", "冷色"],
-    "description": "夜里的港口和灯火。深色为主，侧栏和标签栏透出一点夜景。",
-    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "A harbour and its lights at night. Mostly dark; the sidebar and tab bar let a little of the night through."}
+    "description": "夜里的港口：亮着灯的大桥，城市落在水里的倒影。深色为主。",
+    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "A harbour at night: a lit bridge, and the city in the water. Mostly dark."}
   },
   "official-ink": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["纸感", "水墨"],
-    "description": "宣纸、远山和一方印。浅色为主，强调色取自印泥。",
-    "en": {"name": "Paper & Ink", "tags": ["paper", "ink wash"], "description": "Rice paper, far hills and a seal. Mostly light, with an accent taken from seal ink."}
+    "description": "宣纸上的水墨山水，一叶小舟，一方印。浅色为主，强调色取自印泥。",
+    "en": {"name": "Paper & Ink", "tags": ["paper", "ink wash"], "description": "Ink-wash mountains on rice paper, a small boat and a seal. Mostly light, with an accent taken from seal ink."}
   },
   "official-moss": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["绿色", "柔焦"],
-    "description": "林间的苔绿和散开的光斑。深色为主，没有具体的景物，适合不想被图片分心的人。",
-    "en": {"name": "Moss", "tags": ["green", "soft focus"], "description": "Mossy greens and scattered light in a wood. Mostly dark, with nothing in particular to look at — for people who would rather not be distracted by a picture."}
+    "description": "雾里的松林，一层比一层淡。深色为主，绿色调。",
+    "en": {"name": "Moss", "tags": ["green", "soft focus"], "description": "A pine forest in fog, each row paler than the last. Mostly dark, in greens."}
   },
   "official-aurora": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜空", "冷色"],
-    "description": "星空下的极光。深色为主，光带集中在上半部分，聊天区保持安静。",
-    "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "Northern lights under the stars. Mostly dark; the bands of light stay in the upper half and the chat area stays calm."}
+    "description": "雪山和湖面上的极光，湖岸一排松树。深色为主。",
+    "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "An aurora over snowy peaks and a lake, pines along the shore. Mostly dark."}
   },
   "official-stardust": {
     "publishedAt": "2026-10-16T00:00:00Z",

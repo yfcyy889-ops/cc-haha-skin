@@ -148,6 +148,10 @@ export type CcHahaParts = {
   heroSubtitle: string
   homeComposer: string
   starters: string
+  /** Suggestions and recent conversations under the new-session composer: their labels get the halo too. */
+  starterArea: string
+  /** "Recent conversations" and the like: small labels straight on the picture. */
+  starterHeading: string
   chatSurface: string
   sessionHeader: string
   scrollArea: string
@@ -170,6 +174,8 @@ export const CC_HAHA_PARTS: CcHahaParts = {
   heroSubtitle: `${HOME} > div > div > h1 + p`,
   homeComposer: '[data-testid="empty-session-composer-panel"]',
   starters: '[data-testid="new-session-starter"] button',
+  starterArea: '[data-testid="new-session-starter"]',
+  starterHeading: '[data-testid="new-session-starter"] section > h2',
   chatSurface: '[data-testid="session-chat-surface"]',
   sessionHeader: '[data-testid="session-header"]',
   scrollArea: '[data-testid="message-list"] > .chat-scroll-area',
@@ -320,8 +326,12 @@ ${LOOK} body:has(${P.workPage})::after {
   display: none;
 }
 /* A halo in the page colour keeps the words clear of whatever the picture does behind them. */
-${LOOK} ${P.hero} :is(h1, p) {
+${LOOK} ${P.hero} :is(h1, p),
+${LOOK} ${P.starterArea} {
   text-shadow: 0 0 2px rgba(var(--cc-bg-rgb), 0.9), 0 0 10px rgba(var(--cc-bg-rgb), 0.75), 0 0 26px rgba(var(--cc-bg-rgb), 0.55);
+}
+${LOOK} ${P.starterHeading} {
+  color: var(--color-text-primary);
 }
 ${LOOK} ${P.homeComposer},
 ${LOOK} ${P.composer} {

@@ -1,6 +1,6 @@
 import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, setScene } from '../shared/preview.js'
-import { LANG, REPO, api, authorName, copy, esc, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeDescription, themeName, themeTags, toast } from './site.js'
+import { LANG, api, authorName, copy, esc, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeDescription, themeName, themeTags, toast } from './site.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
@@ -130,7 +130,6 @@ function show(entry, catalog, extra = null) {
     [t('适用于'), t('cc-haha 0.7 起的 61 个颜色变量')],
     entry.pack && ['SHA-256', `<span class="mono" title="${entry.pack.sha256}">${entry.pack.sha256.slice(0, 16)}…</span>`],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
-  $('#patchLink').href = `${REPO}/tree/main/integrations/cc-haha`
   if (extra) community(entry, extra)
 
   $('#loading').hidden = true

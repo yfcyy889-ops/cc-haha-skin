@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { Library } from '../src/library.ts'
 import { Manager } from '../src/manager.ts'
+import { officialNames } from '../src/main.ts'
 
 export const APP = process.env.CC_HAHA_APP ?? ''
 export const ROOT = join(import.meta.dirname, '..', '..', '..')
@@ -47,7 +48,7 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
   writeConversation(configDir, join(home, 'work', 'demo-app'), opts.lang ?? 'zh')
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: configDir, LANG: opts.lang === 'en' ? 'en_US.UTF-8' : 'zh_CN.UTF-8', LANGUAGE: opts.lang === 'en' ? 'en' : 'zh_CN' }
   const logs: string[] = []
-  const library = new Library({ dataDir: opts.dataDir ?? join(home, 'skin'), officialDir: join(ROOT, 'themes'), log: l => logs.push(l) })
+  const library = new Library({ dataDir: opts.dataDir ?? join(home, 'skin'), officialDir: join(ROOT, 'themes'), officialNames: officialNames(), log: l => logs.push(l) })
   const opened: string[] = []
   const manager = new Manager({
     app: APP, env, library, log: l => logs.push(l), openFolder: p => opened.push(p),
@@ -113,8 +114,13 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
     const r = await send<{ data: string }>('Page.captureScreenshot', { format: path.endsWith('.png') ? 'png' : 'jpeg', quality: 90 })
     writeFileSync(path, Buffer.from(r.data, 'base64'))
   }
+  /** Open the conversation writeConversation() left (by its title, not just the first entry in the sidebar). */
   async function openConversation() {
-    const [x, y] = await evaluate<[number, number]>(`(() => { const r = document.querySelector('[data-sidebar-session-id]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+    const [x, y] = await evaluate<[number, number]>(`(() => {
+      const items = [...document.querySelectorAll('[data-sidebar-session-id]')]
+      const it = items.find(e => /帮我看看|Why is the home button/.test(e.textContent)) || items[0]
+      const r = it.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]
+    })()`)
     await click(x, y)
     await waitFor(`document.querySelector('[data-testid="message-list"] .markdown-prose')`)
     await sleep(600)
