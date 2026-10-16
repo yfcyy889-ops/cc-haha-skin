@@ -105,7 +105,9 @@ describe('theme library', () => {
   it('lists the official themes first, with English names where known', async () => {
     const lib = fresh()
     const list = await lib.list()
-    assert.deepEqual(list.map(t => t.id), ['official-aurora', 'official-dawn', 'official-harbor', 'official-ink', 'official-moss'])
+    const shipped = readdirSync(join(ROOT, 'themes'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => `official-${d.name}`).sort()
+    assert.deepEqual(list.map(t => t.id), shipped)
+    assert.ok(shipped.length >= 7)
     const dawn = list.find(t => t.id === 'official-dawn')!
     assert.equal(dawn.nameEn, 'Dawn Hills')
     assert.equal(dawn.source, 'official')
