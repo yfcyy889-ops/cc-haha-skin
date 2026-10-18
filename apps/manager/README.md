@@ -1,0 +1,114 @@
+# 换肤器（cc-haha-skin manager）
+
+用你电脑上**原版的 cc-haha** 打开 cc-haha，并给它穿上主题：整窗的背景图、跟着图片调好的配色，左下角多一个“主题”按钮，选一个立刻换上，也能导入从网站下载的主题包。
+
+它不改 cc-haha 的任何文件。用平时的 cc-haha 图标打开，还是原版；cc-haha 自动更新也不受影响。
+
+![换肤器里的“主题”面板](../../docs/images/manager-panel-zh.webp)
+
+> **测试版。** 在官方 cc-haha 0.7.3 上逐项测过（Linux）。Windows 安装脚本的每一步都在这边检查过（脚本能解析、启动器能编译），但还没在真的 Windows 电脑上跑过；macOS 没有测试环境。遇到问题请把日志发给我们，见下面“出了问题”。
+
+## 在 Windows 上安装
+
+1. 下载本项目（GitHub 上 **Code → Download ZIP**），解压到任意位置。
+2. 双击里面的 `cc-haha-skin-setup.cmd`。
+   - Windows 可能弹出“是否运行此文件”或“Windows 已保护你的电脑”：前者点“运行”；后者点“更多信息” → “仍要运行”。
+   - 一个窗口会显示每一步。它会：
+     1. 找到你装的 cc-haha（从系统的已安装程序列表和默认位置找；找不到会让你自己选 `Claude Code Haha.exe`）；
+     2. 确认这个 cc-haha 允许换肤器借用它的运行环境；
+     3. 把换肤器的文件复制到 `%LOCALAPPDATA%\cc-haha-skin`；
+     4. 用 Windows 自带的编译器生成一个小启动程序 `cc-haha-skin.exe`；
+     5. 在桌面和开始菜单放一个 **“cc-haha（主题版）”**。
+   - 不联网、不下载任何东西、不需要管理员权限。解压出来的文件夹装好后可以删掉。
+3. 以后点 **“cc-haha（主题版）”** 打开 cc-haha。
+
+## 使用
+
+- 点之前，先**完全退出**正在运行的 cc-haha，包括任务栏右下角托盘里的图标。cc-haha 只允许开一个，已经开着的那个换肤器接不上。
+- 打开后，左下角（设置旁边）有一个 **“主题”** 按钮：
+  - 点一个主题就换上，下次打开还是它；
+  - **原版 cc-haha**：不用主题；
+  - **导入主题包…**：选一个 `.zip`，检查通过就加进列表并换上；
+  - 自己导入的主题可以删除，官方主题不能；
+  - **主题文件夹**：打开存放导入主题的文件夹。
+- cc-haha 设置里的“浅色 / 深色”照常有效，主题两套都有。
+- 关掉 cc-haha，换肤器也跟着退出。
+
+## 恢复原样、卸载
+
+- 临时不用：在“主题”里选“原版 cc-haha”，或者直接用平时的 cc-haha 图标打开。
+- 卸载：开始菜单 → cc-haha-skin → **卸载换肤器**。会删掉快捷方式和换肤器的程序，并问你要不要保留导入的主题。
+
+## 出了问题
+
+启动程序会用对话框说明原因：
+
+| 提示 | 怎么办 |
+| --- | --- |
+| cc-haha 已经开着 | 完全退出 cc-haha（包括托盘图标），再点“cc-haha（主题版）” |
+| 找不到 cc-haha 或换肤器的文件 | cc-haha 换了安装位置或改了名字：再运行一次 `cc-haha-skin-setup.cmd` |
+| 这个版本的 cc-haha 不接受换肤器的连接方式 | 这个 cc-haha 关掉了换肤器要用的功能，换肤器用不了；请告诉我们是哪个版本 |
+| 换肤器出错了 | 点“是”打开日志文件夹，把 `manager.log` 发给我们 |
+
+日志在 `%LOCALAPPDATA%\cc-haha-skin\logs\`：`install.log` 是安装过程，`manager.log` 是换肤器运行时的记录。平时的日志只记启动、换主题、导入这些事，没有你的会话内容（加了 `--trace` 才会记下全部通信，只在排查时用）。
+
+cc-haha 版本不是 0.7.3 时，主题面板里会提示“这个 cc-haha 版本还没核对过，背景效果可能不完整；颜色不受影响”。cc-haha 改了页面结构的话，背景透出的位置可能不对，这时选“原版 cc-haha”就行，并告诉我们版本号。
+
+## macOS 和 Linux
+
+还没有安装脚本，可以从命令行运行（需要本仓库的文件）。用 cc-haha 自带的运行环境：
+
+```bash
+# Linux（官方 .deb）
+ELECTRON_RUN_AS_NODE=1 "/opt/Claude Code Haha/claude-code-desktop" apps/manager/src/run.ts
+
+# macOS（没有测过）
+ELECTRON_RUN_AS_NODE=1 "/Applications/Claude Code Haha.app/Contents/MacOS/Claude Code Haha" apps/manager/src/run.ts
+```
+
+或者用 Node.js 22.18 以上：`node apps/manager/src/main.ts --app <cc-haha 的可执行文件>`。
+
+选项：`--app <路径>` 指定 cc-haha；`--data-dir <文件夹>` 换数据位置；`--trace` 把通信全部写进日志（排查用）；`--` 之后的参数原样交给 cc-haha。
+
+数据位置：Windows `%LOCALAPPDATA%\cc-haha-skin`，macOS `~/Library/Application Support/cc-haha-skin`，Linux `~/.local/share/cc-haha-skin`。里面是 `themes/`（导入的主题包，原样保存，每次加载都重新检查）、`settings.json`（选的是哪个主题）和 `logs/`。
+
+## 它是怎么做的
+
+1. 换肤器启动 cc-haha 时加上 `--remote-debugging-pipe`。这是 Chromium 的调试协议，但走的是**两条只有换肤器和这个 cc-haha 进程持有的管道**（继承的文件句柄），不开任何网络端口，同一台电脑上的其他程序连不进来。不用 `--remote-debugging-port`。
+2. cc-haha 每开一个窗口，换肤器在它里面放一段脚本（`src/renderer.js`）。脚本运行在单独的**隔离环境**里：和 cc-haha 自己的脚本共用页面，但互相看不到对方的变量和函数；和换肤器通信的入口也只在这个隔离环境里有。
+3. 主题的样式由引擎（`packages/engine/src/skin.ts`）用**校验过的数值**生成：颜色只能是固定格式的值，主题包里不能带 CSS 或脚本。背景图以图片字节送进页面，用本地 blob 地址显示，不访问网络。
+4. 页面发回来的消息（选主题、导入、删除）逐条按固定格式检查（`parsePageMessage`）；导入的包和网站用同一套规则检查（大小、文件、校验和、每个值），最大 32 MB。
+5. 背景从侧栏、新会话页和对话两侧透出来；有文字的地方留一层足够不透明的底，并按图片实际像素保证对比度——和网站、工坊里看到的、检查的是同一套数（`skinRegions`）。
+6. 关掉 cc-haha，管道断开，换肤器退出；换肤器退出时管道关闭，cc-haha 也会正常退出。
+
+只用 cc-haha 已有的东西：它的运行环境（`ELECTRON_RUN_AS_NODE`）、它的颜色变量和页面上的 `data-testid` 标记（`CC_HAHA_PARTS`）。安装脚本会先检查 cc-haha 有没有关掉“作为 Node 运行”这个开关；关掉了就不装，并说明原因。
+
+## 文件
+
+```
+src/run.ts          启动入口（Windows 启动程序调用它）
+src/main.ts         命令行：找 cc-haha、单实例锁、日志、退出码
+src/manager.ts      启动 cc-haha、调试管道、给每个窗口放脚本、处理消息
+src/cdp.ts          管道上的调试协议（以 NUL 分隔的 JSON）
+src/library.ts      主题库：官方主题、导入、删除、当前主题
+src/locate.ts       在 Windows / macOS / Linux 上找 cc-haha
+src/renderer.js     cc-haha 窗口里的部分：样式、“主题”按钮和面板
+windows/            安装、卸载脚本和启动程序（C#，由 Windows 自带的编译器编译）
+test/               单元测试、真 cc-haha 上的端到端测试、截图
+```
+
+## 测试
+
+```bash
+npm test                                   # 包括换肤器的单元测试和 Windows 文件检查
+PWSH=/path/to/pwsh npm test                # 再用 PowerShell 7 解析安装脚本、编译启动程序
+CC_HAHA_APP="/opt/Claude Code Haha/claude-code-desktop" DISPLAY=:99 \
+  node --test --experimental-strip-types apps/manager/test/e2e.test.ts   # 真 cc-haha 上走一遍
+CC_HAHA_APP=... DISPLAY=:99 node --experimental-strip-types apps/manager/test/screenshots.ts   # 重拍 docs/images/manager-*.webp
+```
+
+端到端测试用临时的 `HOME`、`CLAUDE_CONFIG_DIR` 和 `--user-data-dir`，不碰你自己的 cc-haha 数据：打开 cc-haha，检查按钮和面板、换主题、刷新后还在、导入好的和坏的主题包、删除、原版、打开文件夹、Esc 关面板、关掉后 cc-haha 正常退出。
+
+## 许可
+
+MIT。换肤器不包含、也不分发 cc-haha 的任何文件；它启动的是你自己安装的 cc-haha。本项目是社区项目，不是 cc-haha 官方出品。

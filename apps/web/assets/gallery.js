@@ -1,4 +1,4 @@
-import { HUES, esc, hueFamily, loadCatalog, loginErrorNote, renderChrome, themeCard } from './site.js'
+import { HUES, LANG, authorName, esc, hueFamily, loadCatalog, loginErrorNote, renderChrome, t, themeCard, themeDescription, themeName, themeTags } from './site.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
@@ -25,7 +25,8 @@ function matches(e) {
   if (state.src && e.kind !== state.src) return false
   const q = state.q.trim().toLowerCase()
   if (q) {
-    const hay = [e.name, e.author, ...(e.tags || []), e.description].join(' ').toLowerCase()
+    // Both languages are searchable, whichever the page is in.
+    const hay = [e.name, e.en?.name, e.author, ...(e.tags || []), ...(e.en?.tags || []), e.description, e.en?.description].join(' ').toLowerCase()
     if (!q.split(/\s+/).every(w => hay.includes(w))) return false
   }
   return true
@@ -46,7 +47,7 @@ function render() {
   sync()
   if (!catalog) return
   const list = catalog.themes.filter(matches).sort(state.sort === 'name'
-    ? (a, b) => a.name.localeCompare(b.name, 'zh-CN')
+    ? (a, b) => themeName(a).localeCompare(themeName(b), LANG === 'en' ? 'en' : 'zh-CN')
     : (a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || '') || (a.kind === 'official' ? -1 : 1))
   const grid = $('#cards')
   grid.replaceChildren(...list.map(e => {
@@ -54,7 +55,7 @@ function render() {
     return cardOf.get(e.id)
   }))
   const filtered = FILTERS.some(k => k !== 'sort' && state[k])
-  $('#count').textContent = filtered ? `找到 ${list.length} 个主题` : `全部 ${list.length} 个主题`
+  $('#count').textContent = t(filtered ? '找到 {n} 个主题' : '全部 {n} 个主题', { n: list.length })
   $('#clearTop').hidden = !filtered || !list.length
   $('#empty').hidden = list.length > 0
 }
@@ -78,17 +79,17 @@ loadCatalog(BASE).then(c => {
   if (c.mode === 'community') {
     // With the backend, the third source is the community, not the demo works.
     const b = document.querySelector('[data-filter="src"] [data-v="demo"]')
-    b.dataset.v = 'community'; b.textContent = '社区'
+    b.dataset.v = 'community'; b.textContent = t('社区')
     if (state.src === 'demo') state.src = 'community'
-    $('#libSummary').textContent = `${c.themes.length} 个主题：官方 ${n('official')} 个，社区投稿 ${n('community')} 个。点开就能看到套在 cc-haha 界面上的样子。`
-    if (!n('community')) $('#libSummary').textContent += ' 还没有通过审核的投稿。'
+    $('#libSummary').textContent = t('{all} 个主题：官方 {official} 个，社区投稿 {community} 个。点开就能看到套在 cc-haha 界面上的样子。', { all: c.themes.length, official: n('official'), community: n('community') })
+    if (!n('community')) $('#libSummary').textContent += ' ' + t('还没有通过审核的投稿。')
   } else {
-    $('#libSummary').textContent = `${c.themes.length} 个主题：官方 ${n('official')} 个，演示 ${n('demo')} 个。点开就能看到套在 cc-haha 界面上的样子。`
+    $('#libSummary').textContent = t('{all} 个主题：官方 {official} 个，演示 {demo} 个。点开就能看到套在 cc-haha 界面上的样子。', { all: c.themes.length, official: n('official'), demo: n('demo') })
   }
   $('#demoNotice').hidden = !n('demo')
   $('#loading').hidden = true
   render()
 }).catch(err => {
-  $('#loading').innerHTML = `主题目录读不出来：${esc(err.message)}。请用 <code>npm run site</code> 启动本地网站后再打开。`
+  $('#loading').innerHTML = t('主题目录读不出来：{error}。请用 <code>npm run site</code> 启动本地网站后再打开。', { error: esc(err.message) })
   $('#libSummary').textContent = ''
 })

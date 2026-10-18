@@ -2,12 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="../shared/lang.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>帮助 · cc-haha-skin</title>
 <meta name="description" content="怎么做主题、怎么用别人的主题、怎么装进 cc-haha 和恢复原样，以及草稿、隐私和许可。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/fonts.css">
 <link rel="stylesheet" href="../assets/site.css">
 <style>
 .help { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; padding-top: 36px; align-items: start; }
@@ -97,20 +96,26 @@
 
     <section id="install">
       <h2>装进 cc-haha</h2>
-      <p>cc-haha 现在还不能直接导入自定义主题。我们做了一个原型补丁，让 cc-haha 像导入自定义桌宠那样导入主题包，准备和 cc-haha 的维护者讨论；能不能合并由他们决定。</p>
-      <p>在那之前，想试用的开发者可以从源码构建：步骤见仓库里的 <a id="patchLink" rel="noopener">integrations/cc-haha</a>。打上补丁后，在 cc-haha 的 设置 → 通用 → 自定义主题 里导入 <code>.zip</code>。</p>
-      <p>我们不提供改写 cc-haha 安装目录的工具：那样每次 cc-haha 自动更新都会被覆盖，在 macOS 上还会破坏应用签名。</p>
+      <p>主题由 cc-haha-skin 换肤器装进 cc-haha。它借 cc-haha 自己的运行环境打开 cc-haha，把主题的颜色和背景放进窗口，并在左下角加一个“主题”按钮。cc-haha 的程序文件、设置和会话都不动。</p>
+      <ol>
+        <li>下载本项目（GitHub 上 Code → Download ZIP），解压。</li>
+        <li>双击 <code>cc-haha-skin-setup.cmd</code>。它会找到你装的 cc-haha，在桌面和开始菜单放一个“cc-haha（主题版）”。不联网，不下载任何东西。</li>
+        <li>以后点“cc-haha（主题版）”打开 cc-haha，在左下角“主题”里选一个主题，或者“导入主题包…”。</li>
+      </ol>
+      <p>点“cc-haha（主题版）”之前，先完全退出正在运行的 cc-haha（包括托盘里的图标）。目前只有 Windows 的安装脚本；macOS 和 Linux 上可以从命令行运行，macOS 还没有测过。</p>
+      <p>换肤器和 cc-haha 之间用一条只有它们俩能用的管道通信，不开网络端口，同一台电脑上的其他程序连不进来。详见<a id="managerLink" rel="noopener">换肤器说明</a>。</p>
+      <p>另外，我们给 cc-haha 准备了一份<a id="patchLink" rel="noopener">原生支持自定义主题的提议</a>；如果被接受，以后不用换肤器也能导入主题。</p>
     </section>
 
     <section id="restore">
       <h2>恢复原样</h2>
-      <p>在打了补丁的 cc-haha 里，自定义主题设置中点“换回内置主题”，就回到 cc-haha 自带的配色。主题文件存在 <code>~/.claude/cc-haha/themes/</code>（设置了 <code>CLAUDE_CONFIG_DIR</code> 时在它下面），删掉对应的文件夹就彻底移除。</p>
-      <p>主题只改颜色和背景，不改 cc-haha 的程序文件、设置、会话或密钥。</p>
+      <p>在“主题”里选“原版 cc-haha”；或者直接用平时的 cc-haha 图标打开，那就是原版。</p>
+      <p>不想要换肤器了：开始菜单 → cc-haha-skin → 卸载换肤器。它会删掉快捷方式和程序，可以选择保留导入的主题。主题只改颜色和背景，不改 cc-haha 的程序文件、设置、会话或密钥。</p>
     </section>
 
     <section id="scope">
       <h2>主题能改什么、不改什么</h2>
-      <p>主题能改 cc-haha 的 61 个颜色变量（浅色、深色各一套）和一张背景图，以及背景的位置、模糊和界面表面的透明度。圆角、区域样式、字体等写在<a id="roadmapLink" rel="noopener">路线图</a>里，需要 cc-haha 支持。</p>
+      <p>主题能改 cc-haha 的 61 个颜色变量（浅色、深色各一套）和一张铺满窗口的背景图，以及背景从侧栏、新会话页、对话两侧透出来的程度。有文字的地方会留一层底，保证看得清。区域样式、字体等写在<a id="roadmapLink" rel="noopener">路线图</a>里。</p>
       <ul>
         <li>不挪按钮、不改布局：装任何主题 cc-haha 都一样好用，cc-haha 升级后主题也不会坏。</li>
         <li>不让审批框和高风险提示变得难认。</li>
@@ -125,7 +130,8 @@
         <li>草稿（包括图片）存在这个浏览器的本地数据库里，只有你自己能看到。清除浏览器的网站数据会删掉它们，所以重要的作品请下载主题包备份。</li>
         <li>无痕窗口里的草稿会在关闭窗口后消失；在禁止本地存储的浏览器里保存不了，工坊会提示你。</li>
         <li>主题码和分享链接只含配色参数，不含图片、名字或作者。</li>
-        <li>网站不用 Cookie，不做统计。界面字体从 Google Fonts 加载。</li>
+        <li>换肤器只在你的电脑上运行，不联网。导入的主题和设置存在 <code>%LOCALAPPDATA%\cc-haha-skin</code>。</li>
+        <li>浏览和制作不用 Cookie，网站不做统计；登录后用一个 Cookie 记住登录状态。字体由本站自己提供，打开页面不会向其他网站发请求。</li>
       </ul>
     </section>
 
@@ -148,11 +154,12 @@
       <div class="tablewrap"><table>
         <thead><tr><th>部分</th><th>状态</th><th>说明</th></tr></thead>
         <tbody>
-          <tr><td>网站和工坊</td><td><span class="st ok">本地预览版</span></td><td>在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
+          <tr><td>网站和工坊</td><td><span class="st ok">本地预览版</span></td><td>中文和英文；在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
           <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
-          <tr><td>在 cc-haha 里导入</td><td><span class="st wip">原型补丁</span></td><td>未合并进 cc-haha；只在 Linux 上测过，Windows 和 macOS 没有实测</td></tr>
+          <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st wip">测试版</span></td><td>在官方 cc-haha 0.7.3 上逐项测过（Linux）；Windows 安装脚本等待实测；macOS 没有测试环境</td></tr>
+          <tr><td>cc-haha 原生支持</td><td><span class="st wip">提议</span></td><td>原型补丁，未合并；能不能合并由 cc-haha 的维护者决定</td></tr>
           <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">本地可用</span></td><td>后端已完成，在自己电脑上用 <code>npm run dev</code> 能走完整个流程；还没部署上线</td></tr>
-          <tr><td>一键从网站装进 cc-haha</td><td><span class="st">之后</span></td><td>需要 cc-haha 先支持自定义主题</td></tr>
+          <tr><td>一键从网站装进 cc-haha</td><td><span class="st">之后</span></td><td>网站上线后，由换肤器接收</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -160,13 +167,15 @@
     <section id="faq">
       <h2>常见问题</h2>
       <h3>主题码和主题包有什么区别？</h3>
-      <p>主题码只是一串文字，记录配色参数，适合发到群里；主题包是 <code>.zip</code>，包含浅色、深色两版全部颜色、背景图、作者和许可，能装进 cc-haha，也能打开接着改。</p>
+      <p>主题码只是一串文字，记录配色参数，适合发到群里；主题包是 <code>.zip</code>，包含浅色、深色两版全部颜色、背景图、作者和许可，能用换肤器装进 cc-haha，也能打开接着改。</p>
       <h3>为什么作品页只写颜色可读性，背景上的文字要到工坊里看？</h3>
       <p>背景上的文字要按图片的实际像素测。工坊会在你调整构图时实时测量；作品页只列出颜色本身的 28 条规则。</p>
       <h3>iPhone 的照片打不开？</h3>
       <p>HEIC 格式的照片有些浏览器打不开。先在相册里存成 JPG 或 PNG 再放进来。</p>
       <h3>分享链接为什么发给别人打不开？</h3>
       <p>网站还没有上线，链接指向你自己电脑上的本地网站。现在请发主题码或主题包。</p>
+      <h3>换肤器会改 cc-haha 吗？</h3>
+      <p>不会。它不写 cc-haha 的安装文件夹，也不改设置和会话；下次用平时的图标打开，就是原版。主题包里只有颜色数值和图片，不能带脚本或样式代码。</p>
       <h3>这是 cc-haha 官方的吗？</h3>
       <p>不是。cc-haha-skin 是社区项目。</p>
     </section>

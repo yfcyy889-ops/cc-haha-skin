@@ -1,9 +1,17 @@
 /**
  * The cc-haha preview shared by the site and the studio: a 1200×760 drawing of
- * the cc-haha window (v0.7.1 layout) whose every colour is a --cc-* variable.
+ * the cc-haha window (v0.7.3 layout) whose every colour is a --cc-* variable.
  * It shows what a theme does to the variables cc-haha really has; it is not
  * cc-haha itself, and the site labels it as a mock wherever it appears.
+ *
+ * With a background picture it lets the picture through where, and as much as,
+ * the cc-haha-skin manager does on the real cc-haha: each region by its own
+ * amount, floored where there is text (see previewRegions and the engine's
+ * buildSkinCss), frosted glass behind the translucent parts, the picture a
+ * little softer while a conversation is open.
  */
+
+import { LANG, t, translatePage } from './i18n.js'
 
 export const W = 1200
 export const H = 760
@@ -37,7 +45,7 @@ const MARKUP = `<div class="cc-wall"></div>
   <div class="cc-tl"><i></i><i></i><i></i></div>
   <div class="cc-brand"><b>cc-<em>haha</em></b><svg><use href="#cc-i-bell"/></svg><svg><use href="#cc-i-repo"/></svg><svg><use href="#cc-i-left"/></svg></div>
   <nav class="cc-nav"><a><svg><use href="#cc-i-plus"/></svg>新建会话</a><a><svg><use href="#cc-i-clock"/></svg>定时任务</a><a><svg><use href="#cc-i-grid"/></svg>技能·连接器</a></nav>
-  <div class="cc-searchrow"><div class="cc-search"><svg><use href="#cc-i-search"/></svg>搜索…<kbd>⌘K</kbd></div><span class="cc-sq"><svg><use href="#cc-i-refresh"/></svg></span><span class="cc-sq"><svg><use href="#cc-i-list"/></svg></span></div>
+  <div class="cc-searchrow"><div class="cc-search"><svg><use href="#cc-i-search"/></svg>搜索聊天<kbd>⌘K</kbd></div></div>
   <div class="cc-label">项目</div>
   <div class="cc-proj"><svg><use href="#cc-i-folder"/></svg>cc-haha-skin</div>
   <ul class="cc-sess">
@@ -54,7 +62,7 @@ const MARKUP = `<div class="cc-wall"></div>
     <li><span>修复拖拽导入</span><time>3 天前</time></li>
     <li><span>hello</span><time>4 天前</time></li>
   </ul>
-  <div class="cc-settings"><svg><use href="#cc-i-sliders"/></svg>设置</div>
+  <div class="cc-settings"><svg><use href="#cc-i-sliders"/></svg>设置<span class="cc-ver">v0.7.3</span></div>
 </aside>
 <main class="cc-main">
   <div class="cc-tabs">
@@ -67,9 +75,10 @@ const MARKUP = `<div class="cc-wall"></div>
   <section class="cc-scene" data-scene="home">
     <div class="cc-home">
       <div class="cc-home-mark">cc-<em>haha</em></div>
-      <h2>新建会话</h2>
-      <p>开始一个新的编码会话。Claude 已准备好帮你构建、调试和设计你的项目。</p>
-      <div class="cc-comp"><div class="cc-ph">随便问点什么…</div><div class="cc-tool"><span class="cc-round"><svg><use href="#cc-i-plus"/></svg></span><span class="cc-pill"><i class="dot"></i>跳过<svg><use href="#cc-i-down"/></svg></span><span class="cc-pill"><svg><use href="#cc-i-repo"/></svg>cc-haha-skin<i class="sep"></i>main<svg><use href="#cc-i-down"/></svg></span><span class="sp"></span><span class="cc-model">sonnet · 最大</span><span class="cc-send"><svg><use href="#cc-i-up"/></svg></span></div></div>
+      <h2>今天想做点什么？</h2>
+      <p>Claude 可以读取项目、修改代码并运行命令。</p>
+      <div class="cc-comp"><div class="cc-ph">随便问点什么...</div><div class="cc-tool"><span class="cc-round"><svg><use href="#cc-i-plus"/></svg></span><span class="cc-pill"><i class="dot ok"></i>询问权限<svg><use href="#cc-i-down"/></svg></span><span class="cc-pill"><svg><use href="#cc-i-folder"/></svg>cc-haha-skin<svg><use href="#cc-i-down"/></svg></span><span class="sp"></span><span class="cc-model">sonnet · 最大</span><span class="cc-send"><svg><use href="#cc-i-up"/></svg></span></div></div>
+      <div class="cc-sugs"><span><svg><use href="#cc-i-search"/></svg>解释这个仓库的结构</span><span><svg><use href="#cc-i-help"/></svg>修复失败的测试</span><span><svg><use href="#cc-i-copy"/></svg>审查未提交的改动</span><span><svg><use href="#cc-i-branch"/></svg>写一个新功能</span></div>
     </div>
   </section>
 
@@ -123,6 +132,17 @@ const MARKUP = `<div class="cc-wall"></div>
 
 const HEAT = [0, 1, 0, 2, 3, 1, 0, 4, 2, 1, 3, 0, 2, 4, 3, 1, 0, 0, 2, 1, 3, 4, 2, 0, 1, 2]
 
+/** The window's text in the page's language, worked out once. */
+let markup = null
+function localMarkup(doc) {
+  if (markup) return markup
+  if (LANG !== 'en') return (markup = MARKUP)
+  const box = doc.createElement('div')
+  box.innerHTML = MARKUP
+  translatePage(box)
+  return (markup = box.innerHTML)
+}
+
 function ensureSprite(doc) {
   if (doc.querySelector('[data-cc-sprite]')) return
   doc.body.insertAdjacentHTML('afterbegin', SPRITE)
@@ -132,14 +152,14 @@ function ensureSprite(doc) {
  * Put a preview into `host` and return its root element. `mini` previews are
  * thumbnails: inert, no transitions, hidden from assistive technology.
  */
-export function mountPreview(host, { scene = 'chat', mini = false, label = 'cc-haha 界面示意' } = {}) {
+export function mountPreview(host, { scene = 'chat', mini = false, label = t('cc-haha 界面示意') } = {}) {
   ensureSprite(host.ownerDocument)
   const cc = host.ownerDocument.createElement('div')
   cc.className = 'cc' + (mini ? ' cc-mini' : '')
   cc.dataset.scene = scene
   if (mini) { cc.setAttribute('aria-hidden', 'true'); cc.inert = true }
   else { cc.setAttribute('role', 'img'); cc.setAttribute('aria-label', label) }
-  cc.innerHTML = MARKUP
+  cc.innerHTML = localMarkup(host.ownerDocument)
   const cells = cc.querySelector('.cc-heat .cells')
   for (let i = 0; i < 78; i++) {
     const c = host.ownerDocument.createElement('i')
@@ -166,20 +186,48 @@ export function wallGeom(img, fx, fy, zoom) {
 }
 
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ')
-const SOLID = { col: 1, amb: 1, side: 1, home: 1, comp: 1 }
+
+/** The least each region keeps over the picture; the same numbers as the engine's SKIN_FLOORS. */
+const FLOORS = { home: 0, amb: 0, col: 0.5, side: 0.4, comp: 0.6 }
+
+/**
+ * How opaque each region is for the engine's surfaceAlphas(), floored like the
+ * manager floors them — the same as the engine's skinRegions() (an engine test
+ * keeps the two in step; this file does not import the engine so thumbnails
+ * stay light).
+ */
+export function previewRegions(alphas) {
+  const f = (k, fallback) => {
+    const v = typeof alphas[k] === 'number' && Number.isFinite(alphas[k]) ? alphas[k] : fallback
+    return Math.min(1, Math.max(FLOORS[k], v))
+  }
+  const col = f('col', 0.86)
+  const home = f('home', col)
+  const scrim = typeof alphas.scrim === 'number' && Number.isFinite(alphas.scrim) ? Math.min(0.9, Math.max(heroScrim(home), alphas.scrim)) : heroScrim(home)
+  return { col, amb: f('amb', col), home, side: f('side', col), comp: f('comp', 1), scrim }
+}
+
+/** The new-session title's own backing, as the manager's stylesheet draws it (engine: heroBacking). */
+export function heroScrim(home) {
+  return Math.min(0.72, Math.max(0.3, 0.72 - home))
+}
 
 /**
  * Colour the preview. `tokens` is one finished variant (every token, no prefix).
- * `wall` is optional: { url, w, h, fx, fy, zoom, blur, alphas } where `alphas`
- * comes from the engine's surfaceAlphas() for the variant shown.
+ * `wall` is optional: { url, w, h, fx, fy, zoom, blur, alphas, glass?, workBlur? }
+ * where `alphas` comes from the engine's surfaceAlphas() for the variant shown.
  */
 export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens) } = {}) {
   const st = cc.style
   for (const k of order) st.setProperty('--cc-' + k, tokens[k])
   st.setProperty('--s0-rgb', rgbOf(tokens.s0)); st.setProperty('--bd-rgb', rgbOf(tokens.bd))
-  const a = wall ? wall.alphas : SOLID
-  for (const k of ['col', 'amb', 'side', 'home', 'comp']) st.setProperty('--' + k + '-a', a[k])
+  const a = wall ? previewRegions(wall.alphas) : { col: 1, amb: 1, home: 1, side: 1, comp: 1, scrim: 0 }
+  for (const k of ['col', 'amb', 'home', 'side', 'comp']) st.setProperty(`--${k}-a`, a[k])
+  st.setProperty('--scrim', wall ? a.scrim : 0)
+  st.setProperty('--glass', (wall ? (wall.glass ?? 16) : 0) + 'px')
+  st.setProperty('--wblur', (wall ? (wall.workBlur ?? 6) : 0) + 'px')
   st.setProperty('--r', radius); st.setProperty('--blur', (wall ? wall.blur : 0) + 'px')
+  cc.toggleAttribute('data-wall', Boolean(wall))
   const el = cc.querySelector('.cc-wall')
   if (wall) {
     if (el.dataset.url !== wall.url) { el.style.backgroundImage = `url("${wall.url}")`; el.dataset.url = wall.url }

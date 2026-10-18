@@ -29,6 +29,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
+  '.woff': 'font/woff', '.woff2': 'font/woff2',
   '.jpg': 'image/jpeg', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8',
 }
 

@@ -1,7 +1,8 @@
 import { clamp, hex, parseHex } from './color.ts'
-import { CUSTOM_THEME_FORMAT, isCustomThemeId, parseCustomThemeJson, parseCustomThemeVersion, sanitizeCustomThemeText, type CustomThemeBackgroundMime } from './contract.ts'
+import { CUSTOM_THEME_FORMAT, CUSTOM_THEME_MIN_SURFACE_ALPHA, isCustomThemeId, parseCustomThemeJson, parseCustomThemeVersion, sanitizeCustomThemeText, type CustomThemeBackgroundMime } from './contract.ts'
 import { generate, TOKEN_ORDER, type ThemeInputs, type ThemeTokens, type TokenOverrides, type Variant } from './generate.ts'
 import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
+import { SKIN_MAX_SCRIM, heroScrim } from './skin.ts'
 
 /**
  * A theme as the studio edits it — the few numbers it is generated from, the
@@ -47,7 +48,19 @@ export type BackgroundLayout = {
   blur: number
   /** Strength of the reading surface over the picture, per variant (0.5–1). */
   read: Record<Variant, number>
+  /** Frosted-glass blur behind translucent regions, px (default 16). */
+  glass?: number
+  /** Extra blur of the picture while a conversation is open, px (default 6). */
+  workBlur?: number
+  /**
+   * Regions raised above what the reading strength gives, per variant, where
+   * the picture needs it for the text on them to read well (set by the
+   * studio's readability fixes): the sidebar, and the new-session title's backing.
+   */
+  lift?: Partial<Record<Variant, RegionLift>>
 }
+
+export type RegionLift = { side?: number; scrim?: number }
 
 export type ThemeDesign = {
   mode: Variant
@@ -66,17 +79,50 @@ export type ThemeDesign = {
   remixOf: RemixRef | null
 }
 
-export type SurfaceAlphas = { col: number; amb: number; side: number; home: number; comp: number }
+export type SurfaceAlphas = { col: number; amb: number; side: number; home: number; comp: number; scrim: number }
 
 /**
- * Opacity of each surface over the picture for one reading-surface strength:
- * the margins open up as the reading column gets lighter; at full strength
- * everything is solid.
+ * Opacity of each region over the picture for one reading-surface strength.
+ * The reading column keeps the strength itself; the regions without running
+ * text open up much further, so the picture is really there — most of all on
+ * the new-session page. The manager floors each region again (SKIN_FLOORS).
  */
 export function surfaceAlphas(read: number): SurfaceAlphas {
-  const gap = clamp((1 - read) * 2.4, 0, 0.42)
-  const sideGap = clamp((1 - read) * 1.3, 0, 0.22)
-  return { col: read, amb: read - gap, side: read - sideGap, home: read - gap, comp: Math.max(read, 0.9) }
+  const r3 = (x: number) => Math.round(x * 1000) / 1000
+  const home = r3(clamp(read - 0.7, 0, 1))
+  return {
+    col: r3(read),
+    amb: r3(clamp(read - 0.52, 0, 1)),
+    side: r3(clamp(read - 0.26, 0.4, 1)),
+    home,
+    comp: r3(clamp(read - 0.04, 0.6, 1)),
+    scrim: r3(heroScrim(home)),
+  }
+}
+
+/** The opacities a layout ends up with for one variant: the reading strength's, raised where the layout lifts them. */
+export function layoutAlphas(bg: Pick<BackgroundLayout, 'read' | 'lift'>, variant: Variant): SurfaceAlphas {
+  const a = surfaceAlphas(bg.read[variant])
+  const lift = bg.lift?.[variant] ?? {}
+  const r3 = (x: number) => Math.round(x * 1000) / 1000
+  return {
+    ...a,
+    side: r3(Math.max(a.side, clamp(lift.side ?? 0, 0, 1))),
+    scrim: r3(Math.max(a.scrim, clamp(lift.scrim ?? 0, 0, SKIN_MAX_SCRIM))),
+  }
+}
+
+/**
+ * What cc-haha with the custom-theme patch actually paints for a set of surface
+ * opacities (checked against cc-haha v0.7.3): the whole main area — new-session
+ * page and conversations alike — at the reading-surface value, the sidebar and
+ * tab bar at the sidebar value, both floored like the patch floors them; the
+ * composer and popovers stay opaque. `amb`, `home` and `comp` stay in theme.json
+ * for when cc-haha offers regions; nothing reads them today.
+ */
+export function ccHahaSurfaces(a: Pick<SurfaceAlphas, 'col' | 'side'>): { main: number; sidebar: number } {
+  const floor = (v: number) => Math.min(1, Math.max(CUSTOM_THEME_MIN_SURFACE_ALPHA, v))
+  return { main: floor(a.col), sidebar: floor(a.side) }
 }
 
 export function designInputs(design: Pick<ThemeDesign, 'mode' | 'nh' | 'nc' | 'ah' | 'acc' | 'background'>): ThemeInputs {
@@ -112,7 +158,9 @@ export function buildThemeJson(design: ThemeDesign, backgroundFile: string | nul
           zoom: bg.zoom,
           blur: bg.blur,
           readingSurface: { ...bg.read },
-          surfaceAlpha: { light: round3(surfaceAlphas(bg.read.light)), dark: round3(surfaceAlphas(bg.read.dark)) },
+          surfaceAlpha: { light: round3(layoutAlphas(bg, 'light')), dark: round3(layoutAlphas(bg, 'dark')) },
+          ...(bg.glass !== undefined ? { glass: bg.glass } : {}),
+          ...(bg.workBlur !== undefined ? { workBlur: bg.workBlur } : {}),
         }
       : null,
   }
@@ -125,6 +173,18 @@ export type PackOptions = {
   createdWith?: string
   /** Defaults to `hs-` and the first 12 hex digits of theme.json's SHA-256. */
   id?: string
+  /**
+   * Language of the words written for people: README.txt and a few manifest
+   * fields. theme.json never changes with it, so neither does the pack's id.
+   */
+  lang?: 'zh' | 'en'
+}
+
+const LICENSE_LABELS_EN: Record<LicenseId, string> = {
+  cc0: 'CC0 1.0 (free to use, remix and share)',
+  remix: 'Remixes allowed, with credit',
+  personal: 'Personal use only',
+  reserved: 'All rights reserved',
 }
 
 /** Every file of a theme pack, ready for `writeZip`: manifest.json, theme.json, the picture and README.txt. */
@@ -135,7 +195,9 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
   const content: PackFile[] = [{ path: 'theme.json', data: theme }]
   if (bgName && picture) content.push({ path: bgName, data: picture.data })
   const id = options.id && isCustomThemeId(options.id) ? options.id : 'hs-' + (await sha256Hex(theme)).slice(0, 12)
-  const name = sanitizeCustomThemeText(design.name, 60) ?? '未命名主题'
+  const en = options.lang === 'en'
+  const name = sanitizeCustomThemeText(design.name, 60) ?? (en ? 'Untitled theme' : '未命名主题')
+  const licenseLabel = en ? LICENSE_LABELS_EN[design.license] : LICENSES[design.license].label
   const manifest = {
     format: 'cc-haha-skin-theme',
     formatVersion: 1,
@@ -143,23 +205,33 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
     version: parseCustomThemeVersion(design.version),
     name,
     author: sanitizeCustomThemeText(design.author, 60),
-    license: { id: design.license, label: LICENSES[design.license].label },
+    license: { id: design.license, label: licenseLabel },
     remixOf: design.remixOf,
-    createdWith: options.createdWith ?? 'cc-haha-skin 主题工坊',
+    createdWith: options.createdWith ?? (en ? 'cc-haha-skin theme studio' : 'cc-haha-skin 主题工坊'),
     createdAt: options.createdAt,
     variants: ['light', 'dark'],
     defaultVariant: design.mode,
-    requires: { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha 原生自定义主题支持（提议中）' },
+    requires: en
+      ? { colors: 'the 61 colour variables of cc-haha 0.7 and later', background: 'the cc-haha-skin manager, or native custom-theme support in cc-haha (proposed)' }
+      : { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）' },
     files: await describeFiles(content),
   }
-  const readme = [
+  const readme = en ? [
+    `"${name}" — a cc-haha-skin theme pack (format v1)`, '',
+    'theme.json      cc-haha colour variables for light and dark, and the background settings',
+    'manifest.json   name, author, licence and the SHA-256 of every file',
+    bgName ? `${bgName.padEnd(16)}background picture (camera data removed)` : '(this theme has no background picture)', '',
+    `Licence: ${licenseLabel}`, '',
+    'To use it: open cc-haha with the cc-haha-skin manager, then Themes → Import a theme pack….',
+    'To keep editing, open it in the cc-haha-skin theme studio: Export → Open a theme pack.',
+  ].join('\n') : [
     `「${name}」—— cc-haha-skin 主题包（格式 v1）`, '',
     'theme.json      浅色、深色两版 cc-haha 颜色变量，以及背景设置',
     'manifest.json   名称、作者、许可和每个文件的 SHA-256',
     bgName ? `${bgName.padEnd(16)}背景图（已去除拍摄信息）` : '（这个主题没有背景图）', '',
     `许可：${LICENSES[design.license].label}`, '',
+    '使用：用 cc-haha-skin 换肤器打开 cc-haha，在「主题」面板里选「导入主题包…」。',
     '在 cc-haha-skin 主题工坊里选「导出 → 打开主题包」可以继续修改。',
-    '装进 cc-haha 需要 cc-haha 原生支持自定义主题（提议中）。',
   ].join('\n')
   return [{ path: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2)) }, ...content, { path: 'README.txt', data: enc.encode(readme) }]
 }
@@ -168,10 +240,15 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
 
 export class ThemeFileError extends Error {
   readonly code: 'no-theme-json' | 'bad-json' | 'not-a-theme'
-  constructor(code: ThemeFileError['code'], message: string) {
-    super(message)
+  /** The message with {placeholders} left in, and their values, for pages that show it in another language. */
+  readonly template: string
+  readonly params: Record<string, string>
+  constructor(code: ThemeFileError['code'], template: string, params: Record<string, string> = {}) {
+    super(template.replace(/\{(\w+)\}/g, (m, k) => params[k] ?? m))
     this.name = 'ThemeFileError'
     this.code = code
+    this.template = template
+    this.params = params
   }
 }
 
@@ -198,7 +275,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 function parseJson(bytes: Uint8Array, file: string): unknown {
   try { return JSON.parse(new TextDecoder().decode(bytes)) }
-  catch { throw new ThemeFileError('bad-json', `${file} 里的 JSON 格式有误。`) }
+  catch { throw new ThemeFileError('bad-json', '{file} 里的 JSON 格式有误。', { file }) }
 }
 
 function remixRef(raw: unknown): RemixRef | null {
@@ -237,7 +314,7 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
 
   const theme = parseJson(themeBytes, 'theme.json')
   const parsed = parseCustomThemeJson(theme)
-  if (!parsed.ok) throw new ThemeFileError('not-a-theme', `theme.json 读不懂：${parsed.reason}`)
+  if (!parsed.ok) throw new ThemeFileError('not-a-theme', 'theme.json 读不懂：{reason}', { reason: parsed.reason })
   const t = theme as Record<string, unknown>
   const inputs = isRecord(t.inputs) ? t.inputs : {}
   const shape = isRecord(t.shape) ? t.shape : {}
@@ -261,6 +338,20 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
       ? { light: num(rs, 0.5, 1, 0.86), dark: num(rs, 0.5, 1, 0.86) }
       : { light: num(isRecord(rs) ? rs.light : null, 0.5, 1, 0.86), dark: num(isRecord(rs) ? rs.dark : null, 0.5, 1, 0.86) }
     background = { fx: parsed.background.focusX, fy: parsed.background.focusY, zoom: num(bg.zoom, 1, 2.5, 1), blur: parsed.background.blur, read }
+    if (typeof bg.glass === 'number') background.glass = num(bg.glass, 0, 32, 16)
+    if (typeof bg.workBlur === 'number') background.workBlur = num(bg.workBlur, 0, 24, 6)
+    // Regions stored higher than the reading strength gives were lifted for readability: keep them.
+    const stored = isRecord(bg.surfaceAlpha) ? bg.surfaceAlpha : {}
+    const lift: Partial<Record<Variant, RegionLift>> = {}
+    for (const v of ['light', 'dark'] as const) {
+      const s = isRecord(stored[v]) ? stored[v] : {}
+      const base = surfaceAlphas(read[v])
+      const l: RegionLift = {}
+      if (typeof s.side === 'number' && s.side > base.side + 0.0005) l.side = num(s.side, 0, 1, base.side)
+      if (typeof s.scrim === 'number' && s.scrim > base.scrim + 0.0005) l.scrim = num(s.scrim, 0, SKIN_MAX_SCRIM, base.scrim)
+      if (Object.keys(l).length) lift[v] = l
+    }
+    if (Object.keys(lift).length) background.lift = lift
     picture = { file: parsed.background.file, data: files.get(parsed.background.file)!, mimeType: parsed.background.mimeType }
   }
 

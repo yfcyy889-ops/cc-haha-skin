@@ -1,0 +1,97 @@
+// Rewrite theme.json and manifest.json of the official themes after their
+// pictures or the engine's look settings change, keeping each theme's name,
+// id, licence, inputs and hand-picked colours.
+//
+//   node scripts/refresh-official-themes.mjs          # all of themes/*
+//   node scripts/refresh-official-themes.mjs --check  # only report what would change
+//
+// The pictures come from scripts/art/paint.py. Run `npm test` afterwards:
+// packages/engine/test/official-themes.test.ts checks every readability rule.
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts')).href)
+
+/**
+ * How each official theme sits over its picture. `lift` raises the sidebar
+ * and the new-session title's backing where the picture needs it: the values
+ * the studio's readability fixes arrive at for these pictures, with a little margin (the browser
+ * check in scripts/check-site.mjs opens every official theme in the studio and
+ * fails if any readability check does).
+ */
+export const LOOK = {
+  dawn: { read: { light: 0.9, dark: 0.88 }, lift: { dark: { side: 0.78, scrim: 0.86 } }, glass: 18, workBlur: 8, blur: 0 },
+  harbor: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 } }, glass: 18, workBlur: 8, blur: 0 },
+  ink: { read: { light: 0.9, dark: 0.88 }, lift: { dark: { side: 0.8, scrim: 0.84 } }, glass: 14, workBlur: 6, blur: 0 },
+  moss: { read: { light: 0.88, dark: 0.84 }, lift: { light: { side: 0.74, scrim: 0.58 }, dark: { side: 0.7, scrim: 0.78 } }, glass: 18, workBlur: 8, blur: 0 },
+  aurora: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 }, dark: { scrim: 0.68 } }, glass: 18, workBlur: 8, blur: 0 },
+  stardust: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 }, dark: { scrim: 0.7 } }, glass: 18, workBlur: 8, blur: 0 },
+  sunset: { read: { light: 0.9, dark: 0.88 }, lift: { light: { side: 0.74, scrim: 0.56 }, dark: { side: 0.74, scrim: 0.82 } }, glass: 18, workBlur: 8, blur: 0 },
+}
+
+/** Official themes added after the first five: created from these when their folder has no theme.json yet. */
+export const NEW = {
+  stardust: { name: '星河', mode: 'dark', nh: 285, nc: 0.012, ah: 52, acc: 0.09 },
+  sunset: { name: '落日', mode: 'light', nh: 300, nc: 0.01, ah: 40, acc: 0.11 },
+}
+
+/** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
+export const VERSION = '1.1.0'
+
+const json = v => JSON.stringify(v, null, 2) + '\n'
+
+/** theme.json, manifest.json and LICENSE.txt for a new official theme whose picture is already painted. */
+export async function create(dir, id, spec) {
+  const design = {
+    mode: spec.mode, nh: spec.nh, nc: spec.nc, ah: spec.ah, acc: spec.acc, radius: 1, overrides: { light: {}, dark: {} },
+    background: { fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.9, dark: 0.8 } },
+    name: spec.name, author: 'cc-haha-skin', license: 'cc0', version: VERSION, remixOf: null,
+  }
+  const files = await E.buildThemePack(design, { data: new Uint8Array(readFileSync(join(dir, 'background.webp'))), ext: 'webp' }, { createdAt: '2026-10-16T00:00:00Z', id })
+  for (const f of files) if (f.path === 'theme.json' || f.path === 'manifest.json') writeFileSync(join(dir, f.path), f.path === 'manifest.json' ? json(JSON.parse(new TextDecoder().decode(f.data))) : new TextDecoder().decode(f.data))
+  writeFileSync(join(dir, 'LICENSE.txt'), `「${spec.name}」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`)
+}
+
+export async function refresh(dir, look) {
+  const files = new Map()
+  for (const n of readdirSync(dir)) if (statSync(join(dir, n)).isFile() && n !== 'LICENSE.txt') files.set(n, new Uint8Array(readFileSync(join(dir, n))))
+  const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')))
+  // The manifest's checksums describe the old files; read the theme without them.
+  const { design } = await E.readThemePack(new Map([...files].filter(([n]) => n !== 'manifest.json')))
+  if (look && design.background) Object.assign(design.background, look)
+  const bgName = design.background ? 'background.webp' : null
+  const themeBytes = new TextEncoder().encode(JSON.stringify(E.buildThemeJson(design, bgName), null, 2))
+  const content = [{ path: 'theme.json', data: themeBytes }]
+  if (bgName) content.push({ path: bgName, data: files.get(bgName) })
+  const next = {
+    ...manifest,
+    version: VERSION,
+    requires: { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）' },
+    files: await E.describeFiles(content),
+  }
+  return { theme: new TextDecoder().decode(themeBytes), manifest: json(next) }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const check = process.argv.includes('--check')
+  let changed = 0
+  for (const name of readdirSync(join(root, 'themes')).sort()) {
+    const dir = join(root, 'themes', name)
+    if (!statSync(dir).isDirectory()) continue
+    if (!existsSync(join(dir, 'theme.json')) && NEW[name] && !check) {
+      await create(dir, `official-${name}`, NEW[name])
+      console.log(`${name}: created`)
+    }
+    const out = await refresh(dir, LOOK[name])
+    const same = readFileSync(join(dir, 'theme.json'), 'utf8') === out.theme && readFileSync(join(dir, 'manifest.json'), 'utf8') === out.manifest
+    if (!same) changed++
+    if (!check && !same) {
+      writeFileSync(join(dir, 'theme.json'), out.theme)
+      writeFileSync(join(dir, 'manifest.json'), out.manifest)
+    }
+    console.log(`${name}: ${same ? 'up to date' : check ? 'would change' : 'updated'}`)
+  }
+  if (check && changed) process.exitCode = 1
+}

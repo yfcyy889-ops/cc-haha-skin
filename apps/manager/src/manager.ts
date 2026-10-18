@@ -1,0 +1,346 @@
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { CC_HAHA_PARTS, SKIN_VERIFIED_VERSIONS, isCustomThemeId } from '../../../packages/engine/src/index.ts'
+import { CdpPipe, type CdpEvent } from './cdp.ts'
+import { Library, type ThemeEntry } from './library.ts'
+
+/**
+ * Starts cc-haha with the DevTools protocol on a pipe, and dresses every
+ * window it opens in the chosen theme. Lives exactly as long as cc-haha:
+ * when cc-haha quits, this returns; when this process ends, the pipe closes
+ * and cc-haha quits with it.
+ */
+
+export const WORLD = 'cc-haha-skin'
+const BINDING = '__ccHahaSkinSend'
+const here = dirname(fileURLToPath(import.meta.url))
+const RENDERER = readFileSync(join(here, 'renderer.js'), 'utf8')
+
+export type ManagerOptions = {
+  /** cc-haha's executable. */
+  app: string
+  /** Extra arguments for cc-haha (from the shortcut, e.g. a folder to open). */
+  args?: string[]
+  env?: NodeJS.ProcessEnv
+  library: Library
+  log: (line: string) => void
+  /** Open the themes folder in the system file manager. */
+  openFolder: (path: string) => void
+  /** Log every protocol message (long). */
+  trace?: boolean
+  /** How long to wait for cc-haha's first window before giving up, ms. */
+  startTimeoutMs?: number
+  spawnImpl?: typeof spawn
+}
+
+export type ManagerResult =
+  | { status: 'closed'; code: number | null }
+  | { status: 'already-running' }
+  | { status: 'no-pipe' }
+  | { status: 'failed'; message: string }
+
+/** "claude-code-desktop/0.7.3" (or the product name) in the user agent. */
+export function versionFromUserAgent(ua: string): string | null {
+  const m = /\s(?:claude-code-desktop|Claude[ -]Code[ -]Haha)\/(\d+\.\d+\.\d+)\b/i.exec(ua) ?? /\s[\w.-]+\/(\d+\.\d+\.\d+)\s+Chrome\//.exec(ua)
+  return m ? m[1] : null
+}
+
+/** The script registered in every new document of cc-haha's windows, with the theme's stylesheet already inside. */
+export function rendererSource(initial: { id: string; css: string; hero?: string; picture: { sha256: string; mimeType: string } | null } | null): string {
+  // JSON is valid JavaScript; </script> cannot matter here (not HTML), but U+2028/9 are escaped for older engines.
+  const json = JSON.stringify(initial).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+  return RENDERER.replace('/*INITIAL*/ null', json)
+}
+
+/* ── Messages from the page ───────────────────────────────────────── */
+
+export type PageMessage =
+  | { t: 'hello'; lang: 'zh' | 'en' }
+  | { t: 'list' }
+  | { t: 'use'; id: string | null }
+  | { t: 'remove'; id: string }
+  | { t: 'picture'; sha256: string }
+  | { t: 'import'; data: string }
+  | { t: 'open'; what: 'folder' }
+
+const MAX_IMPORT_BASE64 = Math.ceil((32 * 1024 * 1024) / 3) * 4
+
+/** Each message is checked field by field; anything else is dropped. */
+export function parsePageMessage(payload: unknown): PageMessage | null {
+  if (typeof payload !== 'string' || payload.length > MAX_IMPORT_BASE64 + 200) return null
+  let m: Record<string, unknown>
+  try { m = JSON.parse(payload) } catch { return null }
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null
+  switch (m.t) {
+    case 'hello': return { t: 'hello', lang: m.lang === 'en' ? 'en' : 'zh' }
+    case 'list': return { t: 'list' }
+    case 'use':
+      if (m.id === null) return { t: 'use', id: null }
+      return isCustomThemeId(m.id) ? { t: 'use', id: m.id } : null
+    case 'remove': return isCustomThemeId(m.id) ? { t: 'remove', id: m.id } : null
+    case 'picture': return typeof m.sha256 === 'string' && /^[0-9a-f]{64}$/.test(m.sha256) ? { t: 'picture', sha256: m.sha256 } : null
+    case 'import':
+      return typeof m.data === 'string' && m.data.length <= MAX_IMPORT_BASE64 && /^[A-Za-z0-9+/]*={0,2}$/.test(m.data) ? { t: 'import', data: m.data } : null
+    case 'open': return m.what === 'folder' ? { t: 'open', what: 'folder' } : null
+    default: return null
+  }
+}
+
+/* ── The manager ──────────────────────────────────────────────────── */
+
+type Page = { sessionId: string; scriptId: string | null; contextId: number | null }
+
+export class Manager {
+  #o: ManagerOptions
+  #cdp: CdpPipe | null = null
+  #pages = new Map<string, Page>()
+  #version: string | null = null
+  #currentId: string | null = null
+
+  constructor(options: ManagerOptions) {
+    this.#o = options
+  }
+
+  get version() { return this.#version }
+  get currentId() { return this.#currentId }
+  /** The protocol connection and the windows' sessions — for tests and diagnosis. */
+  get connection() { return { cdp: this.#cdp, sessions: [...this.#pages.keys()] } }
+
+  /** Run cc-haha until it quits. */
+  async run(): Promise<ManagerResult> {
+    const o = this.#o
+    const env = { ...(o.env ?? process.env) }
+    // This process may itself be running on cc-haha's runtime; cc-haha must start as the app.
+    delete env.ELECTRON_RUN_AS_NODE
+    delete env.NODE_OPTIONS
+    const child = (o.spawnImpl ?? spawn)(o.app, ['--remote-debugging-pipe', ...(o.args ?? [])], {
+      env,
+      stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
+      windowsHide: false,
+    })
+    const exited = new Promise<number | null>(resolve => {
+      child.once('exit', code => resolve(code))
+      child.once('error', err => { o.log(`could not start cc-haha: ${err.message}`); resolve(-1) })
+    })
+    const out = child.stdio[3] as NodeJS.WritableStream | null
+    const input = child.stdio[4] as NodeJS.ReadableStream | null
+    if (!out || !input) return { status: 'failed', message: 'no pipe to cc-haha' }
+    const cdp = new CdpPipe(out as never, input as never)
+    if (o.trace) cdp.trace = (dir, text) => o.log(`${dir} ${text.length > 400 ? text.slice(0, 400) + '…' : text}`)
+    this.#cdp = cdp
+    cdp.on(e => { void this.#onEvent(e) })
+
+    this.#currentId = o.library.current()
+
+    // The first call tells whether this cc-haha speaks the protocol on the pipe at all.
+    const hello = await Promise.race([
+      cdp.send<{ userAgent: string }>('Browser.getVersion').then(v => ({ ok: true as const, v }), e => ({ ok: false as const, e })),
+      exited.then(code => ({ ok: false as const, exited: code })),
+      new Promise<{ ok: false; timeout: true }>(r => setTimeout(() => r({ ok: false, timeout: true }), o.startTimeoutMs ?? 20_000)),
+    ])
+    if (!hello.ok) {
+      if ('exited' in hello) {
+        // Quit at once without a window: another cc-haha holds the single-instance lock.
+        o.log(`cc-haha exited at once (code ${hello.exited}); it is probably already running`)
+        return { status: 'already-running' }
+      }
+      o.log('cc-haha did not answer on the debugging pipe')
+      cdp.close()
+      try { child.kill() } catch { /* gone */ }
+      return { status: 'no-pipe' }
+    }
+    this.#version = versionFromUserAgent(hello.v.userAgent)
+    o.log(`cc-haha ${this.#version ?? '(version unknown)'}: ${hello.v.userAgent}`)
+
+    await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true })
+    // Windows that existed before auto-attach was on.
+    const { targetInfos } = await cdp.send<{ targetInfos: Array<{ targetId: string; type: string; attached: boolean }> }>('Target.getTargets')
+    for (const t of targetInfos) {
+      if (t.type === 'page' && !t.attached) {
+        const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: t.targetId, flatten: true })
+        await this.#setupPage(sessionId, false)
+      }
+    }
+
+    const code = await exited
+    cdp.close()
+    o.log(`cc-haha closed (code ${code})`)
+    return { status: 'closed', code }
+  }
+
+  /** Ask cc-haha to quit (closing the pipe does that). */
+  stop() {
+    this.#cdp?.close()
+  }
+
+  async #onEvent(e: CdpEvent) {
+    const cdp = this.#cdp!
+    try {
+      if (e.method === 'Target.attachedToTarget') {
+        const p = e.params as { sessionId: string; targetInfo: { type: string; url: string }; waitingForDebugger: boolean }
+        if (p.targetInfo.type === 'page') await this.#setupPage(p.sessionId, p.waitingForDebugger)
+        else if (p.waitingForDebugger) await cdp.send('Runtime.runIfWaitingForDebugger', {}, p.sessionId).catch(() => {})
+      } else if (e.method === 'Target.detachedFromTarget') {
+        this.#pages.delete(String((e.params as { sessionId: string }).sessionId))
+      } else if (e.method === 'Runtime.bindingCalled' && e.sessionId) {
+        const p = e.params as { name: string; payload: string; executionContextId: number }
+        if (p.name !== BINDING) return
+        const page = this.#pages.get(e.sessionId)
+        if (!page) return
+        page.contextId = p.executionContextId
+        const msg = parsePageMessage(p.payload)
+        if (msg) await this.#handle(page, msg)
+        else this.#o.log('dropped a malformed message from the page')
+      } else if (e.method === 'Runtime.executionContextsCleared' && e.sessionId) {
+        const page = this.#pages.get(e.sessionId)
+        if (page) page.contextId = null
+      }
+    } catch (error) {
+      this.#o.log(`event ${e.method} failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * A window paused at its start (auto-attach waits for us) answers nothing
+   * until it is told to run, so every set-up command is sent first and the
+   * answers are collected after the "run" — the commands still take effect
+   * before the page's first script.
+   */
+  async #setupPage(sessionId: string, waiting: boolean) {
+    const cdp = this.#cdp!
+    const page: Page = { sessionId, scriptId: null, contextId: null }
+    this.#pages.set(sessionId, page)
+    const initial = await this.#initial()
+    const steps: Array<Promise<unknown>> = [
+      cdp.send('Runtime.addBinding', { name: BINDING, executionContextName: WORLD }, sessionId),
+      cdp.send('Runtime.enable', {}, sessionId),
+      cdp.send('Page.enable', {}, sessionId),
+      this.#register(page, initial).then(id => { page.scriptId = id }),
+    ]
+    if (waiting) steps.push(cdp.send('Runtime.runIfWaitingForDebugger', {}, sessionId))
+    const results = await Promise.allSettled(steps)
+    for (const r of results) {
+      if (r.status === 'rejected') this.#o.log(`could not prepare a window: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`)
+    }
+  }
+
+  /**
+   * (Re-)register the script for the window's next documents. Only the first
+   * registration also runs it in the document already there; after that a
+   * live document is updated by message, never by running the script twice.
+   */
+  async #register(page: Page, initial: Parameters<typeof rendererSource>[0]): Promise<string> {
+    const cdp = this.#cdp!
+    const first = page.scriptId === null
+    if (!first) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: page.scriptId }, page.sessionId).catch(() => {})
+    const { identifier } = await cdp.send<{ identifier: string }>('Page.addScriptToEvaluateOnNewDocument', {
+      source: rendererSource(initial), worldName: WORLD, runImmediately: first,
+    }, page.sessionId)
+    return identifier
+  }
+
+  async #initial() {
+    if (!this.#currentId) return null
+    const t = await this.#o.library.get(this.#currentId)
+    if (!t) { this.#currentId = null; return null }
+    return Library.payload(t, CC_HAHA_PARTS)
+  }
+
+  async #reply(page: Page, msg: Record<string, unknown>) {
+    if (page.contextId === null) return
+    try {
+      await this.#cdp!.send('Runtime.evaluate', {
+        expression: `globalThis.__ccHahaSkin && globalThis.__ccHahaSkin.receive(${JSON.stringify(msg)})`,
+        contextId: page.contextId,
+      }, page.sessionId)
+    } catch (error) {
+      // The document went away (a reload, a navigation); its successor says hello again.
+      if (error instanceof Error && /context/i.test(error.message)) return
+      throw error
+    }
+  }
+
+  async #broadcast(msg: Record<string, unknown>) {
+    for (const page of this.#pages.values()) await this.#reply(page, msg).catch(() => {})
+  }
+
+  async #libraryMessage() {
+    const lib = this.#o.library
+    const themes = await lib.list()
+    const view = await Promise.all(themes.map(async (e: ThemeEntry) => {
+      const t = await lib.get(e.id)
+      return {
+        id: e.id, name: e.name, nameEn: e.nameEn, author: e.author, license: e.license.short, version: e.version, source: e.source,
+        defaultVariant: e.defaultVariant, swatches: e.swatches, hasPicture: e.hasPicture, pictureSha: t?.picture?.sha256 ?? null,
+      }
+    }))
+    return {
+      t: 'library', themes: view, current: this.#currentId, version: this.#version,
+      verified: this.#version ? SKIN_VERIFIED_VERSIONS.includes(this.#version) : false,
+    }
+  }
+
+  async #use(id: string | null) {
+    const lib = this.#o.library
+    if (id && !(await lib.get(id))) return
+    this.#currentId = id
+    lib.setCurrent(id)
+    const initial = await this.#initial()
+    for (const page of this.#pages.values()) page.scriptId = await this.#register(page, initial).catch(() => page.scriptId)
+    await this.#broadcast({ t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
+    this.#o.log(`now wearing ${id ?? 'nothing (original cc-haha)'}`)
+  }
+
+  async #handle(page: Page, msg: PageMessage) {
+    const lib = this.#o.library
+    switch (msg.t) {
+      case 'hello': {
+        const initial = await this.#initial()
+        await this.#reply(page, { t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
+        return
+      }
+      case 'list':
+        await this.#reply(page, await this.#libraryMessage())
+        return
+      case 'use':
+        await this.#use(msg.id)
+        await this.#broadcast(await this.#libraryMessage())
+        return
+      case 'remove': {
+        const t = await lib.get(msg.id)
+        const ok = await lib.remove(msg.id)
+        if (ok && this.#currentId === msg.id) await this.#use(null)
+        await this.#reply(page, { t: 'result', op: 'remove', ok, name: t?.entry.name ?? msg.id })
+        await this.#broadcast(await this.#libraryMessage())
+        return
+      }
+      case 'picture': {
+        for (const e of await lib.list()) {
+          const t = await lib.get(e.id)
+          if (t?.picture?.sha256 === msg.sha256) {
+            await this.#reply(page, { t: 'picture', sha256: msg.sha256, mimeType: t.picture.mimeType, data: Buffer.from(t.picture.data).toString('base64') })
+            return
+          }
+        }
+        return
+      }
+      case 'import': {
+        const result = await lib.import(new Uint8Array(Buffer.from(msg.data, 'base64')))
+        if (result.ok) {
+          await this.#reply(page, { t: 'result', op: 'import', ok: true, name: result.entry.name, replaced: result.replaced })
+          await this.#use(result.entry.id)
+        } else {
+          this.#o.log(`import refused: ${result.code} ${result.message}`)
+          await this.#reply(page, { t: 'result', op: 'import', ok: false, code: result.code })
+        }
+        await this.#broadcast(await this.#libraryMessage())
+        return
+      }
+      case 'open':
+        this.#o.openFolder(lib.themesDir)
+        return
+    }
+  }
+}

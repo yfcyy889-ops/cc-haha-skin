@@ -2,6 +2,7 @@
 import * as E from '../../engine/index.js';
 import { mountPreview, paintPreview, setScene, wallGeom, W, H, PAD } from '../../shared/preview.js';
 import * as D from '../../shared/drafts.js';
+import { LANG, langSwitch, t, translatePage } from '../../shared/i18n.js';
 import { HSArt } from './art.js';
 
 /* The studio's view of the engine (packages/engine), under the names the page uses. */
@@ -17,23 +18,28 @@ const PACK_MESSAGES = {
   'unsafe-archive': '主题包里有不安全或过大的文件，已拒绝导入。',
   'checksum-mismatch': '主题包里的文件和清单对不上，可能被改动过。',
 };
-const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof E.ThemeFileError ? e.message : null);
+const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES[e.code]) : e instanceof E.ThemeFileError ? t(e.template || e.message, e.params) : null);
 
 (() => {
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
+  translatePage();
+  $('#langSwitch')?.insertAdjacentHTML('afterbegin', langSwitch('navlink'));
   const K = 8;
   const REGIONS = { side: { x0: 0, x1: 27, y0: 5, y1: 95 }, tabs: { x0: 27, x1: 100, y0: 1, y1: 5 }, chat: { x0: 43, x1: 133, y0: 7, y1: 80 }, home: { x0: 56, x1: 119, y0: 31, y1: 52 } };
-  const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, l.label]));
+  const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, t(l.label)]));
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
   const TEMPLATES = [
-    { id: 'dawn', label: '晨山' }, { id: 'harbor', label: '夜港' }, { id: 'ink', label: '纸本' },
-    { id: 'moss', label: '苔原' }, { id: 'aurora', label: '极光' },
-    { id: 'plain', label: '纯色', plain: { mode: 'light', nh: 200, nc: 0.012, ah: 196, acc: 0.095 } },
+    { id: 'dawn', label: t('晨山') }, { id: 'harbor', label: t('夜港') }, { id: 'ink', label: t('纸本') },
+    { id: 'moss', label: t('苔原') }, { id: 'aurora', label: t('极光') }, { id: 'stardust', label: t('星河') }, { id: 'sunset', label: t('落日') },
+    { id: 'plain', label: t('纯色'), plain: { mode: 'light', nh: 200, nc: 0.012, ah: 196, acc: 0.095 } },
   ];
+  const TEMPLATE_IDS = new Set(TEMPLATES.filter(x => !x.plain).map(x => x.id));
+  /** The official themes' own pictures (scripts/art/paint.py), loaded once at start; see preloadTemplates. */
+  const TPL_PICS = new Map();
   const DEFAULT_STATE = {
     tpl: 'dawn', img: null, useImage: true, mode: 'light', nh: 80, nc: 0.01, ah: 38, acc: 0.12, cand: 'soft',
-    read: { light: 0.86, dark: 0.86 }, blur: 6, radius: 1, fx: 0.5, fy: 0.5, zoom: 1, ov: { light: {}, dark: {} },
+    read: { light: 0.86, dark: 0.86 }, lift: { light: {}, dark: {} }, blur: 6, radius: 1, fx: 0.5, fy: 0.5, zoom: 1, ov: { light: {}, dark: {} },
     name: '', nameEdited: false, author: '', license: 'remix', remixOf: null, version: '1.0.0',
   };
 
@@ -44,7 +50,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   const hist = { stack: [], i: -1 };
   let sample = { key: null };
   let tokCache = { key: null };
-  const cc = mountPreview($('#stageInner'), { scene: view.scene, label: '预览：套上当前主题的 cc-haha 界面示意图' });
+  const cc = mountPreview($('#stageInner'), { scene: view.scene, label: t('预览：套上当前主题的 cc-haha 界面示意图') });
   cc.id = 'cc';
   let dbOk = false;
   let draft = { id: null, createdAt: null };   // the draft being edited
@@ -53,8 +59,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   const enc = new TextEncoder();
   const fmt = (x, d = 2) => Number(x).toFixed(d);
   function toast(msg) {
-    const t = $('#toast'); t.textContent = msg; t.hidden = false;
-    clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3600);
+    const el = $('#toast'); el.textContent = msg; el.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3600);
   }
   function currentImg() { return S.useImage && S.img ? IMGS.get(S.img) || null : null; }
   function inputs() { return { mode: S.mode, nh: S.nh, nc: S.nc, ah: S.ah, acc: S.acc, boost: currentImg() ? 1 : 0 }; }
@@ -63,7 +69,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     if (tokCache.key !== key) tokCache = { key, light: HS.generate(inputs(), 'light', S.ov.light), dark: HS.generate(inputs(), 'dark', S.ov.dark) };
     return tokCache;
   }
-  const alphas = read => E.surfaceAlphas(read);
+  /** Opacities of the regions for one variant: the reading strength's, raised where the readability fixes lifted them. */
+  const alphas = (v, read = S.read[v], lift = S.lift[v]) => E.layoutAlphas({ read: { [v]: read }, lift: { [v]: lift || {} } }, v);
   function encodeCanvas(c, q = 0.86) {
     let u = c.toDataURL('image/webp', q);
     if (!u.startsWith('data:image/webp')) u = c.toDataURL('image/jpeg', 0.9);
@@ -86,14 +93,31 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   }
   const sha256 = u8 => E.sha256Hex(u8);
   function loadEl(url) {
-    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('图片加载失败')); i.src = url; });
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(t('图片加载失败'))); i.src = url; });
   }
 
   /* ── images ──────────────────────────────────────────── */
+  /** Load the official pictures the templates start from. Where one cannot load (offline, a bare checkout), a drawn stand-in is used. */
+  async function preloadTemplates() {
+    await Promise.all([...TEMPLATE_IDS].map(async id => {
+      try {
+        const res = await fetch(`../media/official-${id}/background.webp`);
+        if (!res.ok) return;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const el = await loadEl(URL.createObjectURL(new Blob([bytes], { type: 'image/webp' })));
+        TPL_PICS.set(id, { el, bytes });
+      } catch { /* the drawn stand-in will do */ }
+    }));
+  }
   function templateCanvas(id) {
     if (TPL_CANVAS.has(id)) return TPL_CANVAS.get(id);
-    const c = document.createElement('canvas'); c.width = 1600; c.height = 1000;
-    HSArt.draw[id](c.getContext('2d'), c.width, c.height);
+    const pic = TPL_PICS.get(id);
+    const c = document.createElement('canvas');
+    c.width = pic ? pic.el.naturalWidth : 1600; c.height = pic ? pic.el.naturalHeight : 1000;
+    const x = c.getContext('2d');
+    if (pic) x.drawImage(pic.el, 0, 0);
+    else if (HSArt.draw[id]) HSArt.draw[id](x, c.width, c.height);
+    else { const g = x.createLinearGradient(0, 0, 0, c.height); g.addColorStop(0, '#2b3a6b'); g.addColorStop(1, '#f2b38a'); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height); }
     TPL_CANVAS.set(id, c); return c;
   }
   function templateImage(id) {
@@ -102,6 +126,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     const c = templateCanvas(id);
     const clusters = analyze(c, c.width, c.height);
     const img = { key, w: c.width, h: c.height, el: c, url: null, thumb: thumbOf(c, c.width, c.height), clusters, cands: HS.candidatesFrom(clusters) };
+    // An official picture goes into the pack as it is, not re-encoded from the canvas.
+    if (TPL_PICS.has(id)) { img.original = { data: TPL_PICS.get(id).bytes, ext: 'webp' }; img.url = TPL_PICS.get(id).el.src; }
     IMGS.set(key, img); return img;
   }
   function ensureUrl(img) { if (!img.url) img.url = encodeCanvas(img.el); return img.url; }
@@ -116,13 +142,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
    * so saving again writes the same bytes.
    */
   async function imageFromBlob(blob, { keepBytes = false } = {}) {
-    if (blob.type && !blob.type.startsWith('image/')) throw new Error('这不是图片文件，请选 JPG、PNG 或 WebP。');
-    if (blob.size > 40 * 1024 * 1024) throw new Error('图片超过 40 MB，请先缩小再试。');
+    if (blob.type && !blob.type.startsWith('image/')) throw new Error(t('这不是图片文件，请选 JPG、PNG 或 WebP。'));
+    if (blob.size > 40 * 1024 * 1024) throw new Error(t('图片超过 40 MB，请先缩小再试。'));
     let src;
     try { src = await createImageBitmap(blob); }
-    catch { try { src = await loadEl(URL.createObjectURL(blob)); } catch { throw new Error('浏览器打不开这张图（比如 HEIC 格式）。请先存成 JPG 或 PNG 再试。'); } }
+    catch { try { src = await loadEl(URL.createObjectURL(blob)); } catch { throw new Error(t('浏览器打不开这张图（比如 HEIC 格式）。请先存成 JPG 或 PNG 再试。')); } }
     const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight;
-    if (sw < 200 || sh < 120) throw new Error('图片太小了，至少需要 200×120 像素。');
+    if (sw < 200 || sh < 120) throw new Error(t('图片太小了，至少需要 200×120 像素。'));
     const s = Math.min(1, 2400 / Math.max(sw, sh));
     const c = document.createElement('canvas'); c.width = Math.round(sw * s); c.height = Math.round(sh * s);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
@@ -136,17 +162,34 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   function applyCandidate(c) {
     Object.assign(S, { mode: c.mode, nh: c.nh, nc: c.nc, ah: c.ah, acc: c.acc }); S.cand = c.id; S.ov = { light: {}, dark: {} };
     tokCache.key = null;
-    if (currentImg()) for (const v of ['light', 'dark']) S.read[v] = Math.max(S.read[v], minRead(v));
+    if (currentImg()) for (const v of ['light', 'dark']) fitRegions(v);
   }
-  /** Lowest reading-surface strength at which this variant stays readable over the image. */
-  function minRead(v, from = 0.7) {
+  /**
+   * Raise, only where the picture needs it, what carries text: the reading
+   * strength (conversation text), the sidebar, and the backing behind the
+   * new-session title. The picture stays as open as it can everywhere else.
+   * Returns how many of the three moved.
+   */
+  function fitRegions(v) {
     tokCache.key = null;
     const T = tokens()[v];
-    for (let r = from; r < 1; r = +(r + 0.02).toFixed(2)) if (imageChecks(T, r).every(c => c.pass)) return r;
-    return 1;
+    const ok = (id, read, lift) => imageChecks(T, read, lift, v).every(c => c.id !== id || c.pass);
+    const before = JSON.stringify([S.read[v], S.lift[v]]);
+    let read = S.read[v];
+    while (read < 1 && !ok('chat', read, S.lift[v])) read = Math.min(1, +(read + 0.02).toFixed(2));
+    const lift = { ...(S.lift[v] || {}) };
+    const base = alphas(v, read, lift), plain = E.surfaceAlphas(read);
+    let side = base.side;
+    while (side < 1 && !(ok('side', read, { ...lift, side }) && ok('tabs', read, { ...lift, side }))) side = Math.min(1, +(side + 0.02).toFixed(2));
+    if (side > plain.side) lift.side = side; else delete lift.side;
+    let scrim = base.scrim;
+    while (scrim < 0.9 && !ok('home', read, { ...lift, scrim })) scrim = Math.min(0.9, +(scrim + 0.02).toFixed(2));
+    if (scrim > plain.scrim) lift.scrim = scrim; else delete lift.scrim;
+    S.read[v] = read; S.lift[v] = lift;
+    return before === JSON.stringify([S.read[v], S.lift[v]]) ? 0 : 1;
   }
   function useImage(img, tplId) {
-    S.img = img.key; S.useImage = true; S.tpl = tplId || null; S.fx = 0.5; S.fy = 0.5; S.zoom = 1; S.blur = 6; S.read = { light: 0.7, dark: 0.7 };
+    S.img = img.key; S.useImage = true; S.tpl = tplId || null; S.fx = 0.5; S.fy = 0.5; S.zoom = 1; S.blur = 6; S.read = { light: 0.7, dark: 0.7 }; S.lift = { light: {}, dark: {} };
     applyCandidate(img.cands[0]);
     if (!S.nameEdited) S.name = '';
   }
@@ -154,14 +197,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     try {
       const img = await imageFromBlob(file);
       useImage(img, null); commit();
-      toast('已换图，并按图片配好了 3 套颜色。照片里的拍摄信息已去除。');
+      toast(t('已换图，并按图片配好了 3 套颜色。照片里的拍摄信息已去除。'));
     } catch (e) { toast(e.message); }
   }
   function candidatesNow() {
     const img = currentImg();
     if (img) return img.cands;
-    const t = TEMPLATES.find(t => t.id === 'plain').plain;
-    const base = { mode: S.mode, nh: S.tpl === 'plain' ? t.nh : S.nh, ah: S.tpl === 'plain' ? t.ah : S.ah };
+    const plain = TEMPLATES.find(x => x.id === 'plain').plain;
+    const base = { mode: S.mode, nh: S.tpl === 'plain' ? plain.nh : S.nh, ah: S.tpl === 'plain' ? plain.ah : S.ah };
     return [
       { id: 'soft', label: '柔和', ...base, nc: 0.012, acc: 0.095 },
       { id: 'vivid', label: '鲜明', ...base, nc: 0.02, acc: 0.15 },
@@ -183,23 +226,24 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     sample = { key, d: x.getImageData(0, 0, cw, ch).data, w: cw, off: PAD / K };
     return sample;
   }
-  function imageChecks(T, read) {
+  function imageChecks(T, read, lift, v) {
     const s = sampleWall(); if (!s) return [];
-    const a = alphas(read);
+    // Measured with the opacities the manager really paints on cc-haha (E.skinRegions, E.heroBacking).
+    const a = E.skinRegions(alphas(v, read, lift));
     const R = r => ({ x0: r.x0 + s.off, x1: r.x1 + s.off, y0: r.y0 + s.off, y1: r.y1 + s.off });
     return [
-      { label: '侧栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.side), T.s0, a.side, T.t2), min: 4.5 },
-      { label: '标签栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.tabs), T.s0, a.side, T.t2), min: 4.5 },
-      { label: '对话里的弱文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.chat), T.bg, a.col, T.t3), min: 4.5 },
-      { label: '新会话页文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.home), T.bg, a.home, T.t2), min: 4.5 },
+      { id: 'side', label: '侧栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.side), T.s0, a.side, T.t2), min: 4.5 },
+      { id: 'tabs', label: '标签栏文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.tabs), T.s0, a.side, T.t2), min: 4.5 },
+      { id: 'chat', label: '对话里的弱文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.chat), T.bg, a.col, T.t3), min: 4.5 },
+      { id: 'home', label: '新会话页文字 · 透出背景', ratio: HS.regionContrast(s.d, s.w, R(REGIONS.home), T.bg, E.heroBacking(a.home, a.scrim), T.t3), min: 4.5 },
     ].map(c => ({ ...c, pass: c.ratio >= c.min - 0.005 }));
   }
   function allChecks() {
-    const t = tokens();
+    const all = tokens();
     return ['light', 'dark'].map(v => {
-      const T = t[v];
+      const T = all[v];
       const list = HS.check(T).map(r => ({ label: r.label, ratio: r.ratio, min: r.min, pass: r.pass }));
-      list.push(...imageChecks(T, S.read[v]));
+      list.push(...imageChecks(T, S.read[v], S.lift[v], v));
       return { v, list };
     });
   }
@@ -215,8 +259,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     }
     render();
   }
-  function undo() { if (hist.i > 0) { hist.i--; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast('已撤销'); } }
-  function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast('已重做'); } }
+  function undo() { if (hist.i > 0) { hist.i--; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast(t('已撤销')); } }
+  function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast(t('已重做')); } }
 
   /* ── drafts (IndexedDB, this browser only: shared/drafts.js) ── */
   const STATE_NUMBERS = ['nh', 'nc', 'ah', 'acc', 'blur', 'radius', 'fx', 'fy', 'zoom'];
@@ -226,11 +270,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   /** Save now, after any save already running; resolves when the draft is on disk. */
   function saveDraft() {
     clearTimeout(scheduleSave.t);
-    saving = saving.then(writeDraft).catch(() => setSaveState('草稿没能保存：浏览器拒绝了本地存储，关闭后改动会丢失'));
+    saving = saving.then(writeDraft).catch(() => setSaveState(t('草稿没能保存：浏览器拒绝了本地存储，关闭后改动会丢失')));
     return saving;
   }
   async function writeDraft() {
-    if (!dbOk || !draft.id) { setSaveState('这个浏览器不允许保存草稿，关闭后改动会丢失。可以先下载主题包。'); return; }
+    if (!dbOk || !draft.id) { setSaveState(t('这个浏览器不允许保存草稿，关闭后改动会丢失。可以先下载主题包。')); return; }
     const img = S.img ? IMGS.get(S.img) : null;
     let picture = null, thumb = null;
     if (img && img.key.startsWith('user:')) {
@@ -241,7 +285,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     const T = tokens()[S.mode];
     const now = new Date().toISOString();
     await D.putDraft({ id: draft.id, name: themeName(), createdAt: draft.createdAt || now, updatedAt: now, state: structuredClone(S), picture, thumb: S.useImage ? thumb : null, swatch: [T.bg, T.s1, T.ac, T.t1] });
-    setSaveState('<span class="ok">●</span> 草稿已自动保存在这台设备');
+    setSaveState('<span class="ok">●</span> ' + t('草稿已自动保存在这台设备'));
     refreshDraftCount();
   }
   /** Rebuild a state saved in a draft; returns null when it is not usable. */
@@ -249,6 +293,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     const st = { ...structuredClone(DEFAULT_STATE), ...(rec && rec.state) };
     for (const k of STATE_NUMBERS) if (typeof st[k] !== 'number' || !isFinite(st[k])) return null;
     if (!st.read || typeof st.read.light !== 'number' || typeof st.read.dark !== 'number') return null;
+    if (!st.lift || typeof st.lift !== 'object') st.lift = { light: {}, dark: {} };
     if (!st.ov || typeof st.ov !== 'object') st.ov = { light: {}, dark: {} };
     if (st.img && st.img.startsWith('user:')) {
       if (!rec.picture) { st.img = null; st.useImage = false; }
@@ -258,7 +303,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
       }
     } else if (st.img && st.img.startsWith('tpl:')) {
       const id = st.img.slice(4);
-      if (HSArt.draw[id]) templateImage(id); else { st.img = null; st.useImage = false; }
+      if (TEMPLATE_IDS.has(id)) templateImage(id); else { st.img = null; st.useImage = false; }
     }
     return st;
   }
@@ -284,7 +329,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     if (!st) return false;
     S = st; draft = { id: rec.id, createdAt: rec.createdAt };
     resetHistory(); showDraftInUrl(); render();
-    setSaveState('<span class="ok">●</span> 已打开草稿，改动会自动保存');
+    setSaveState('<span class="ok">●</span> ' + t('已打开草稿，改动会自动保存'));
     return true;
   }
   function stateFromImage(img, tplId) {
@@ -300,7 +345,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     let picture = null;
     if (old.img && old.img.url) { try { picture = await (await fetch(old.img.url)).blob(); } catch { picture = null; } }
     const now = new Date().toISOString();
-    await D.putDraft({ id: D.newDraftId(), name: old.S.name || '之前的草稿', createdAt: now, updatedAt: now, state: old.S, picture, thumb: null, swatch: null });
+    await D.putDraft({ id: D.newDraftId(), name: old.S.name || t('之前的草稿'), createdAt: now, updatedAt: now, state: old.S, picture, thumb: null, swatch: null });
     try { localStorage.removeItem('hs-draft'); } catch { /* ignore */ }
   }
 
@@ -312,11 +357,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   }
   const ago = iso => {
     const s = (Date.now() - new Date(iso)) / 1000;
-    return s < 60 ? '刚刚' : s < 3600 ? Math.floor(s / 60) + ' 分钟前' : s < 86400 ? Math.floor(s / 3600) + ' 小时前' : Math.floor(s / 86400) + ' 天前';
+    return s < 60 ? t('刚刚') : s < 3600 ? t('{n} 分钟前', { n: Math.floor(s / 60) }) : s < 86400 ? t('{n} 小时前', { n: Math.floor(s / 3600) }) : t('{n} 天前', { n: Math.floor(s / 86400) });
   };
   async function renderDraftList() {
     const ul = $('#draftList');
-    if (!dbOk) { ul.innerHTML = '<li><span></span><span class="hint">这个浏览器不允许保存草稿。</span><span></span></li>'; return; }
+    if (!dbOk) { ul.innerHTML = `<li><span></span><span class="hint">${t('这个浏览器不允许保存草稿。')}</span><span></span></li>`; return; }
     await saving;
     const list = await D.listDrafts();
     ul.innerHTML = '';
@@ -325,19 +370,19 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
       if (d.id === draft.id) li.setAttribute('aria-current', 'true');
       const th = d.thumb ? `<span class="th" style="background-image:url(${d.thumb})"></span>`
         : `<span class="th">${(d.swatch || []).map(c => `<i style="background:${c}"></i>`).join('')}</span>`;
-      li.innerHTML = `${th}<span class="nm"><b></b><small>${ago(d.updatedAt)}</small></span><span class="acts">${d.id === draft.id ? '' : '<button class="open">打开</button>'}<button class="del">删除</button></span>`;
-      li.querySelector('b').textContent = d.name || '未命名';
+      li.innerHTML = `${th}<span class="nm"><b></b><small>${ago(d.updatedAt)}</small></span><span class="acts">${d.id === draft.id ? '' : `<button class="open">${t('打开')}</button>`}<button class="del">${t('删除')}</button></span>`;
+      li.querySelector('b').textContent = d.name || t('未命名');
       const open = li.querySelector('.open');
-      if (open) open.onclick = async () => { if (await openDraft(d.id)) { openDrafts(false); toast('已打开「' + (d.name || '未命名') + '」。'); } else toast('这份草稿读不出来了。'); };
+      if (open) open.onclick = async () => { if (await openDraft(d.id)) { openDrafts(false); toast(t('已打开「{name}」。', { name: d.name || t('未命名') })); } else toast(t('这份草稿读不出来了。')); };
       const del = li.querySelector('.del');
       del.onclick = async () => {
-        if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = '确认删除'; setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = '删除'; } }, 4000); return; }
+        if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = t('确认删除'); setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = t('删除'); } }, 4000); return; }
         await D.deleteDraft(d.id);
         if (d.id === draft.id) {
           const rest = await D.listDrafts();
           if (!(rest.length && await openDraft(rest[0].id))) await startDraft(stateFromImage(templateImage('dawn'), 'dawn'));
         }
-        toast('已删除「' + (d.name || '未命名') + '」。');
+        toast(t('已删除「{name}」。', { name: d.name || t('未命名') }));
         renderDraftList(); refreshDraftCount();
       };
       ul.appendChild(li);
@@ -352,7 +397,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   function paint(T) {
     const img = currentImg();
     paintPreview(cc, T, {
-      wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.read[S.mode]) } : null,
+      wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.mode) } : null,
       radius: S.radius, order: HS.TOKEN_ORDER,
     });
     setScene(cc, view.scene);
@@ -366,8 +411,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
       const T = HS.generate({ ...c, mode: S.mode, boost: img ? 1 : 0 }, S.mode);
       const b = document.createElement('button');
       b.className = 'cand'; b.setAttribute('aria-pressed', String(S.cand === c.id));
-      const nm = HS.nameFor({ ...c, mode: S.mode }, !!img);
-      b.innerHTML = `<span class="sw"><i style="background:${T.bg}"></i><i style="background:${T.s1}"></i><i style="background:${T.ac}"></i><i style="background:${T.t1}"></i></span><span><b>${c.label}${S.cand === c.id && tuned ? '（已调整）' : ''}</b><small>${nm}</small></span>`;
+      const nm = HS.nameFor({ ...c, mode: S.mode }, !!img, LANG);
+      b.innerHTML = `<span class="sw"><i style="background:${T.bg}"></i><i style="background:${T.s1}"></i><i style="background:${T.ac}"></i><i style="background:${T.t1}"></i></span><span><b>${t(c.label)}${S.cand === c.id && tuned ? t('（已调整）') : ''}</b><small>${nm}</small></span>`;
       b.onclick = () => { applyCandidate({ ...c, mode: S.mode }); commit(); };
       box.appendChild(b);
     }
@@ -376,14 +421,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   function renderTemplates() {
     const box = $('#tpls');
     if (!box.childElementCount) {
-      for (const t of TEMPLATES) {
-        const b = document.createElement('button'); b.className = 'tpl'; b.dataset.tpl = t.id;
-        const thumb = t.plain ? null : templateImage(t.id).thumb;
+      for (const tpl of TEMPLATES) {
+        const b = document.createElement('button'); b.className = 'tpl'; b.dataset.tpl = tpl.id;
+        const thumb = tpl.plain ? null : templateImage(tpl.id).thumb;
         const bg = thumb ? `background-image:url(${thumb})` : `background:linear-gradient(135deg, ${HS.hex(HS.lch(0.95, 0.02, 196))}, ${HS.hex(HS.lch(0.62, 0.09, 196))})`;
-        b.innerHTML = `<span style="${bg}"></span><small>${t.label}${t.plain ? ' · 不用图' : ''}</small>`;
+        b.innerHTML = `<span style="${bg}"></span><small>${tpl.label}${tpl.plain ? ' · ' + t('不用图') : ''}</small>`;
         b.onclick = () => {
-          if (t.plain) { S.useImage = false; S.img = null; S.tpl = 'plain'; applyCandidate({ id: 'soft', ...t.plain, mode: S.mode }); }
-          else useImage(templateImage(t.id), t.id);
+          if (tpl.plain) { S.useImage = false; S.img = null; S.tpl = 'plain'; applyCandidate({ id: 'soft', ...tpl.plain, mode: S.mode }); }
+          else useImage(templateImage(tpl.id), tpl.id);
           commit();
         };
         box.appendChild(b);
@@ -419,13 +464,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
       for (const o of opts) {
         const b = document.createElement('button'); b.className = 'swatch';
         const col = HS.hex(HS.lch(dark ? 0.667 : 0.505, o.acc, o.h));
-        b.style.background = col; b.title = '用这个颜色做强调色'; b.setAttribute('aria-label', '强调色 ' + col);
+        b.style.background = col; b.title = t('用这个颜色做强调色'); b.setAttribute('aria-label', t('强调色 {color}', { color: col }));
         b.dataset.h = o.h; b.dataset.acc = o.acc;
         b.onclick = () => { S.ah = o.h; S.acc = o.acc; commit(); };
         box.appendChild(b);
       }
-      const lab = document.createElement('label'); lab.className = 'swatch-custom'; lab.title = '自选颜色';
-      lab.innerHTML = '<span aria-hidden="true">+</span><input type="color" id="pickColor" aria-label="自选强调色">';
+      const lab = document.createElement('label'); lab.className = 'swatch-custom'; lab.title = t('自选颜色');
+      lab.innerHTML = `<span aria-hidden="true">+</span><input type="color" id="pickColor" aria-label="${t('自选强调色')}">`;
       box.appendChild(lab);
       const inp = lab.querySelector('input');
       inp.oninput = () => { const [, C, h] = HS.toLch(HS.parseHex(inp.value)); S.ah = h; S.acc = HS.clamp(C, 0.03, 0.2); render(); };
@@ -439,7 +484,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     const set = (id, v, out) => { const el = $('#' + id); if (document.activeElement !== el) el.value = v; if (out) $('#' + id + 'Out').textContent = out; };
     set('zoom', S.zoom, Math.round(S.zoom * 100) + '%');
     set('read', S.read[S.mode], Math.round(S.read[S.mode] * 100) + '%');
-    $('#readFor').textContent = S.mode === 'dark' ? '深色版' : '浅色版';
+    $('#readFor').textContent = S.mode === 'dark' ? t('深色版') : t('浅色版');
     set('blur', S.blur, S.blur + ' px');
     set('nh', Math.round(S.nh), Math.round(S.nh) + '°');
     set('nc', S.nc, fmt(S.nc, 3));
@@ -460,16 +505,16 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     const total = groups.reduce((n, g) => n + g.list.length, 0);
     const badge = $('#readBadge');
     badge.dataset.state = fails ? 'bad' : 'ok';
-    $('#readText').textContent = fails ? `可读性 · ${fails} 处待改` : `可读性 · ${total} 项全部通过`;
+    $('#readText').textContent = fails ? t('可读性 · {n} 处待改', { n: fails }) : t('可读性 · {n} 项全部通过', { n: total });
     if ($('#sheet').hidden) return;
     const ul = $('#checks'); ul.innerHTML = '';
     for (const g of groups) {
       const h = document.createElement('li');
-      h.innerHTML = `<span></span><b>${g.v === 'light' ? '浅色版' : '深色版'}${g.v === S.mode ? '（当前）' : ''}</b><span class="r">${g.list.filter(c => c.pass).length}/${g.list.length}</span>`;
+      h.innerHTML = `<span></span><b>${g.v === 'light' ? t('浅色版') : t('深色版')}${g.v === S.mode ? t('（当前）') : ''}</b><span class="r">${g.list.filter(c => c.pass).length}/${g.list.length}</span>`;
       ul.appendChild(h);
       for (const c of [...g.list].sort((a, b) => a.pass - b.pass)) {
         const li = document.createElement('li');
-        li.innerHTML = `<span class="${c.pass ? 'ic-ok' : 'ic-bad'}">${c.pass ? '✓' : '✕'}</span><span>${c.label}</span><span class="r">${fmt(c.ratio)} / ${c.min}</span>`;
+        li.innerHTML = `<span class="${c.pass ? 'ic-ok' : 'ic-bad'}">${c.pass ? '✓' : '✕'}</span><span>${t(c.label)}</span><span class="r">${fmt(c.ratio)} / ${c.min}</span>`;
         ul.appendChild(li);
       }
     }
@@ -479,13 +524,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   const EDITABLE = HS.TOKEN_ORDER.filter(k => !k.startsWith('shadow') && !k.endsWith('-rgb'));
   function renderTokens() {
     const T = tokens()[S.mode], ov = S.ov[S.mode], box = $('#tokens');
-    $('#advVariant').textContent = '正在编辑' + (S.mode === 'dark' ? '深色版' : '浅色版');
+    $('#advVariant').textContent = S.mode === 'dark' ? t('正在编辑深色版') : t('正在编辑浅色版');
     if (!box.childElementCount) {
       for (const k of EDITABLE) {
         const row = document.createElement('div'); row.className = 'tok'; row.dataset.k = k;
-        row.innerHTML = `<span class="chip"><input type="color" aria-label="${k} 颜色"></span><span class="nm">--cc-${k}</span><input type="text" spellcheck="false" aria-label="--cc-${k}"><button class="rs" title="恢复自动值" aria-label="恢复 ${k}">↺</button>`;
+        row.innerHTML = `<span class="chip"><input type="color" aria-label="${t('{k} 颜色', { k })}"></span><span class="nm">--cc-${k}</span><input type="text" spellcheck="false" aria-label="--cc-${k}"><button class="rs" title="${t('恢复自动值')}" aria-label="${t('恢复 {k}', { k })}">↺</button>`;
         const [color, text] = row.querySelectorAll('input');
-        const setV = v => { const p = HS.parseHex(v); if (!p) { toast('请输入 6 位十六进制颜色，例如 #1C5961'); render(); return; } S.ov[S.mode][k] = HS.hex(p); commit(); };
+        const setV = v => { const p = HS.parseHex(v); if (!p) { toast(t('请输入 6 位十六进制颜色，例如 #1C5961')); render(); return; } S.ov[S.mode][k] = HS.hex(p); commit(); };
         color.oninput = () => { S.ov[S.mode][k] = color.value.toUpperCase(); render(); };
         color.onchange = () => commit();
         text.onchange = () => setV(text.value);
@@ -507,13 +552,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     $('#jsonView').textContent = JSON.stringify(themeJson(currentImg() ? 'background.(webp|png|jpg)' : null), null, 2);
   }
 
-  function themeName() { return (S.nameEdited && S.name.trim()) || HS.nameFor(inputs(), !!currentImg()); }
+  function themeName() { return (S.nameEdited && S.name.trim()) || HS.nameFor(inputs(), !!currentImg(), LANG); }
   /** The theme as the engine sees it (packages/engine/src/theme-file.ts). */
   function design() {
     const img = currentImg();
     return {
       mode: S.mode, nh: S.nh, nc: S.nc, ah: S.ah, acc: S.acc, radius: S.radius, overrides: S.ov,
-      background: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, read: { ...S.read } } : null,
+      background: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, read: { ...S.read }, lift: structuredClone(S.lift) } : null,
       name: themeName(), author: S.author.trim(), license: E.licenseId(S.license) || 'remix', version: S.version || '1.0.0', remixOf: S.remixOf,
     };
   }
@@ -535,7 +580,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     sel.value = E.licenseId(S.license) || 'remix';
     const rn = $('#remixNote');
     rn.hidden = !S.remixOf;
-    if (S.remixOf) rn.textContent = `改自「${S.remixOf.name}」${S.remixOf.author ? '（作者 ' + S.remixOf.author + '）' : ''}。导出的主题包会记下这层关系。`;
+    if (S.remixOf) rn.textContent = S.remixOf.author
+      ? t('改自「{name}」（作者 {author}）。导出的主题包会记下这层关系。', { name: S.remixOf.name, author: S.remixOf.author })
+      : t('改自「{name}」。导出的主题包会记下这层关系。', { name: S.remixOf.name });
     const code = shareCode();
     $('#codeOut').value = code;
     const link = $('#linkOut'); if (document.activeElement !== link) link.value = new URL('../theme/?code=' + encodeURIComponent(code), location.href).href;
@@ -544,11 +591,10 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   }
 
   function render() {
-    const t = tokens();
-    paint(t[S.mode]);
+    paint(tokens()[S.mode]);
     syncControls(); renderTemplates(); renderFocus(); renderSwatches(); renderCands(); renderChecks();
     if (view.tab === 'adv') renderTokens();
-    document.title = themeName() + ' · 主题工坊 · cc-haha-skin';
+    document.title = themeName() + ' · ' + t('主题工坊') + ' · cc-haha-skin';
     if (view.tab === 'out') renderExport();
   }
 
@@ -560,31 +606,28 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
       for (const k of changed) { S.ov[v][k] = fixed[k]; n++; }
     }
     tokCache.key = null;
-    if (currentImg()) for (const v of ['light', 'dark']) {
-      let r = S.read[v];
-      while (r < 1 && imageChecks(tokens()[v], r).some(c => !c.pass)) r = Math.min(1, +(r + 0.02).toFixed(2));
-      if (r !== S.read[v]) { S.read[v] = r; n++; }
-    }
+    if (currentImg()) for (const v of ['light', 'dark']) n += fitRegions(v);
     commit();
     const left = allChecks().reduce((m, g) => m + g.list.filter(c => !c.pass).length, 0);
-    toast(n ? `已调整 ${n} 处。${left ? `还有 ${left} 处需要换一张更柔和的图或手动修改。` : '现在全部检查都通过了。'}` : '没有需要调整的地方。');
+    toast(n ? t('已调整 {n} 处。', { n }) + (left ? t('还有 {left} 处需要换一张更柔和的图或手动修改。', { left }) : t('现在全部检查都通过了。')) : t('没有需要调整的地方。'));
   }
 
   /* ── zip (packages/engine/src/pack.ts) ─────────────────── */
   function makeZip(files) { return new Blob([E.writeZip(files)], { type: 'application/zip' }); }
   async function readZip(buf) {
     try { return await E.readZip(new Uint8Array(buf)); }
-    catch (e) { throw new Error(PACK_MESSAGES[e && e.code] || '主题包读不出来。'); }
+    catch (e) { throw new Error(PACK_MESSAGES[e && e.code] ? t(PACK_MESSAGES[e.code]) : t('主题包读不出来。')); }
   }
 
   function pictureOf(img) {
+    if (img.original) return img.original;
     const url = ensureUrl(img);
     const ext = url.startsWith('data:image/webp') ? 'webp' : url.startsWith('data:image/png') ? 'png' : 'jpg';
     return { data: bytesFromDataURL(url), ext };
   }
   async function buildZip() {
     const img = currentImg();
-    const files = await E.buildThemePack(design(), img ? pictureOf(img) : null, { createdAt: new Date().toISOString() });
+    const files = await E.buildThemePack(design(), img ? pictureOf(img) : null, { createdAt: new Date().toISOString(), lang: LANG });
     return makeZip(files);
   }
 
@@ -594,8 +637,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
       const blob = await buildZip();
       const filename = themeName().replace(/[\\/:*?"<>|·\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') + '.zip';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('主题包已开始下载。');
-    } catch (e) { toast('打包失败：' + e.message); }
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(t('主题包已开始下载。'));
+    } catch (e) { toast(t('打包失败：') + e.message); }
     btn.disabled = false;
   }
 
@@ -608,17 +651,18 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     const files = await readZip(buf);
     let pack;
     try { pack = await E.readThemePack(files); }
-    catch (e) { throw new Error(packMessage(e) || '主题包读不出来。'); }
+    catch (e) { throw new Error(packMessage(e) || t('主题包读不出来。')); }
     const d = pack.design;
     const next = structuredClone(DEFAULT_STATE);
     Object.assign(next, { mode: d.mode, nh: d.nh, nc: d.nc, ah: d.ah, acc: d.acc, radius: d.radius, ov: structuredClone(d.overrides), useImage: false, img: null, tpl: null, cand: null });
     if (pack.picture && d.background) {
       const img = await imageFromBlob(new Blob([pack.picture.data], { type: pack.picture.mimeType }), { keepBytes: true });
-      Object.assign(next, { img: img.key, useImage: true, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, read: { ...d.background.read } });
+      Object.assign(next, { img: img.key, useImage: true, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, read: { ...d.background.read },
+        lift: { light: { ...(d.background.lift?.light || {}) }, dark: { ...(d.background.lift?.dark || {}) } } });
     }
     const info = pack.info;
     if (intent === 'remix' && info) {
-      Object.assign(next, { name: `${info.name || '未命名'}（改）`, nameEdited: true, author: '', license: 'remix', version: '1.0.0',
+      Object.assign(next, { name: t('{name}（改）', { name: info.name || t('未命名') }), nameEdited: true, author: '', license: 'remix', version: '1.0.0',
         remixOf: info.id ? { id: info.id, name: info.name || info.id, author: info.author } : null });
     } else {
       Object.assign(next, { name: d.name, nameEdited: !!d.name, author: d.author, license: d.license, version: d.version, remixOf: d.remixOf });
@@ -629,9 +673,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
 
   async function importZip(file) {
     try {
-      if (file.size > 40 * 1024 * 1024) throw new Error('主题包超过 40 MB，已拒绝导入。');
+      if (file.size > 40 * 1024 * 1024) throw new Error(t('主题包超过 40 MB，已拒绝导入。'));
       const pack = await openPack(await file.arrayBuffer(), 'continue');
-      toast(pack.remixAllowed ? '已打开主题包，存成了一份新草稿，可以接着改。' : '已打开。作者没有允许改作：可以预览和自用，请不要再发布改动后的版本。');
+      toast(pack.remixAllowed ? t('已打开主题包，存成了一份新草稿，可以接着改。') : t('已打开。作者没有允许改作：可以预览和自用，请不要再发布改动后的版本。'));
     } catch (e) { toast(e.message); }
   }
 
@@ -643,15 +687,16 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
       if (res.ok) entry = (await res.json()).theme;
     } else {
       const res = await fetch('../data/catalog.json', { cache: 'no-store' });
-      if (!res.ok) throw new Error('主题目录读不出来，没能打开这个主题。');
-      entry = (await res.json()).themes.find(t => t.id === id);
+      if (!res.ok) throw new Error(t('主题目录读不出来，没能打开这个主题。'));
+      entry = (await res.json()).themes.find(x => x.id === id);
     }
-    if (!entry) throw new Error('主题库里没有这个主题，已打开你最近的草稿。');
-    if (!entry.license.remix) throw new Error(`「${entry.name}」的作者选择了“${entry.license.label}”，不能以它为起点。已打开你最近的草稿。`);
+    if (!entry) throw new Error(t('主题库里没有这个主题，已打开你最近的草稿。'));
+    const name = (LANG === 'en' && entry.en?.name) || entry.name;
+    if (!entry.license.remix) throw new Error(t('「{name}」的作者选择了“{license}”，不能以它为起点。已打开你最近的草稿。', { name, license: t(entry.license.label) }));
     const pack = await fetch('../' + entry.pack.url);
-    if (!pack.ok) throw new Error('主题包下载失败，已打开你最近的草稿。');
+    if (!pack.ok) throw new Error(t('主题包下载失败，已打开你最近的草稿。'));
     await openPack(await pack.arrayBuffer(), 'remix');
-    toast(`已从「${entry.name}」开始一份新草稿${entry.license.id === 'cc0' ? '' : '，原作者记在“改自”里'}。你的其他草稿都还在。`);
+    toast(t(entry.license.id === 'cc0' ? '已从「{name}」开始一份新草稿。你的其他草稿都还在。' : '已从「{name}」开始一份新草稿，原作者记在“改自”里。你的其他草稿都还在。', { name }));
     return true;
   }
 
@@ -671,7 +716,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     if (!blob) return false;
     const img = await imageFromBlob(blob);
     await startDraft(stateFromImage(img, null));
-    toast('已用这张图新建一份草稿，配好了 3 套颜色。照片里的拍摄信息已去除。');
+    toast(t('已用这张图新建一份草稿，配好了 3 套颜色。照片里的拍摄信息已去除。'));
     return true;
   }
 
@@ -691,7 +736,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   $('#vLight').onclick = () => { S.mode = 'light'; commit(); };
   $('#vDark').onclick = () => { S.mode = 'dark'; commit(); };
   $('#undo').onclick = undo; $('#redo').onclick = redo;
-  $('#resetCand').onclick = () => { const c = candidatesNow().find(c => c.id === S.cand) || candidatesNow()[0]; applyCandidate({ ...c, mode: S.mode }); S.radius = 1; commit(); toast('已恢复到「' + c.label + '」候选。'); };
+  $('#resetCand').onclick = () => { const c = candidatesNow().find(c => c.id === S.cand) || candidatesNow()[0]; applyCandidate({ ...c, mode: S.mode }); S.radius = 1; commit(); toast(t('已恢复到「{name}」候选。', { name: t(c.label) })); };
   $('#resetAll').onclick = () => { S.ov[S.mode] = {}; commit(); };
   $('#tokFilter').oninput = () => renderTokens();
 
@@ -738,7 +783,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   $('#tAuthor').onchange = e => { S.author = e.target.value; commit(); };
   $('#tVersion').onchange = e => {
     const v = e.target.value.trim();
-    if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)) { toast('版本号要写成 主.次.修 三段数字，例如 1.0.1'); render(); return; }
+    if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)) { toast(t('版本号要写成 主.次.修 三段数字，例如 1.0.1')); render(); return; }
     S.version = v; commit();
   };
   // With the site's backend running, a finished theme can go straight to the submit page.
@@ -747,9 +792,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
     $('#toSubmit').hidden = false;
     $('#toSubmit').onclick = async () => {
       const left = allChecks().reduce((n, g) => n + g.list.filter(c => !c.pass).length, 0);
-      if (left) { toast(`还有 ${left} 项可读性没通过，先点右上角的可读性徽章修好再投稿。`); return; }
+      if (left) { toast(t('还有 {n} 项可读性没通过，先点右上角的可读性徽章修好再投稿。', { n: left })); return; }
       try { await D.putInbox(await buildZip(), 'pack'); location.href = '../submit/?from=studio'; }
-      catch (e) { toast('没能把主题包交给投稿页：' + e.message + '。可以先下载 .zip，再在投稿页选择它。'); }
+      catch (e) { toast(t('没能把主题包交给投稿页：{error}。可以先下载 .zip，再在投稿页选择它。', { error: e.message })); }
     };
   }).catch(() => {});
   $('#tLicense').onchange = e => { S.license = e.target.value; commit(); };
@@ -759,21 +804,21 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
 
   async function copy(text, done) {
     try { await navigator.clipboard.writeText(text); toast(done); }
-    catch { toast('浏览器不允许直接复制，已选中文字，请按 Ctrl+C。'); }
+    catch { toast(t('浏览器不允许直接复制，已选中文字，请按 Ctrl+C。')); }
   }
-  $('#copyCode').onclick = () => { $('#codeOut').select(); copy($('#codeOut').value, '主题码已复制，发给朋友就能看到同一套配色。'); };
-  $('#copyKit').onclick = () => copy($('#kitOut').textContent, '配置已复制。');
-  $('#copyJson').onclick = () => copy($('#jsonView').textContent, 'theme.json 已复制。');
+  $('#copyCode').onclick = () => { $('#codeOut').select(); copy($('#codeOut').value, t('主题码已复制，发给朋友就能看到同一套配色。')); };
+  $('#copyKit').onclick = () => copy($('#kitOut').textContent, t('配置已复制。'));
+  $('#copyJson').onclick = () => copy($('#jsonView').textContent, t('theme.json 已复制。'));
   $('#applyCode').onclick = async () => {
     let next;
-    try { next = stateFromCode($('#codeIn').value); } catch (e) { toast(e.message || '主题码读不出来，请检查是否复制完整。'); return; }
+    try { next = stateFromCode($('#codeIn').value); } catch (e) { toast(t(e.message || '主题码读不出来，请检查是否复制完整。')); return; }
     await startDraft(next); $('#codeIn').value = '';
-    toast('已用主题码新建一份草稿，原来的草稿还在“草稿”里。主题码不含图片，可以再放一张自己的图。');
+    toast(t('已用主题码新建一份草稿，原来的草稿还在“草稿”里。主题码不含图片，可以再放一张自己的图。'));
   };
-  $('#copyLink').onclick = () => { $('#linkOut').select(); copy($('#linkOut').value, '链接已复制。网站上线前，它只能在你自己的电脑上打开。'); };
+  $('#copyLink').onclick = () => { $('#linkOut').select(); copy($('#linkOut').value, t('链接已复制。网站上线前，它只能在你自己的电脑上打开。')); };
   $('#draftsBtn').onclick = () => openDrafts($('#draftsSheet').hidden);
   $('#draftsClose').onclick = () => openDrafts(false);
-  $('#newDraft').onclick = async () => { await startDraft(stateFromImage(templateImage('dawn'), 'dawn')); openDrafts(false); toast('已新建草稿。原来的草稿还在“草稿”里。'); };
+  $('#newDraft').onclick = async () => { await startDraft(stateFromImage(templateImage('dawn'), 'dawn')); openDrafts(false); toast(t('已新建草稿。原来的草稿还在“草稿”里。')); };
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { openSheet(false); openDrafts(false); }
@@ -798,16 +843,17 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code]) || (e instanceof
   // (a picture from the home page), ?draft=<id>. Anything that brings a theme in
   // starts a new draft; otherwise the most recent draft opens.
   (async () => {
+    await preloadTemplates();
     dbOk = await D.available();
     if (dbOk) { try { await migrateLegacyDraft(); } catch { /* keep going */ } }
     const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
     let opened = false;
     try {
       if (q.get('theme')) opened = await openFromCatalog(q.get('theme'));
-      else if (h.get('code')) { await startDraft(stateFromCode(h.get('code'))); opened = true; toast('已用链接里的配色新建一份草稿。'); }
+      else if (h.get('code')) { await startDraft(stateFromCode(h.get('code'))); opened = true; toast(t('已用链接里的配色新建一份草稿。')); }
       else if (q.get('from') === 'inbox') opened = await openFromInbox();
       else if (q.get('draft')) opened = await openDraft(q.get('draft'));
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(t(e.message)); }
     if (!opened && dbOk) { const list = await D.listDrafts(); if (list.length) opened = await openDraft(list[0].id); }
     if (!opened) await startDraft(stateFromImage(templateImage('dawn'), 'dawn'));
     render(); fit(); refreshDraftCount();

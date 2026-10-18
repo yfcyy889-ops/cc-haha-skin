@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-aurora",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "极光",
   "author": "cc-haha-skin",
   "license": {
@@ -18,18 +18,18 @@
   "defaultVariant": "dark",
   "requires": {
     "colors": "cc-haha 0.7 起的 61 个颜色变量",
-    "background": "cc-haha 原生自定义主题支持（提议中）"
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
   },
   "files": [
     {
       "path": "theme.json",
-      "bytes": 5434,
-      "sha256": "0ea500287f4532310ed46aaffeee1674fb2bf9a6e6b8ea32492bdd59a5d19094"
+      "bytes": 5516,
+      "sha256": "a24d87cd78f4f277bcec0073712cc0c09cc5b2293161016ca03c52567daea182"
     },
     {
       "path": "background.webp",
-      "bytes": 18378,
-      "sha256": "bb15f87e77a6b50c56152fe2e9817940ba537428eb777f70a73529c2007cb0c2"
+      "bytes": 104012,
+      "sha256": "3e13cbcb662658f9fbe48df1881d7248004c37e0c7e57b4371454ed5492ca5cf"
     }
   ]
 }

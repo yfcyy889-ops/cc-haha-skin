@@ -3,8 +3,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import {
-  EDITABLE_TOKENS, PackError, ThemeFileError, allowsRemix, buildThemeJson, buildThemePack, designTokens,
-  isCustomThemeId, parseCustomThemeJson, readThemePack, readZip, writeZip, type ThemeDesign,
+  EDITABLE_TOKENS, PackError, ThemeFileError, allowsRemix, buildCustomThemeCss, buildThemeJson, buildThemePack, ccHahaSurfaces,
+  designTokens, heroScrim, isCustomThemeId, layoutAlphas, nameFor, parseCustomThemeJson, readThemePack, readZip, skinRegions, surfaceAlphas, writeZip, type ThemeDesign,
 } from '../src/index.ts'
 
 const design = (over: Partial<ThemeDesign> = {}): ThemeDesign => ({
@@ -113,3 +113,86 @@ describe('theme files', () => {
     await assert.rejects(readThemePack(new Map([['theme.json', new TextEncoder().encode('{"$format":"other"}')]])), (e: unknown) => e instanceof ThemeFileError && e.code === 'not-a-theme')
   })
 })
+
+describe('what cc-haha paints', () => {
+  it('keeps the reading surface for the column and opens up the regions without running text', () => {
+    assert.deepEqual(surfaceAlphas(0.9), { col: 0.9, amb: 0.38, side: 0.64, home: 0.2, comp: 0.86, scrim: 0.52 })
+    // Floors where there is text to read; the new-session page may show the picture in full.
+    assert.deepEqual(surfaceAlphas(0.5), { col: 0.5, amb: 0, side: 0.4, home: 0, comp: 0.6, scrim: 0.72 })
+  })
+
+  it('lifts the sidebar and the title backing where a layout says so, and reads the lift back', async () => {
+    const lifted = { ...design().background!, lift: { dark: { side: 0.82, scrim: 0.8 } } }
+    assert.deepEqual(layoutAlphas(lifted, 'dark'), { ...surfaceAlphas(lifted.read.dark), side: 0.82, scrim: 0.8 })
+    assert.deepEqual(layoutAlphas(lifted, 'light'), surfaceAlphas(lifted.read.light))
+    // Never lower than the reading strength gives, and the backing never past 0.9.
+    assert.equal(layoutAlphas({ read: lifted.read, lift: { dark: { side: 0.1, scrim: 2 } } }, 'dark').side, surfaceAlphas(lifted.read.dark).side)
+    assert.equal(layoutAlphas({ read: lifted.read, lift: { dark: { scrim: 2 } } }, 'dark').scrim, 0.9)
+    const files = await buildThemePack(design({ background: lifted }), picture, { createdAt })
+    const back = await readThemePack(await readZip(writeZip(files)))
+    assert.deepEqual(back.design.background!.lift, { dark: { side: 0.82, scrim: 0.8 } })
+  })
+
+  it('with the patch, uses the reading surface for the whole main area and floors both surfaces', () => {
+    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(0.82)), { main: 0.82, sidebar: 0.56 })
+    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(0.5)), { main: 0.5, sidebar: 0.5 })
+    assert.deepEqual(ccHahaSurfaces(surfaceAlphas(1)), { main: 1, sidebar: 0.74 })
+  })
+
+  it('the site preview draws the same opacities as the manager (apps/web/shared/preview.js)', async () => {
+    const { previewRegions, heroScrim: previewScrim } = await import('../../../apps/web/shared/preview.js')
+    for (let read = 0.5; read <= 1.0001; read += 0.01) {
+      const a = surfaceAlphas(read)
+      assert.deepEqual(previewRegions(a), skinRegions(a), `read ${read.toFixed(2)}`)
+      assert.equal(previewScrim(a.home), heroScrim(a.home))
+    }
+    assert.deepEqual(previewRegions({ col: 0.1, amb: 0, side: 0, home: 0, comp: 0 }), skinRegions({ col: 0.1, amb: 0, side: 0, home: 0, comp: 0 }))
+  })
+
+  it('matches the stylesheet the patch builds from a stored theme', async () => {
+    const files = await buildThemePack(design(), picture, { createdAt })
+    const theme = parseCustomThemeJson(JSON.parse(new TextDecoder().decode(files.find(f => f.path === 'theme.json')!.data)))
+    assert.ok(theme.ok)
+    if (!theme.ok) return
+    const css = buildCustomThemeCss(theme, 'data:image/webp;base64,AAAA')
+    for (const v of ['light', 'dark'] as const) {
+      const want = ccHahaSurfaces(surfaceAlphas(design().background!.read[v]))
+      assert.ok(css.includes(`--color-background: rgba(var(--cc-bg-rgb), ${Math.round(want.main * 1000) / 1000});`), `${v} main ${want.main}`)
+    }
+  })
+})
+
+describe('English', () => {
+  it('names themes in English when asked, from the same inputs', () => {
+    const inp = { mode: 'dark' as const, nc: 0.01, ah: 268 }
+    assert.equal(nameFor(inp, true), '夜 · 群青')
+    assert.equal(nameFor(inp, true, 'en'), 'Night · Ultramarine')
+    assert.equal(nameFor({ mode: 'light', nc: 0.02, ah: 10 }, false, 'en'), 'Paper · Rouge')
+  })
+
+  it('writes README.txt and the manifest words in English without touching theme.json or the id', async () => {
+    const zh = await buildThemePack(design(), picture, { createdAt })
+    const en = await buildThemePack(design(), picture, { createdAt, lang: 'en' })
+    const file = (files: typeof zh, path: string) => new TextDecoder().decode(files.find(f => f.path === path)!.data)
+    assert.equal(file(en, 'theme.json'), file(zh, 'theme.json'))
+    assert.equal(JSON.parse(file(en, 'manifest.json')).id, JSON.parse(file(zh, 'manifest.json')).id)
+    assert.match(file(en, 'README.txt'), /theme pack/)
+    assert.doesNotMatch(file(en, 'README.txt').split('\n').slice(1).join('\n'), /[\u4e00-\u9fff]/, 'only the theme’s own name may be Chinese')
+    assert.equal(JSON.parse(file(en, 'manifest.json')).license.label, 'Remixes allowed, with credit')
+    const back = await readThemePack(await readZip(writeZip(en)))
+    assert.deepEqual(back.design, design())
+  })
+
+  it('keeps the message template and its values on a pack error', async () => {
+    const files = (await buildThemePack(design(), picture, { createdAt })).map(f => f.path === 'theme.json' ? { ...f, data: new TextEncoder().encode('{not json') } : f)
+    await assert.rejects(readThemePack(await readZip(writeZip(files))), (e: unknown) => {
+      assert.ok(e instanceof ThemeFileError || e instanceof PackError)
+      if (e instanceof ThemeFileError) {
+        assert.equal(e.template, '{file} 里的 JSON 格式有误。')
+        assert.equal(e.message, 'theme.json 里的 JSON 格式有误。')
+      }
+      return true
+    })
+  })
+})
+

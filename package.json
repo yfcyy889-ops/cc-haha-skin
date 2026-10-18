@@ -10,14 +10,15 @@
     "url": "https://github.com/yfcyy889-ops/cc-haha-skin.git"
   },
   "scripts": {
-    "test": "node --test --experimental-strip-types \"packages/engine/test/*.test.ts\" \"apps/api/test/*.test.ts\"",
+    "test": "node --test --experimental-strip-types \"packages/engine/test/*.test.ts\" \"apps/api/test/*.test.ts\" \"apps/manager/test/*.test.ts\" \"scripts/test/*.test.mjs\"",
     "build": "node scripts/build-site.mjs",
     "site": "node scripts/build-site.mjs && node scripts/serve.mjs",
     "dev": "node scripts/build-site.mjs && node apps/api/node/server.mjs --dev",
     "start": "node apps/api/node/server.mjs --config server.json",
     "studio": "node scripts/build-site.mjs && node scripts/serve.mjs",
     "check:site": "node scripts/build-site.mjs && node scripts/check-site.mjs",
-    "typecheck": "npx --yes -p typescript@6.0.3 tsc -p tsconfig.json"
+    "typecheck": "npx --yes -p typescript@6.0.3 tsc -p tsconfig.json && npx --yes -p typescript@6.0.3 -p @types/node@22 tsc -p apps/manager/tsconfig.json",
+    "release": "node scripts/release.mjs"
   },
   "engines": {
     "node": ">=22.18"

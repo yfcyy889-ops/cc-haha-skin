@@ -1,5 +1,5 @@
 import {
-  LICENSES, PackError, ThemeFileError, check, designTokens, encodeShareCode, licenseId, readThemePack, readZip, surfaceAlphas,
+  LICENSES, PackError, ThemeFileError, check, designTokens, encodeShareCode, licenseId, layoutAlphas, readThemePack, readZip, surfaceAlphas,
   type ReadPack, type ThemeTokens, type Variant,
 } from '../../../packages/engine/src/index.ts'
 
@@ -10,7 +10,27 @@ import {
  * files, no photo metadata, pictures of sane size.
  */
 
-export type CheckItem = { id: string; label: string; ok: boolean; level: 'error' | 'warning' | 'info'; detail?: string }
+/**
+ * One line of the automatic check. `label` and `detail` are Chinese, as shown
+ * on Chinese pages. When the detail carries names or numbers, `detailKey` is
+ * its template and `params` the values, so the site can show it in another
+ * language: params named t_… are words to translate, arrays are lists of
+ * templates ({ key, params }) or plain words.
+ */
+export type CheckParams = Record<string, string | number | Array<string | { key: string; params: CheckParams }>>
+export type CheckItem = { id: string; label: string; ok: boolean; level: 'error' | 'warning' | 'info'; detail?: string; detailKey?: string; params?: CheckParams }
+
+/** Fill a template the way the site does, for the Chinese `detail`. */
+export function fillDetail(key: string, params: CheckParams = {}): string {
+  return key.replace(/\{(\w+)\}/g, (m, k) => {
+    const v = params[k]
+    if (v === undefined) return m
+    if (Array.isArray(v)) return v.map(x => (typeof x === 'string' ? x : fillDetail(x.key, x.params))).join('；')
+    return String(v)
+  })
+}
+/** A check item whose detail has values in it. */
+export const withDetail = (key: string, params: CheckParams) => ({ detail: fillDetail(key, params), detailKey: key, params })
 
 export type PictureInfo = { ext: 'webp' | 'png' | 'jpg'; mimeType: string; w: number; h: number; data: Uint8Array }
 
@@ -107,7 +127,8 @@ export function scanPicture(b: Uint8Array): Scanned {
 
 export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
   const items: CheckItem[] = []
-  const add = (id: string, label: string, ok: boolean, level: CheckItem['level'] = 'error', detail?: string) => items.push({ id, label, ok, level, ...(detail ? { detail } : {}) })
+  const add = (id: string, label: string, ok: boolean, level: CheckItem['level'] = 'error', detail?: string | ReturnType<typeof withDetail>) =>
+    items.push({ id, label, ok, level, ...(typeof detail === 'string' ? { detail } : detail ?? {}) })
   const done = (): Inspection => ({ ok: items.every(i => i.ok || i.level !== 'error'), items, pack, picture, summary })
   let pack: ReadPack | null = null
   let picture: PictureInfo | null = null
@@ -122,7 +143,7 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
   add('zip', '主题包能安全读取', true)
 
   const stray = [...files.keys()].filter(n => !ALLOWED_FILES.has(n))
-  add('files', '只含主题包该有的文件', !stray.length, 'error', stray.length ? `多出了：${stray.slice(0, 5).join('、')}。主题包只能有 manifest.json、theme.json、背景图、LICENSE.txt 和 README.txt。` : undefined)
+  add('files', '只含主题包该有的文件', !stray.length, 'error', stray.length ? withDetail('多出了：{files}。主题包只能有 manifest.json、theme.json、背景图、LICENSE.txt 和 README.txt。', { files: stray.slice(0, 5).join(', ') }) : undefined)
 
   if (!files.has('manifest.json')) {
     add('manifest', '有 manifest.json', false, 'error', '投稿需要完整的主题包：请从工坊的“导出”下载，再上传。')
@@ -131,7 +152,7 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
 
   try { pack = await readThemePack(files) }
   catch (e) {
-    const msg = e instanceof PackError ? PACK_MESSAGES[e.code] : e instanceof ThemeFileError ? e.message : '主题包读不出来。'
+    const msg = e instanceof PackError ? PACK_MESSAGES[e.code] : e instanceof ThemeFileError ? withDetail(e.template, e.params) : '主题包读不出来。'
     add('theme', 'manifest.json 和 theme.json 有效、文件和清单一致', false, 'error', msg)
     return done()
   }
@@ -140,17 +161,19 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
   const info = pack.info
   add('name', '有名称', !!info?.name, 'error', info?.name ? undefined : '在工坊“导出 → 作品信息”里填一个名称。')
   const known = info?.license && licenseId(info.license)
-  add('license', '写明了许可', !!known, 'error', known ? `${LICENSES[known].label}` : '许可没写，或不是 CC0、允许改作、仅限个人使用、保留所有权利之一。')
+  add('license', '写明了许可', !!known, 'error', known ? withDetail('{t_license}', { t_license: LICENSES[known].label }) : '许可没写，或不是 CC0、允许改作、仅限个人使用、保留所有权利之一。')
 
   const tokens = designTokens(pack.design)
   const readability = {} as Summary['readability']
-  const failing: string[] = []
+  const failing: Array<{ key: string; params: CheckParams }> = []
   for (const v of ['light', 'dark'] as const) {
     const results = check(tokens[v])
     readability[v] = { pass: results.filter(r => r.pass).length, total: results.length }
-    for (const r of results.filter(r => !r.pass)) failing.push(`${v === 'light' ? '浅色' : '深色'}：${r.label}（${r.ratio.toFixed(2)} / ${r.min}）`)
+    for (const r of results.filter(r => !r.pass)) failing.push({ key: '{t_variant}：{t_rule}（{ratio} / {min}）', params: { t_variant: v === 'light' ? '浅色' : '深色', t_rule: r.label, ratio: r.ratio.toFixed(2), min: r.min } })
   }
-  add('readability', '浅色、深色都通过 cc-haha 的可读性规则', !failing.length, 'error', failing.length ? failing.slice(0, 6).join('；') + '。在工坊里点“一键提高可读性”后重新导出。' : `浅色 ${readability.light.total} 条、深色 ${readability.dark.total} 条全部通过`)
+  add('readability', '浅色、深色都通过 cc-haha 的可读性规则', !failing.length, 'error', failing.length
+    ? withDetail('{list}。在工坊里点“一键提高可读性”后重新导出。', { list: failing.slice(0, 6) })
+    : withDetail('浅色 {light} 条、深色 {dark} 条全部通过', { light: readability.light.total, dark: readability.dark.total }))
 
   if (pack.picture) {
     const scan = scanPicture(pack.picture.data)
@@ -158,8 +181,8 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     const typeOk = scan.kind === declared
     add('picture-type', '背景图的格式和文件名一致', typeOk, 'error', typeOk ? undefined : '背景图的内容和扩展名对不上。')
     const sizeOk = scan.w >= 200 && scan.h >= 120 && scan.w <= 4096 && scan.h <= 4096
-    add('picture-size', '背景图尺寸在 200×120 到 4096×4096 之间', typeOk && sizeOk, 'error', scan.w ? `${scan.w}×${scan.h}` : '读不出尺寸。')
-    add('picture-metadata', '背景图不带拍摄信息', !scan.metadata.length, 'error', scan.metadata.length ? `图片里带有 ${[...new Set(scan.metadata)].join('、')} 信息，可能包含拍摄地点。在工坊里重新导出会自动去掉。` : undefined)
+    add('picture-size', '背景图尺寸在 200×120 到 4096×4096 之间', typeOk && sizeOk, 'error', scan.w ? withDetail('{w}×{h}', { w: scan.w, h: scan.h }) : '读不出尺寸。')
+    add('picture-metadata', '背景图不带拍摄信息', !scan.metadata.length, 'error', scan.metadata.length ? withDetail('图片里带有 {kinds} 信息，可能包含拍摄地点。在工坊里重新导出会自动去掉。', { kinds: [...new Set(scan.metadata)].join(', ') }) : undefined)
     add('picture-still', '背景图是静态图', !scan.animated, 'error', scan.animated ? '暂时不支持动图背景。' : undefined)
     add('picture-readability', '背景上的文字可读性', true, 'info', '服务器不解码图片，这一项请审核时目测。工坊导出前已按图片像素检查过。')
     if (typeOk) picture = { ext: declared, mimeType: pack.picture.mimeType, w: scan.w, h: scan.h, data: pack.picture.data }
@@ -171,7 +194,7 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     radius: d.radius,
     inputs: { nh: d.nh, nc: d.nc, ah: d.ah, acc: d.acc },
     layout: d.background,
-    alphas: d.background ? { light: surfaceAlphas(d.background.read.light), dark: surfaceAlphas(d.background.read.dark) } : null,
+    alphas: d.background ? { light: layoutAlphas(d.background, 'light'), dark: layoutAlphas(d.background, 'dark') } : null,
     tokens,
     code: encodeShareCode({ mode: d.mode, nh: d.nh, nc: d.nc, ah: d.ah, acc: d.acc, radius: d.radius }, d.overrides),
     readability,

@@ -2,11 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="../shared/lang.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>cc-haha-skin 主题工坊</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/fonts.css">
 <link rel="stylesheet" href="../shared/preview.css">
 <style>
 /* Layout: one-screen studio — live cc-haha preview is the subject (left), a quiet control rail (right).
@@ -222,7 +221,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 
 <div class="app">
   <header class="top">
-    <div class="brand"><a class="home" href="../" title="回到首页"><span class="mark">cc-haha-skin</span></a><span class="sub">主题工坊</span><a class="navlink" href="../themes/">主题库</a></div>
+    <div class="brand"><a class="home" href="../" title="回到首页"><span class="mark">cc-haha-skin</span></a><span class="sub">主题工坊</span><a class="navlink" href="../themes/">主题库</a><span id="langSwitch"></span></div>
     <div class="seg scenes" role="tablist" aria-label="预览场景">
       <button role="tab" data-scene="home" aria-selected="false">新会话</button>
       <button role="tab" data-scene="chat" aria-selected="true">会话</button>
@@ -247,7 +246,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <div class="drop-hint" id="dropHint" hidden>松开即可换成这张图</div>
       </div>
       <div class="cands" id="cands" role="group" aria-label="候选配色"></div>
-      <p class="stage-note">示意界面，颜色对应 cc-haha v0.7.1 的 61 个颜色变量。图片只在你的浏览器里处理，不会上传。</p>
+      <p class="stage-note">示意界面，颜色对应 cc-haha v0.7.3 的 61 个颜色变量，背景透出的程度和 cc-haha 实际一致。图片只在你的浏览器里处理，不会上传。</p>
     </section>
 
     <aside class="panel" aria-label="设置">

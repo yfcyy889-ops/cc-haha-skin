@@ -1,0 +1,151 @@
+﻿# cc-haha-skin manager: install for the current Windows user.
+#
+# Started by cc-haha-skin-setup.cmd (repository root). Needs nothing that
+# Windows does not already have: no Node, no download. It
+#   1. finds cc-haha (the uninstall entries in the registry, the usual
+#      folders, or asks you to pick Claude Code Haha.exe),
+#   2. copies the manager, the theme engine and the official themes to
+#      %LOCALAPPDATA%\cc-haha-skin\app,
+#   3. compiles the small windowless launcher from launcher.cs,
+#   4. puts "cc-haha（主题版）" on the desktop and in the Start menu.
+# It never changes cc-haha's own files or shortcuts. Run it again to update;
+# imported themes and settings are kept.
+#
+# Must run in Windows PowerShell 5.1 (powershell.exe), which can compile the
+# launcher; the .cmd takes care of that.
+
+param([switch]$Quiet)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2
+
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Repo = (Resolve-Path (Join-Path $Here '..\..\..')).Path
+$Home_ = Join-Path $env:LOCALAPPDATA 'cc-haha-skin'
+$App = Join-Path $Home_ 'app'
+$Logs = Join-Path $Home_ 'logs'
+$Zh = (Get-Culture).Name -like 'zh*' -or (Get-UICulture).Name -like 'zh*'
+
+New-Item -ItemType Directory -Force -Path $Logs | Out-Null
+$LogFile = Join-Path $Logs 'install.log'
+function Log([string]$line) { Add-Content -Path $LogFile -Value ("{0} {1}" -f (Get-Date -Format s), $line) -Encoding UTF8 }
+function W([string]$zh, [string]$en) { if ($Zh) { $zh } else { $en } }
+
+Add-Type -AssemblyName System.Windows.Forms
+function Say([string]$zh, [string]$en, [string]$icon = 'Information', [string]$buttons = 'OK') {
+  return [System.Windows.Forms.MessageBox]::Show((W $zh $en), 'cc-haha-skin', $buttons, $icon)
+}
+
+Log "install from $Repo"
+if ($PSVersionTable.PSEdition -eq 'Core') {
+  Say '请用 cc-haha-skin-setup.cmd 运行（需要 Windows 自带的 PowerShell 5.1）。' 'Please run this through cc-haha-skin-setup.cmd (it needs Windows PowerShell 5.1).' 'Warning' | Out-Null
+  exit 1
+}
+
+# ── 1. Find cc-haha ─────────────────────────────────────────────────────────
+
+function Find-CcHaha {
+  $found = @()
+  foreach ($root in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+    if (-not (Test-Path $root)) { continue }
+    foreach ($key in Get-ChildItem $root -ErrorAction SilentlyContinue) {
+      $p = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue
+      if ($p -and ($p.PSObject.Properties.Name -contains 'DisplayName') -and $p.DisplayName -like 'Claude Code Haha*' -and ($p.PSObject.Properties.Name -contains 'InstallLocation') -and $p.InstallLocation) {
+        $found += (Join-Path $p.InstallLocation.Trim('"') 'Claude Code Haha.exe')
+      }
+    }
+  }
+  foreach ($base in @((Join-Path $env:LOCALAPPDATA 'Programs'), $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+    if ($base) { $found += (Join-Path $base 'Claude Code Haha\Claude Code Haha.exe') }
+  }
+  foreach ($f in $found) { if (Test-Path -LiteralPath $f -PathType Leaf) { return $f } }
+  return $null
+}
+
+$Exe = Find-CcHaha
+if (-not $Exe) {
+  Log 'cc-haha not found in the usual places; asking'
+  Say '没在常见位置找到 cc-haha。接下来请选择 cc-haha 安装文件夹里的「Claude Code Haha.exe」。' "cc-haha was not found in the usual places. Next, please choose 'Claude Code Haha.exe' in cc-haha's install folder." | Out-Null
+  $dlg = New-Object System.Windows.Forms.OpenFileDialog
+  $dlg.Filter = 'Claude Code Haha.exe|Claude Code Haha.exe|*.exe|*.exe'
+  $dlg.Title = (W '选择 Claude Code Haha.exe' 'Choose Claude Code Haha.exe')
+  if ($dlg.ShowDialog() -ne 'OK') { Log 'cancelled'; exit 1 }
+  $Exe = $dlg.FileName
+}
+Log "cc-haha: $Exe ($((Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion))"
+
+# The manager runs on cc-haha's own runtime; an app can switch that off (the
+# RunAsNode fuse). Check before installing anything.
+function Test-RunAsNode([string]$path) {
+  $bytes = [System.IO.File]::ReadAllBytes($path)
+  $text = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+  $i = $text.IndexOf('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX')
+  if ($i -lt 0) { return $true }  # no fuses: the default, which allows it
+  return $bytes[$i + 34] -ne 0x30  # version, count, then fuse 0 = RunAsNode ('0' = off)
+}
+if (-not (Test-RunAsNode $Exe)) {
+  Log 'RunAsNode is switched off in this build'
+  Say '这个版本的 cc-haha 关闭了换肤器需要的运行方式，暂时装不了。请把 install.log 发给作者。' 'This build of cc-haha switches off what the manager needs to run, so it cannot be installed for now. Please send install.log to the author.' 'Warning' | Out-Null
+  exit 1
+}
+
+# ── 2. Copy the manager, the engine and the official themes ─────────────────
+
+if (Test-Path $App) { Remove-Item -Recurse -Force $App }
+$parts = @(
+  @('apps\manager\src', 'apps\manager\src'),
+  @('packages\engine\src', 'packages\engine\src'),
+  @('themes', 'themes'),
+  @('apps\web\data\official.json', 'apps\web\data\official.json')
+)
+foreach ($p in $parts) {
+  $from = Join-Path $Repo $p[0]
+  $to = Join-Path $App $p[1]
+  if (-not (Test-Path $from)) { throw "missing $from" }
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+  Copy-Item -Recurse -Force -Path $from -Destination $to
+}
+Get-ChildItem -Recurse -File $App | Unblock-File
+Set-Content -Path (Join-Path $Home_ 'cc-haha-path.txt') -Value $Exe -Encoding UTF8
+Copy-Item -Force (Join-Path $Here 'uninstall.ps1') (Join-Path $Home_ 'uninstall.ps1')
+Log "copied to $App"
+
+# ── 3. The launcher ────────────────────────────────────────────────────────
+
+$Launcher = Join-Path $Home_ 'cc-haha-skin.exe'
+if (Test-Path $Launcher) {
+  try { Remove-Item -Force $Launcher } catch {
+    Say '「cc-haha（主题版）」正在运行。请先退出 cc-haha，再运行一次安装。' "'cc-haha (themes)' is running. Quit cc-haha first, then run setup again." 'Warning' | Out-Null
+    exit 1
+  }
+}
+$source = Get-Content -Raw -Encoding UTF8 (Join-Path $Here 'launcher.cs')
+Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $Launcher -OutputType WindowsApplication
+Log "compiled $Launcher"
+
+# ── 4. Shortcuts ───────────────────────────────────────────────────────────
+
+$Name = W 'cc-haha（主题版）' 'cc-haha (themes)'
+$shell = New-Object -ComObject WScript.Shell
+function New-Shortcut([string]$path, [string]$target, [string]$arguments, [string]$icon, [string]$description) {
+  $s = $shell.CreateShortcut($path)
+  $s.TargetPath = $target
+  $s.Arguments = $arguments
+  $s.WorkingDirectory = $Home_
+  $s.IconLocation = $icon
+  $s.Description = $description
+  $s.Save()
+}
+$desktop = [Environment]::GetFolderPath('Desktop')
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'cc-haha-skin'
+New-Item -ItemType Directory -Force -Path $menu | Out-Null
+$desc = W '用 cc-haha-skin 换肤器打开 cc-haha' 'Open cc-haha with the cc-haha-skin manager'
+New-Shortcut (Join-Path $desktop "$Name.lnk") $Launcher '' "$Exe,0" $desc
+New-Shortcut (Join-Path $menu "$Name.lnk") $Launcher '' "$Exe,0" $desc
+New-Shortcut (Join-Path $menu ((W '卸载换肤器' 'Uninstall the manager') + '.lnk')) "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -STA -File `"$(Join-Path $Home_ 'uninstall.ps1')`"" "$env:SystemRoot\System32\shell32.dll,31" (W '卸载 cc-haha-skin 换肤器' 'Uninstall the cc-haha-skin manager')
+Log 'shortcuts created'
+
+if ($Quiet) { exit 0 }
+$answer = Say ("装好了。`n`n以后点桌面上的「$Name」打开 cc-haha，左下角「主题」里可以换主题、导入主题包。平时那个 cc-haha 图标照旧是原版。`n`n现在打开吗？（请先退出正在运行的 cc-haha）") ("Done.`n`nFrom now on, open cc-haha with '$Name' on the desktop; 'Themes' at the bottom left switches themes and imports packs. The usual cc-haha icon still opens the original.`n`nOpen it now? (Quit any running cc-haha first.)") 'Information' 'YesNo'
+if ($answer -eq 'Yes') { Start-Process -FilePath $Launcher }
+exit 0

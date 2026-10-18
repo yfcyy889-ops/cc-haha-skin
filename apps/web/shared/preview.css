@@ -1,14 +1,20 @@
 /* The cc-haha preview: a 1200×760 mock of the cc-haha window, shared by the site and the studio.
    Every colour comes from a --cc-* variable, exactly the variables a theme sets in cc-haha.
-   It is a drawing of cc-haha (v0.7.1 layout), not cc-haha itself. Scale it with a transform. */
+   It is a drawing of cc-haha (v0.7.3 layout), not cc-haha itself. Scale it with a transform.
+   Over a picture each region lets it through by its own amount, as the cc-haha-skin manager does on the
+   real cc-haha: --home-a (new-session page), --amb-a (beside the reading column), --col-a (the reading
+   column), --side-a (sidebar, tab bar, conversation header), --comp-a (composer, suggestions), with
+   --glass of frosted blur behind them. Cards, code and dialogs stay solid. */
 .cc { width: 1200px; height: 760px; border-radius: 12px; overflow: hidden; display: grid; grid-template-columns: 216px minmax(0, 1fr); position: relative; isolation: isolate;
   font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; color: var(--cc-t1); background: var(--cc-bg);
   box-shadow: 0 24px 60px rgba(0,0,0,.18); --rr: var(--r, 1);
   --pv-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --pv-body: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; text-align: left; }
+  --pv-body: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; text-align: left;
+  font-variant-ligatures: none; /* like cc-haha: `!==` stays three characters in code */ }
 .cc svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .cc-wall { position: absolute; inset: -40px; z-index: -1; background-repeat: no-repeat; filter: blur(var(--blur, 0px)); }
-.cc-side { background: rgba(var(--s0-rgb), var(--side-a, 1)); border-right: 1px solid rgba(var(--bd-rgb), .7); display: flex; flex-direction: column; padding: 12px 10px 10px; gap: 4px; min-height: 0; color: var(--cc-t1); }
+.cc:not([data-scene="home"]) .cc-wall { filter: blur(calc(var(--blur, 0px) + var(--wblur, 0px))); }
+.cc-side { background: rgba(var(--s0-rgb), var(--side-a, 1)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); border-right: 1px solid rgba(var(--bd-rgb), .7); display: flex; flex-direction: column; padding: 12px 10px 10px; gap: 4px; min-height: 0; color: var(--cc-t1); }
 .cc-tl { display: flex; gap: 8px; padding: 2px 6px 10px; }
 .cc-tl i { width: 12px; height: 12px; border-radius: 50%; background: #ED6A5E; } .cc-tl i:nth-child(2) { background: #F4BF4F; } .cc-tl i:nth-child(3) { background: #61C554; }
 .cc-brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 10px; color: var(--cc-t2); }
@@ -18,7 +24,6 @@
 .cc-searchrow { display: flex; gap: 6px; margin: 8px 0 6px; }
 .cc-search { flex: 1; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: calc(9px * var(--rr)); background: var(--cc-bg); border: 1px solid var(--cc-bd); color: var(--cc-t3); font-size: 13px; }
 .cc-search kbd { margin-left: auto; font: 10px var(--pv-mono); color: var(--cc-t3); background: var(--cc-s1); padding: 1px 4px; border-radius: 4px; }
-.cc-sq { width: 32px; height: 32px; display: grid; place-items: center; border-radius: calc(9px * var(--rr)); border: 1px solid var(--cc-bd); background: var(--cc-bg); color: var(--cc-t2); }
 .cc-label { font-size: 12px; color: var(--cc-t3); padding: 6px 8px 2px; }
 .cc-proj { display: flex; align-items: center; gap: 8px; padding: 5px 8px; font-size: 13.5px; font-weight: 600; color: var(--cc-t1); }
 .cc-sess { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -29,14 +34,12 @@
 .cc-sess li .tri { width: 10px; height: 10px; fill: var(--cc-wn-ink); stroke: none; }
 .cc-more { font-size: 12.5px; color: var(--cc-t3); padding: 3px 8px 6px 26px; }
 .cc-settings { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px; color: var(--cc-t1); font-size: 14px; border-top: 1px solid var(--cc-bd); }
+.cc-ver { margin-left: auto; font: 11px var(--pv-mono); color: var(--cc-t3); }
 
 .cc-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: rgba(var(--cc-bg-rgb), var(--amb-a, 1)); position: relative; }
 .cc[data-scene="home"] .cc-main { background: rgba(var(--cc-bg-rgb), var(--home-a, 1)); }
-/* reading column: the message column keeps a near-solid surface while the margins let the image through */
-.cc-scene[data-scene="chat"], .cc-scene[data-scene="review"] { position: relative; isolation: isolate; }
-.cc-scene[data-scene="chat"]::before, .cc-scene[data-scene="review"]::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 840px; transform: translateX(-50%);
-  background: linear-gradient(90deg, rgba(var(--cc-bg-rgb), 0), rgba(var(--cc-bg-rgb), var(--col-a, 1)) 60px, rgba(var(--cc-bg-rgb), var(--col-a, 1)) calc(100% - 60px), rgba(var(--cc-bg-rgb), 0)); }
-.cc-tabs { height: 40px; flex: none; display: flex; align-items: flex-end; padding: 0 10px; gap: 0; background: rgba(var(--s0-rgb), var(--side-a, 1)); color: var(--cc-t2); font-size: 12.5px; }
+.cc-tabs { height: 40px; flex: none; display: flex; align-items: flex-end; padding: 0 10px; gap: 0; background: rgba(var(--s0-rgb), var(--side-a, 1)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); color: var(--cc-t2); font-size: 12.5px; }
+.cc[data-wall][data-scene="home"] .cc-tabs { background: rgba(var(--s0-rgb), calc(var(--home-a, 1) * .5)); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .cc-tab { padding: 0 16px; height: 32px; display: flex; align-items: center; border-right: 1px solid var(--cc-tab-sep); white-space: nowrap; max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
 .cc-tab.act { background: rgba(var(--cc-bg-rgb), var(--col-a, 1)); color: var(--cc-t1); border: 1px solid var(--cc-tab-edge); border-bottom: 0; border-radius: calc(9px * var(--rr)) calc(9px * var(--rr)) 0 0; }
 .cc-tabs .sp { flex: 1; } .cc-tabs .cc-ic { align-self: center; display: flex; gap: 12px; color: var(--cc-t2); }
@@ -44,11 +47,12 @@
 
 .cc-scene { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .cc[data-scene="chat"] .cc-scene[data-scene="chat"], .cc[data-scene="review"] .cc-scene[data-scene="review"], .cc[data-scene="home"] .cc-scene[data-scene="home"] { display: flex; }
-.cc-head { display: flex; align-items: flex-start; padding: 12px 132px 8px; border-bottom: 1px solid var(--cc-bd); }
+.cc-head { display: flex; align-items: flex-start; padding: 12px 132px 8px; border-bottom: 1px solid var(--cc-bd); background: rgba(var(--cc-bg-rgb), max(var(--side-a, 1), var(--col-a, 1))); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); }
 .cc-head h3 { margin: 0; font-size: 17px; font-weight: 650; color: var(--cc-t1); }
 .cc-head p { margin: 0; font-size: 11.5px; color: var(--cc-t3); }
 .cc-head .cc-ic { margin-left: auto; color: var(--cc-t2); padding-top: 4px; }
-.cc-flow { flex: 1; min-height: 0; overflow: hidden; padding: 10px 0 0; }
+.cc-flow { flex: 1; min-height: 0; overflow: hidden; padding: 10px 0 0;
+  background: linear-gradient(90deg, transparent calc(50% - 396px), rgba(var(--cc-bg-rgb), var(--col-a, 1)) calc(50% - 396px), rgba(var(--cc-bg-rgb), var(--col-a, 1)) calc(50% + 396px), transparent calc(50% + 396px)); }
 .cc-col { width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
 .cc-run { font-size: 12px; color: var(--cc-t3); display: flex; justify-content: space-between; }
 .cc-think { font-size: 12.5px; color: var(--cc-t3); font-style: italic; }
@@ -70,23 +74,29 @@
 .cc-code .k { color: var(--cc-ac-ink); } .cc-code .s { color: var(--cc-ok-ink); } .cc-code .c { color: var(--cc-t3); } .cc-code .f { color: var(--cc-info-ink); }
 .cc-foot { display: flex; align-items: center; gap: 12px; font-size: 11.5px; color: var(--cc-t3); }
 .cc-user { align-self: flex-end; max-width: 560px; background: var(--cc-s1); border-radius: calc(14px * var(--rr)); padding: 8px 14px; font-size: 14px; }
-.cc-comp { width: 760px; margin: 8px auto 14px; background: rgba(var(--cc-bg-rgb), var(--comp-a, 1)); border: 1px solid var(--cc-bd2); border-radius: calc(16px * var(--rr)); box-shadow: var(--cc-shadow-composer); padding: 12px 14px 10px; flex: none; }
+.cc-comp { width: 760px; margin: 8px auto 14px; background: rgba(var(--cc-bg-rgb), var(--comp-a, 1)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); border: 1px solid var(--cc-bd2); border-radius: calc(16px * var(--rr)); box-shadow: var(--cc-shadow-composer); padding: 12px 14px 10px; flex: none; }
 .cc-ph { color: var(--cc-t3); font-size: 14px; padding: 2px 2px 14px; }
 .cc-tool { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--cc-t1); }
 .cc-round { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--cc-bd2); display: grid; place-items: center; color: var(--cc-t2); }
 .cc-pill { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: calc(9px * var(--rr)); border: 1px solid var(--cc-bd); background: var(--cc-s2); }
 .cc-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cc-er); }
+.cc-pill .dot.ok { background: var(--cc-ok); }
 .cc-pill .sep { width: 1px; height: 12px; background: var(--cc-bd2); }
 .cc-pill svg { width: 13px; height: 13px; }
 .cc-tool .sp { flex: 1; }
 .cc-model { color: var(--cc-t2); }
 .cc-send { width: 30px; height: 30px; border-radius: 50%; background: var(--cc-ac); color: var(--cc-on-ac); display: grid; place-items: center; }
 
-.cc-home { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; padding-bottom: 30px; }
+.cc-home { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; padding-bottom: 30px;
+  background: radial-gradient(330px 120px at 50% 31%, rgba(var(--cc-bg-rgb), var(--scrim, 0)) 0%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .86)) 32%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .45)) 62%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .12)) 84%, transparent 100%); }
+.cc[data-wall] .cc-home :is(.cc-home-mark, h2, p) { text-shadow: 0 0 2px rgba(var(--cc-bg-rgb), .9), 0 0 10px rgba(var(--cc-bg-rgb), .75), 0 0 26px rgba(var(--cc-bg-rgb), .55); }
 .cc-home-mark { font-size: 30px; font-weight: 700; letter-spacing: -.02em; color: var(--cc-t1); }
 .cc-home h2 { margin: 6px 0 0; font-size: 26px; font-weight: 650; color: var(--cc-t1); }
 .cc-home p { margin: 0 0 18px; max-width: 380px; color: var(--cc-t2); font-size: 14px; }
 .cc-home .cc-comp { width: 680px; margin: 0; text-align: left; }
+.cc-sugs { display: flex; gap: 8px; margin-top: 14px; }
+.cc-sugs span { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--cc-bd); border-radius: calc(8px * var(--rr)); background: rgba(var(--cc-bg-rgb), calc(var(--comp-a, 1) * .9)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); color: var(--cc-t1); font-size: 13px; white-space: nowrap; }
+.cc-sugs svg { width: 13px; height: 13px; color: var(--cc-t2); }
 
 .cc-diff { border: 1px solid var(--cc-bd); border-radius: calc(10px * var(--rr)); overflow: hidden; background: var(--cc-bg); font: 12.5px/1.75 var(--pv-mono); }
 .cc-diff-h { display: flex; gap: 10px; align-items: center; padding: 6px 12px; background: var(--cc-s2); border-bottom: 1px solid var(--cc-bd); font-size: 12px; color: var(--cc-t1); }
@@ -114,6 +124,8 @@
 .cc { transform-origin: 0 0; }
 .cc-mini { pointer-events: none; user-select: none; }
 .cc-mini, .cc-mini * { transition: none !important; }
+/* Thumbnails come by the dozen: no frosted glass there, it only costs. */
+.cc-mini * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 @media (prefers-reduced-motion: no-preference) {
   .cc:not(.cc-mini), .cc:not(.cc-mini) * { transition: background-color .25s ease, color .25s ease, border-color .25s ease; }
 }

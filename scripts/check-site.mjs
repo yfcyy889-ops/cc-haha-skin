@@ -7,7 +7,9 @@
 // scrolling. Then the flows end to end: library filters, licence gating,
 // “以此制作” into a new draft, export → reopen → export giving the same theme,
 // theme-code links, a picture from the home page, drafts surviving a reload,
-// and keyboard basics. Screenshots go to dist/check/.
+// keyboard basics, and the community path with its backend. Then everything a
+// second time in English: no string the dictionary lacks, no Chinese left on
+// the page. Screenshots go to dist/check/.
 import { execSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -52,9 +54,17 @@ let failures = 0, passes = 0
 const ok = (cond, label) => { if (cond) { passes++; console.log('  ✓ ' + label) } else { failures++; console.log('  ✗ ' + label) } }
 
 const browser = await chromium.launch()
-const context = await browser.newContext({ acceptDownloads: true })
-// The pages ask Google Fonts for two typefaces; answer locally so checks run offline.
-await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }))
+// Chinese first: the browser's language picks the page language (shared/lang.js).
+const context = await browser.newContext({ acceptDownloads: true, locale: 'zh-CN' })
+// Pages must not reach other sites (fonts are self-hosted). GitHub avatars are the
+// one allowed exception; record anything else and refuse it.
+const thirdParty = []
+const refuseOtherSites = route => {
+  const url = route.request().url()
+  if (!url.startsWith('https://avatars.githubusercontent.com/')) thirdParty.push(url)
+  return route.abort()
+}
+await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
 
 async function open(url, width, height = 900) {
   const page = await context.newPage()
@@ -81,6 +91,13 @@ for (const width of [1440, 1024, 390]) {
     await page.screenshot({ path: join(shots, `${name}-${width}.png`), fullPage: name !== 'studio' || width < 821 })
     ok(errors.length === 0, `${name} @${width}: no script errors${errors.length ? ' — ' + errors.join(' | ') : ''}`)
     ok(overflow <= 1, `${name} @${width}: no sideways scrolling (${overflow}px)`)
+    if (width === 1440) {
+      const fonts = await page.evaluate(async () => {
+        await document.fonts.ready
+        return [...document.fonts].filter(f => f.status === 'loaded').map(f => `${f.family} ${f.weight}`)
+      })
+      ok(fonts.some(f => f.includes('Bricolage')), `${name}: headings use the site's own Bricolage Grotesque (${fonts.join(', ') || 'none loaded'})`)
+    }
     await page.close()
   }
 }
@@ -131,6 +148,20 @@ console.log('Theme pages')
 
 /* ── 4. remix → export → reopen → export ─────────────────────── */
 console.log('Studio flows')
+{
+  // Every official theme, opened in the studio over its own picture, passes every readability check —
+  // the same numbers the manager paints on cc-haha (lifted sidebar and title backing included).
+  const { readdirSync, statSync } = await import('node:fs')
+  const official = readdirSync(join(root, 'themes')).filter(n => statSync(join(root, 'themes', n)).isDirectory())
+  for (const name of official) {
+    const { page } = await open(`studio/?theme=official-${name}`, 1440)
+    await page.waitForURL(/draft=/)
+    await page.waitForTimeout(300)
+    const text = await page.locator('#readText').textContent()
+    ok(/全部通过/.test(text), `official-${name} reads well in the studio over its picture (${text})`)
+    await page.close()
+  }
+}
 const readZipEntries = async (page, path) => page.evaluate(async b64 => {
   const E = await import('/engine/index.js')
   const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0))
@@ -214,6 +245,68 @@ console.log('Keyboard')
   await page.close()
 }
 
+/* ── English: every page, the studio's panels ─────────────────── */
+const CJK_RE = '[\\u3400-\\u9fff\\u3000-\\u303f\\uff01-\\uff60]'
+/** Chinese still visible on an English page (the “中文” switch excepted), and dictionary misses. */
+async function englishLeftovers(page) {
+  return page.evaluate(re => {
+    const cjk = new RegExp(re)
+    const out = []
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement
+      if (!el || !cjk.test(n.nodeValue) || el.closest('[lang^="zh"], script, style, [hidden]')) continue
+      if (!el.getClientRects().length) continue
+      out.push(n.nodeValue.trim().slice(0, 60))
+    }
+    for (const el of document.querySelectorAll('[title], [placeholder], [aria-label], [alt]')) {
+      if (el.closest('[lang^="zh"]')) continue
+      for (const a of ['title', 'placeholder', 'aria-label', 'alt']) { const v = el.getAttribute(a); if (v && cjk.test(v)) out.push(`${a}="${v.slice(0, 60)}"`) }
+    }
+    return { visible: out, missing: [...(window.__i18nMissing || [])], lang: document.documentElement.lang }
+  }, CJK_RE)
+}
+const english = await browser.newContext({ acceptDownloads: true, locale: 'en-US' })
+await english.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
+console.log('English')
+for (const width of [1440, 390]) {
+  for (const [name, url] of pages) {
+    const page = await english.newPage()
+    await page.setViewportSize({ width, height: 900 })
+    const errors = []
+    page.on('pageerror', e => errors.push(e.message))
+    await page.goto(BASE + url, { waitUntil: 'networkidle' })
+    await page.waitForTimeout(400)
+    const left = await englishLeftovers(page)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    ok(left.lang === 'en' && !left.visible.length && !left.missing.length && !errors.length,
+      `${name} @${width} in English: nothing left in Chinese${left.visible.length || left.missing.length ? ' — ' + [...left.visible, ...left.missing].slice(0, 6).join(' | ') : ''}${errors.length ? ' — ' + errors.join(' | ') : ''}`)
+    ok(overflow <= 1, `${name} @${width} in English: no sideways scrolling (${overflow}px)`)
+    await page.screenshot({ path: join(shots, `en-${name}-${width}.png`), fullPage: name !== 'studio' || width < 821 })
+    await page.close()
+  }
+}
+{
+  const page = await english.newPage()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(BASE + 'studio/', { waitUntil: 'networkidle' }); await page.waitForTimeout(500)
+  for (const tab of ['more', 'adv', 'out']) { await page.click(`.ptabs [data-tab="${tab}"]`); await page.waitForTimeout(150) }
+  await page.click('#readBadge'); await page.waitForTimeout(200)
+  let left = await englishLeftovers(page)
+  ok(!left.visible.length && !left.missing.length, 'studio panels and readability sheet in English' + (left.visible.length || left.missing.length ? ' — ' + [...left.visible, ...left.missing].slice(0, 6).join(' | ') : ''))
+  await page.keyboard.press('Escape'); await page.click('#draftsBtn'); await page.waitForTimeout(300)
+  left = await englishLeftovers(page)
+  ok(!left.visible.length && !left.missing.length, 'drafts sheet in English' + (left.visible.length || left.missing.length ? ' — ' + [...left.visible, ...left.missing].slice(0, 6).join(' | ') : ''))
+  ok(/^[\x20-\x7e·]+ · Theme studio · cc-haha-skin$/.test(await page.title()), `the studio names new themes in English (${await page.title()})`)
+  // switching back to Chinese is one click away and sticks
+  await page.goto(BASE + 'themes/', { waitUntil: 'networkidle' })
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.click('.site-nav .lang')])
+  ok((await page.evaluate(() => document.documentElement.lang)) === 'zh-CN' && (await page.locator('h1').first().textContent()).includes('主题'), 'the “中文” switch turns the page Chinese')
+  await page.goto(BASE + 'help/', { waitUntil: 'networkidle' })
+  ok((await page.evaluate(() => document.documentElement.lang)) === 'zh-CN', 'and the choice is remembered on the next page')
+  await page.close()
+}
+
 /* ── 6. with the backend: the community path end to end ──────── */
 console.log('Community (Node server with API, development login)')
 {
@@ -223,8 +316,8 @@ console.log('Community (Node server with API, development login)')
   const data = mkdtempSync(join(tmpdir(), 'hs-check-'))
   const api = await start({ dev: true, port: 0, host: '127.0.0.1', dataDir: data, siteDir: site, adminLogins: ['dev-admin'], secret: 'check' })
   const A = api.url
-  const ctx = await browser.newContext({ acceptDownloads: true })
-  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }))
+  const ctx = await browser.newContext({ acceptDownloads: true, locale: 'zh-CN' })
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
   const errors = []
   const page = await ctx.newPage()
   page.on('pageerror', e => errors.push(e.message))
@@ -255,11 +348,11 @@ console.log('Community (Node server with API, development login)')
   await go('studio/')
   await page.click('.tpl[data-tpl="aurora"]'); await page.waitForTimeout(300)
   await page.click('.ptabs [data-tab="out"]')
-  await page.fill('#tName', '星河'); await page.press('#tName', 'Tab')
+  await page.fill('#tName', '北斗'); await page.press('#tName', 'Tab')
   ok(await page.locator('#toSubmit').isVisible(), 'the studio offers “投稿到主题库” when the backend is there')
   await page.click('#toSubmit')
   await page.waitForURL(/submit\/\?from=studio/); await page.waitForTimeout(800)
-  ok((await page.locator('#meta').textContent()).includes('星河'), 'the pack arrives on the submit page with its name')
+  ok((await page.locator('#meta').textContent()).includes('北斗'), 'the pack arrives on the submit page with its name')
   await page.click('#go'); await page.waitForTimeout(600)
   ok(await page.locator('#formErr').isVisible() && (await page.locator('#formErr').textContent()).includes('来源'), 'the form asks where the picture comes from')
   await page.fill('#sourceNote', '工坊模板生成'); await page.check('#ownsAssets'); await page.fill('#tags', '夜空, 冷色')
@@ -269,7 +362,7 @@ console.log('Community (Node server with API, development login)')
   await go('me/')
   ok((await page.locator('#works').textContent()).includes('审核中'), '“我的作品” shows it as under review')
   await go('themes/')
-  ok(!(await page.locator('#cards').textContent()).includes('星河'), 'nothing is public before review')
+  ok(!(await page.locator('#cards').textContent()).includes('北斗'), 'nothing is public before review')
 
   // review
   await logout()
@@ -285,7 +378,7 @@ console.log('Community (Node server with API, development login)')
   ok((await page.locator('#queue').textContent()).includes('没有待审核'), 'approved: the queue is empty')
 
   await go('themes/?src=community')
-  const card = page.locator('#cards .card').filter({ hasText: '星河' })
+  const card = page.locator('#cards .card').filter({ hasText: '北斗' })
   ok(await card.count() === 1, 'the approved theme is in the library under 社区')
   await card.click(); await page.waitForURL(/theme\/\?id=t-/); await page.waitForTimeout(500)
   const themeUrl = page.url()
@@ -297,7 +390,7 @@ console.log('Community (Node server with API, development login)')
   await page.check('input[name="reason"][value="copyright"]'); await page.fill('#reportDetail', '测试举报'); await page.click('#reportGo'); await page.waitForTimeout(400)
   ok(await page.locator('#reportDialog[open]').count() === 0, 'report sent')
   await go('me/#favs')
-  ok((await page.locator('#favs').textContent()).includes('星河'), 'it shows under 收藏')
+  ok((await page.locator('#favs').textContent()).includes('北斗'), 'it shows under 收藏')
   await go('review/')
   await page.click('.tabs [data-tab="reports"]')
   await page.fill('#reports [data-note]', '测试下架'); await page.click('#reports [data-act="remove"]'); await page.waitForTimeout(500)
@@ -336,6 +429,74 @@ console.log('Community (Node server with API, development login)')
   rmSync(data, { recursive: true, force: true })
 }
 
+/* ── English: the community path, on a fresh backend ─────────── */
+console.log('Community in English')
+{
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { start } = await import('../apps/api/node/server.mjs')
+  const data = mkdtempSync(join(tmpdir(), 'hs-check-en-'))
+  const api = await start({ dev: true, port: 0, host: '127.0.0.1', dataDir: data, siteDir: site, adminLogins: ['dev-admin'], secret: 'check-en' })
+  const A = api.url
+  const ctx = await browser.newContext({ acceptDownloads: true, locale: 'en-US' })
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
+  const errors = []
+  const page = await ctx.newPage()
+  page.on('pageerror', e => errors.push(e.message))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const go = async path => { await page.goto(A + path, { waitUntil: 'networkidle' }); await page.waitForTimeout(300) }
+  const clean = async label => {
+    const left = await englishLeftovers(page)
+    ok(!left.visible.length && !left.missing.length, `${label}${left.visible.length || left.missing.length ? ' — ' + [...left.visible, ...left.missing].slice(0, 6).join(' | ') : ''}`)
+  }
+  const login = async name => {
+    await page.click('#loginBtn, #gateLogin')
+    await clean('the sign-in dialog is in English')
+    await page.fill('#devName', name)
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.click('#devGo')])
+    await page.waitForTimeout(300)
+  }
+
+  await go('submit/')
+  await clean('submit page asks you to sign in, in English')
+  await login('carol')
+  await go('studio/')
+  await page.click('.tpl[data-tpl="aurora"]'); await page.waitForTimeout(300)
+  await page.click('.ptabs [data-tab="out"]')
+  await page.fill('#tName', 'Starfield'); await page.press('#tName', 'Tab')
+  await page.click('#toSubmit')
+  await page.waitForURL(/submit\/\?from=studio/); await page.waitForTimeout(800)
+  await clean('the submit page shows the pack and the quick check in English')
+  await page.click('#go'); await page.waitForTimeout(600)
+  ok(/where the picture and colours come from/i.test(await page.locator('#formErr').textContent()), 'server messages arrive in English')
+  await page.fill('#sourceNote', 'Generated in the studio'); await page.check('#ownsAssets'); await page.fill('#tags', 'night, cool')
+  await page.click('#go'); await page.waitForSelector('#result:not([hidden])')
+  await clean('the server’s check list is in English')
+  ok(/All \d+ light and \d+ dark rules pass/.test(await page.locator('#result').textContent()), 'check details with numbers in them are in English too')
+  await page.screenshot({ path: join(shots, 'en-community-submitted-1440.png'), fullPage: true })
+  await go('me/')
+  await clean('“My themes” is in English')
+  await page.click('#acctBtn'); await page.click('#logoutBtn'); await page.waitForTimeout(800)
+  await go('review/'); await login('admin')
+  await clean('the review queue is in English')
+  await page.click('[data-decide="approve"]'); await page.waitForTimeout(600)
+  await page.click('.tabs [data-tab="audit"]'); await page.waitForTimeout(500)
+  await clean('the activity log is in English')
+  await page.screenshot({ path: join(shots, 'en-community-review-1440.png'), fullPage: true })
+  await go('themes/')
+  await clean('the library with a community theme, in English')
+  await page.click('#cards .card >> text=Starfield'); await page.waitForLoadState('networkidle'); await page.waitForTimeout(400)
+  await clean('a community theme page is in English')
+  await page.click('#reportBtn'); await page.waitForTimeout(300)
+  await clean('the report dialog is in English')
+  await page.keyboard.press('Escape')
+  ok(errors.length === 0, 'no script errors on the English community pages' + (errors.length ? ' — ' + errors.join(' | ') : ''))
+  await ctx.close()
+  await api.close()
+  rmSync(data, { recursive: true, force: true })
+}
+
+ok(thirdParty.length === 0, 'no page asks another site for anything' + (thirdParty.length ? ' — ' + [...new Set(thirdParty)].join(' | ') : ''))
 await browser.close()
 server.close()
 console.log(`\n${passes} passed, ${failures} failed. Screenshots: ${shots}`)
