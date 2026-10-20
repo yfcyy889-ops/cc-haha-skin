@@ -258,6 +258,9 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   const motion = theme.effects?.motion ?? null
   const drift = motion ? clamp(motion.drift, 0, 1) : 0
   const lean = motion ? clamp(motion.parallax, 0, 1) : 0
+  // A conversation is open. A new session opened from the sidebar sits on the same page with
+  // nothing in it yet (only its greeting): that one looks like the new-session page.
+  const WORK = `body:has(${P.workPage}):not(:has(${P.emptyHero}))`
 
   for (const v of ['light', 'dark'] as const) {
     const r = look.regions[v]
@@ -302,7 +305,7 @@ ${LOOK} body::before {
   transition: filter 0.35s ease;${lean ? `
   translate: var(--skin-px, 0px) var(--skin-py, 0px);` : ''}
 }
-${LOOK} body:has(${P.workPage})::before {
+${LOOK} ${WORK}::before {
   filter: blur(${blur + work}px);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -358,11 +361,12 @@ ${LOOK} body::after {
     rgba(var(--cc-bg-rgb), var(--skin-scrim)) 0%, rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.86)) 32%,
     rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.45)) 62%, rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.12)) 84%, transparent 100%);
 }
-${LOOK} body:has(${P.workPage})::after {
+${LOOK} ${WORK}::after {
   display: none;
 }
 /* A halo in the page colour keeps the words clear of whatever the picture does behind them. */
 ${LOOK} ${P.hero} :is(h1, p),
+${LOOK} ${P.emptyHero} :is(h1, p),
 ${LOOK} ${P.starterArea} {
   text-shadow: 0 0 2px rgba(var(--cc-bg-rgb), 0.9), 0 0 10px rgba(var(--cc-bg-rgb), 0.75), 0 0 26px rgba(var(--cc-bg-rgb), 0.55);
 }
@@ -382,6 +386,10 @@ ${LOOK} ${P.starters} {
   out.push(`/* Conversation page: the margins let the picture through, the reading column keeps a surface. */
 ${LOOK} ${P.chatSurface} {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-amb));
+}
+/* A new session in a tab, before its first message: as open as the new-session page. */
+${LOOK} ${P.chatSurface}:has(${P.emptyHero}) {
+  background-color: rgba(var(--cc-bg-rgb), var(--skin-home));
 }
 ${LOOK} ${P.scrollArea} {
   --skin-col-w: min(100%, calc(var(--chat-content-max-width, 800px) + 72px));

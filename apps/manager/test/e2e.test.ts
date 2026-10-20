@@ -173,6 +173,13 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     // The sticker sits on the composer's top edge, at its right end, in front of it.
     const geo = await r.evaluate<{ s: DOMRect; c: DOMRect }>(`(() => ({ s: document.querySelector('#cc-haha-skin-stickers img').getBoundingClientRect().toJSON(), c: document.querySelector('[data-testid="empty-session-composer-panel"], [data-testid="chat-input-panel"]').getBoundingClientRect().toJSON() }))()`)
     assert.ok(geo.s.bottom > geo.c.top && geo.s.top < geo.c.top && geo.s.right <= geo.c.right, JSON.stringify(geo))
+    // A new session opened from the sidebar has the new-session look: the greeting keeps its backing.
+    if (await r.evaluate<boolean>(`Boolean(document.querySelector('[data-testid="empty-session-hero"]'))`)) {
+      assert.notEqual(await r.evaluate<string>(`getComputedStyle(document.body, '::after').display`), 'none', 'the backing behind the greeting')
+      const home = await cssVar('--skin-home')
+      const surface = await r.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid="session-chat-surface"]')).backgroundColor`)
+      assert.match(surface, new RegExp(`, ${Number(home)}\\)$|^rgba\\(0, 0, 0, 0\\)$|, 0\\)$`), `as open as the new-session page (${surface}, home ${home})`)
+    }
   })
 
   it('previews a theme while the pointer is on it, and puts the chosen one back after', async () => {
