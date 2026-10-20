@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, resolve, win32 } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
 import { buildThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
@@ -255,15 +255,18 @@ describe('theme library', () => {
   })
 
   it('finds cc-haha’s pet folder the way cc-haha does', () => {
-    assert.equal(ccHahaPetsRoot({}, '/home/a'), join('/home/a', '.claude', 'cc-haha', 'pets'))
-    assert.equal(ccHahaPetsRoot({ CLAUDE_CONFIG_DIR: '~/cfg' }, '/home/a'), join('/home/a', 'cfg', 'cc-haha', 'pets'))
-    assert.equal(ccHahaPetsRoot({ CLAUDE_CONFIG_DIR: '/etc/claude' }, '/home/a'), join('/etc/claude', 'cc-haha', 'pets'))
+    // Resolved as cc-haha resolves them: on Windows '/home/a' gains the current drive.
+    const home = resolve('/home/a')
+    assert.equal(ccHahaPetsRoot({}, '/home/a'), join(home, '.claude', 'cc-haha', 'pets'))
+    assert.equal(ccHahaPetsRoot({ CLAUDE_CONFIG_DIR: '~/cfg' }, '/home/a'), join(home, 'cfg', 'cc-haha', 'pets'))
+    assert.equal(ccHahaPetsRoot({ CLAUDE_CONFIG_DIR: '/etc/claude' }, '/home/a'), join(resolve('/etc/claude'), 'cc-haha', 'pets'))
   })
 
   it('keeps its files per user on each system', () => {
-    assert.equal(defaultDataDir({ LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }, 'win32'), join('C:\\Users\\a\\AppData\\Local', 'cc-haha-skin'))
+    // Each system's own way of writing paths, whichever system the tests run on.
+    assert.equal(defaultDataDir({ LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }, 'win32'), win32.join('C:\\Users\\a\\AppData\\Local', 'cc-haha-skin'))
     assert.equal(defaultDataDir({ CC_HAHA_SKIN_HOME: '/x' }, 'linux'), '/x')
-    assert.match(defaultDataDir({ XDG_DATA_HOME: '/d' }, 'linux'), /\/d\/cc-haha-skin$/)
+    assert.equal(defaultDataDir({ XDG_DATA_HOME: '/d' }, 'linux'), posix.join('/d', 'cc-haha-skin'))
   })
 })
 

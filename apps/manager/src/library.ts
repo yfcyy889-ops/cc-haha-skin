@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, posix, resolve, win32 } from 'node:path'
 import {
   CC_HAHA_PARTS, DEFAULT_TWEAKS, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks,
   parseSkinTheme, parseSkinTweaks, petFolderName, petManifest, readThemePack, readZip,
@@ -81,7 +81,9 @@ export function periodAt(schedule: Pick<Schedule, 'dayAt' | 'nightAt'>, date: Da
 }
 
 /** cc-haha's folder for custom pets (desktop/electron/services/pets.ts: resolveCustomPetsRoot). */
-export function ccHahaPetsRoot(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
+export function ccHahaPetsRoot(env: NodeJS.ProcessEnv = process.env, homeDir = homedir()): string {
+  // As cc-haha's resolveCustomPetsRoot (desktop/electron/services/pets.ts) does it, the home folder resolved too.
+  const home = resolve(homeDir)
   const configured = env.CLAUDE_CONFIG_DIR?.trim()
   const expand = (p: string) => (p === '~' ? home : /^~[\\/]/.test(p) ? join(home, p.slice(2)) : p)
   const dir = configured ? resolve(expand(configured)) : join(home, '.claude')
@@ -95,6 +97,8 @@ export type ImportResult =
 /** Where the manager keeps its own files: imported themes, settings, logs. */
 export function defaultDataDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   if (env.CC_HAHA_SKIN_HOME) return env.CC_HAHA_SKIN_HOME
+  // Paths written the way the given system writes them, whatever system this runs on.
+  const { join } = platform === 'win32' ? win32 : posix
   if (platform === 'win32') return join(env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'cc-haha-skin')
   if (platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'cc-haha-skin')
   return join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'cc-haha-skin')
