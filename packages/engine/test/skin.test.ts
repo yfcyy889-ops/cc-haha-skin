@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { CC_HAHA_PARTS, SKIN_FLOORS, buildSkinCss, cssString, parseSkinTheme, skinRegions } from '../src/index.ts'
+import { CC_HAHA_PARTS, SKIN_FLOORS, buildSkinCss, cssString, onScreen, parseSkinTheme, skinRegions } from '../src/index.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 /** The official harbour theme as an older pack would state it: no glass or work-page blur. */
@@ -81,5 +81,27 @@ describe('the look the manager applies', () => {
     const css = buildSkinCss(r.theme)
     assert.match(css, /h1::after \{\n {2}content: "今晚也写点代码";/)
     assert.match(css, /h1 \+ p::after \{\n {2}content: "港口的灯还亮着";/)
+  })
+
+  it('counts a conversation as open only while it is on screen, not one cc-haha keeps inert behind another page', () => {
+    // From cc-haha 0.7.5 the sidebar's 新建会话 opens the new-session page over the last conversation,
+    // which stays mounted, transparent and inert. The new-session look must win there.
+    assert.equal(onScreen('[data-testid="x"]'), '[data-testid="x"]:not([inert] *)')
+    const r = parseSkinTheme(harbor())
+    assert.ok(r.ok)
+    const css = buildSkinCss(r.theme)
+    const work = `body:has(${onScreen(CC_HAHA_PARTS.workPage)}):not(:has(${onScreen(CC_HAHA_PARTS.emptyHero)}))`
+    assert.ok(css.includes(`${work}::after {\n  display: none;`), 'the greeting keeps its backing over a hidden conversation')
+    assert.ok(css.includes(`${work}::before {\n  filter: blur(`), 'and the picture its new-session sharpness')
+    assert.ok(css.includes(`body:not(:has(${onScreen(CC_HAHA_PARTS.workPage)})) ${CC_HAHA_PARTS.tabBar} {`), 'and the tab bar its open look')
+    assert.ok(!css.includes(`:has(${CC_HAHA_PARTS.workPage})`), 'no rule asks for the conversation page without asking that it is on screen')
+  })
+
+  it('leaves cc-haha\'s own chart colours (--cc-series-*, from 0.7.5) to cc-haha', () => {
+    const t = harbor()
+    t.variants.light['--cc-series-1'] = '#123456'
+    const r = parseSkinTheme(t)
+    assert.ok(r.ok)
+    assert.doesNotMatch(buildSkinCss(r.theme), /--cc-series/)
   })
 })

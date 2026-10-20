@@ -205,8 +205,17 @@ export const CC_HAHA_PARTS: CcHahaParts = {
   emptyHero: '[data-testid="empty-session-hero"]',
 }
 
+/**
+ * The copy of a part that is on screen. cc-haha keeps pages it is not showing
+ * mounted, transparent and `inert`: the last conversation stays behind the
+ * new-session page (which the sidebar's 新建会话 opens from 0.7.5 on), a
+ * hidden draft behind a conversation. "Is a conversation open" must skip
+ * those. Takes one selector, not a list.
+ */
+export const onScreen = (selector: string): string => `${selector}:not([inert] *)`
+
 /** Official cc-haha releases the look was checked against, by screenshot and computed style. */
-export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4']
+export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5']
 
 /** cc-haha's built-in palettes that sit on a dark ground. Others are found by measuring (see the manager). */
 export const CC_HAHA_DARK_PALETTES: readonly string[] = ['dark', 'ink-blue']
@@ -258,9 +267,10 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   const motion = theme.effects?.motion ?? null
   const drift = motion ? clamp(motion.drift, 0, 1) : 0
   const lean = motion ? clamp(motion.parallax, 0, 1) : 0
-  // A conversation is open. A new session opened from the sidebar sits on the same page with
+  // A conversation is open. A new session opened in a tab sits on the same page with
   // nothing in it yet (only its greeting): that one looks like the new-session page.
-  const WORK = `body:has(${P.workPage}):not(:has(${P.emptyHero}))`
+  // A conversation cc-haha keeps hidden behind another page does not count.
+  const WORK = `body:has(${onScreen(P.workPage)}):not(:has(${onScreen(P.emptyHero)}))`
 
   for (const v of ['light', 'dark'] as const) {
     const r = look.regions[v]
@@ -335,7 +345,7 @@ ${LOOK} ${P.sidebarDock} {
   background-color: rgba(var(--skin-side-rgb), calc(var(--skin-side) * 0.6));
 }
 /* With no conversation open the tab bar has nothing to hold: let the picture run to the top. */
-${LOOK} body:not(:has(${P.workPage})) ${P.tabBar} {
+${LOOK} body:not(:has(${onScreen(P.workPage)})) ${P.tabBar} {
   background-color: rgba(var(--skin-side-rgb), calc(var(--skin-home) * 0.5));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;

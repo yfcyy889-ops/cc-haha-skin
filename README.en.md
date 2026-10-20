@@ -6,7 +6,7 @@ Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the
 
 ![cc-haha wearing Aurora](docs/images/manager-aurora-home-en.webp)
 
-> **Work in progress, not released yet.** What works today: the **manager** (beta; tested on the official cc-haha 0.7.3 and 0.7.4, the Windows installer still waits for a run on a real machine), seven official themes, the website running on your computer (home, theme library, theme pages, theme studio, and a backend for submissions, review and favourites) and the theme engine. The site is not online yet; without the backend, everything in the library apart from the official themes is clearly labelled demo data.
+> **Work in progress, not released yet.** What works today: the **manager** (beta; tested on the official cc-haha 0.7.3, 0.7.4 and 0.7.5; the Windows installer still waits for a run on a real machine), seven official themes, the website running on your computer (home, theme library, theme pages, theme studio, and a backend for submissions, review and favourites) and the theme engine. The site is not online yet; without the backend, everything in the library apart from the official themes is clearly labelled demo data.
 >
 > This is a community project, not an official cc-haha project.
 

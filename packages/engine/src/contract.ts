@@ -19,7 +19,13 @@ export const CUSTOM_THEME_FORMAT = 'cc-haha-skin/theme@1'
 /** Packs exported before the format was renamed; read the same way. */
 const LEGACY_THEME_FORMATS: readonly string[] = ['haha-skin/theme@1']
 
-/** The `--cc-*` source tokens, without the prefix — the full set every built-in palette defines. */
+/**
+ * The `--cc-*` source tokens, without the prefix — the set every built-in palette defines.
+ * cc-haha 0.7.5 added five more, `--cc-series-1…5`, the colours of its Token usage charts.
+ * Those stay cc-haha's: it checks them per palette (lightness band, colour-blind separation,
+ * contrast), and a theme sits on the light or dark palette the person chose, so the chart
+ * keeps the set made for that ground.
+ */
 export const CUSTOM_THEME_TOKENS = [
   'bg', 's0', 's1', 's2', 'bd', 'bd2', 'bd-strong', 'tab-edge', 'tab-sep', 't1', 't2', 't3',
   'ac', 'ac2', 'ac-soft', 'ac-soft-hover', 'ac-border', 'ac-ink', 'on-ac',

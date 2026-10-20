@@ -245,7 +245,11 @@
   }
 
   /** A conversation is open, with something in it (a new session in a tab still greets like the new-session page). */
-  const working = () => Boolean(state.parts && state.parts.workPage && document.querySelector(state.parts.workPage) && !(state.parts.emptyHero && document.querySelector(state.parts.emptyHero)))
+  // cc-haha keeps pages it is not showing mounted, transparent and `inert` (from 0.7.5 the last
+  // conversation stays behind the new-session page): those are not on screen (engine: onScreen).
+  const live = e => !e.closest('[inert]')
+  const shown = sel => [...document.querySelectorAll(sel)].some(live)
+  const working = () => Boolean(state.parts && state.parts.workPage && shown(state.parts.workPage) && !(state.parts.emptyHero && shown(state.parts.emptyHero)))
 
   /** Nothing moves while the window is in the background; effects meant for the new-session page rest during a conversation. */
   function fxActivity() {
@@ -297,6 +301,7 @@
     if (!sel) return null
     let best = null
     for (const e of document.querySelectorAll(sel)) {
+      if (!live(e)) continue
       const r = e.getBoundingClientRect()
       if (r.width > 0 && r.height > 0 && (!best || r.width * r.height > best.width * best.height)) best = r
     }
@@ -306,12 +311,12 @@
 
   function heroSelector() {
     const empty = state.parts && state.parts.emptyHero
-    return empty && document.querySelector(empty) ? `${empty} h1, ${empty} h1 + p` : state.hero
+    return empty && shown(empty) ? `${empty} h1, ${empty} h1 + p` : state.hero
   }
 
   function heroRect() {
     const sel = heroSelector()
-    const boxes = (sel ? [...document.querySelectorAll(sel)] : []).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
+    const boxes = (sel ? [...document.querySelectorAll(sel)] : []).filter(live).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
     if (!boxes.length) return null
     return { left: Math.min(...boxes.map(r => r.left)), right: Math.max(...boxes.map(r => r.right)), top: Math.min(...boxes.map(r => r.top)), bottom: Math.max(...boxes.map(r => r.bottom)) }
   }
@@ -335,7 +340,7 @@
       if (s.where === 'home' && busy) left = null
       else if (s.anchor === 'hero' && hero) {
         // Above the title and whatever cc-haha puts over it (its mark): the title's own group.
-        const group = document.querySelector(heroSelector())?.parentElement?.getBoundingClientRect()
+        const group = [...document.querySelectorAll(heroSelector())].find(live)?.parentElement?.getBoundingClientRect()
         left = (hero.left + hero.right) / 2 - width / 2; top = Math.min(group ? group.top : hero.top, hero.top) - height - 10
       }
       else if (s.anchor === 'composer' && comp) { left = comp.right - width - 26; top = comp.top - height * 0.8 }
@@ -798,7 +803,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       let queued = false
       const reflow = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placeButton() }) }
       window.addEventListener('resize', () => { fx?.ambient.resize(); reflow() })
-      new MutationObserver(reflow).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'class', 'style'] })
+      new MutationObserver(reflow).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'class', 'style', 'inert', 'hidden'] })
       for (const ev of ['focus', 'blur']) window.addEventListener(ev, () => fxActivity())
       document.addEventListener('visibilitychange', () => fxActivity())
       // On window, in the capture phase, so cc-haha's own handlers cannot swallow the key first.
