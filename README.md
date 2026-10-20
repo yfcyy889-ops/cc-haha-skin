@@ -102,5 +102,3 @@ docs/                主题包格式、架构、安装、隐私
 代码使用 [MIT](LICENSE)。主题里的图片等素材各自声明许可，官方主题为 CC0 1.0，详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
 
 本项目是社区项目，不是 cc-haha 官方出品。换肤器不包含、不修改、不分发 cc-haha 的任何文件，它启动的是你自己安装的 cc-haha。cc-haha 自 2026-10-15 起改用 cc-haha Community Source License 1.0；[integrations/cc-haha](integrations/cc-haha/) 里的补丁中我们写的代码按 MIT 提供，但打上补丁构建出来的是 cc-haha 的修改版，适用 cc-haha 的许可（详见那里的“许可”一节）。本仓库不分发改过的 cc-haha 程序，试用脚本只在你自己的电脑上构建。
-
-跨项目工程经验可按需参考 [AI-Engineering-Lab](https://github.com/yfcyy889-ops/AI-Engineering-Lab)。仅查阅与当前任务相关的内容，项目自身的规范与验收要求优先。
