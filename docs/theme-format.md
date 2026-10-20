@@ -4,11 +4,15 @@
 
 ```
 manifest.json      必需：名字、作者、许可、文件清单
-theme.json         必需：颜色和背景设置
+theme.json         必需：颜色、背景、界面细节、动效、挂件和桌宠的设置
 background.webp    可选：背景图，也可以是 background.png / background.jpg
+sticker-1.png      可选：挂件图片，最多 4 个（sticker-1 到 sticker-4，.png 或 .webp）
+pet.png            可选：桌宠图片（.png 或 .webp）
 LICENSE.txt        可选：许可全文
 README.txt         可选：给人看的说明，程序不读
 ```
+
+主题包里只有数值和图片：没有 CSS、没有脚本、没有网址。“挂件放在输入框上沿”“飘雪”这样的选项都是从固定的几种里选一个，cc-haha 的页面结构由换肤器自己知道，主题包说不了。
 
 格式由 `packages/engine/src/contract.ts` 定义，cc-haha 补丁里有同一份规则。本文和代码不一致时，以代码为准，并请提 Issue。
 
@@ -132,9 +136,78 @@ bg-rgb s1-rgb t1-rgb t2-rgb bd2-rgb ac-rgb er-rgb scrim-rgb
 
 旧的包只有 `col` 和 `side`（或 `main` / `sidebar`）时：`amb`、`home` 取 `col`，`comp` 取 1，`scrim` 按 `home` 算。原型补丁只读 `col` 和 `side`。
 
+### style、syntax、terminal（可选：界面细节）
+
+```json
+"style": { "bubble": "glass", "glow": 0.6, "accentActive": true, "details": true },
+"syntax": { "light": { "keyword": "#…", "string": "#…", "…": "…" }, "dark": { "…": "…" } },
+"terminal": { "light": { "black": "#…", "red": "#…", "…": "…", "fg": "#…", "cursor": "#…", "selection": "#…" }, "dark": { "…": "…" } }
+```
+
+| 字段 | 规则 |
+| --- | --- |
+| `style.bubble` | 你发的消息的样子：`plain`（原样）、`tint`（淡彩）、`accent`（强调色）、`glass`（毛玻璃）、`outline`（描边） |
+| `style.glow` | 输入框获得焦点时的发光，0–1，0 是不发光 |
+| `style.accentActive` | 侧栏里选中的会话用强调色 |
+| `style.details` | 滚动条、选中文字和光标染上强调色 |
+| `syntax` | 代码高亮的 9 种颜色（keyword、string、function、number、type、property、parameter、punctuation、comment），由工坊按配色生成；每种颜色在代码块、背景、增删行的底色上都要过可读性（注释 3.5:1，其余 4.5:1），没过的投稿会被拒绝 |
+| `terminal` | 终端的 16 色和前景、光标、选区，按配色的状态色生成 |
+
+没有这几项的主题，cc-haha 的这些地方保持原样。
+
+### effects（可选：动效）
+
+```json
+"effects": {
+  "particles": { "kind": "snow", "density": 0.4, "speed": 0.3, "size": 0.45, "opacity": 0.8, "color": null, "where": "home" },
+  "motion": { "drift": 0.35, "parallax": 0.35 }
+}
+```
+
+| 字段 | 规则 |
+| --- | --- |
+| `particles.kind` | `snow` 飘雪、`stars` 星光、`fireflies` 萤火、`petals` 花瓣、`rain` 细雨、`bubbles` 气泡、`embers` 余烬、`leaves` 落叶、`sparkles` 闪光 |
+| `density` / `speed` / `size` | 0–1；最密时也足够稀，能透过它看字 |
+| `opacity` | 0.1–1 |
+| `color` | `#RRGGBB`，或 `null` 用这种动效自己的颜色 |
+| `where` | `home` 只在新会话页；`always` 对话时也有 |
+| `motion.drift` | 背景图缓慢推拉，0–1 |
+| `motion.parallax` | 背景图跟着鼠标轻微移动，0–1；没有背景图时不生效 |
+
+系统设置了“减少动态效果”时，动效停在一帧上，背景不动；cc-haha 在后台或没有焦点时暂停。
+
+### stickers（可选：挂件）
+
+```json
+"stickers": [
+  { "file": "sticker-1.png", "anchor": "composer", "layer": "front", "size": 96, "x": 0, "y": 6, "opacity": 1, "where": "home", "flip": false }
+]
+```
+
+| 字段 | 规则 |
+| --- | --- |
+| `file` | `sticker-1` 到 `sticker-4`，`.png` 或 `.webp`；最多 4 个 |
+| `anchor` | `hero` 新会话标题上方（只在新会话页）、`composer` 输入框上沿右端、`corner` 主区域右下角、`corner-left` 左下角、`sidebar` 侧栏底部（总在界面后面，像水印） |
+| `layer` | `front` 在界面前面，`back` 在界面后面（像背景的一部分） |
+| `size` | 宽度 24–280 像素；`composer` 最大 96，`corner` 220，`sidebar` 200 |
+| `x` / `y` | 在位置上再挪一点，−240 到 240 像素 |
+| `opacity` | 0.15–1 |
+| `where` | `home` 只在新会话页；`always` 对话时也有 |
+| `flip` | 左右翻转 |
+
+挂件不接收鼠标；在前面的挂件如果会盖住对话列或输入框，换肤器就不显示它。图片：PNG 或 WebP，静态，16–1024 像素，不超过 2 MB，不带拍摄信息。
+
+### pet（可选：桌宠）
+
+```json
+"pet": { "file": "pet.png", "name": "红纸鹤", "description": "「纸本」主题附带的一只红纸鹤。" }
+```
+
+用 cc-haha 0.7 自己的“单张图片”桌宠格式：换肤器在用户同意后把它写进 `<CLAUDE_CONFIG_DIR 或 ~/.claude>/cc-haha/pets/theme-<主题 id>/`（`pet.json` 和图片），cc-haha 自己读取、检查、让它动起来。换肤器不会改动别的桌宠，也不会覆盖不是它放进去的文件夹。图片：PNG 或 WebP，静态，32–2048 像素，不超过 4 MB。`name` 最多 40 个字。
+
 ### 其他字段
 
-`inputs`、`overrides`、`shape` 记录工坊里的生成参数和手动改过的颜色，用来“重新打开接着改”。cc-haha 不读它们。
+`inputs`、`overrides` 记录工坊里的生成参数和手动改过的颜色，用来“重新打开接着改”。`shape.radiusScale`（0.4–1.6）是圆角的倍数，换肤器按它调整 cc-haha 的圆角。
 
 ## 限制
 
@@ -149,6 +222,6 @@ bg-rgb s1-rgb t1-rgb t2-rgb bd2-rgb ac-rgb er-rgb scrim-rgb
 
 ## 版本
 
-`$format` 里的 `@1` 是格式版本。只增加可选字段时不升版本；改变已有字段的含义时升到 `@2`，并保留读取 `@1` 的能力。
+`$format` 里的 `@1` 是格式版本。只增加可选字段时不升版本（`style`、`syntax`、`terminal`、`effects`、`stickers`、`pet` 都是这样加进来的，旧的换肤器会忽略它们）；改变已有字段的含义时升到 `@2`，并保留读取 `@1` 的能力。
 
 早期原型导出的 `haha-skin/theme@1` 按 `cc-haha-skin/theme@1` 读取。

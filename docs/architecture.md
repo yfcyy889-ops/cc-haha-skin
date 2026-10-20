@@ -19,6 +19,10 @@
 - 只用可擦除的类型语法（不用 `enum`、`namespace`），Node 22.18+ 可以直接运行 `.ts` 文件。
 - `contract.ts` 是和 cc-haha 之间的约定。`test/fixtures/cc-haha-builtin-palettes.json` 记录了 cc-haha 内置的六套配色；cc-haha 增删变量时，测试会先失败。
 - `skin.ts` 是 cc-haha 里看到的样子：`skinRegions()` 从主题包的透明度算出侧栏、新会话页、对话两侧、输入框各透出多少背景，以及标题后面那层底（`heroScrim`、`heroBacking`）；`buildSkinCss()` 用这些数和 `CC_HAHA_PARTS`（cc-haha 页面上的 `data-testid` 标记）生成换肤器放进 cc-haha 的样式。工坊的预览和可读性检查用的是同一组数，所以工坊里通过的，在 cc-haha 里也看得清。
+- `style.ts`：界面细节（消息气泡、输入框发光、侧栏选中项、滚动条和选区、圆角）和按配色生成的代码高亮、终端颜色；`checkSyntax()` 按 cc-haha 的规则检查每种代码颜色。
+- `decor.ts`：动效、挂件和桌宠的取值范围（种类、位置都是固定的几种），挂件和桌宠图片的检查，以及 cc-haha 桌宠的 `pet.json`。
+- `ambient.ts`：画动效的画布（没有依赖，换肤器把它放进 cc-haha 的窗口，网站和工坊的预览也用它）。遵守“减少动态效果”，最多 30 帧/秒。
+- `image.ts`：不解码图片就读出格式、尺寸、是否动图、有没有拍摄信息；后端和主题包读取共用。
 - `theme-file.ts` 把一个主题（几个生成参数、手动改过的颜色、背景摆放）写成 theme.json 和 manifest.json，也负责读回。工坊导出、网站构建和测试都用它，所以“导出 → 打开 → 再导出”得到同一个包。
 
 ## 网站和工坊（apps/web、apps/studio）
