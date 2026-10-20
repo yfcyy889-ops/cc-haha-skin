@@ -124,6 +124,8 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     await r.waitFor(`true`)
     for (let i = 0; i < 30 && r.library.current() !== 'hs-e2e-import'; i++) await r.sleep(100)
     assert.equal(r.library.current(), 'hs-e2e-import')
+    // The panel redraws once the new library arrives.
+    for (let i = 0; i < 30 && !(await r.find('row')).some(x => x.text.includes('端到端')); i++) await r.sleep(100)
     assert.ok((await r.find('row')).some(x => x.text.includes('端到端')))
   })
 
@@ -171,11 +173,13 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     assert.equal(await cssVar('--color-terminal-ansi-red'), theme.terminal[ground].red)
     assert.equal(await cssVar('--color-surface-user-msg'), 'transparent', 'the outline bubble')
     // The sticker sits on the composer's top edge, at its right end, in front of it.
-    const geo = await r.evaluate<{ s: DOMRect; c: DOMRect }>(`(() => ({ s: document.querySelector('#cc-haha-skin-stickers img').getBoundingClientRect().toJSON(), c: document.querySelector('[data-testid="empty-session-composer-panel"], [data-testid="chat-input-panel"]').getBoundingClientRect().toJSON() }))()`)
+    const geo = await r.evaluate<{ s: DOMRect; c: DOMRect }>(`(() => ({ s: document.querySelector('#cc-haha-skin-stickers img').getBoundingClientRect().toJSON(), c: [...document.querySelectorAll('[data-testid="empty-session-composer-panel"], [data-testid="chat-input-panel"]')].find(e => !e.closest('[inert]')).getBoundingClientRect().toJSON() }))()`)
     assert.ok(geo.s.bottom > geo.c.top && geo.s.top < geo.c.top && geo.s.right <= geo.c.right, JSON.stringify(geo))
     // A new session opened from the sidebar has the new-session look: the greeting keeps its backing.
+    // 0.7.4 opens it in a tab on the conversation page; from 0.7.5 it is the new-session page itself,
+    // over the last conversation, which cc-haha keeps mounted but inert. Both count as the new-session page.
+    assert.notEqual(await r.evaluate<string>(`getComputedStyle(document.body, '::after').display`), 'none', 'the backing behind the greeting')
     if (await r.evaluate<boolean>(`Boolean(document.querySelector('[data-testid="empty-session-hero"]'))`)) {
-      assert.notEqual(await r.evaluate<string>(`getComputedStyle(document.body, '::after').display`), 'none', 'the backing behind the greeting')
       const home = await cssVar('--skin-home')
       const surface = await r.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid="session-chat-surface"]')).backgroundColor`)
       assert.match(surface, new RegExp(`, ${Number(home)}\\)$|^rgba\\(0, 0, 0, 0\\)$|, 0\\)$`), `as open as the new-session page (${surface}, home ${home})`)
