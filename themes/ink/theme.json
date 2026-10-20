@@ -179,5 +179,112 @@
     },
     "glass": 14,
     "workBlur": 6
+  },
+  "style": {
+    "bubble": "outline",
+    "glow": 0.4,
+    "accentActive": true,
+    "details": true
+  },
+  "syntax": {
+    "light": {
+      "keyword": "#9E4236",
+      "string": "#2C743C",
+      "function": "#3063A6",
+      "number": "#915100",
+      "type": "#725197",
+      "property": "#8F4A61",
+      "parameter": "#524D41",
+      "punctuation": "#686357",
+      "comment": "#827D71"
+    },
+    "dark": {
+      "keyword": "#FFA192",
+      "string": "#89D294",
+      "function": "#92C1FF",
+      "number": "#F5AC69",
+      "type": "#CEABFA",
+      "property": "#F2A4BC",
+      "parameter": "#D0CABC",
+      "punctuation": "#B0AA9C",
+      "comment": "#8B8678"
+    }
+  },
+  "terminal": {
+    "light": {
+      "black": "#1A1710",
+      "red": "#A72F2F",
+      "green": "#326F46",
+      "yellow": "#845500",
+      "blue": "#255EAF",
+      "magenta": "#784D96",
+      "cyan": "#3B7069",
+      "white": "#D2D1CE",
+      "bright-black": "#5B564A",
+      "bright-red": "#90101A",
+      "bright-green": "#015D2D",
+      "bright-yellow": "#664700",
+      "bright-blue": "#1E4B8D",
+      "bright-magenta": "#61367D",
+      "bright-cyan": "#005956",
+      "bright-white": "#EFEEEB",
+      "fg": "#1A1710",
+      "cursor": "#9E463A",
+      "selection": "#F5DBD7"
+    },
+    "dark": {
+      "black": "#302E29",
+      "red": "#F47B74",
+      "green": "#7AB589",
+      "yellow": "#D39747",
+      "blue": "#7DA6E3",
+      "magenta": "#BC8FDD",
+      "cyan": "#7DD3C7",
+      "white": "#BAB4A6",
+      "bright-black": "#A6A298",
+      "bright-red": "#FFA098",
+      "bright-green": "#86D29B",
+      "bright-yellow": "#E6B55D",
+      "bright-blue": "#95C0FF",
+      "bright-magenta": "#D5A8F8",
+      "bright-cyan": "#7ECFC9",
+      "bright-white": "#F5F1EB",
+      "fg": "#F5F1EB",
+      "cursor": "#D47668",
+      "selection": "#4C312D"
+    }
+  },
+  "effects": {
+    "particles": {
+      "kind": "petals",
+      "density": 0.22,
+      "speed": 0.28,
+      "size": 0.42,
+      "opacity": 0.8,
+      "color": "#C8463B",
+      "where": "home"
+    },
+    "motion": {
+      "drift": 0.3,
+      "parallax": 0.2
+    }
+  },
+  "stickers": [
+    {
+      "file": "sticker-1.png",
+      "anchor": "composer",
+      "layer": "front",
+      "size": 96,
+      "x": 0,
+      "y": 6,
+      "opacity": 1,
+      "where": "home",
+      "flip": false
+    }
+  ],
+  "pet": {
+    "file": "pet.png",
+    "name": "红纸鹤",
+    "description": "「纸本」主题附带的一只红纸鹤。"
   }
 }

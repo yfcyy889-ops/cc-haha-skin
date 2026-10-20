@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-stardust",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "星河",
   "author": "cc-haha-skin",
   "license": {
@@ -24,13 +24,18 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 5454,
-      "sha256": "bc64c21178339adf443f955291f29d9a99e08e058b65d74d99c6ecffdaf0b85b"
+      "bytes": 7771,
+      "sha256": "3db426762574d6fe5060cd708ffe0c2e0b961ee00ca14fc936860fe19e0ca3c0"
     },
     {
       "path": "background.webp",
       "bytes": 73168,
       "sha256": "0d740c80426c45c7749cb8e77945e095643125f568aadd9f5f0014910349b582"
+    },
+    {
+      "path": "sticker-1.png",
+      "bytes": 37978,
+      "sha256": "621e5033c73ba72d0956f882059793a5d668197d712d33d8d305bbb226a89039"
     }
   ]
 }

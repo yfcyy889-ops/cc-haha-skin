@@ -179,5 +179,94 @@
     },
     "glass": 18,
     "workBlur": 8
+  },
+  "style": {
+    "bubble": "tint",
+    "glow": 0.5,
+    "accentActive": true,
+    "details": true
+  },
+  "syntax": {
+    "light": {
+      "keyword": "#815A2C",
+      "string": "#486E4D",
+      "function": "#48658B",
+      "number": "#276F72",
+      "type": "#6B5A83",
+      "property": "#80584B",
+      "parameter": "#474D58",
+      "punctuation": "#5D636F",
+      "comment": "#777E8A"
+    },
+    "dark": {
+      "keyword": "#E0B585",
+      "string": "#A1CAA6",
+      "function": "#A0C0EB",
+      "number": "#86CCCE",
+      "type": "#C7B4E1",
+      "property": "#DFB2A3",
+      "parameter": "#C3CBD8",
+      "punctuation": "#A3ABB7",
+      "comment": "#7F8792"
+    }
+  },
+  "terminal": {
+    "light": {
+      "black": "#14171D",
+      "red": "#A72F2F",
+      "green": "#326F46",
+      "yellow": "#845500",
+      "blue": "#255EAF",
+      "magenta": "#784D96",
+      "cyan": "#3B7069",
+      "white": "#CFD1D4",
+      "bright-black": "#515762",
+      "bright-red": "#90101A",
+      "bright-green": "#015D2D",
+      "bright-yellow": "#664700",
+      "bright-blue": "#1E4B8D",
+      "bright-magenta": "#61367D",
+      "bright-cyan": "#005956",
+      "bright-white": "#EDEFF1",
+      "fg": "#14171D",
+      "cursor": "#7F5D36",
+      "selection": "#EAE0D6"
+    },
+    "dark": {
+      "black": "#2C2E32",
+      "red": "#F47B74",
+      "green": "#7AB589",
+      "yellow": "#D39747",
+      "blue": "#7DA6E3",
+      "magenta": "#BC8FDD",
+      "cyan": "#7DD3C7",
+      "white": "#ADB5C1",
+      "bright-black": "#9DA2AB",
+      "bright-red": "#FFA098",
+      "bright-green": "#86D29B",
+      "bright-yellow": "#E6B55D",
+      "bright-blue": "#95C0FF",
+      "bright-magenta": "#D5A8F8",
+      "bright-cyan": "#7ECFC9",
+      "bright-white": "#EEF2F9",
+      "fg": "#EEF2F9",
+      "cursor": "#B18D65",
+      "selection": "#41372C"
+    }
+  },
+  "effects": {
+    "particles": {
+      "kind": "petals",
+      "density": 0.28,
+      "speed": 0.32,
+      "size": 0.5,
+      "opacity": 0.75,
+      "color": "#F2C2C8",
+      "where": "home"
+    },
+    "motion": {
+      "drift": 0.4,
+      "parallax": 0.3
+    }
   }
 }

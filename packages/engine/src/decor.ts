@@ -1,0 +1,232 @@
+import { clamp } from './color.ts'
+import { sanitizeCustomThemeText } from './contract.ts'
+import { scanPicture, type ImageKind } from './image.ts'
+
+/**
+ * What a theme can add on top of colours and a picture: something moving in
+ * the air (snow, fireflies, petals…), the picture itself drifting or following
+ * the pointer a little, stickers in a few fixed places, and a desktop pet for
+ * cc-haha's own pet window.
+ *
+ * As everywhere in a pack, these are values only: a kind from a short list,
+ * numbers in a range, a place from a short list. Nothing here can name an
+ * element of cc-haha's page; where "the composer" is stays the engine's
+ * business (skin.ts). Motion always yields to the system's "reduce motion"
+ * setting, and pauses while the window is in the background.
+ */
+
+/* ── Things in the air ─────────────────────────────────────────────── */
+
+export const PARTICLE_KINDS = ['snow', 'stars', 'fireflies', 'petals', 'rain', 'bubbles', 'embers', 'leaves', 'sparkles'] as const
+export type ParticleKind = (typeof PARTICLE_KINDS)[number]
+
+export type Particles = {
+  kind: ParticleKind
+  /** How many, 0–1 (1 is still sparse enough to read through). */
+  density: number
+  /** How fast they move, 0–1. */
+  speed: number
+  /** How big they are, 0–1. */
+  size: number
+  /** How strongly they show, 0.1–1. */
+  opacity: number
+  /** Their colour, or `null` for the kind's own (white snow, warm fireflies…). */
+  color: string | null
+  /** Only on the new-session page, or also beside a conversation. */
+  where: 'home' | 'always'
+}
+
+/** The picture slowly moving (`drift`) and leaning toward the pointer (`parallax`), 0–1 each. */
+export type Motion = { drift: number; parallax: number }
+
+export type SkinEffects = { particles: Particles | null; motion: Motion | null }
+
+export const NO_EFFECTS: SkinEffects = { particles: null, motion: null }
+
+/** Each kind's own colour and the settings it starts from in the studio. */
+export const PARTICLE_DEFAULTS: Readonly<Record<ParticleKind, Omit<Particles, 'kind' | 'where'> & { label: string }>> = {
+  snow: { label: '飘雪', density: 0.5, speed: 0.35, size: 0.5, opacity: 0.85, color: '#FFFFFF' },
+  stars: { label: '星光', density: 0.55, speed: 0.3, size: 0.4, opacity: 0.9, color: '#FFF4D6' },
+  fireflies: { label: '萤火', density: 0.4, speed: 0.3, size: 0.55, opacity: 0.9, color: '#E8F27A' },
+  petals: { label: '花瓣', density: 0.4, speed: 0.4, size: 0.55, opacity: 0.85, color: '#F6B8C8' },
+  rain: { label: '细雨', density: 0.5, speed: 0.6, size: 0.4, opacity: 0.5, color: '#C9D8F0' },
+  bubbles: { label: '气泡', density: 0.35, speed: 0.3, size: 0.55, opacity: 0.6, color: '#BFE6F5' },
+  embers: { label: '余烬', density: 0.4, speed: 0.4, size: 0.4, opacity: 0.85, color: '#FFB068' },
+  leaves: { label: '落叶', density: 0.3, speed: 0.4, size: 0.6, opacity: 0.9, color: '#E2A04E' },
+  sparkles: { label: '闪光', density: 0.4, speed: 0.35, size: 0.5, opacity: 0.85, color: '#FFE7A3' },
+}
+
+const HEX = /^#[0-9A-Fa-f]{6}$/
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : fallback)
+const r3 = (x: number) => Math.round(x * 1000) / 1000
+
+export function parseParticles(raw: unknown): Particles | null {
+  if (!isRecord(raw) || !(PARTICLE_KINDS as readonly string[]).includes(raw.kind as string)) return null
+  const kind = raw.kind as ParticleKind
+  const d = PARTICLE_DEFAULTS[kind]
+  return {
+    kind,
+    density: num(raw.density, 0, 1, d.density),
+    speed: num(raw.speed, 0, 1, d.speed),
+    size: num(raw.size, 0, 1, d.size),
+    opacity: num(raw.opacity, 0.1, 1, d.opacity),
+    color: typeof raw.color === 'string' && HEX.test(raw.color) ? raw.color.toUpperCase() : null,
+    where: raw.where === 'always' ? 'always' : 'home',
+  }
+}
+
+export function parseEffects(theme: unknown): SkinEffects {
+  const e = isRecord(theme) && isRecord(theme.effects) ? theme.effects : {}
+  const m = isRecord(e.motion) ? e.motion : null
+  const motion = m ? { drift: num(m.drift, 0, 1, 0), parallax: num(m.parallax, 0, 1, 0) } : null
+  return { particles: parseParticles(e.particles), motion: motion && (motion.drift > 0 || motion.parallax > 0) ? motion : null }
+}
+
+/** The effects as theme.json stores them, or `null` when there are none. */
+export function effectsJson(fx: SkinEffects | null | undefined): Record<string, unknown> | null {
+  if (!fx || (!fx.particles && !fx.motion)) return null
+  const out: Record<string, unknown> = {}
+  if (fx.particles) {
+    const p = fx.particles
+    out.particles = { kind: p.kind, density: r3(p.density), speed: r3(p.speed), size: r3(p.size), opacity: r3(p.opacity), color: p.color, where: p.where }
+  }
+  if (fx.motion) out.motion = { drift: r3(fx.motion.drift), parallax: r3(fx.motion.parallax) }
+  return out
+}
+
+/* ── Stickers ──────────────────────────────────────────────────────── */
+
+/**
+ * Where a sticker may sit. Every place keeps clear of buttons and text:
+ * - `hero`: above the new-session title (new-session page only)
+ * - `composer`: perched on the top edge of the composer, at its right end
+ * - `corner`: the bottom-right corner of the main area
+ * - `corner-left`: the bottom-left corner of the main area, next to the sidebar
+ * - `sidebar`: at the foot of the sidebar, behind its contents (a watermark)
+ */
+export const STICKER_ANCHORS = ['hero', 'composer', 'corner', 'corner-left', 'sidebar'] as const
+export type StickerAnchor = (typeof STICKER_ANCHORS)[number]
+
+export type Sticker = {
+  file: string
+  anchor: StickerAnchor
+  /** In front of cc-haha's surfaces, or behind them like part of the picture. `sidebar` is always behind. */
+  layer: 'front' | 'back'
+  /** Width in CSS pixels. */
+  size: number
+  /** Nudge from the anchor, px. */
+  x: number
+  y: number
+  opacity: number
+  where: 'home' | 'always'
+  flip: boolean
+}
+
+export const STICKER_LIMITS = {
+  count: 4,
+  bytes: 2 * 1024 * 1024,
+  side: 1024,
+  minSide: 16,
+  size: { min: 24, max: 280 },
+  nudge: 240,
+} as const
+
+/** The biggest each place takes, px: a sticker on the composer stays small. */
+export const STICKER_MAX_SIZE: Readonly<Record<StickerAnchor, number>> = { hero: 280, composer: 96, corner: 220, 'corner-left': 220, sidebar: 200 }
+
+const STICKER_FILE = /^sticker-[1-4]\.(png|webp)$/
+
+export function stickerFileName(index: number, ext: 'png' | 'webp'): string {
+  return `sticker-${index + 1}.${ext}`
+}
+
+export function parseSticker(raw: unknown): Sticker | null {
+  if (!isRecord(raw) || typeof raw.file !== 'string' || !STICKER_FILE.test(raw.file)) return null
+  if (!(STICKER_ANCHORS as readonly string[]).includes(raw.anchor as string)) return null
+  const anchor = raw.anchor as StickerAnchor
+  const L = STICKER_LIMITS
+  return {
+    file: raw.file,
+    anchor,
+    layer: anchor === 'sidebar' ? 'back' : raw.layer === 'back' ? 'back' : 'front',
+    size: Math.round(num(raw.size, L.size.min, Math.min(L.size.max, STICKER_MAX_SIZE[anchor]), 120)),
+    x: Math.round(num(raw.x, -L.nudge, L.nudge, 0)),
+    y: Math.round(num(raw.y, -L.nudge, L.nudge, 0)),
+    opacity: r3(num(raw.opacity, 0.15, 1, 1)),
+    where: anchor === 'hero' ? 'home' : raw.where === 'always' ? 'always' : 'home',
+    flip: raw.flip === true,
+  }
+}
+
+export function parseStickers(theme: unknown): Sticker[] {
+  const list = isRecord(theme) && Array.isArray(theme.stickers) ? theme.stickers : []
+  const out: Sticker[] = []
+  const seen = new Set<string>()
+  for (const raw of list.slice(0, 16)) {
+    const s = parseSticker(raw)
+    if (s && !seen.has(s.file)) { seen.add(s.file); out.push(s) }
+    if (out.length === STICKER_LIMITS.count) break
+  }
+  return out
+}
+
+export function stickersJson(list: Sticker[]): Array<Record<string, unknown>> {
+  return list.map(s => ({ file: s.file, anchor: s.anchor, layer: s.layer, size: s.size, x: s.x, y: s.y, opacity: s.opacity, where: s.where, flip: s.flip }))
+}
+
+/* ── A desktop pet ─────────────────────────────────────────────────── */
+
+/**
+ * A pet for cc-haha's own pet window, in its "single image" format (one
+ * picture that cc-haha animates itself). The manager offers to put it in
+ * cc-haha's custom-pet folder; cc-haha checks it again before showing it.
+ */
+export type ThemePet = { file: string; name: string; description: string | null }
+
+export const PET_LIMITS = { bytes: 4 * 1024 * 1024, minSide: 32, maxSide: 2048 } as const
+
+const PET_FILE = /^pet\.(png|webp)$/
+
+export function parsePet(theme: unknown): ThemePet | null {
+  const p = isRecord(theme) && isRecord(theme.pet) ? theme.pet : null
+  if (!p || typeof p.file !== 'string' || !PET_FILE.test(p.file)) return null
+  const name = sanitizeCustomThemeText(p.name, 40)
+  if (!name) return null
+  return { file: p.file, name, description: sanitizeCustomThemeText(p.description, 200) }
+}
+
+/** cc-haha's `pet.json` for a theme's pet, in the single-image format of cc-haha 0.7. */
+export function petManifest(pet: ThemePet, imagePath: string): Record<string, unknown> {
+  return {
+    displayName: pet.name,
+    description: pet.description ?? '',
+    manifestVersion: 1,
+    renderer: { kind: 'single-image', version: 1, motionProfile: 'soft-spring-v1', imagePath },
+  }
+}
+
+/** A folder name cc-haha accepts for a pet (lowercase words joined by single hyphens, at most 73 characters). */
+export function petFolderName(themeId: string): string {
+  const base = ('theme-' + themeId).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return base.slice(0, 73).replace(/-+$/, '') || 'theme-pet'
+}
+
+/* ── Checking the pictures ─────────────────────────────────────────── */
+
+export type DecorPictureProblem = 'type' | 'size' | 'bytes' | 'animated' | 'metadata'
+
+/** Why a sticker or pet picture would be refused, or `null` when it is fine. */
+export function decorPictureProblem(data: Uint8Array, file: string, limits: { bytes: number; minSide: number; maxSide: number }): DecorPictureProblem | null {
+  const ext = /\.(png|webp)$/.exec(file)?.[1] as ImageKind | undefined
+  const scan = scanPicture(data)
+  if (!ext || scan.kind !== ext) return 'type'
+  if (data.length > limits.bytes) return 'bytes'
+  if (scan.w < limits.minSide || scan.h < limits.minSide || scan.w > limits.maxSide || scan.h > limits.maxSide) return 'size'
+  if (scan.animated) return 'animated'
+  if (scan.metadata.length) return 'metadata'
+  return null
+}
+
+export const STICKER_PICTURE_LIMITS = { bytes: STICKER_LIMITS.bytes, minSide: STICKER_LIMITS.minSide, maxSide: STICKER_LIMITS.side } as const
+export const PET_PICTURE_LIMITS = { bytes: PET_LIMITS.bytes, minSide: PET_LIMITS.minSide, maxSide: PET_LIMITS.maxSide } as const

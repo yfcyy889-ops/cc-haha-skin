@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-dawn",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "晨山",
   "author": "cc-haha-skin",
   "license": {
@@ -23,8 +23,8 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 5465,
-      "sha256": "7eae116c9640e4ee050ede49d4cc1672ec4475de48fad8f5308e28f06a561c34"
+      "bytes": 7566,
+      "sha256": "7e11f93bfdaa398dc6e0eb8193076285290265b8731ca0cb6fd8a950de30f092"
     },
     {
       "path": "background.webp",
