@@ -12,7 +12,17 @@
   --pv-body: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; text-align: left;
   font-variant-ligatures: none; /* like cc-haha: `!==` stays three characters in code */ }
 .cc svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.cc-wall { position: absolute; inset: -40px; z-index: -1; background-repeat: no-repeat; filter: blur(var(--blur, 0px)); }
+.cc-wall { position: absolute; inset: -40px; z-index: -1; background-repeat: no-repeat; filter: blur(var(--blur, 0px)); translate: var(--px, 0px) var(--py, 0px); transition: translate .25s ease-out; }
+/* Effects in the air (engine: ambient.ts) and stickers, as the manager draws them in cc-haha. */
+.cc-fx { position: absolute; left: 0; top: 0; width: 1200px; height: 760px; z-index: -1; pointer-events: none; transition: opacity .6s ease; }
+.cc-stk-back, .cc-stk-front { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.cc-stk-back { z-index: -1; }
+.cc-stk-front { z-index: 6; }
+.cc-stk { position: absolute; left: 0; top: 0; height: auto; opacity: 0; transition: opacity .3s ease; }
+@media (prefers-reduced-motion: no-preference) {
+  .cc[data-drift] .cc-wall { animation: cc-pv-drift var(--drift-t, 60s) ease-in-out infinite alternate; }
+}
+@keyframes cc-pv-drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(var(--drift-s, 1.03)) translate(var(--drift-x, 0), var(--drift-y, 0)); } }
 .cc:not([data-scene="home"]) .cc-wall { filter: blur(calc(var(--blur, 0px) + var(--wblur, 0px))); }
 .cc-side { background: rgba(var(--s0-rgb), var(--side-a, 1)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); border-right: 1px solid rgba(var(--bd-rgb), .7); display: flex; flex-direction: column; padding: 12px 10px 10px; gap: 4px; min-height: 0; color: var(--cc-t1); }
 .cc-tl { display: flex; gap: 8px; padding: 2px 6px 10px; }
@@ -31,6 +41,7 @@
 .cc-sess li span { overflow: hidden; text-overflow: ellipsis; margin-right: auto; }
 .cc-sess li time { font-size: 11px; color: var(--cc-t3); }
 .cc-sess li.act { background: var(--cc-bg); box-shadow: var(--cc-shadow-card); }
+.cc[data-accent-active] .cc-sess li.act { background: var(--cc-ac-soft); box-shadow: inset 0 0 0 1px var(--cc-ac-border); }
 .cc-sess li .tri { width: 10px; height: 10px; fill: var(--cc-wn-ink); stroke: none; }
 .cc-more { font-size: 12.5px; color: var(--cc-t3); padding: 3px 8px 6px 26px; }
 .cc-settings { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px; color: var(--cc-t1); font-size: 14px; border-top: 1px solid var(--cc-bd); }
@@ -71,10 +82,15 @@
 .cc-code-h .dim { color: var(--cc-t3); letter-spacing: 0; }
 .cc-code-h .cp { margin-left: auto; font: 11.5px var(--pv-body); letter-spacing: 0; border: 1px solid var(--cc-bd2); border-radius: 6px; padding: 1px 8px; color: var(--cc-t2); background: var(--cc-bg); }
 .cc-code pre { margin: 0; padding: 8px 12px; font: 12.5px/1.6 var(--pv-mono); color: var(--cc-t1); }
-.cc-code .k { color: var(--cc-ac-ink); } .cc-code .s { color: var(--cc-ok-ink); } .cc-code .c { color: var(--cc-t3); } .cc-code .f { color: var(--cc-info-ink); }
+.cc-code .k { color: var(--code-keyword, var(--cc-ac-ink)); } .cc-code .s { color: var(--code-string, var(--cc-ok-ink)); } .cc-code .c { color: var(--code-comment, var(--cc-t3)); } .cc-code .f { color: var(--code-function, var(--cc-info-ink)); }
 .cc-foot { display: flex; align-items: center; gap: 12px; font-size: 11.5px; color: var(--cc-t3); }
 .cc-user { align-self: flex-end; max-width: 560px; background: var(--cc-s1); border-radius: calc(14px * var(--rr)); padding: 8px 14px; font-size: 14px; }
+.cc[data-bubble="tint"] .cc-user { background: var(--cc-ac-soft); box-shadow: inset 0 0 0 1px var(--cc-ac-border); }
+.cc[data-bubble="accent"] .cc-user { background: var(--cc-ac2); color: var(--cc-on-ac); }
+.cc[data-bubble="glass"] .cc-user { background: rgba(var(--cc-bg-rgb), .55); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); box-shadow: inset 0 0 0 1px rgba(var(--cc-t1-rgb), .12); }
+.cc[data-bubble="outline"] .cc-user { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cc-ac-border); }
 .cc-comp { width: 760px; margin: 8px auto 14px; background: rgba(var(--cc-bg-rgb), var(--comp-a, 1)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); border: 1px solid var(--cc-bd2); border-radius: calc(16px * var(--rr)); box-shadow: var(--cc-shadow-composer); padding: 12px 14px 10px; flex: none; }
+.cc[data-glow] .cc-comp { border-color: rgba(var(--cc-ac-rgb), calc(.35 + .35 * var(--glow))); box-shadow: 0 0 0 1px rgba(var(--cc-ac-rgb), calc(.18 + .3 * var(--glow))), 0 0 calc(10px + 26px * var(--glow)) rgba(var(--cc-ac-rgb), calc(.16 + .34 * var(--glow))), var(--cc-shadow-composer); }
 .cc-ph { color: var(--cc-t3); font-size: 14px; padding: 2px 2px 14px; }
 .cc-tool { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--cc-t1); }
 .cc-round { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--cc-bd2); display: grid; place-items: center; color: var(--cc-t2); }

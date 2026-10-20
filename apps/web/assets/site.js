@@ -226,8 +226,28 @@ export function wallFor(entry, variant, base) {
 }
 
 export function paintEntry(cc, entry, variant, base, order) {
-  paintPreview(cc, entry.tokens[variant], { wall: wallFor(entry, variant, base), radius: entry.radius, order })
+  paintPreview(cc, entry.tokens[variant], {
+    wall: wallFor(entry, variant, base),
+    radius: entry.radius,
+    order,
+    style: entry.style ?? null,
+    syntax: entry.syntax?.[variant] ?? null,
+    effects: entry.effects ?? null,
+    stickers: (entry.stickers ?? []).map(s => ({ ...s, url: base + s.url })),
+  })
 }
+
+/** Short words for what a theme adds beyond colours and a picture (动效 · 挂件 · 桌宠). */
+export function extrasOf(entry) {
+  const out = []
+  if (entry.effects?.particles) out.push(t(PARTICLE_WORDS[entry.effects.particles.kind] ?? '动效'))
+  else if (entry.effects?.motion) out.push(t('画面微动'))
+  if (entry.stickers?.length) out.push(t('{n} 个挂件', { n: entry.stickers.length }))
+  if (entry.pet) out.push(t('桌宠'))
+  return out
+}
+
+const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光' }
 
 /* ── cards ─────────────────────────────────────────────────── */
 const sizer = new ResizeObserver(items => {
@@ -263,6 +283,7 @@ export function themeCard(entry, { base, order }) {
       <b>${esc(themeName(entry))}</b>
       <span class="badges">${kindBadge(entry)}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.s1}"></i><i style="background:${T.ac}"></i></span></span>
       <span class="by">${esc(authorName(entry))} · ${entry.picture ? t('有背景图') : t('纯配色')} · ${v === 'dark' ? t('默认深色') : t('默认浅色')}${popularity(entry) ? ' · ' + popularity(entry) : ''}</span>
+      ${extrasOf(entry).length ? `<span class="extras">${extrasOf(entry).map(w => `<i>${esc(w)}</i>`).join('')}</span>` : ''}
     </div>`
   a.setAttribute('aria-label', `${themeName(entry)}${t('，')}${authorName(entry)}${entry.kind === 'demo' ? t('，演示数据') : entry.kind === 'official' ? t('，官方主题') : ''}`)
   const shot = a.querySelector('.card-shot')
