@@ -48,7 +48,7 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
   writeConversation(configDir, join(home, 'work', 'demo-app'), opts.lang ?? 'zh')
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: configDir, LANG: opts.lang === 'en' ? 'en_US.UTF-8' : 'zh_CN.UTF-8', LANGUAGE: opts.lang === 'en' ? 'en' : 'zh_CN' }
   const logs: string[] = []
-  const library = new Library({ dataDir: opts.dataDir ?? join(home, 'skin'), officialDir: join(ROOT, 'themes'), officialNames: officialNames(), log: l => logs.push(l) })
+  const library = new Library({ dataDir: opts.dataDir ?? join(home, 'skin'), officialDir: join(ROOT, 'themes'), officialNames: officialNames(), log: l => logs.push(l), petsRoot: join(configDir, 'cc-haha', 'pets') })
   const opened: string[] = []
   const manager = new Manager({
     app: APP, env, library, log: l => logs.push(l), openFolder: p => opened.push(p),
@@ -135,5 +135,5 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
     return done
   }
   await waitFor(`document.querySelector('[data-testid="sidebar-settings-dock"]')`)
-  return { manager, library, home, logs, opened, send, evaluate, waitFor, find, click, shot, openConversation, setPalette, stop, done, sleep }
+  return { manager, library, home, configDir, logs, opened, send, evaluate, waitFor, find, click, shot, openConversation, setPalette, stop, done, sleep }
 }

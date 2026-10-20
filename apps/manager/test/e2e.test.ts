@@ -3,12 +3,12 @@
 //
 //   CC_HAHA_APP="/opt/Claude Code Haha/claude-code-desktop" DISPLAY=:99 npm test
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { buildThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
-import { APP, startManaged, type Run } from './harness.ts'
+import { APP, ROOT, startManaged, type Run } from './harness.ts'
 
 const runnable = Boolean(APP && existsSync(APP) && (process.platform !== 'linux' || process.env.DISPLAY))
 
@@ -26,7 +26,9 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     if ((await r.find('panel')).length) return
     const [btn] = await r.find('btn')
     await r.click(btn.x, btn.y)
-    for (let i = 0; i < 30 && !(await r.find('row')).length; i++) await r.sleep(100)
+    // The list is complete once the library has arrived: the original look and every theme.
+    for (let i = 0; i < 40 && (await r.find('row')).length < 8; i++) await r.sleep(100)
+    await r.sleep(150)
   }
   const pick = async (pattern: RegExp) => {
     await openPanel()
@@ -83,6 +85,8 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
   it('dresses the window in a theme: colours, picture, translucent sidebar, a reading column', async () => {
     await pick(/夜港/)
     await r.waitFor(`document.documentElement.hasAttribute('data-skin-look')`)
+    // cc-haha eases its surfaces' colours; read them once the change has settled.
+    await r.waitFor(`/rgba\\(.+, 0\\.\\d+\\)/.test(getComputedStyle(document.querySelector('.sidebar-panel')).backgroundColor)`, 4000).catch(() => {})
     const look = await r.evaluate<{ wall: string; sidebar: string; ground: string | null; bg: string }>(`(() => ({
       wall: getComputedStyle(document.documentElement).getPropertyValue('--skin-wall'),
       sidebar: getComputedStyle(document.querySelector('.sidebar-panel')).backgroundColor,
@@ -139,6 +143,123 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     assert.equal(await html('data-skin'), false)
     assert.equal(await r.evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--skin-wall')`), '')
     assert.equal(r.library.current(), null)
+  })
+
+  const key = async (k: { key: string; code: string; modifiers?: number; windowsVirtualKeyCode?: number }) => {
+    for (const type of ['keyDown', 'keyUp']) await r.send('Input.dispatchKeyEvent', { type, ...k })
+  }
+  const closePanel = async () => {
+    for (let i = 0; i < 5 && (await r.find('panel')).length; i++) { await key({ key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await r.sleep(300) }
+  }
+  const cssVar = (name: string) => r.evaluate<string>(`getComputedStyle(document.documentElement).getPropertyValue(${JSON.stringify(name)}).trim()`)
+
+  it('wears a theme with things in the air, a sticker on the composer, its own code colours, bubbles and corners', async () => {
+    await pick(/纸本/)
+    await r.waitFor(`document.getElementById('cc-haha-skin-fx')`)
+    await closePanel()
+    // The sticker belongs to the new-session page: go there.
+    const [nx, ny] = await r.evaluate<[number, number]>(`(() => {
+      const e = [...document.querySelectorAll('aside *, nav *, [data-testid="sidebar-shell"] *')].find(x => x.children.length === 0 && x.textContent.trim() === '新建会话')
+      const b = (e.closest('button, a, [role="button"]') || e).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]
+    })()`)
+    await r.click(nx, ny)
+    await r.waitFor(`document.querySelector('[data-testid="empty-session-hero"], [data-testid="empty-session-composer-panel"]')`)
+    await r.waitFor(`[...document.querySelectorAll('#cc-haha-skin-stickers img')].some(i => i.style.opacity === '1')`, 8000)
+    const theme = JSON.parse(readFileSync(join(ROOT, 'themes', 'ink', 'theme.json'), 'utf8'))
+    const ground = await r.evaluate<'light' | 'dark'>(`document.documentElement.getAttribute('data-skin-ground')`)
+    assert.equal(await cssVar('--color-code-keyword'), theme.syntax[ground].keyword)
+    assert.equal(await cssVar('--color-terminal-ansi-red'), theme.terminal[ground].red)
+    assert.equal(await cssVar('--color-surface-user-msg'), 'transparent', 'the outline bubble')
+    // The sticker sits on the composer's top edge, at its right end, in front of it.
+    const geo = await r.evaluate<{ s: DOMRect; c: DOMRect }>(`(() => ({ s: document.querySelector('#cc-haha-skin-stickers img').getBoundingClientRect().toJSON(), c: document.querySelector('[data-testid="empty-session-composer-panel"], [data-testid="chat-input-panel"]').getBoundingClientRect().toJSON() }))()`)
+    assert.ok(geo.s.bottom > geo.c.top && geo.s.top < geo.c.top && geo.s.right <= geo.c.right, JSON.stringify(geo))
+  })
+
+  it('previews a theme while the pointer is on it, and puts the chosen one back after', async () => {
+    await openPanel()
+    const before = await cssVar('--cc-bg')
+    const row = (await r.find('row')).find(x => /极光/.test(x.text))!
+    await r.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: row.x, y: row.y })
+    await r.waitFor(`getComputedStyle(document.documentElement).getPropertyValue('--cc-bg').trim() !== ${JSON.stringify(before)}`, 5000)
+    assert.equal(r.library.current(), 'official-ink', 'a preview is not a choice')
+    await r.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1300, y: 420 })
+    await r.waitFor(`getComputedStyle(document.documentElement).getPropertyValue('--cc-bg').trim() === ${JSON.stringify(before)}`, 5000)
+    await closePanel()
+  })
+
+  it('keeps someone’s own adjustments across a reload, and puts the theme back as made', async () => {
+    await openPanel()
+    const summary = (await r.find('sum')).find(x => x.text.includes('我的微调'))!
+    await r.click(summary.x, summary.y)
+    await r.sleep(300)
+    const box = (await r.find('check')).find(x => x.text.includes('显示挂件'))!
+    await r.click(box.x, box.y)
+    for (let i = 0; i < 30 && r.library.tweaks('official-ink').stickers; i++) await r.sleep(100)
+    assert.equal(r.library.tweaks('official-ink').stickers, false)
+    await r.waitFor(`!document.querySelector('#cc-haha-skin-stickers img')`, 5000)
+    await r.evaluate('location.reload()').catch(() => {})
+    await r.sleep(1500)
+    await r.waitFor(`document.documentElement.hasAttribute('data-skin-look')`)
+    assert.equal(await r.evaluate(`Boolean(document.querySelector('#cc-haha-skin-stickers img'))`), false)
+    await openPanel()
+    const sum2 = (await r.find('sum')).find(x => x.text.includes('我的微调'))!
+    await r.click(sum2.x, sum2.y)
+    await r.sleep(300)
+    const reset = (await r.find('chip')).find(x => x.text.includes('恢复主题原样'))!
+    await r.click(reset.x, reset.y)
+    for (let i = 0; i < 30 && !r.library.tweaks('official-ink').stickers; i++) await r.sleep(100)
+    assert.equal(r.library.settings().tweaks['official-ink'], undefined)
+    await closePanel()
+  })
+
+  it('puts the theme’s pet into cc-haha’s pet folder when asked', async () => {
+    await openPanel()
+    const put = (await r.find('chip')).find(x => x.text.includes('放进 cc-haha'))!
+    await r.click(put.x, put.y)
+    const t = await toast()
+    assert.match(t?.text ?? '', /红纸鹤/)
+    const dir = join(r.configDir, 'cc-haha', 'pets', 'theme-official-ink')
+    assert.ok(existsSync(join(dir, 'pet.json')) && existsSync(join(dir, 'pet.png')))
+    await closePanel()
+  })
+
+  it('opens and closes the panel with Alt+Shift+T', async () => {
+    await closePanel()
+    await r.sleep(300)
+    assert.equal((await r.find('panel')).length, 0, 'closed to begin with')
+    // The window has to have the keyboard: in a virtual display another window (cc-haha's pet window,
+    // for one) can hold it, so the page is told it is focused, and a second press is allowed.
+    await r.send('Page.bringToFront').catch(() => {})
+    await r.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
+    for (let tries = 0; tries < 2 && !(await r.find('panel')).length; tries++) {
+      await key({ key: 'T', code: 'KeyT', modifiers: 9, windowsVirtualKeyCode: 84 })
+      for (let i = 0; i < 30 && !(await r.find('panel')).length; i++) await r.sleep(100)
+    }
+    assert.ok((await r.find('panel')).length, 'opened')
+    await r.sleep(400)
+    await key({ key: 'T', code: 'KeyT', modifiers: 9, windowsVirtualKeyCode: 84 })
+    for (let i = 0; i < 30 && (await r.find('panel')).length; i++) await r.sleep(100)
+    assert.equal((await r.find('panel')).length, 0, 'closed again')
+  })
+
+  it('switches between a day and a night theme by the clock', async () => {
+    r.library.setSchedule({ on: true, day: 'official-dawn', night: 'official-harbor', dayAt: '07:00', nightAt: '19:00' })
+    await r.manager.tick(new Date(2026, 9, 19, 12, 0))
+    assert.equal(r.library.current(), 'official-dawn')
+    await r.manager.tick(new Date(2026, 9, 19, 12, 30))
+    assert.equal(r.library.current(), 'official-dawn', 'nothing happens until the part of the day changes')
+    await r.manager.tick(new Date(2026, 9, 19, 20, 0))
+    assert.equal(r.library.current(), 'official-harbor')
+    await r.waitFor(`getComputedStyle(document.documentElement).getPropertyValue('--skin-wall').includes('blob:')`)
+    r.library.setSchedule({ on: false })
+  })
+
+  it('holds the picture still when the system asks for less motion', async () => {
+    const animated = await r.evaluate<string>(`getComputedStyle(document.body, '::before').animationName`)
+    assert.equal(animated, 'cc-haha-skin-drift')
+    await r.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    assert.equal(await r.evaluate<string>(`getComputedStyle(document.body, '::before').animationName`), 'none')
+    await r.send('Emulation.setEmulatedMedia', { features: [] })
   })
 
   it('opens the themes folder through the manager, nothing else', async () => {

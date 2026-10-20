@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
 import { buildThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { CdpPipe } from '../src/cdp.ts'
-import { Library, defaultDataDir } from '../src/library.ts'
+import { Library, ccHahaPetsRoot, defaultDataDir, periodAt } from '../src/library.ts'
+import { png } from '../../../packages/engine/test/fixtures/png.ts'
 import { candidatePaths, isCcHahaExecutable, locateCcHaha, parseRegQuery } from '../src/locate.ts'
 import { parseArgs } from '../src/main.ts'
-import { parsePageMessage, rendererSource, versionFromUserAgent } from '../src/manager.ts'
+import { ambientSource, parsePageMessage, rendererSource, versionFromUserAgent } from '../src/manager.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 
@@ -94,6 +95,27 @@ describe('messages from the page', () => {
     assert.ok(!src.includes('\u2028'), 'line separators are escaped')
     assert.ok(rendererSource(null).includes('const INITIAL = null'))
   })
+
+  it('accepts the panel’s newer messages, checked as strictly', () => {
+    assert.deepEqual(parsePageMessage('{"t":"preview","id":"official-ink"}'), { t: 'preview', id: 'official-ink' })
+    assert.deepEqual(parsePageMessage('{"t":"preview","id":null}'), { t: 'preview', id: null })
+    assert.deepEqual(parsePageMessage('{"t":"random"}'), { t: 'random' })
+    assert.deepEqual(parsePageMessage('{"t":"pet","id":"official-ink"}'), { t: 'pet', id: 'official-ink' })
+    assert.deepEqual(parsePageMessage('{"t":"tweak","id":"official-ink","tweak":{"surface":-0.1,"motion":false}}'), { t: 'tweak', id: 'official-ink', tweak: { surface: -0.1, motion: false } })
+    assert.deepEqual(parsePageMessage('{"t":"schedule","schedule":{"on":true,"day":"official-dawn","night":null,"dayAt":"07:00"}}'), { t: 'schedule', schedule: { on: true, day: 'official-dawn', night: null, dayAt: '07:00' } })
+    for (const bad of [
+      '{"t":"preview","id":"../x"}', '{"t":"pet","id":null}', '{"t":"tweak","id":"official-ink","tweak":{"a":{"nested":1}}}',
+      '{"t":"tweak","id":"official-ink","tweak":[1]}', `{"t":"schedule","schedule":{"x":"${'a'.repeat(200)}"}}`, '{"t":"tweak","tweak":{}}',
+    ]) assert.equal(parsePageMessage(bad), null, bad)
+  })
+
+  it('puts the engine’s effects into the page script as plain script', () => {
+    const src = ambientSource()
+    assert.doesNotMatch(src, /\bexport\b|: AmbientSpec|import /)
+    const make = new Function(`return ${src}`)
+    assert.equal(typeof make().startAmbient, 'function')
+    assert.ok(!rendererSource(null).includes('/*AMBIENT*/'))
+  })
 })
 
 describe('theme library', () => {
@@ -169,6 +191,73 @@ describe('theme library', () => {
     writeFileSync(path, bytes)
     const fresh2 = new Library({ dataDir: lib.dataDir, officialDir: null })
     assert.deepEqual((await fresh2.list()).map(t => t.id), [])
+  })
+
+  it('reads an older settings file, and keeps tweaks and the schedule beside the current theme', async () => {
+    const lib = fresh()
+    writeFileSync(lib.settingsFile, JSON.stringify({ version: 1, current: 'official-dawn' }))
+    assert.equal(lib.current(), 'official-dawn')
+    assert.deepEqual(lib.tweaks('official-dawn'), { surface: 0, glass: null, effects: 1, motion: true, stickers: true })
+    lib.setTweaks('official-dawn', { surface: -0.1, effects: 0.5 })
+    lib.setSchedule({ on: true, day: 'official-dawn', night: 'official-harbor', dayAt: '06:30', nightAt: '25:00' })
+    lib.setCurrent('official-harbor')
+    const s = lib.settings()
+    assert.equal(s.current, 'official-harbor')
+    assert.equal(s.tweaks['official-dawn'].surface, -0.1)
+    assert.deepEqual(s.schedule, { on: true, day: 'official-dawn', night: 'official-harbor', dayAt: '06:30', nightAt: '19:00' })
+    lib.setTweaks('official-dawn', {})
+    assert.equal(lib.settings().tweaks['official-dawn'], undefined, 'back to the theme as made: nothing kept')
+    // The payload follows the tweaks.
+    lib.setTweaks('official-ink', { effects: 0, stickers: false })
+    const ink = (await lib.get('official-ink'))!
+    const p = Library.payload(ink, undefined, lib.tweaks('official-ink'))
+    assert.equal(p.effects.particles, null)
+    assert.deepEqual(p.stickers, [])
+    assert.equal(p.pet, '红纸鹤')
+    const plain = Library.payload(ink)
+    assert.equal(plain.effects.particles?.kind, 'petals')
+    assert.equal(plain.stickers.length, 1)
+    assert.ok(await lib.asset(plain.stickers[0].sha256), 'a sticker is found by its checksum')
+  })
+
+  it('tells day from night, across midnight too', () => {
+    const at = (h: number, m = 0) => new Date(2026, 9, 19, h, m)
+    const sch = { dayAt: '07:00', nightAt: '19:00' }
+    assert.equal(periodAt(sch, at(6, 59)), 'night')
+    assert.equal(periodAt(sch, at(7)), 'day')
+    assert.equal(periodAt(sch, at(18, 59)), 'day')
+    assert.equal(periodAt(sch, at(23)), 'night')
+    const late = { dayAt: '22:00', nightAt: '04:00' }
+    assert.equal(periodAt(late, at(23)), 'day')
+    assert.equal(periodAt(late, at(3)), 'day')
+    assert.equal(periodAt(late, at(12)), 'night')
+  })
+
+  it('puts a theme’s pet into cc-haha’s pet folder, as cc-haha’s single-image pet, and takes it back with the theme', async () => {
+    const lib = fresh()
+    const root = join(mkdtempSync(join(tmpdir(), 'skin-pets-')), 'cc-haha', 'pets')
+    const d = design({ pet: { name: '测试宠物', description: null, ext: 'png' } })
+    const files = await buildThemePack(d, { data: WEBP, ext: 'webp' }, { createdAt: '2026-10-19T00:00:00Z', id: 'hs-with-pet', pet: { data: png(64, 64) } })
+    assert.ok((await lib.import(writeZip(files))).ok)
+    const r = await lib.installPet('hs-with-pet', root)
+    assert.deepEqual(r, { ok: true, name: '测试宠物', folder: 'theme-hs-with-pet' })
+    const manifest = JSON.parse(readFileSync(join(root, 'theme-hs-with-pet', 'pet.json'), 'utf8'))
+    assert.deepEqual(manifest.renderer, { kind: 'single-image', version: 1, motionProfile: 'soft-spring-v1', imagePath: 'pet.png' })
+    assert.deepEqual(readFileSync(join(root, 'theme-hs-with-pet', 'pet.png')), Buffer.from(png(64, 64)))
+    assert.ok(lib.petInstalled('hs-with-pet', root))
+    // A folder of that name the manager did not make is left alone.
+    const lib2 = fresh()
+    assert.ok((await lib2.import(writeZip(files))).ok)
+    assert.deepEqual(await lib2.installPet('hs-with-pet', root), { ok: false, code: 'pet-exists' })
+    assert.deepEqual(await lib.installPet('official-dawn', root), { ok: false, code: 'no-pet' })
+    lib.removePet('hs-with-pet', root)
+    assert.equal(existsSync(join(root, 'theme-hs-with-pet')), false)
+  })
+
+  it('finds cc-haha’s pet folder the way cc-haha does', () => {
+    assert.equal(ccHahaPetsRoot({}, '/home/a'), join('/home/a', '.claude', 'cc-haha', 'pets'))
+    assert.equal(ccHahaPetsRoot({ CLAUDE_CONFIG_DIR: '~/cfg' }, '/home/a'), join('/home/a', 'cfg', 'cc-haha', 'pets'))
+    assert.equal(ccHahaPetsRoot({ CLAUDE_CONFIG_DIR: '/etc/claude' }, '/home/a'), join('/etc/claude', 'cc-haha', 'pets'))
   })
 
   it('keeps its files per user on each system', () => {
