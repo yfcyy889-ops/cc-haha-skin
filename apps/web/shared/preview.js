@@ -40,7 +40,7 @@ const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden=
   <symbol id="cc-i-tri" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/></symbol>
 </svg>`
 
-const MARKUP = `<div class="cc-wall"></div>
+const MARKUP = `<div class="cc-wall"></div><canvas class="cc-fx" width="1200" height="760" aria-hidden="true"></canvas><div class="cc-stk-back" aria-hidden="true"></div><div class="cc-stk-front" aria-hidden="true"></div>
 <aside class="cc-side">
   <div class="cc-tl"><i></i><i></i><i></i></div>
   <div class="cc-brand"><b>cc-<em>haha</em></b><svg><use href="#cc-i-bell"/></svg><svg><use href="#cc-i-repo"/></svg><svg><use href="#cc-i-left"/></svg></div>
@@ -174,6 +174,8 @@ export function mountPreview(host, { scene = 'chat', mini = false, label = t('cc
 export function setScene(cc, scene) {
   cc.dataset.scene = scene
   cc.querySelectorAll('[data-for]').forEach(el => el.classList.toggle('act', el.dataset.for === scene))
+  fxActivity(cc)
+  placeStickers(cc)
 }
 
 /** Where the picture lands for a focus point and zoom, in preview pixels (wallpaper box is W+2·PAD wide). */
@@ -217,7 +219,7 @@ export function heroScrim(home) {
  * `wall` is optional: { url, w, h, fx, fy, zoom, blur, alphas, glass?, workBlur? }
  * where `alphas` comes from the engine's surfaceAlphas() for the variant shown.
  */
-export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens) } = {}) {
+export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens), style = null, syntax = null, effects = null, stickers = null } = {}) {
   const st = cc.style
   for (const k of order) st.setProperty('--cc-' + k, tokens[k])
   st.setProperty('--s0-rgb', rgbOf(tokens.s0)); st.setProperty('--bd-rgb', rgbOf(tokens.bd))
@@ -236,6 +238,152 @@ export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Obje
     el.hidden = false
   } else {
     el.hidden = true
+  }
+  paintStyle(cc, style, syntax)
+  setEffects(cc, wall ? effects : (effects ? { ...effects, motion: null } : null))
+  setStickers(cc, stickers, Boolean(wall))
+}
+
+/* ── The finer style (engine: style.ts) ─────────────────────────── */
+
+const SYNTAX = ['keyword', 'string', 'function', 'number', 'type', 'property', 'parameter', 'punctuation', 'comment']
+
+function paintStyle(cc, style, syntax) {
+  const st = cc.style
+  cc.dataset.bubble = style?.bubble || 'plain'
+  const glow = Math.max(0, Math.min(1, Number(style?.glow) || 0))
+  st.setProperty('--glow', glow)
+  cc.toggleAttribute('data-glow', glow > 0)
+  cc.toggleAttribute('data-accent-active', Boolean(style?.accentActive))
+  for (const k of SYNTAX) {
+    if (syntax && syntax[k]) st.setProperty(`--code-${k}`, syntax[k])
+    else st.removeProperty(`--code-${k}`)
+  }
+}
+
+/* ── Effects (engine: ambient.ts, loaded only for a full-size preview) ── */
+
+let ambientModule = null
+const loadAmbient = () => (ambientModule ||= import(new URL('../engine/ambient.js', import.meta.url).href).catch(() => null))
+
+function setEffects(cc, effects) {
+  const fx = (cc._fx ||= { ambient: null, spec: null, where: 'home', pending: false })
+  const p = effects?.particles || null
+  const motion = effects?.motion || null
+  fx.where = p?.where || 'home'
+  const drift = motion ? Math.max(0, Math.min(1, motion.drift || 0)) : 0
+  cc.toggleAttribute('data-drift', drift > 0 && !cc.classList.contains('cc-mini'))
+  if (drift > 0) {
+    cc.style.setProperty('--drift-s', String(1 + 0.07 * drift))
+    cc.style.setProperty('--drift-x', `${(-1.4 * drift).toFixed(2)}%`)
+    cc.style.setProperty('--drift-y', `${(-0.9 * drift).toFixed(2)}%`)
+    cc.style.setProperty('--drift-t', `${Math.round(70 - 30 * drift)}s`)
+  }
+  fx.parallax = motion ? Math.max(0, Math.min(1, motion.parallax || 0)) : 0
+  if (fx.parallax && !cc._lean && !cc.classList.contains('cc-mini')) {
+    cc._lean = e => {
+      const r = cc.getBoundingClientRect()
+      if (!r.width) return
+      const max = (4 + fx.parallax * 16)
+      cc.style.setProperty('--px', `${(-((e.clientX - r.left) / r.width - 0.5) * 2 * max).toFixed(1)}px`)
+      cc.style.setProperty('--py', `${(-((e.clientY - r.top) / r.height - 0.5) * 1.2 * max).toFixed(1)}px`)
+    }
+    cc.addEventListener('pointermove', cc._lean)
+  }
+  if (!fx.parallax) { cc.style.removeProperty('--px'); cc.style.removeProperty('--py') }
+  const spec = { particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null } : null, parallax: 0 }
+  fx.spec = spec
+  const canvas = cc.querySelector('.cc-fx')
+  if (!p || cc.classList.contains('cc-mini')) {
+    fx.ambient?.destroy(); fx.ambient = null
+    canvas.hidden = true
+    return
+  }
+  canvas.hidden = false
+  if (fx.ambient) { fx.ambient.update(spec); fxActivity(cc); return }
+  if (fx.pending) return
+  fx.pending = true
+  loadAmbient().then(m => {
+    fx.pending = false
+    if (!m || !fx.spec?.particles || fx.ambient) return
+    fx.ambient = m.startAmbient(canvas, fx.spec, { logicalSize: { w: W, h: H }, maxRatio: 1 })
+    fxActivity(cc)
+  })
+}
+
+/** Effects meant for the new-session page rest on the other scenes, as they do in cc-haha. */
+function fxActivity(cc) {
+  const fx = cc._fx
+  if (!fx?.ambient) return
+  const away = fx.where !== 'always' && cc.dataset.scene !== 'home'
+  cc.querySelector('.cc-fx').style.opacity = away ? '0' : '1'
+  fx.ambient.setActive(!away && cc.isConnected)
+}
+
+/* ── Stickers, placed as the manager places them in cc-haha ──────── */
+
+function setStickers(cc, stickers, look) {
+  const list = (stickers || []).filter(s => s && s.url && (look || s.anchor !== 'sidebar'))
+  const key = JSON.stringify(list.map(s => [s.url, s.anchor, s.layer, s.size, s.x, s.y, s.opacity, s.where, s.flip]))
+  if (cc._stickersKey === key) { placeStickers(cc); return }
+  cc._stickersKey = key
+  const back = cc.querySelector('.cc-stk-back'), front = cc.querySelector('.cc-stk-front')
+  back.textContent = ''; front.textContent = ''
+  cc._stickers = list.map(s => {
+    const img = cc.ownerDocument.createElement('img')
+    img.alt = ''
+    img.className = 'cc-stk'
+    img.draggable = false
+    img.style.width = `${s.size}px`
+    if (s.flip) img.style.transform = 'scaleX(-1)'
+    img.onload = () => placeStickers(cc)
+    img.src = s.url
+    ;(s.layer === 'back' && look ? back : front).appendChild(img)
+    return { s, img }
+  })
+  placeStickers(cc)
+}
+
+/** Rectangles inside the preview, in its own 1200×760 pixels. */
+function boxIn(cc, el) {
+  if (!el) return null
+  const c = cc.getBoundingClientRect(), r = el.getBoundingClientRect()
+  const k = c.width ? W / c.width : 1
+  if (!r.width || !r.height) return null
+  return { left: (r.left - c.left) * k, top: (r.top - c.top) * k, right: (r.right - c.left) * k, bottom: (r.bottom - c.top) * k, width: r.width * k, height: r.height * k }
+}
+
+function placeStickers(cc) {
+  if (!cc._stickers?.length) return
+  if (!cc.getBoundingClientRect().width) { requestAnimationFrame(() => cc.isConnected && placeStickers(cc)); return }
+  const scene = cc.dataset.scene
+  const sceneEl = cc.querySelector(`.cc-scene[data-scene="${scene}"]`)
+  const comp = boxIn(cc, sceneEl?.querySelector('.cc-comp'))
+  const main = boxIn(cc, cc.querySelector('.cc-main'))
+  const side = boxIn(cc, cc.querySelector('.cc-side'))
+  const settings = boxIn(cc, cc.querySelector('.cc-settings'))
+  const column = scene === 'home' ? null : boxIn(cc, sceneEl?.querySelector('.cc-col'))
+  const title = scene === 'home' ? boxIn(cc, cc.querySelector('.cc-home h2')) : null
+  const mark = scene === 'home' ? boxIn(cc, cc.querySelector('.cc-home-mark')) : null
+  const over = (a, b) => b && a.left < b.right + 6 && a.right > b.left - 6 && a.top < b.bottom + 6 && a.bottom > b.top - 6
+  for (const { s, img } of cc._stickers) {
+    const w = s.size, h = img.naturalWidth ? w * img.naturalHeight / img.naturalWidth : w
+    let left = null, top = null
+    if (s.where === 'home' && scene !== 'home') left = null
+    else if (s.anchor === 'hero' && title) { left = (title.left + title.right) / 2 - w / 2; top = Math.min(mark ? mark.top : title.top, title.top) - h - 10 }
+    else if (s.anchor === 'composer' && comp) { left = comp.right - w - 26; top = comp.top - h * 0.8 }
+    else if (s.anchor === 'corner' && main) { left = main.right - w - 22; top = main.bottom - h - 18 }
+    else if (s.anchor === 'corner-left' && main) { left = main.left + 22; top = main.bottom - h - 18 }
+    else if (s.anchor === 'sidebar' && side) { left = side.left + (side.width - w) / 2; top = (settings ? settings.top : side.bottom) - h - 10 }
+    let show = left !== null && img.complete && img.naturalWidth > 0
+    if (show) {
+      left += s.x; top += s.y
+      const box = { left, top, right: left + w, bottom: top + h }
+      if (s.layer !== 'back' && s.anchor !== 'composer' && (over(box, comp) || over(box, column))) show = false
+      img.style.left = `${Math.round(left)}px`
+      img.style.top = `${Math.round(top)}px`
+    }
+    img.style.opacity = show ? String(s.opacity ?? 1) : '0'
   }
 }
 

@@ -2,11 +2,11 @@
 
 English · [中文](README.md)
 
-Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the whole window and colours tuned to it, readable in both light and dark mode. Open your own, unmodified cc-haha through the manager and pick a theme from the Themes button in the corner; or drop in a picture of your own and make a theme.
+Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the whole window and colours tuned to it, snow, starlight or fireflies in the air, small stickers on the interface, message bubbles and code colours that follow the theme, even a desktop pet. Readable in both light and dark mode. Open your own, unmodified cc-haha through the manager and pick a theme from the Themes button in the corner; or make your own in the theme studio with your picture, your effects and your stickers.
 
 ![cc-haha wearing Aurora](docs/images/manager-aurora-home-en.webp)
 
-> **Work in progress, not released yet.** What works today: the **manager** (beta; tested on the official cc-haha 0.7.3, the Windows installer still waits for a run on a real machine), seven official themes, the website running on your computer (home, theme library, theme pages, theme studio, and a backend for submissions, review and favourites) and the theme engine. The site is not online yet; without the backend, everything in the library apart from the official themes is clearly labelled demo data.
+> **Work in progress, not released yet.** What works today: the **manager** (beta; tested on the official cc-haha 0.7.3 and 0.7.4, the Windows installer still waits for a run on a real machine), seven official themes, the website running on your computer (home, theme library, theme pages, theme studio, and a backend for submissions, review and favourites) and the theme engine. The site is not online yet; without the backend, everything in the library apart from the official themes is clearly labelled demo data.
 >
 > This is a community project, not an official cc-haha project.
 
@@ -15,8 +15,13 @@ Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the
 | Feature | Status |
 | --- | --- |
 | The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs and goes back to the original look; no cc-haha file is changed | Beta: every step tested on Linux; one-click Windows install (`cc-haha-skin-setup.cmd`) awaiting a real-machine run; macOS untested |
-| Seven official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, each with an original picture (CC0) | Works |
-| Theme studio: drop in a picture, get 3 colour schemes, reframe the picture, tune transparency | Runs locally |
+| Seven official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, each with an original picture and its own effect (CC0); Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Works |
+| Effects: snow, starlight, fireflies, petals, drizzle, bubbles, embers, leaves and sparkles, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
+| Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
+| Stickers: up to 4, above the title, on the composer, in a corner or at the foot of the sidebar, never over buttons or text; upload them in the studio, plain white backdrops removed in one click | Works |
+| Desktop pet: a theme can bring a pet in cc-haha's own format; installing the theme asks whether to add it to cc-haha | Works (cc-haha 0.7 and later) |
+| Themes panel: preview on hover, live tweaks (transparency, frosted glass, effect strength), a random pick, day/night switching by the clock, Alt+Shift+T | Works |
+| Theme studio: drop in a picture, get 3 colour schemes, reframe the picture, tune transparency; the Decor tab picks effects and takes stickers and a pet, “Surprise me” picks at random | Runs locally |
 | Site and studio in Chinese and English, picked from the browser's language, switchable at the top | Works |
 | Readability check: 14 contrast rules per variant, one-click repair | Works |
 | Text readability over the background, measured on the picture's actual pixels | Works |
@@ -39,11 +44,11 @@ Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the
 
 ![A conversation in Dawn Hills](docs/images/manager-dawn-chat-en.webp)
 
-These are the **official cc-haha v0.7.3**, unmodified, opened through the manager with the theme picked in its own Themes panel, taken by [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts); the conversation is a test sample. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
+These are the **official cc-haha v0.7.4**, unmodified, opened through the manager with the theme picked in its own Themes panel, taken by [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts); the conversation is a test sample. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
 
 ![Theme studio: drop in a picture, pick a colour scheme, check readability](docs/images/site-studio-en.webp)
 
-This one is the theme studio of this repository's site, running locally.
+This one is the theme studio of this repository's site, running locally, with the Decor tab open.
 
 ## Install in cc-haha (Windows)
 
@@ -83,13 +88,13 @@ docs/                Theme pack format, architecture, install, privacy
 
 ## What a theme can and cannot change
 
-A theme changes appearance only: cc-haha's 61 colour variables (one set each for light and dark), a picture across the whole window, and how much of it shows through the sidebar, the new-session page and either side of a conversation. Wherever there is text, a backing stays underneath it so it reads clearly against the picture's actual pixels. More region styles, fonts and decorations will follow (see the [roadmap](ROADMAP.md)).
+A theme changes appearance only: cc-haha's 61 colour variables (one set each for light and dark), a picture across the whole window and how much of it shows through, details such as message bubbles and the composer, code and terminal colours, an effect in the air, stickers in a few fixed places, and an optional desktop pet. Wherever there is text, a backing stays underneath it so it reads clearly against the picture's actual pixels; effects are sparse enough to read through and can stay on the new-session page while you read a conversation. None of this needs a change to cc-haha's source or the cc-haha authors' approval. What comes next: see the [roadmap](ROADMAP.md).
 
 Three things are left out on purpose:
 
 - **No moving buttons or changing layout.** cc-haha works the same under any theme, and themes keep working when cc-haha updates.
 - **No making approval prompts or high-risk warnings hard to see.** They stay clear under every theme.
-- **No arbitrary CSS, scripts or external links.** Every value in a pack is checked against a fixed pattern, so installing a stranger's theme is safe.
+- **No arbitrary CSS, scripts or external links.** Every value in a pack is checked against a fixed pattern: an effect is one of nine, a sticker's place one of five, so installing a stranger's theme is safe.
 
 The pack format is described in [docs/theme-format.md](docs/theme-format.md).
 

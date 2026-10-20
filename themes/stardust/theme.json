@@ -179,5 +179,107 @@
     },
     "glass": 18,
     "workBlur": 8
-  }
+  },
+  "style": {
+    "bubble": "glass",
+    "glow": 0.6,
+    "accentActive": true,
+    "details": true
+  },
+  "syntax": {
+    "light": {
+      "keyword": "#8D522C",
+      "string": "#3F7147",
+      "function": "#3F6496",
+      "number": "#007275",
+      "type": "#6E568B",
+      "property": "#885250",
+      "parameter": "#4B4B5B",
+      "punctuation": "#616172",
+      "comment": "#7B7B8C"
+    },
+    "dark": {
+      "keyword": "#EFAC85",
+      "string": "#98CD9F",
+      "function": "#97C0F8",
+      "number": "#71D0D3",
+      "type": "#CAB0EB",
+      "property": "#E9ACA9",
+      "parameter": "#C8C8DC",
+      "punctuation": "#A9A9BC",
+      "comment": "#848495"
+    }
+  },
+  "terminal": {
+    "light": {
+      "black": "#16161F",
+      "red": "#A72F2F",
+      "green": "#326F46",
+      "yellow": "#845500",
+      "blue": "#255EAF",
+      "magenta": "#784D96",
+      "cyan": "#3B7069",
+      "white": "#D0D1D5",
+      "bright-black": "#555565",
+      "bright-red": "#90101A",
+      "bright-green": "#015D2D",
+      "bright-yellow": "#664700",
+      "bright-blue": "#1E4B8D",
+      "bright-magenta": "#61367D",
+      "bright-cyan": "#005956",
+      "bright-white": "#EDEEF2",
+      "fg": "#16161F",
+      "cursor": "#8D5531",
+      "selection": "#EEDED5"
+    },
+    "dark": {
+      "black": "#2D2D33",
+      "red": "#F47B74",
+      "green": "#7AB589",
+      "yellow": "#D39747",
+      "blue": "#7DA6E3",
+      "magenta": "#BC8FDD",
+      "cyan": "#7DD3C7",
+      "white": "#B2B2C5",
+      "bright-black": "#A0A1AE",
+      "bright-red": "#FFA098",
+      "bright-green": "#86D29B",
+      "bright-yellow": "#E6B55D",
+      "bright-blue": "#95C0FF",
+      "bright-magenta": "#D5A8F8",
+      "bright-cyan": "#7ECFC9",
+      "bright-white": "#F0F1FB",
+      "fg": "#F0F1FB",
+      "cursor": "#C18460",
+      "selection": "#46352B"
+    }
+  },
+  "effects": {
+    "particles": {
+      "kind": "stars",
+      "density": 0.45,
+      "speed": 0.4,
+      "size": 0.4,
+      "opacity": 0.85,
+      "color": null,
+      "where": "home"
+    },
+    "motion": {
+      "drift": 0.3,
+      "parallax": 0.4
+    }
+  },
+  "stickers": [
+    {
+      "file": "sticker-1.png",
+      "anchor": "hero",
+      "layer": "front",
+      "size": 104,
+      "x": 0,
+      "y": 0,
+      "opacity": 1,
+      "where": "home",
+      "flip": false
+    }
+  ]
 }

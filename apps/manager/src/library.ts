@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, resolve, win32 } from 'node:path'
 import {
-  CC_HAHA_PARTS, LICENSES, PACK_LIMITS, PackError, ThemeFileError, buildSkinCss, isCustomThemeId, parseSkinTheme, readThemePack, readZip,
-  type CcHahaParts, type SkinTheme,
+  CC_HAHA_PARTS, DEFAULT_TWEAKS, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks,
+  parseSkinTheme, parseSkinTweaks, petFolderName, petManifest, readThemePack, readZip,
+  type CcHahaParts, type SkinTheme, type SkinTweaks,
 } from '../../../packages/engine/src/index.ts'
 
 /**
@@ -27,12 +28,66 @@ export type ThemeEntry = {
   /** Four colours per variant for the list: page, sidebar, accent, text. */
   swatches: { light: string[]; dark: string[] }
   hasPicture: boolean
+  /** Something moving in the air, or the picture moving. */
+  hasEffects: boolean
+  stickers: number
+  /** The name of the desktop pet the theme comes with. */
+  pet: string | null
 }
+
+export type Asset = { data: Uint8Array; mimeType: string; sha256: string }
 
 export type LoadedTheme = {
   entry: ThemeEntry
   theme: SkinTheme
-  picture: { data: Uint8Array; mimeType: string; sha256: string } | null
+  picture: Asset | null
+  /** The stickers' pictures, in the theme's order. */
+  stickers: Asset[]
+  pet: (Asset & { ext: 'png' | 'webp' }) | null
+}
+
+/** When to wear which theme, by the clock of this computer. */
+export type Schedule = { on: boolean; day: string | null; night: string | null; dayAt: string; nightAt: string }
+export const DEFAULT_SCHEDULE: Schedule = { on: false, day: null, night: null, dayAt: '07:00', nightAt: '19:00' }
+
+export type Settings = {
+  current: string | null
+  tweaks: Record<string, SkinTweaks>
+  schedule: Schedule
+  /** Pets put into cc-haha's pet folder, by theme id → folder name. */
+  pets: Record<string, string>
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export function parseSchedule(raw: unknown): Schedule {
+  const r = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
+  return {
+    on: r.on === true,
+    day: isCustomThemeId(r.day) ? r.day : null,
+    night: isCustomThemeId(r.night) ? r.night : null,
+    dayAt: typeof r.dayAt === 'string' && TIME.test(r.dayAt) ? r.dayAt : DEFAULT_SCHEDULE.dayAt,
+    nightAt: typeof r.nightAt === 'string' && TIME.test(r.nightAt) ? r.nightAt : DEFAULT_SCHEDULE.nightAt,
+  }
+}
+
+/** Which part of the day a time falls in, for a schedule. */
+export function periodAt(schedule: Pick<Schedule, 'dayAt' | 'nightAt'>, date: Date): 'day' | 'night' {
+  const m = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3))
+  const now = date.getHours() * 60 + date.getMinutes()
+  const d = m(schedule.dayAt), n = m(schedule.nightAt)
+  if (d === n) return 'day'
+  return d < n ? (now >= d && now < n ? 'day' : 'night') : (now >= d || now < n ? 'day' : 'night')
+}
+
+/** cc-haha's folder for custom pets (desktop/electron/services/pets.ts: resolveCustomPetsRoot). */
+export function ccHahaPetsRoot(env: NodeJS.ProcessEnv = process.env, homeDir = homedir()): string {
+  // As cc-haha's resolveCustomPetsRoot (desktop/electron/services/pets.ts) does it, the home folder resolved too.
+  const home = resolve(homeDir)
+  const configured = env.CLAUDE_CONFIG_DIR?.trim()
+  const expand = (p: string) => (p === '~' ? home : /^~[\\/]/.test(p) ? join(home, p.slice(2)) : p)
+  const dir = configured ? resolve(expand(configured)) : join(home, '.claude')
+  return join(dir, 'cc-haha', 'pets')
 }
 
 export type ImportResult =
@@ -42,6 +97,8 @@ export type ImportResult =
 /** Where the manager keeps its own files: imported themes, settings, logs. */
 export function defaultDataDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   if (env.CC_HAHA_SKIN_HOME) return env.CC_HAHA_SKIN_HOME
+  // Paths written the way the given system writes them, whatever system this runs on.
+  const { join } = platform === 'win32' ? win32 : posix
   if (platform === 'win32') return join(env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'cc-haha-skin')
   if (platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'cc-haha-skin')
   return join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'cc-haha-skin')
@@ -64,10 +121,14 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
   if (!parsed.ok) throw new ThemeFileError('not-a-theme', 'theme.json 读不懂：{reason}', { reason: parsed.reason })
   const id = read.info?.id ?? fallbackId
   const license = read.info?.license ?? null
-  const picture = read.picture ? { data: read.picture.data, mimeType: read.picture.mimeType, sha256: sha256(read.picture.data) } : null
+  const asset = (a: { data: Uint8Array; mimeType: string }): Asset => ({ data: a.data, mimeType: a.mimeType, sha256: sha256(a.data) })
+  const picture = read.picture ? asset(read.picture) : null
+  const fx = parsed.theme.effects
   return {
     theme: parsed.theme,
     picture,
+    stickers: read.stickers.map(asset),
+    pet: read.pet && parsed.theme.pet ? { ...asset(read.pet), ext: read.pet.file.endsWith('.png') ? 'png' : 'webp' } : null,
     entry: {
       id,
       name: read.info?.name || read.design.name || id,
@@ -79,6 +140,9 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
       defaultVariant: read.design.mode,
       swatches: swatches(parsed.theme),
       hasPicture: Boolean(picture && parsed.theme.look),
+      hasEffects: Boolean(fx.particles || (fx.motion && parsed.theme.look)),
+      stickers: read.stickers.length,
+      pet: parsed.theme.pet?.name ?? null,
     },
   }
 }
@@ -101,13 +165,16 @@ function describeError(error: unknown): { code: string; message: string } {
 export class Library {
   readonly dataDir: string
   readonly officialDir: string | null
+  /** cc-haha's folder for custom pets (where a theme's pet goes). */
+  readonly petsRoot: string
   #names: Record<string, string>
   #cache = new Map<string, LoadedTheme>()
   #log: (line: string) => void
 
-  constructor(opts: { dataDir: string; officialDir?: string | null; officialNames?: Record<string, string>; log?: (line: string) => void }) {
+  constructor(opts: { dataDir: string; officialDir?: string | null; officialNames?: Record<string, string>; log?: (line: string) => void; petsRoot?: string }) {
     this.dataDir = opts.dataDir
     this.officialDir = opts.officialDir ?? null
+    this.petsRoot = opts.petsRoot ?? ccHahaPetsRoot()
     this.#names = opts.officialNames ?? {}
     this.#log = opts.log ?? (() => {})
     mkdirSync(this.themesDir, { recursive: true })
@@ -182,38 +249,157 @@ export class Library {
     return { ok: true, entry: t.entry, replaced }
   }
 
-  /** Delete an imported theme. Official ones cannot be deleted. */
+  /** Delete an imported theme. Official ones cannot be deleted. Its pet, if it put one into cc-haha, goes too. */
   async remove(id: string): Promise<boolean> {
     if (!isCustomThemeId(id)) return false
     const target = join(this.themesDir, `${id}.zip`)
     if (!existsSync(target)) return false
     rmSync(target, { force: true })
     this.#cache.delete(id)
-    if (this.current() === id) this.setCurrent(null)
+    this.removePet(id)
+    const s = this.settings()
+    if (s.current === id) s.current = null
+    delete s.tweaks[id]
+    this.#save(s)
     this.#log(`removed ${id}`)
     return true
   }
 
-  current(): string | null {
-    try {
-      const s = JSON.parse(readFileSync(this.settingsFile, 'utf8'))
-      return isCustomThemeId(s?.current) ? s.current : null
-    } catch { return null }
+  /** Everything the manager remembers. An older settings file (version 1: the current theme only) reads as is. */
+  settings(): Settings {
+    let raw: Record<string, unknown> = {}
+    try { raw = JSON.parse(readFileSync(this.settingsFile, 'utf8')) } catch { /* none yet */ }
+    const tweaks: Record<string, SkinTweaks> = {}
+    if (raw.tweaks && typeof raw.tweaks === 'object') {
+      for (const [id, t] of Object.entries(raw.tweaks as Record<string, unknown>)) if (isCustomThemeId(id)) tweaks[id] = parseSkinTweaks(t)
+    }
+    const pets: Record<string, string> = {}
+    if (raw.pets && typeof raw.pets === 'object') {
+      for (const [id, f] of Object.entries(raw.pets as Record<string, unknown>)) if (isCustomThemeId(id) && typeof f === 'string' && f === petFolderName(id)) pets[id] = f
+    }
+    return { current: isCustomThemeId(raw.current) ? raw.current : null, tweaks, schedule: parseSchedule(raw.schedule), pets }
   }
 
-  setCurrent(id: string | null) {
+  #save(s: Settings) {
     const tmp = `${this.settingsFile}.${process.pid}.tmp`
-    writeFileSync(tmp, JSON.stringify({ version: 1, current: id }, null, 2) + '\n')
+    writeFileSync(tmp, JSON.stringify({ version: 2, ...s }, null, 2) + '\n')
     renameSync(tmp, this.settingsFile)
   }
 
-  /** The stylesheet and picture that dress cc-haha in a theme. */
-  static payload(t: LoadedTheme, parts: CcHahaParts = CC_HAHA_PARTS) {
+  current(): string | null {
+    return this.settings().current
+  }
+
+  setCurrent(id: string | null) {
+    const s = this.settings()
+    s.current = id
+    this.#save(s)
+  }
+
+  tweaks(id: string): SkinTweaks {
+    return this.settings().tweaks[id] ?? { ...DEFAULT_TWEAKS }
+  }
+
+  setTweaks(id: string, raw: unknown): SkinTweaks {
+    const s = this.settings()
+    const t = parseSkinTweaks(raw)
+    if (isDefaultTweaks(t)) delete s.tweaks[id]
+    else s.tweaks[id] = t
+    this.#save(s)
+    return t
+  }
+
+  setSchedule(raw: unknown): Schedule {
+    const s = this.settings()
+    s.schedule = parseSchedule(raw)
+    this.#save(s)
+    return s.schedule
+  }
+
+  /**
+   * Put a theme's pet into cc-haha's custom-pet folder, in cc-haha's own
+   * single-image format: a pet.json written here (never copied from the pack)
+   * and the checked picture. A folder of that name that this manager did not
+   * make is left alone.
+   */
+  async installPet(id: string, root = this.petsRoot): Promise<{ ok: true; name: string; folder: string } | { ok: false; code: string }> {
+    const t = await this.get(id)
+    if (!t?.pet || !t.theme.pet) return { ok: false, code: 'no-pet' }
+    const folder = petFolderName(id)
+    const dir = join(root, folder)
+    const s = this.settings()
+    try {
+      mkdirSync(root, { recursive: true, mode: 0o700 })
+      if (lstatSync(root).isSymbolicLink()) return { ok: false, code: 'pet-folder' }
+      if (existsSync(dir) && s.pets[id] !== folder) return { ok: false, code: 'pet-exists' }
+      const tmp = `${dir}.${process.pid}.tmp`
+      rmSync(tmp, { recursive: true, force: true })
+      mkdirSync(tmp, { recursive: true })
+      const image = `pet.${t.pet.ext}`
+      writeFileSync(join(tmp, image), t.pet.data)
+      writeFileSync(join(tmp, 'pet.json'), JSON.stringify(petManifest(t.theme.pet, image), null, 2) + '\n')
+      rmSync(dir, { recursive: true, force: true })
+      renameSync(tmp, dir)
+    } catch (e) {
+      this.#log(`pet for ${id} not installed: ${e instanceof Error ? e.message : String(e)}`)
+      return { ok: false, code: 'pet-write' }
+    }
+    s.pets[id] = folder
+    this.#save(s)
+    this.#log(`put the pet of ${id} into ${dir}`)
+    return { ok: true, name: t.theme.pet.name, folder }
+  }
+
+  /** Take back a pet this manager put into cc-haha's folder. */
+  removePet(id: string, root = this.petsRoot) {
+    const s = this.settings()
+    const folder = s.pets[id]
+    if (!folder) return
+    try { rmSync(join(root, folder), { recursive: true, force: true }) } catch { /* already gone */ }
+    delete s.pets[id]
+    this.#save(s)
+  }
+
+  petInstalled(id: string, root = this.petsRoot): boolean {
+    const folder = this.settings().pets[id]
+    return Boolean(folder && existsSync(join(root, folder, 'pet.json')))
+  }
+
+  /** A picture by its SHA-256: a background, a sticker or a pet. */
+  async asset(sha: string): Promise<Asset | null> {
+    for (const e of await this.list()) {
+      const t = await this.get(e.id)
+      if (!t) continue
+      for (const a of [t.picture, ...t.stickers]) if (a?.sha256 === sha) return a
+    }
+    return null
+  }
+
+  /** The stylesheet, picture, effects and stickers that dress cc-haha in a theme, with someone's adjustments. */
+  static payload(t: LoadedTheme, parts: CcHahaParts = CC_HAHA_PARTS, tweaks: SkinTweaks = DEFAULT_TWEAKS) {
+    const theme = applySkinTweaks(t.theme, tweaks)
+    const look = Boolean(t.picture && theme.look)
+    const p = theme.effects.particles
     return {
       id: t.entry.id,
-      css: buildSkinCss(t.theme, parts),
+      css: buildSkinCss(theme, parts),
       hero: `${parts.heroTitle}, ${parts.heroSubtitle}`,
-      picture: t.picture && t.theme.look ? { sha256: t.picture.sha256, mimeType: t.picture.mimeType } : null,
+      picture: look ? { sha256: t.picture!.sha256, mimeType: t.picture!.mimeType } : null,
+      effects: {
+        particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color } : null,
+        where: p?.where ?? 'home',
+        parallax: look ? (theme.effects.motion?.parallax ?? 0) : 0,
+        intensity: tweaks.effects,
+      },
+      stickers: theme.stickers.map((s, i) => ({
+        sha256: t.stickers[i]?.sha256 ?? '', mimeType: t.stickers[i]?.mimeType ?? 'image/png',
+        anchor: s.anchor, layer: look ? s.layer : 'front', size: s.size, x: s.x, y: s.y, opacity: s.opacity, where: s.where, flip: s.flip,
+      })).filter(s => s.sha256 && (look || s.anchor !== 'sidebar')),
+      pet: t.theme.pet ? t.theme.pet.name : null,
+      parts: {
+        composer: parts.composer, homeComposer: parts.homeComposer, sidebar: parts.sidebar, sidebarDock: parts.sidebarDock,
+        workPage: parts.workPage, column: parts.readingColumn, emptyHero: parts.emptyHero,
+      },
     }
   }
 }

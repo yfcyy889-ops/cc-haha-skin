@@ -1,6 +1,6 @@
 import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, setScene } from '../shared/preview.js'
-import { LANG, api, authorName, copy, esc, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeDescription, themeName, themeTags, toast } from './site.js'
+import { LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeDescription, themeName, themeTags, toast } from './site.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
@@ -54,6 +54,7 @@ function show(entry, catalog, extra = null) {
     entry.license ? `<span class="badge${entry.license.remix ? '' : ' nolic'}">${esc(t(entry.license.short))}</span>` : '',
     `<span class="badge">${entry.picture ? t('有背景图') : t('纯配色')}</span>`,
     `<span class="badge">${entry.defaultVariant === 'dark' ? t('默认深色') : t('默认浅色')}</span>`,
+    ...extrasOf(entry).map(w => `<span class="badge extra">${esc(w)}</span>`),
     ...themeTags(entry).map(tag => `<span class="badge">${esc(tag)}</span>`),
   ].join('')
   $('#desc').textContent = description
@@ -126,6 +127,7 @@ function show(entry, catalog, extra = null) {
     entry.publishedAt && [t('发布'), fmtDate(entry.publishedAt)],
     entry.pack && [t('大小'), fmtBytes(entry.pack.bytes)],
     [t('背景图'), entry.picture ? (entry.picture.w ? t('有（{w}×{h}）', { w: entry.picture.w, h: entry.picture.h }) : t('有')) : t('没有，纯配色')],
+    decorFact(entry),
     [t('可读性'), `<span class="${allPass ? 'ok' : ''}">${t('浅色 {lp}/{lt} · 深色 {dp}/{dt}', { lp: r.light.pass, lt: r.light.total, dp: r.dark.pass, dt: r.dark.total })}</span><br><small style="color:var(--ink-3)">${entry.picture ? t('按 cc-haha 的规则：小字 4.5:1，控件边框 3:1；背景上的文字在工坊里按图片像素另测') : t('按 cc-haha 的规则：小字 4.5:1，控件边框 3:1')}</small>`],
     [t('适用于'), t('cc-haha 0.7 起的 61 个颜色变量')],
     entry.pack && ['SHA-256', `<span class="mono" title="${entry.pack.sha256}">${entry.pack.sha256.slice(0, 16)}…</span>`],
@@ -134,6 +136,23 @@ function show(entry, catalog, extra = null) {
 
   $('#loading').hidden = true
   $('#view').hidden = false
+}
+
+const BUBBLE_WORDS = { tint: '淡强调色', accent: '强调色', glass: '毛玻璃', outline: '描边' }
+
+/** What the theme adds beyond colours and a picture, in words (and the pet's picture). */
+function decorFact(entry) {
+  const parts = []
+  const s = entry.style
+  if (s?.bubble && s.bubble !== 'plain') parts.push(t('消息气泡：{kind}', { kind: t(BUBBLE_WORDS[s.bubble] || s.bubble) }))
+  if (s?.glow) parts.push(t('输入框发光'))
+  if (entry.syntax) parts.push(t('代码高亮跟着配色'))
+  const fx = extrasOf(entry)
+  parts.push(...fx.filter(w => w !== t('桌宠')))
+  if (entry.effects?.particles) parts.push(entry.effects.particles.where === 'always' ? t('新会话和对话页都有') : t('只在新会话页'))
+  if (entry.pet) parts.push(`${t('桌宠「{name}」', { name: esc(entry.pet.name) })}<img class="pet-thumb" src="${BASE + entry.pet.url}" alt="" width="40" height="40">`)
+  if (!parts.length) return null
+  return [t('装饰'), `${parts.join(' · ')}<br><small style="color:var(--ink-3)">${t('动效、挂件和桌宠由 cc-haha-skin 换肤器加上去；系统设置了“减少动态效果”时，动效会停下。')}</small>`]
 }
 
 /* ── community themes: favourite, report, versions ─────────── */

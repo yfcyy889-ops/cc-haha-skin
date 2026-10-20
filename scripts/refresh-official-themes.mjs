@@ -31,6 +31,48 @@ export const LOOK = {
   sunset: { read: { light: 0.9, dark: 0.88 }, lift: { light: { side: 0.74, scrim: 0.56 }, dark: { side: 0.74, scrim: 0.82 } }, glass: 18, workBlur: 8, blur: 0 },
 }
 
+/**
+ * What each official theme adds on top of its colours and picture: the finer
+ * style (bubbles, the composer's glow, code and terminal colours), something
+ * in the air, the picture's motion, stickers and a pet. The stickers and the
+ * pet are drawn by scripts/art/decor.py.
+ */
+const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
+export const DECOR = {
+  dawn: {
+    style: { bubble: 'tint', glow: 0.5, ...FULL_STYLE },
+    effects: { particles: { kind: 'petals', density: 0.28, speed: 0.32, size: 0.5, opacity: 0.75, color: '#F2C2C8', where: 'home' }, motion: { drift: 0.4, parallax: 0.3 } },
+  },
+  harbor: {
+    style: { bubble: 'glass', glow: 0.6, ...FULL_STYLE },
+    effects: { particles: { kind: 'rain', density: 0.42, speed: 0.55, size: 0.45, opacity: 0.42, color: null, where: 'home' }, motion: { drift: 0.25, parallax: 0.25 } },
+    stickers: [{ file: 'sticker-1.png', anchor: 'corner', layer: 'back', size: 118, x: -12, y: -6, opacity: 0.95, where: 'always', flip: false }],
+  },
+  ink: {
+    style: { bubble: 'outline', glow: 0.4, ...FULL_STYLE },
+    effects: { particles: { kind: 'petals', density: 0.22, speed: 0.28, size: 0.42, opacity: 0.8, color: '#C8463B', where: 'home' }, motion: { drift: 0.3, parallax: 0.2 } },
+    stickers: [{ file: 'sticker-1.png', anchor: 'composer', layer: 'front', size: 96, x: 0, y: 6, opacity: 1, where: 'home', flip: false }],
+    pet: { file: 'pet.png', name: '红纸鹤', description: '「纸本」主题附带的一只红纸鹤。' },
+  },
+  moss: {
+    style: { bubble: 'tint', glow: 0.5, ...FULL_STYLE },
+    effects: { particles: { kind: 'fireflies', density: 0.42, speed: 0.32, size: 0.55, opacity: 0.9, color: null, where: 'always' }, motion: { drift: 0.3, parallax: 0.2 } },
+  },
+  aurora: {
+    style: { bubble: 'glass', glow: 0.7, ...FULL_STYLE },
+    effects: { particles: { kind: 'snow', density: 0.4, speed: 0.3, size: 0.45, opacity: 0.8, color: null, where: 'home' }, motion: { drift: 0.35, parallax: 0.35 } },
+  },
+  stardust: {
+    style: { bubble: 'glass', glow: 0.6, ...FULL_STYLE },
+    effects: { particles: { kind: 'stars', density: 0.45, speed: 0.4, size: 0.4, opacity: 0.85, color: null, where: 'home' }, motion: { drift: 0.3, parallax: 0.4 } },
+    stickers: [{ file: 'sticker-1.png', anchor: 'hero', layer: 'front', size: 104, x: 0, y: 0, opacity: 1, where: 'home', flip: false }],
+  },
+  sunset: {
+    style: { bubble: 'accent', glow: 0.5, ...FULL_STYLE },
+    effects: { particles: { kind: 'sparkles', density: 0.3, speed: 0.3, size: 0.45, opacity: 0.8, color: '#FFD08A', where: 'home' }, motion: { drift: 0.4, parallax: 0.25 } },
+  },
+}
+
 /** Official themes added after the first five: created from these when their folder has no theme.json yet. */
 export const NEW = {
   stardust: { name: '星河', mode: 'dark', nh: 285, nc: 0.012, ah: 52, acc: 0.09 },
@@ -38,7 +80,7 @@ export const NEW = {
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
-export const VERSION = '1.1.0'
+export const VERSION = '1.2.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
 
@@ -54,17 +96,37 @@ export async function create(dir, id, spec) {
   writeFileSync(join(dir, 'LICENSE.txt'), `「${spec.name}」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`)
 }
 
-export async function refresh(dir, look) {
+/** A theme's decoration in the shape a design holds it. */
+function applyDecor(design, decor) {
+  if (!decor) return
+  design.style = { ...decor.style }
+  design.effects = { particles: decor.effects?.particles ?? null, motion: decor.effects?.motion ?? null }
+  design.stickers = (decor.stickers ?? []).map(({ file, ...s }) => ({ ...s, ext: file.endsWith('.png') ? 'png' : 'webp' }))
+  design.pet = decor.pet ? { name: decor.pet.name, description: decor.pet.description ?? null, ext: decor.pet.file.endsWith('.png') ? 'png' : 'webp' } : null
+}
+
+export async function refresh(dir, look, decor = null) {
   const files = new Map()
   for (const n of readdirSync(dir)) if (statSync(join(dir, n)).isFile() && n !== 'LICENSE.txt') files.set(n, new Uint8Array(readFileSync(join(dir, n))))
   const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')))
   // The manifest's checksums describe the old files; read the theme without them.
   const { design } = await E.readThemePack(new Map([...files].filter(([n]) => n !== 'manifest.json')))
   if (look && design.background) Object.assign(design.background, look)
+  applyDecor(design, decor)
   const bgName = design.background ? 'background.webp' : null
   const themeBytes = new TextEncoder().encode(JSON.stringify(E.buildThemeJson(design, bgName), null, 2))
   const content = [{ path: 'theme.json', data: themeBytes }]
   if (bgName) content.push({ path: bgName, data: files.get(bgName) })
+  ;(design.stickers ?? []).forEach((s, i) => {
+    const name = E.stickerFileName(i, s.ext)
+    if (!files.has(name)) throw new Error(`${dir}: ${name} is missing (run scripts/art/decor.py)`)
+    content.push({ path: name, data: files.get(name) })
+  })
+  if (design.pet) {
+    const name = `pet.${design.pet.ext}`
+    if (!files.has(name)) throw new Error(`${dir}: ${name} is missing (run scripts/art/decor.py)`)
+    content.push({ path: name, data: files.get(name) })
+  }
   const next = {
     ...manifest,
     version: VERSION,
@@ -84,7 +146,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       await create(dir, `official-${name}`, NEW[name])
       console.log(`${name}: created`)
     }
-    const out = await refresh(dir, LOOK[name])
+    const out = await refresh(dir, LOOK[name], DECOR[name])
     const same = readFileSync(join(dir, 'theme.json'), 'utf8') === out.theme && readFileSync(join(dir, 'manifest.json'), 'utf8') === out.manifest
     if (!same) changed++
     if (!check && !same) {

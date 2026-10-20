@@ -92,7 +92,7 @@ button { cursor: pointer; }
 
 /* ── Control rail ────────────────────────────────────── */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.ptabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+.ptabs { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--line); }
 .ptabs button { border: 0; background: none; padding: 11px 0 10px; color: var(--ink-3); border-bottom: 2px solid transparent; font-size: 13.5px; }
 .ptabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
 .pbody { flex: 1 1 auto; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; min-height: 0; }
@@ -155,6 +155,31 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 .codebox pre { margin: 0; max-height: 220px; overflow: auto; background: var(--well); border-radius: 9px; padding: 10px 12px; font: 11.5px/1.5 var(--f-mono); white-space: pre; }
 .note { border-radius: 10px; background: var(--accent-soft); padding: 10px 12px; font-size: 12.5px; color: var(--ink); }
 .note b { font-weight: 600; }
+
+/* decorations */
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.check input { margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.check small { color: var(--ink-3); font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { border: 1px solid var(--line-2); background: var(--panel); border-radius: 99px; padding: 4px 11px; font-size: 12.5px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
+.chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); box-shadow: 0 0 0 1px var(--accent); }
+.chips button img { width: 18px; height: 18px; object-fit: contain; }
+.chips canvas { width: 16px; height: 16px; }
+.seg.full { display: flex; }
+.seg.full button { flex: 1; padding-inline: 4px; }
+.sub-fields { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--well); }
+.stks { display: flex; flex-direction: column; gap: 8px; }
+.stk { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.stk > summary { list-style: none; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; cursor: pointer; }
+.stk > summary::-webkit-details-marker { display: none; }
+.stk .th { width: 40px; height: 40px; border-radius: 7px; object-fit: contain; background: repeating-conic-gradient(var(--well) 0 25%, var(--panel) 0 50%) 0 0 / 10px 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.stk summary b { font-weight: 600; font-size: 13px; display: block; }
+.stk summary small { color: var(--ink-3); font-size: 12px; }
+.stk .x { border: 1px solid var(--line-2); background: var(--panel); border-radius: 7px; padding: 3px 9px; font-size: 12.5px; color: var(--bad); }
+.stk .body { display: flex; flex-direction: column; gap: 10px; padding: 4px 10px 12px; }
+.pet { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; }
+.pet .th { width: 64px; height: 64px; border-radius: 10px; object-fit: contain; background: repeating-conic-gradient(var(--well) 0 25%, var(--panel) 0 50%) 0 0 / 12px 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.pet .fields { display: flex; flex-direction: column; gap: 8px; }
 
 /* drafts */
 .brand a.home { text-decoration: none; color: inherit; }
@@ -246,13 +271,14 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <div class="drop-hint" id="dropHint" hidden>松开即可换成这张图</div>
       </div>
       <div class="cands" id="cands" role="group" aria-label="候选配色"></div>
-      <p class="stage-note">示意界面，颜色对应 cc-haha v0.7.3 的 61 个颜色变量，背景透出的程度和 cc-haha 实际一致。图片只在你的浏览器里处理，不会上传。</p>
+      <p class="stage-note">示意界面，颜色对应 cc-haha 0.7 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。</p>
     </section>
 
     <aside class="panel" aria-label="设置">
       <div class="ptabs" role="tablist">
         <button role="tab" data-tab="basic" aria-selected="true">基础</button>
         <button role="tab" data-tab="more" aria-selected="false">细调</button>
+        <button role="tab" data-tab="decor" aria-selected="false">装饰</button>
         <button role="tab" data-tab="adv" aria-selected="false">高级</button>
         <button role="tab" data-tab="out" aria-selected="false">导出</button>
       </div>
@@ -297,7 +323,58 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <div class="field"><label for="radius">圆角<output id="radiusOut"></output></label><input type="range" id="radius" min="0.4" max="1.6" step="0.05"><div class="ends"><span>利落</span><span>圆润</span></div></div>
           <p class="hint">状态色（成功、警告、错误）保持原有含义，只调整明暗保证看得清。</p>
         </div>
+        <div class="sec">
+          <h3>界面细节<span class="aside">换肤器加在 cc-haha 上</span></h3>
+          <div class="field"><span class="lab">你发的消息</span>
+            <div class="seg full" id="bubbleSeg" role="group" aria-label="你发的消息">
+              <button data-bubble="plain" aria-pressed="true">原样</button>
+              <button data-bubble="tint" aria-pressed="false">淡彩</button>
+              <button data-bubble="accent" aria-pressed="false">强调色</button>
+              <button data-bubble="glass" aria-pressed="false">毛玻璃</button>
+              <button data-bubble="outline" aria-pressed="false">描边</button>
+            </div>
+          </div>
+          <div class="field"><label for="glow">输入框发光<output id="glowOut"></output></label><input type="range" id="glow" min="0" max="1" step="0.05"><div class="ends"><span>不发光</span><span>明显</span></div></div>
+          <label class="check"><input type="checkbox" id="stAccentActive"><span>侧栏里选中的会话用强调色</span></label>
+          <label class="check"><input type="checkbox" id="stSyntax"><span>代码高亮跟着配色<br><small>每种颜色都按 cc-haha 的规则测过可读性</small></span></label>
+          <label class="check"><input type="checkbox" id="stTerminal"><span>终端的 16 色跟着配色</span></label>
+          <label class="check"><input type="checkbox" id="stDetails"><span>滚动条、选中文字和光标也染上强调色</span></label>
+        </div>
         <button class="btn" id="resetCand">恢复到所选候选</button>
+      </div>
+
+      <div class="pbody" data-tab="decor" hidden>
+        <div class="sec">
+          <h3>飘在空中<button class="btn" id="fxDice" style="margin-left:auto;padding:4px 10px;font-size:12.5px" title="随机换一种动效、气泡和发光">随便来一套</button></h3>
+          <div class="chips" id="fxKinds" role="group" aria-label="飘在空中的东西"></div>
+          <div class="sub-fields" id="fxMore">
+            <div class="field"><label for="fxDensity">数量<output id="fxDensityOut"></output></label><input type="range" id="fxDensity" min="0" max="1" step="0.01"><div class="ends"><span>零星</span><span>多一些</span></div></div>
+            <div class="field"><label for="fxSpeed">速度<output id="fxSpeedOut"></output></label><input type="range" id="fxSpeed" min="0" max="1" step="0.01"><div class="ends"><span>悠悠</span><span>快</span></div></div>
+            <div class="field"><label for="fxSize">大小<output id="fxSizeOut"></output></label><input type="range" id="fxSize" min="0" max="1" step="0.01"></div>
+            <div class="field"><label for="fxOpacity">明显程度<output id="fxOpacityOut"></output></label><input type="range" id="fxOpacity" min="0.1" max="1" step="0.01"><div class="ends"><span>若隐若现</span><span>清楚</span></div></div>
+            <div class="field"><span class="lab">颜色</span><div class="chips" id="fxColors"></div></div>
+            <label class="check"><input type="checkbox" id="fxAlways"><span>聊天时也显示<br><small>不勾就只在新会话页出现，读对话时不打扰</small></span></label>
+          </div>
+        </div>
+        <div class="sec" id="secMotion">
+          <h3>让图片动起来</h3>
+          <div class="field"><label for="mvDrift">缓慢漂移<output id="mvDriftOut"></output></label><input type="range" id="mvDrift" min="0" max="1" step="0.01"><div class="ends"><span>不动</span><span>明显</span></div></div>
+          <div class="field"><label for="mvParallax">跟着鼠标微微移动<output id="mvParallaxOut"></output></label><input type="range" id="mvParallax" min="0" max="1" step="0.01"><div class="ends"><span>不动</span><span>明显</span></div></div>
+          <p class="hint">在左边预览上移动鼠标试试。系统设置了“减少动态效果”时，动效都会停下；cc-haha 在后台时也会暂停，不占资源。</p>
+        </div>
+        <div class="sec">
+          <h3>挂件<span class="aside" id="stkCount"></span></h3>
+          <p class="hint">贴在标题上方、输入框上沿或角落，不会挡住按钮和文字。透明底的 PNG 效果最好；白底图片可以一键去底。</p>
+          <div class="stks" id="stkList"></div>
+          <div class="row"><button class="btn" id="stkAdd"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-plus"/></svg>上传挂件</button><input type="file" id="stkFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></div>
+          <div class="chips" id="stkPresets" aria-label="官方挂件"></div>
+        </div>
+        <div class="sec">
+          <h3>桌宠<span class="aside">cc-haha 自己的桌宠窗口</span></h3>
+          <div id="petBox"></div>
+          <input type="file" id="petFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden>
+          <p class="hint">装主题时，换肤器会问你要不要把它放进 cc-haha 的桌宠列表，cc-haha 会让它自己动起来。不想要可以随时移走。</p>
+        </div>
       </div>
 
       <div class="pbody" data-tab="adv" hidden>
@@ -329,7 +406,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <div class="sec">
           <h3>保存与分享</h3>
           <button class="btn primary wide" id="dlZip"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-save"/></svg>下载主题包 .zip</button>
-          <p class="hint" id="dlHint">包含浅色、深色两版颜色和背景图，可以再导入继续修改。</p>
+          <p class="hint" id="dlHint">包含浅色、深色两版颜色、背景图和装饰，可以再导入继续修改。</p>
           <button class="btn wide" id="toSubmit" hidden>投稿到主题库</button>
           <div class="field"><span class="lab">主题码（不含图片，适合发到群里）</span><textarea id="codeOut" rows="3" readonly></textarea></div>
           <button class="btn" id="copyCode"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制主题码</button>
@@ -353,7 +430,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <div class="codebox"><pre id="kitOut"></pre></div>
           <button class="btn" id="copyKit"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制配置</button>
         </div>
-        <div class="note"><b>装进 cc-haha：</b>颜色部分对应 cc-haha 现有的 61 个颜色变量。背景图、透明度和圆角需要 cc-haha 原生支持自定义主题，这项支持还在提议中。在那之前，主题包用于预览、分享和继续修改。</div>
+        <div class="note"><b>装进 cc-haha：</b>用 cc-haha-skin 换肤器打开 cc-haha，按 Alt+Shift+T 打开主题面板，点“导入主题包”选这个 .zip，或直接把它拖到面板上。颜色、背景图、动效和挂件都由换肤器加上，不改 cc-haha 的任何文件；桌宠会单独问你要不要放进 cc-haha。</div>
       </div>
 
       <div class="pfoot"><span id="saveState">草稿只保存在这台设备</span></div>

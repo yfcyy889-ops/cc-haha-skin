@@ -1,4 +1,6 @@
 import { clamp } from './color.ts'
+import { parseEffects, parsePet, parseStickers, type SkinEffects, type Sticker, type ThemePet } from './decor.ts'
+import { buildStyleCss, parseSkinStyle, type SkinStyle } from './style.ts'
 import {
   CUSTOM_THEME_MAX_BLUR, CUSTOM_THEME_TOKENS, normalizeCustomThemeValue, parseCustomThemeJson, sanitizeCustomThemeText,
   type CustomThemeBackgroundMime, type CustomThemeToken, type CustomThemeTokens, type CustomThemeVariant,
@@ -71,6 +73,14 @@ export type SkinTheme = {
   variants: Record<Variant, CustomThemeTokens>
   /** `null` for a theme without a picture: colours only. */
   look: SkinLook | null
+  /** Bubbles, the composer's glow, corners, code and terminal colours (style.ts). */
+  style: SkinStyle
+  /** Things in the air and the picture's motion (decor.ts). Motion needs a picture. */
+  effects: SkinEffects
+  /** Stickers, at most four (decor.ts). Their pictures travel separately. */
+  stickers: Sticker[]
+  /** A desktop pet the theme comes with, or `null`. */
+  pet: ThemePet | null
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -106,8 +116,9 @@ export function skinRegions(raw: unknown): SkinRegions {
 export function parseSkinTheme(raw: unknown): { ok: true; theme: SkinTheme } | { ok: false; reason: string } {
   const parsed = parseCustomThemeJson(raw)
   if (!parsed.ok) return parsed
+  const extras = { style: parseSkinStyle(raw), effects: parseEffects(raw), stickers: parseStickers(raw), pet: parsePet(raw) }
   const bg = parsed.background
-  if (!bg) return { ok: true, theme: { variants: parsed.variants, look: null } }
+  if (!bg) return { ok: true, theme: { variants: parsed.variants, look: null, ...extras, effects: { ...extras.effects, motion: null } } }
   const b = (raw as Record<string, unknown>).background as Record<string, unknown>
   const alphas = isRecord(b.surfaceAlpha) ? b.surfaceAlpha : isRecord(b.alpha) ? b.alpha : {}
   const hero = isRecord(b.hero) ? b.hero : {}
@@ -125,6 +136,7 @@ export function parseSkinTheme(raw: unknown): { ok: true; theme: SkinTheme } | {
           subtitle: sanitizeCustomThemeText(hero.subtitle, SKIN_LIMITS.heroSubtitle),
         },
       },
+      ...extras,
     },
   }
 }
@@ -159,6 +171,12 @@ export type CcHahaParts = {
   composer: string
   /** Present only while a conversation is open. */
   workPage: string
+  /** The person's own message: the bubble. */
+  userBubble: string
+  /** The column the conversation is read in (stickers keep out of it). */
+  readingColumn: string
+  /** The greeting of a new session opened in a tab (it sits on a conversation page with nothing in it yet). */
+  emptyHero: string
 }
 
 const HOME = 'div:has(> [data-testid="empty-session-composer-shell"])'
@@ -182,10 +200,13 @@ export const CC_HAHA_PARTS: CcHahaParts = {
   composerShell: '[data-testid="chat-input-shell"]',
   composer: '[data-testid="chat-input-panel"]',
   workPage: '[data-testid="active-session-chat-column"]',
+  userBubble: '[data-message-body="user"]',
+  readingColumn: '[data-testid="message-list"] > .chat-scroll-area > .mx-auto',
+  emptyHero: '[data-testid="empty-session-hero"]',
 }
 
 /** Official cc-haha releases the look was checked against, by screenshot and computed style. */
-export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3']
+export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4']
 
 /** cc-haha's built-in palettes that sit on a dark ground. Others are found by measuring (see the manager). */
 export const CC_HAHA_DARK_PALETTES: readonly string[] = ['dark', 'ink-blue']
@@ -227,11 +248,19 @@ const f3 = (x: number) => String(Math.round(x * 1000) / 1000)
 export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PARTS): string {
   const out: string[] = []
   for (const v of ['light', 'dark'] as const) out.push(`${ROOT}${ground(v)} {\n${declarations(theme.variants[v])}\n}`)
+  const style = theme.style ? buildStyleCss(theme.style, { userBubble: parts.userBubble, composer: parts.composer, homeComposer: parts.homeComposer }, ROOT, ground) : ''
+  if (style) out.push(style)
 
   const look = theme.look
   if (!look) return out.join('\n\n') + '\n'
   const p = look.picture
   const P = parts
+  const motion = theme.effects?.motion ?? null
+  const drift = motion ? clamp(motion.drift, 0, 1) : 0
+  const lean = motion ? clamp(motion.parallax, 0, 1) : 0
+  // A conversation is open. A new session opened from the sidebar sits on the same page with
+  // nothing in it yet (only its greeting): that one looks like the new-session page.
+  const WORK = `body:has(${P.workPage}):not(:has(${P.emptyHero}))`
 
   for (const v of ['light', 'dark'] as const) {
     const r = look.regions[v]
@@ -266,21 +295,31 @@ ${LOOK} body {
 ${LOOK} body::before {
   content: "";
   position: fixed;
-  inset: ${-2 * Math.max(blur, blur + work)}px;
+  inset: ${-2 * Math.max(blur, blur + work) - (drift || lean ? 28 : 0)}px;
   z-index: -1;
   pointer-events: none;
   background: var(--skin-wall) ${x} ${y} / cover no-repeat;
   transform: scale(${f3(clamp(p.zoom, 1, SKIN_LIMITS.zoom))});
   transform-origin: ${x} ${y};
   filter: blur(${blur}px);
-  transition: filter 0.35s ease;
+  transition: filter 0.35s ease;${lean ? `
+  translate: var(--skin-px, 0px) var(--skin-py, 0px);` : ''}
 }
-${LOOK} body:has(${P.workPage})::before {
+${LOOK} ${WORK}::before {
   filter: blur(${blur + work}px);
 }
 @media (prefers-reduced-motion: reduce) {
   ${LOOK} body::before { transition: none; }
+}${drift ? `
+/* The picture drifting, slowly enough not to notice it moving. Paused while the window is in the background. */
+@keyframes cc-haha-skin-drift {
+  from { transform: scale(${f3(clamp(p.zoom, 1, SKIN_LIMITS.zoom))}) translate(0, 0); }
+  to { transform: scale(${f3(clamp(p.zoom, 1, SKIN_LIMITS.zoom) * (1 + 0.07 * drift))}) translate(${f3(-1.4 * drift)}%, ${f3(-0.9 * drift)}%); }
 }
+@media (prefers-reduced-motion: no-preference) {
+  ${LOOK} body::before { animation: cc-haha-skin-drift ${Math.round(70 - 30 * drift)}s ease-in-out infinite alternate; }
+  ${LOOK}[data-skin-idle] body::before { animation-play-state: paused; }
+}` : ''}
 ${LOOK} #root,
 ${LOOK} ${P.shell} {
   background-color: transparent;
@@ -322,11 +361,12 @@ ${LOOK} body::after {
     rgba(var(--cc-bg-rgb), var(--skin-scrim)) 0%, rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.86)) 32%,
     rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.45)) 62%, rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.12)) 84%, transparent 100%);
 }
-${LOOK} body:has(${P.workPage})::after {
+${LOOK} ${WORK}::after {
   display: none;
 }
 /* A halo in the page colour keeps the words clear of whatever the picture does behind them. */
 ${LOOK} ${P.hero} :is(h1, p),
+${LOOK} ${P.emptyHero} :is(h1, p),
 ${LOOK} ${P.starterArea} {
   text-shadow: 0 0 2px rgba(var(--cc-bg-rgb), 0.9), 0 0 10px rgba(var(--cc-bg-rgb), 0.75), 0 0 26px rgba(var(--cc-bg-rgb), 0.55);
 }
@@ -346,6 +386,10 @@ ${LOOK} ${P.starters} {
   out.push(`/* Conversation page: the margins let the picture through, the reading column keeps a surface. */
 ${LOOK} ${P.chatSurface} {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-amb));
+}
+/* A new session in a tab, before its first message: as open as the new-session page. */
+${LOOK} ${P.chatSurface}:has(${P.emptyHero}) {
+  background-color: rgba(var(--cc-bg-rgb), var(--skin-home));
 }
 ${LOOK} ${P.scrollArea} {
   --skin-col-w: min(100%, calc(var(--chat-content-max-width, 800px) + 72px));
@@ -381,4 +425,70 @@ ${selector}::after {
   font-size: ${size}px;
   line-height: ${lineHeight};
 }`
+}
+
+/* ── The person's own adjustments ──────────────────────────────────── */
+
+/**
+ * What someone may change about a theme in the manager without editing it:
+ * how much of the picture shows, the frosted glass, how lively the effects
+ * are, and whether the picture moves and the stickers show. Kept per theme in
+ * the manager's settings, never in the pack.
+ */
+export type SkinTweaks = {
+  /** −0.2 (more picture, on the regions without running text only) to +0.2 (more surface everywhere). */
+  surface: number
+  /** Frosted-glass blur, px, or `null` for the theme's own. */
+  glass: number | null
+  /** 0 turns the effects off; 1 is the theme as made. */
+  effects: number
+  motion: boolean
+  stickers: boolean
+}
+
+export const DEFAULT_TWEAKS: SkinTweaks = { surface: 0, glass: null, effects: 1, motion: true, stickers: true }
+
+export function parseSkinTweaks(raw: unknown): SkinTweaks {
+  const r = isRecord(raw) ? raw : {}
+  return {
+    surface: Math.round(num(r.surface, -0.2, 0.2, 0) * 100) / 100,
+    glass: typeof r.glass === 'number' && Number.isFinite(r.glass) ? Math.round(clamp(r.glass, 0, SKIN_LIMITS.glass)) : null,
+    effects: Math.round(num(r.effects, 0, 1, 1) * 100) / 100,
+    motion: r.motion !== false,
+    stickers: r.stickers !== false,
+  }
+}
+
+export const isDefaultTweaks = (t: SkinTweaks) => t.surface === 0 && t.glass === null && t.effects === 1 && t.motion && t.stickers
+
+/**
+ * A theme with someone's adjustments applied. Readability never goes below the
+ * floors: more picture only ever opens the new-session page and the margins
+ * beside a conversation, where there is no running text.
+ */
+export function applySkinTweaks(theme: SkinTheme, tweaks: SkinTweaks): SkinTheme {
+  const out: SkinTheme = { ...theme, effects: { ...theme.effects }, stickers: tweaks.stickers ? theme.stickers : [] }
+  if (!tweaks.motion) out.effects.motion = null
+  if (tweaks.effects <= 0) out.effects.particles = null
+  if (theme.look) {
+    const d = tweaks.surface
+    const lift = (r: SkinRegions): SkinRegions => {
+      const up = (v: number, key: keyof typeof SKIN_FLOORS, text: boolean) => clamp(text && d < 0 ? v : v + d, SKIN_FLOORS[key], 1)
+      const home = up(r.home, 'home', false)
+      return {
+        home,
+        amb: up(r.amb, 'amb', false),
+        col: up(r.col, 'col', true),
+        side: up(r.side, 'side', true),
+        comp: up(r.comp, 'comp', true),
+        scrim: clamp(Math.max(r.scrim, heroScrim(home)), heroScrim(home), SKIN_MAX_SCRIM),
+      }
+    }
+    out.look = {
+      ...theme.look,
+      regions: { light: lift(theme.look.regions.light), dark: lift(theme.look.regions.dark) },
+      glass: tweaks.glass ?? theme.look.glass,
+    }
+  }
+  return out
 }

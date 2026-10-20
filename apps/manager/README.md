@@ -1,12 +1,12 @@
 # 换肤器（cc-haha-skin manager）
 
-用你电脑上**原版的 cc-haha** 打开 cc-haha，并给它穿上主题：整窗的背景图、跟着图片调好的配色，左下角多一个“主题”按钮，选一个立刻换上，也能导入从网站下载的主题包。
+用你电脑上**原版的 cc-haha** 打开 cc-haha，并给它穿上主题：整窗的背景图、跟着图片调好的配色、飘雪星光这样的动效、贴在界面上的挂件、跟着主题走的消息气泡和代码颜色，还能带一只桌宠。左下角多一个“主题”按钮，选一个立刻换上，也能导入从网站下载的主题包。
 
 它不改 cc-haha 的任何文件。用平时的 cc-haha 图标打开，还是原版；cc-haha 自动更新也不受影响。
 
 ![换肤器里的“主题”面板](../../docs/images/manager-panel-zh.webp)
 
-> **测试版。** 在官方 cc-haha 0.7.3 上逐项测过（Linux）。Windows 安装脚本的每一步都在这边检查过（脚本能解析、启动器能编译），但还没在真的 Windows 电脑上跑过；macOS 没有测试环境。遇到问题请把日志发给我们，见下面“出了问题”。
+> **测试版。** 在官方 cc-haha 0.7.3 和 0.7.4 上逐项测过（Linux）。Windows 安装脚本的每一步都在这边检查过（脚本能解析、启动器能编译），但还没在真的 Windows 电脑上跑过；macOS 没有测试环境。遇到问题请把日志发给我们，见下面“出了问题”。
 
 ## 在 Windows 上安装
 
@@ -31,6 +31,14 @@
   - **导入主题包…**：选一个 `.zip`，检查通过就加进列表并换上；
   - 自己导入的主题可以删除，官方主题不能；
   - **主题文件夹**：打开存放导入主题的文件夹。
+  - 鼠标在主题上停一下就能**预览**，移开恢复；点了才换上。
+  - 右上角的骰子：**随机换一个**主题。
+  - **我的微调**：按自己的口味调当前主题，不改主题包本身——界面透明一些还是实一些、毛玻璃强弱、动效强弱，也可以关掉动效或挂件；“恢复主题原样”一键回去。每个主题各记各的。
+  - **按时间切换**：选一个白天主题、一个夜晚主题和切换时间，到点自动换。
+  - 带桌宠的主题会显示“放进 cc-haha”：点了才会把桌宠放进 cc-haha 的桌宠文件夹（`~/.claude/cc-haha/pets/theme-…`），然后在 cc-haha 设置的桌宠里选它；不想要了可以再移走。换肤器只动它自己放进去的文件夹。
+  - 也可以把 `.zip` 直接拖到面板上导入。
+- **Alt+Shift+T** 打开或关上主题面板。
+- 动效在系统设置了“减少动态效果”时停下；cc-haha 在后台或没有焦点时暂停，不占资源。对话页上默认只留安静的部分，动效只在新会话页（主题可以选“对话时也有”）。
 - cc-haha 设置里的“浅色 / 深色”照常有效，主题两套都有。
 - 关掉 cc-haha，换肤器也跟着退出。
 
@@ -52,7 +60,7 @@
 
 日志在 `%LOCALAPPDATA%\cc-haha-skin\logs\`：`install.log` 是安装过程，`manager.log` 是换肤器运行时的记录。平时的日志只记启动、换主题、导入这些事，没有你的会话内容（加了 `--trace` 才会记下全部通信，只在排查时用）。
 
-cc-haha 版本不是 0.7.3 时，主题面板里会提示“这个 cc-haha 版本还没核对过，背景效果可能不完整；颜色不受影响”。cc-haha 改了页面结构的话，背景透出的位置可能不对，这时选“原版 cc-haha”就行，并告诉我们版本号。
+cc-haha 版本不是 0.7.3 或 0.7.4 时，主题面板里会提示“这个 cc-haha 版本还没核对过，背景效果可能不完整；颜色不受影响”。cc-haha 改了页面结构的话，背景透出的位置可能不对，这时选“原版 cc-haha”就行，并告诉我们版本号。
 
 ## macOS 和 Linux
 
@@ -70,13 +78,13 @@ ELECTRON_RUN_AS_NODE=1 "/Applications/Claude Code Haha.app/Contents/MacOS/Claude
 
 选项：`--app <路径>` 指定 cc-haha；`--data-dir <文件夹>` 换数据位置；`--trace` 把通信全部写进日志（排查用）；`--` 之后的参数原样交给 cc-haha。
 
-数据位置：Windows `%LOCALAPPDATA%\cc-haha-skin`，macOS `~/Library/Application Support/cc-haha-skin`，Linux `~/.local/share/cc-haha-skin`。里面是 `themes/`（导入的主题包，原样保存，每次加载都重新检查）、`settings.json`（选的是哪个主题）和 `logs/`。
+数据位置：Windows `%LOCALAPPDATA%\cc-haha-skin`，macOS `~/Library/Application Support/cc-haha-skin`，Linux `~/.local/share/cc-haha-skin`。里面是 `themes/`（导入的主题包，原样保存，每次加载都重新检查）、`settings.json`（选的是哪个主题、每个主题的微调、按时间切换的设置、放进 cc-haha 的桌宠）和 `logs/`。
 
 ## 它是怎么做的
 
 1. 换肤器启动 cc-haha 时加上 `--remote-debugging-pipe`。这是 Chromium 的调试协议，但走的是**两条只有换肤器和这个 cc-haha 进程持有的管道**（继承的文件句柄），不开任何网络端口，同一台电脑上的其他程序连不进来。不用 `--remote-debugging-port`。
 2. cc-haha 每开一个窗口，换肤器在它里面放一段脚本（`src/renderer.js`）。脚本运行在单独的**隔离环境**里：和 cc-haha 自己的脚本共用页面，但互相看不到对方的变量和函数；和换肤器通信的入口也只在这个隔离环境里有。
-3. 主题的样式由引擎（`packages/engine/src/skin.ts`）用**校验过的数值**生成：颜色只能是固定格式的值，主题包里不能带 CSS 或脚本。背景图以图片字节送进页面，用本地 blob 地址显示，不访问网络。
+3. 主题的样式由引擎（`packages/engine/src/skin.ts`、`style.ts`）用**校验过的数值**生成：颜色只能是固定格式的值，气泡样式、动效种类、挂件位置都只能从固定的几种里选，主题包里不能带 CSS 或脚本。背景图和挂件以图片字节送进页面，用本地 blob 地址显示，不访问网络。动效画在一块不接收鼠标的画布上（引擎 `ambient.ts`），每秒最多 30 帧、最多 180 个粒子。
 4. 页面发回来的消息（选主题、导入、删除）逐条按固定格式检查（`parsePageMessage`）；导入的包和网站用同一套规则检查（大小、文件、校验和、每个值），最大 32 MB。
 5. 背景从侧栏、新会话页和对话两侧透出来；有文字的地方留一层足够不透明的底，并按图片实际像素保证对比度——和网站、工坊里看到的、检查的是同一套数（`skinRegions`）。
 6. 关掉 cc-haha，管道断开，换肤器退出；换肤器退出时管道关闭，cc-haha 也会正常退出。
@@ -90,9 +98,9 @@ src/run.ts          启动入口（Windows 启动程序调用它）
 src/main.ts         命令行：找 cc-haha、单实例锁、日志、退出码
 src/manager.ts      启动 cc-haha、调试管道、给每个窗口放脚本、处理消息
 src/cdp.ts          管道上的调试协议（以 NUL 分隔的 JSON）
-src/library.ts      主题库：官方主题、导入、删除、当前主题
+src/library.ts      主题库：官方主题、导入、删除、当前主题、微调、按时间切换、桌宠
 src/locate.ts       在 Windows / macOS / Linux 上找 cc-haha
-src/renderer.js     cc-haha 窗口里的部分：样式、“主题”按钮和面板
+src/renderer.js     cc-haha 窗口里的部分：样式、动效画布、挂件、“主题”按钮和面板
 windows/            安装、卸载脚本和启动程序（C#，由 Windows 自带的编译器编译）
 test/               单元测试、真 cc-haha 上的端到端测试、截图
 ```
@@ -107,7 +115,7 @@ CC_HAHA_APP="/opt/Claude Code Haha/claude-code-desktop" DISPLAY=:99 \
 CC_HAHA_APP=... DISPLAY=:99 node --experimental-strip-types apps/manager/test/screenshots.ts   # 重拍 docs/images/manager-*.webp
 ```
 
-端到端测试用临时的 `HOME`、`CLAUDE_CONFIG_DIR` 和 `--user-data-dir`，不碰你自己的 cc-haha 数据：打开 cc-haha，检查按钮和面板、换主题、刷新后还在、导入好的和坏的主题包、删除、原版、打开文件夹、Esc 关面板、关掉后 cc-haha 正常退出。
+端到端测试用临时的 `HOME`、`CLAUDE_CONFIG_DIR` 和 `--user-data-dir`，不碰你自己的 cc-haha 数据：打开 cc-haha，检查按钮和面板、换主题、刷新后还在、导入好的和坏的主题包、删除、原版、打开文件夹、Esc 关面板、动效和挂件（含“减少动态效果”时停下）、代码颜色和气泡、悬停预览、微调和恢复、放进桌宠、快捷键、按时间切换、关掉后 cc-haha 正常退出。
 
 ## 许可
 

@@ -11,6 +11,7 @@ const PACK_MESSAGES = { 'not-a-zip': '这不是有效的 .zip 文件。', 'too-l
 const packError = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES[e.code]) : e?.template ? t(e.template, e.params) : e?.message ? t(e.message) : t('主题包读不出来。'))
 
 let pack = null       // { blob, read }
+let decorUrls = []
 let objectUrl = null
 
 const ctx = await gate(BASE, { needLogin: true, why: t('投稿需要登录。浏览、下载、制作主题都不用。') })
@@ -66,7 +67,19 @@ async function usePack(blob, label) {
     try { await img.decode() } catch { /* painted without the picture */ }
     if (img.naturalWidth) wall = { url: objectUrl, w: img.naturalWidth, h: img.naturalHeight, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, glass: d.background.glass, workBlur: d.background.workBlur, alphas: E.layoutAlphas(d.background, d.mode) }
   }
-  paintPreview(cc, tokens[d.mode], { wall, radius: d.radius, order: E.TOKEN_ORDER })
+  for (const u of decorUrls) URL.revokeObjectURL(u)
+  decorUrls = []
+  const blobUrl = f => { const u = URL.createObjectURL(new Blob([f.data], { type: f.mimeType })); decorUrls.push(u); return u }
+  const stickers = (d.stickers ?? []).map((s, i) => read.stickers[i] && ({ ...s, url: blobUrl(read.stickers[i]) })).filter(Boolean)
+  paintPreview(cc, tokens[d.mode], {
+    wall, radius: d.radius, order: E.TOKEN_ORDER,
+    style: d.style ?? null, syntax: d.style?.syntax ? E.syntaxColors(tokens[d.mode], d.mode) : null, effects: d.effects ?? null, stickers,
+  })
+  const extras = []
+  if (d.effects?.particles) extras.push(t(E.PARTICLE_DEFAULTS[d.effects.particles.kind].label))
+  if (d.effects?.motion) extras.push(t('画面微动'))
+  if (stickers.length) extras.push(t('{n} 个挂件', { n: stickers.length }))
+  if (d.pet && read.pet) extras.push(t('桌宠「{name}」', { name: esc(d.pet.name) }) + `<img class="pet-thumb" alt="" src="${blobUrl(read.pet)}">`)
 
   const lic = info.license ? E.LICENSES[info.license] : null
   $('#meta').innerHTML = [
@@ -76,6 +89,7 @@ async function usePack(blob, label) {
     [t('许可'), esc(lic ? t(lic.label) : t('（没写）'))],
     [t('版本'), esc(info.version || '1.0.0')],
     [t('背景图'), read.picture ? t('有') : t('没有，纯配色')],
+    extras.length && [t('装饰'), extras.join(' · ')],
     info.remixOf && [t('改自'), `${t('「{name}」', { name: esc(info.remixOf.name) })}${info.remixOf.author ? t('，') + esc(info.remixOf.author) : ''}`],
     [t('大小'), fmtBytes(blob.size)],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')

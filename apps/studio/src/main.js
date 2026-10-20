@@ -37,11 +37,21 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const TEMPLATE_IDS = new Set(TEMPLATES.filter(x => !x.plain).map(x => x.id));
   /** The official themes' own pictures (scripts/art/paint.py), loaded once at start; see preloadTemplates. */
   const TPL_PICS = new Map();
+  /** The official themes' decorations (from the catalog), with their pictures in ASSETS. */
+  const TPL_DECOR = new Map();
+  /** Sticker and pet pictures: key -> { key, data: Uint8Array, ext, url, w, h }. Keys starting user: are kept in drafts. */
+  const ASSETS = new Map();
   const DEFAULT_STATE = {
     tpl: 'dawn', img: null, useImage: true, mode: 'light', nh: 80, nc: 0.01, ah: 38, acc: 0.12, cand: 'soft',
     read: { light: 0.86, dark: 0.86 }, lift: { light: {}, dark: {} }, blur: 6, radius: 1, fx: 0.5, fy: 0.5, zoom: 1, ov: { light: {}, dark: {} },
     name: '', nameEdited: false, author: '', license: 'remix', remixOf: null, version: '1.0.0',
+    // What the manager adds on cc-haha beyond colours and a picture (engine: style.ts, decor.ts).
+    style: { bubble: 'plain', glow: 0, accentActive: false, details: false, syntax: false, terminal: false },
+    effects: { particles: null, motion: { drift: 0, parallax: 0 } },
+    stickers: [],   // { asset, anchor, layer, size, x, y, opacity, where, flip }; asset is a key of ASSETS
+    pet: null,      // { asset, name, description }
   };
+  const PLAIN_STYLE = DEFAULT_STATE.style;
 
   let S = structuredClone(DEFAULT_STATE);
   const view = { scene: 'chat', tab: 'basic', kit: 'vscode' };
@@ -99,6 +109,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   /* ── images ──────────────────────────────────────────── */
   /** Load the official pictures the templates start from. Where one cannot load (offline, a bare checkout), a drawn stand-in is used. */
   async function preloadTemplates() {
+    const decor = preloadDecor();
     await Promise.all([...TEMPLATE_IDS].map(async id => {
       try {
         const res = await fetch(`../media/official-${id}/background.webp`);
@@ -108,6 +119,51 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         TPL_PICS.set(id, { el, bytes });
       } catch { /* the drawn stand-in will do */ }
     }));
+    await decor;
+  }
+  /** The official themes' styles, effects, stickers and pets, so a template starts with them. */
+  async function preloadDecor() {
+    let catalog;
+    try { const res = await fetch('../data/catalog.json'); if (!res.ok) return; catalog = await res.json(); } catch { return; }
+    await Promise.all(catalog.themes.filter(e => e.kind === 'official').map(async e => {
+      const id = e.id.replace(/^official-/, '');
+      if (!TEMPLATE_IDS.has(id)) return;
+      const fetchAsset = async (key, url) => {
+        try {
+          const res = await fetch('../' + url); if (!res.ok) return null;
+          const data = new Uint8Array(await res.arrayBuffer());
+          return await addAsset(key, data, url.endsWith('.webp') ? 'webp' : 'png');
+        } catch { return null; }
+      };
+      const stickers = [];
+      for (const [i, st] of (e.stickers || []).entries()) {
+        const a = await fetchAsset(`tpl:${id}:sticker-${i + 1}`, st.url);
+        if (a) stickers.push({ asset: a.key, anchor: st.anchor, layer: st.layer, size: st.size, x: st.x, y: st.y, opacity: st.opacity, where: st.where, flip: st.flip });
+      }
+      const petAsset = e.pet ? await fetchAsset(`tpl:${id}:pet`, e.pet.url) : null;
+      TPL_DECOR.set(id, {
+        style: e.style ? { ...PLAIN_STYLE, ...e.style } : { ...PLAIN_STYLE },
+        effects: { particles: e.effects?.particles ? { ...e.effects.particles } : null, motion: e.effects?.motion ? { ...e.effects.motion } : { drift: 0, parallax: 0 } },
+        stickers,
+        pet: petAsset ? { asset: petAsset.key, name: e.pet.name, description: e.pet.description || '' } : null,
+        name: (LANG === 'en' && e.en?.name) || e.name,
+      });
+    }));
+  }
+  /** Keep a sticker or pet picture (already checked and redrawn) under `key`. */
+  async function addAsset(key, data, ext) {
+    const blob = new Blob([data], { type: ext === 'webp' ? 'image/webp' : 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const el = await loadEl(url);
+    const a = { key, data, ext, url, blob, w: el.naturalWidth, h: el.naturalHeight };
+    ASSETS.set(key, a);
+    return a;
+  }
+  /** Apply a template's decorations (the official theme's own), or clear them for the plain template. */
+  function applyDecor(id) {
+    const d = TPL_DECOR.get(id);
+    if (!d) { S.effects = { particles: null, motion: { drift: 0, parallax: 0 } }; S.stickers = []; S.pet = null; return; }
+    S.style = { ...d.style }; S.effects = structuredClone(d.effects); S.stickers = structuredClone(d.stickers); S.pet = d.pet ? { ...d.pet } : null;
   }
   function templateCanvas(id) {
     if (TPL_CANVAS.has(id)) return TPL_CANVAS.get(id);
@@ -190,6 +246,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   function useImage(img, tplId) {
     S.img = img.key; S.useImage = true; S.tpl = tplId || null; S.fx = 0.5; S.fy = 0.5; S.zoom = 1; S.blur = 6; S.read = { light: 0.7, dark: 0.7 }; S.lift = { light: {}, dark: {} };
+    if (tplId) applyDecor(tplId);
     applyCandidate(img.cands[0]);
     if (!S.nameEdited) S.name = '';
   }
@@ -244,6 +301,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const T = all[v];
       const list = HS.check(T).map(r => ({ label: r.label, ratio: r.ratio, min: r.min, pass: r.pass }));
       list.push(...imageChecks(T, S.read[v], S.lift[v], v));
+      if (S.style.syntax) list.push(...E.checkSyntax(E.syntaxColors(T, v), T).map(r => ({ label: r.label, ratio: r.ratio, min: r.min, pass: r.pass })));
       return { v, list };
     });
   }
@@ -284,7 +342,10 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (img) { if (!img.small) img.small = thumbOf(img.el, img.w, img.h, 160); thumb = img.small; }
     const T = tokens()[S.mode];
     const now = new Date().toISOString();
-    await D.putDraft({ id: draft.id, name: themeName(), createdAt: draft.createdAt || now, updatedAt: now, state: structuredClone(S), picture, thumb: S.useImage ? thumb : null, swatch: [T.bg, T.s1, T.ac, T.t1] });
+    // Stickers and the pet the person added themselves; the official ones load again from the site.
+    const assets = {};
+    for (const key of usedAssets()) if (key.startsWith('user:') && ASSETS.has(key)) assets[key] = ASSETS.get(key).blob;
+    await D.putDraft({ id: draft.id, name: themeName(), createdAt: draft.createdAt || now, updatedAt: now, state: structuredClone(S), picture, assets, thumb: S.useImage ? thumb : null, swatch: [T.bg, T.s1, T.ac, T.t1] });
     setSaveState('<span class="ok">●</span> ' + t('草稿已自动保存在这台设备'));
     refreshDraftCount();
   }
@@ -305,8 +366,19 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const id = st.img.slice(4);
       if (TEMPLATE_IDS.has(id)) templateImage(id); else { st.img = null; st.useImage = false; }
     }
+    st.style = { ...PLAIN_STYLE, ...(st.style && typeof st.style === 'object' ? st.style : {}) };
+    st.effects = { particles: E.parseParticles(st.effects?.particles), motion: { drift: num01(st.effects?.motion?.drift), parallax: num01(st.effects?.motion?.parallax) } };
+    // Pictures kept with the draft come back; a sticker whose picture is gone is dropped.
+    for (const [key, blob] of Object.entries(rec.assets || {})) {
+      if (ASSETS.has(key) || !(blob instanceof Blob)) continue;
+      try { const data = new Uint8Array(await blob.arrayBuffer()); await addAsset(key, data, blob.type === 'image/webp' ? 'webp' : 'png'); } catch { /* dropped below */ }
+    }
+    st.stickers = (Array.isArray(st.stickers) ? st.stickers : []).filter(x => x && ASSETS.has(x.asset)).slice(0, E.STICKER_LIMITS.count);
+    st.pet = st.pet && ASSETS.has(st.pet.asset) ? { asset: st.pet.asset, name: String(st.pet.name || ''), description: String(st.pet.description || '') } : null;
     return st;
   }
+  const num01 = x => (typeof x === 'number' && isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
+  function usedAssets() { return [...S.stickers.map(x => x.asset), ...(S.pet ? [S.pet.asset] : [])]; }
   function showDraftInUrl() {
     const url = new URL(location.href);
     url.search = draft.id ? '?draft=' + encodeURIComponent(draft.id) : ''; url.hash = '';
@@ -399,6 +471,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     paintPreview(cc, T, {
       wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.mode) } : null,
       radius: S.radius, order: HS.TOKEN_ORDER,
+      style: S.style, syntax: S.style.syntax ? E.syntaxColors(T, S.mode) : null,
+      effects: effectsNow(),
+      stickers: S.stickers.filter(x => ASSETS.has(x.asset)).map(x => ({ ...x, url: ASSETS.get(x.asset).url })),
     });
     setScene(cc, view.scene);
   }
@@ -427,7 +502,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         const bg = thumb ? `background-image:url(${thumb})` : `background:linear-gradient(135deg, ${HS.hex(HS.lch(0.95, 0.02, 196))}, ${HS.hex(HS.lch(0.62, 0.09, 196))})`;
         b.innerHTML = `<span style="${bg}"></span><small>${tpl.label}${tpl.plain ? ' · ' + t('不用图') : ''}</small>`;
         b.onclick = () => {
-          if (tpl.plain) { S.useImage = false; S.img = null; S.tpl = 'plain'; applyCandidate({ id: 'soft', ...tpl.plain, mode: S.mode }); }
+          if (tpl.plain) { S.useImage = false; S.img = null; S.tpl = 'plain'; applyDecor('plain'); applyCandidate({ id: 'soft', ...tpl.plain, mode: S.mode }); }
           else useImage(templateImage(tpl.id), tpl.id);
           commit();
         };
@@ -560,7 +635,21 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       mode: S.mode, nh: S.nh, nc: S.nc, ah: S.ah, acc: S.acc, radius: S.radius, overrides: S.ov,
       background: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, read: { ...S.read }, lift: structuredClone(S.lift) } : null,
       name: themeName(), author: S.author.trim(), license: E.licenseId(S.license) || 'remix', version: S.version || '1.0.0', remixOf: S.remixOf,
+      ...(isPlainStyle(S.style) ? {} : { style: { ...S.style } }),
+      effects: effectsNow(),
+      stickers: liveStickers().map(({ asset, ...rest }) => ({ ...rest, ext: ASSETS.get(asset).ext })),
+      pet: livePet() ? { name: petName(), description: S.pet.description.trim() || null, ext: ASSETS.get(S.pet.asset).ext } : null,
     };
+  }
+  const isPlainStyle = st => Object.keys(PLAIN_STYLE).every(k => st[k] === PLAIN_STYLE[k]);
+  const liveStickers = () => S.stickers.filter(x => ASSETS.has(x.asset)).slice(0, E.STICKER_LIMITS.count);
+  const livePet = () => (S.pet && ASSETS.has(S.pet.asset) ? S.pet : null);
+  const petName = () => (S.pet?.name || '').trim() || t('{name}的桌宠', { name: themeName() }).slice(0, 40);
+  /** The effects as the theme will carry them: motion only moves a picture. */
+  function effectsNow() {
+    const m = S.effects.motion;
+    const motion = currentImg() && m && (m.drift > 0 || m.parallax > 0) ? { drift: m.drift, parallax: m.parallax } : null;
+    return { particles: S.effects.particles ? { ...S.effects.particles } : null, motion };
   }
   function themeJson(bgFile) { return E.buildThemeJson(design(), bgFile); }
   function shareCode() { return HS.encodeCode({ ...inputs(), radius: S.radius }, S.ov); }
@@ -594,8 +683,272 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     paint(tokens()[S.mode]);
     syncControls(); renderTemplates(); renderFocus(); renderSwatches(); renderCands(); renderChecks();
     if (view.tab === 'adv') renderTokens();
+    if (view.tab === 'more') renderStyle();
+    if (view.tab === 'decor') renderDecor();
     document.title = themeName() + ' · ' + t('主题工坊') + ' · cc-haha-skin';
     if (view.tab === 'out') renderExport();
+  }
+
+  /* ── decorations: interface details, effects, stickers, pet ── */
+  const BUBBLES = { plain: '原样', tint: '淡彩', accent: '强调色', glass: '毛玻璃', outline: '描边' };
+  const ANCHORS = { hero: '标题上方', composer: '输入框上沿', corner: '右下角', 'corner-left': '左下角', sidebar: '侧栏底部（水印）' };
+  const PRESET_WORDS = { ink: '纸鹤', harbor: '灯笼', stardust: '月亮' };
+  function newAssetKey() { return 'user:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  const limitsFor = kind => (kind === 'pet' ? E.PET_PICTURE_LIMITS : E.STICKER_PICTURE_LIMITS);
+  function canvasBytes(c, type, q) {
+    return new Promise(res => c.toBlob(async b => res(b ? { type: b.type, data: new Uint8Array(await b.arrayBuffer()) } : null), type, q));
+  }
+  /** A sticker or pet picture from a canvas: PNG (keeps transparency), WebP when PNG is too big; checked like the site checks it. */
+  async function assetFromCanvas(c, kind) {
+    const L = limitsFor(kind);
+    let out = await canvasBytes(c, 'image/png'), ext = 'png';
+    if (!out || out.data.length > L.bytes) {
+      const w = await canvasBytes(c, 'image/webp', 0.9);
+      if (w && w.type === 'image/webp') { out = w; ext = 'webp'; }
+    }
+    if (!out) throw new Error(t('这张图没能处理，请换一张试试。'));
+    const problem = E.decorPictureProblem(out.data, `x.${ext}`, L);
+    if (problem === 'bytes') throw new Error(t('图片处理后还是太大，请换一张简单些的图。'));
+    if (problem) throw new Error(t('这张图没能处理，请换一张试试。'));
+    return addAsset(newAssetKey(), out.data, ext);
+  }
+  /** Redraw a picture someone chose, which drops what a camera writes into it and keeps it small. */
+  async function decorFromBlob(blob, kind) {
+    if (blob.type && !blob.type.startsWith('image/')) throw new Error(t('这不是图片文件，请选 PNG、WebP 或 JPG。'));
+    if (blob.size > 20 * 1024 * 1024) throw new Error(t('图片超过 20 MB，请先缩小再试。'));
+    let src;
+    try { src = await createImageBitmap(blob); }
+    catch { try { src = await loadEl(URL.createObjectURL(blob)); } catch { throw new Error(t('浏览器打不开这张图，请先存成 PNG 再试。')); } }
+    const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight;
+    const L = limitsFor(kind);
+    if (Math.min(sw, sh) < L.minSide) throw new Error(t('图片太小了，至少要 {n}×{n} 像素。', { n: L.minSide }));
+    const s = Math.min(1, (kind === 'pet' ? 768 : 640) / Math.max(sw, sh));
+    const c = document.createElement('canvas'); c.width = Math.max(L.minSide, Math.round(sw * s)); c.height = Math.max(L.minSide, Math.round(sh * s));
+    c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
+    return { asset: await assetFromCanvas(c, kind), canvas: c };
+  }
+  /** Whether a picture sits on a plain opaque backdrop (the four corners alike), so taking it away makes sense. */
+  function plainBackdrop(c) {
+    const x = c.getContext('2d', { willReadFrequently: true }), w = c.width, h = c.height;
+    const px = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].map(([a, b]) => x.getImageData(a, b, 1, 1).data);
+    if (px.some(p => p[3] < 250)) return false;
+    return px.every(p => Math.abs(p[0] - px[0][0]) + Math.abs(p[1] - px[0][1]) + Math.abs(p[2] - px[0][2]) < 36);
+  }
+  /** Take away the backdrop: everything joined to the edges in the corners' colour, with a soft rim. */
+  function cutBackdrop(src) {
+    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0);
+    const img = x.getImageData(0, 0, c.width, c.height), d = img.data, w = c.width, h = c.height;
+    const corners = [0, w - 1, (h - 1) * w, h * w - 1];
+    const ref = [0, 1, 2].map(k => corners.reduce((m, i) => m + d[i * 4 + k], 0) / 4);
+    const TOL = 48, SOFT = 42;
+    const dist = i => Math.abs(d[i * 4] - ref[0]) + Math.abs(d[i * 4 + 1] - ref[1]) + Math.abs(d[i * 4 + 2] - ref[2]);
+    const seen = new Uint8Array(w * h), stack = [];
+    for (let i = 0; i < w; i++) stack.push(i, (h - 1) * w + i);
+    for (let j = 0; j < h; j++) stack.push(j * w, j * w + w - 1);
+    while (stack.length) {
+      const i = stack.pop();
+      if (seen[i]) continue; seen[i] = 1;
+      const dd = dist(i);
+      if (dd >= TOL + SOFT) continue;
+      if (dd < TOL) d[i * 4 + 3] = 0;
+      else { d[i * 4 + 3] = Math.round(d[i * 4 + 3] * (dd - TOL) / SOFT); continue; }
+      const px = i % w, py = (i - px) / w;
+      if (px > 0) stack.push(i - 1); if (px < w - 1) stack.push(i + 1);
+      if (py > 0) stack.push(i - w); if (py < h - 1) stack.push(i + w);
+    }
+    x.putImageData(img, 0, 0);
+    return c;
+  }
+  async function canvasOf(asset) {
+    const el = await loadEl(asset.url);
+    const c = document.createElement('canvas'); c.width = el.naturalWidth; c.height = el.naturalHeight;
+    c.getContext('2d', { willReadFrequently: true }).drawImage(el, 0, 0); return c;
+  }
+
+  /** Make sure the preview shows the scene where a decoration is visible. */
+  function showScene(scene) { if (view.scene !== scene) { view.scene = scene; } }
+
+  function renderStyle() {
+    const st = S.style;
+    $$('#bubbleSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bubble === st.bubble)));
+    const g = $('#glow'); if (document.activeElement !== g) g.value = st.glow; $('#glowOut').textContent = st.glow ? Math.round(st.glow * 100) + '%' : t('关');
+    $('#stAccentActive').checked = st.accentActive; $('#stSyntax').checked = st.syntax; $('#stTerminal').checked = st.terminal; $('#stDetails').checked = st.details;
+  }
+
+  let decorKey = null;
+  function renderDecor() {
+    const p = S.effects.particles, img = currentImg();
+    // the kinds
+    const kinds = $('#fxKinds');
+    if (!kinds.childElementCount) {
+      kinds.innerHTML = [`<button data-kind="">${t('不要')}</button>`, ...E.PARTICLE_KINDS.map(k => `<button data-kind="${k}"><i style="width:8px;height:8px;border-radius:50%;background:${E.PARTICLE_DEFAULTS[k].color};box-shadow:0 0 0 1px rgba(0,0,0,.15)"></i>${t(E.PARTICLE_DEFAULTS[k].label)}</button>`)].join('');
+      kinds.onclick = e => {
+        const b = e.target.closest('button'); if (!b) return;
+        const k = b.dataset.kind;
+        if (!k) S.effects.particles = null;
+        else {
+          const d = E.PARTICLE_DEFAULTS[k], old = S.effects.particles;
+          S.effects.particles = { kind: k, density: d.density, speed: d.speed, size: d.size, opacity: d.opacity, color: null, where: old ? old.where : 'home' };
+          if (S.effects.particles.where === 'home') showScene('home');
+        }
+        commit();
+      };
+    }
+    kinds.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.kind || null) === (p ? p.kind : null))));
+    $('#fxMore').hidden = !p;
+    if (p) {
+      const set = (id, v, txt) => { const el = $('#' + id); if (document.activeElement !== el) el.value = v; $('#' + id + 'Out').textContent = txt; };
+      set('fxDensity', p.density, Math.round(p.density * 100) + '%'); set('fxSpeed', p.speed, Math.round(p.speed * 100) + '%');
+      set('fxSize', p.size, Math.round(p.size * 100) + '%'); set('fxOpacity', p.opacity, Math.round(p.opacity * 100) + '%');
+      $('#fxAlways').checked = p.where === 'always';
+      const T = tokens()[S.mode];
+      const colors = [[null, t('原色'), E.PARTICLE_DEFAULTS[p.kind].color], [T.ac.toUpperCase(), t('强调色'), T.ac], ['#FFFFFF', t('白'), '#FFFFFF'], ['#FFD08A', t('暖金'), '#FFD08A'], ['#BFE6F5', t('冰蓝'), '#BFE6F5']];
+      const box = $('#fxColors');
+      const ck = p.kind + '|' + T.ac;
+      if (box.dataset.k !== ck) {
+        box.dataset.k = ck;
+        box.innerHTML = colors.map(([v, label, show]) => `<button data-color="${v || ''}"><i style="width:12px;height:12px;border-radius:50%;background:${show};box-shadow:0 0 0 1px rgba(0,0,0,.18)"></i>${label}</button>`).join('')
+          + `<label class="swatch-custom" style="width:28px;height:28px" title="${t('自选颜色')}"><span aria-hidden="true">+</span><input type="color" id="fxPick" aria-label="${t('自选颜色')}"></label>`;
+        box.querySelectorAll('button').forEach(b => b.onclick = () => { S.effects.particles.color = b.dataset.color || null; commit(); });
+        const pick = box.querySelector('#fxPick');
+        pick.oninput = () => { S.effects.particles.color = pick.value.toUpperCase(); render(); };
+        pick.onchange = () => commit();
+      }
+      const known = colors.some(([v]) => (v || null) === p.color);
+      box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.color || null) === p.color)));
+      const pick = box.querySelector('#fxPick'); if (pick && document.activeElement !== pick) pick.value = (p.color || E.PARTICLE_DEFAULTS[p.kind].color).toLowerCase();
+      pick.parentElement.style.borderStyle = known ? 'dashed' : 'solid';
+    }
+    // motion
+    $('#secMotion').hidden = !img;
+    const m = S.effects.motion || { drift: 0, parallax: 0 };
+    for (const [id, v] of [['mvDrift', m.drift], ['mvParallax', m.parallax]]) { const el = $('#' + id); if (document.activeElement !== el) el.value = v; $('#' + id + 'Out').textContent = v ? Math.round(v * 100) + '%' : t('关'); }
+    renderStickers(); renderPresets(); renderPet();
+  }
+
+  function renderStickers() {
+    const list = $('#stkList'), L = E.STICKER_LIMITS;
+    $('#stkCount').textContent = t('{n}/{max} 个', { n: S.stickers.length, max: L.count });
+    $('#stkAdd').disabled = S.stickers.length >= L.count;
+    const key = S.stickers.map(x => x.asset).join(',');
+    if (decorKey !== key) {
+      const open = [...list.querySelectorAll('details')].map(d => d.open);
+      decorKey = key; list.innerHTML = '';
+      S.stickers.forEach((st, i) => {
+        const a = ASSETS.get(st.asset); if (!a) return;
+        const el = document.createElement('details'); el.className = 'stk'; el.open = open[i] ?? (i === S.stickers.length - 1);
+        el.innerHTML = `<summary><img class="th" alt="" src="${a.url}"><span><b>${t('挂件 {n}', { n: i + 1 })}</b><small class="where"></small></span><button class="x" type="button">${t('删除')}</button></summary>
+          <div class="body">
+            <div class="field"><label>${t('放在')}</label><select class="anchor">${Object.entries(ANCHORS).map(([k, l]) => `<option value="${k}">${t(l)}</option>`).join('')}</select></div>
+            <div class="seg full layer" role="group" aria-label="${t('前后')}"><button data-layer="front">${t('在界面前面')}</button><button data-layer="back">${t('在界面后面')}</button></div>
+            <div class="field"><label>${t('大小')}<output class="o-size"></output></label><input type="range" class="r-size" min="${L.size.min}" step="1"></div>
+            <div class="field"><label>${t('左右挪一点')}<output class="o-x"></output></label><input type="range" class="r-x" min="-120" max="120" step="1"></div>
+            <div class="field"><label>${t('上下挪一点')}<output class="o-y"></output></label><input type="range" class="r-y" min="-120" max="120" step="1"></div>
+            <div class="field"><label>${t('不透明度')}<output class="o-op"></output></label><input type="range" class="r-op" min="0.15" max="1" step="0.01"></div>
+            <label class="check"><input type="checkbox" class="c-always"><span>${t('聊天时也显示')}</span></label>
+            <label class="check"><input type="checkbox" class="c-flip"><span>${t('左右翻转')}</span></label>
+            <button class="btn cut" type="button">${t('去掉纯色底')}</button>
+          </div>`;
+        const cur = () => S.stickers[i];
+        el.querySelector('.x').onclick = e => { e.preventDefault(); S.stickers.splice(i, 1); commit(); };
+        el.querySelector('.anchor').onchange = e => {
+          const s2 = cur(); s2.anchor = e.target.value;
+          if (s2.anchor === 'sidebar') s2.layer = 'back';
+          if (s2.anchor === 'hero') s2.where = 'home';
+          s2.size = Math.min(s2.size, E.STICKER_MAX_SIZE[s2.anchor]); s2.x = 0; s2.y = 0;
+          if (s2.where === 'home') showScene('home');
+          commit();
+        };
+        el.querySelectorAll('.layer button').forEach(b => b.onclick = () => { cur().layer = b.dataset.layer; commit(); });
+        const bindR = (cls, prop, cast = Number) => { const r = el.querySelector(cls); r.oninput = () => { cur()[prop] = cast(r.value); render(); }; r.onchange = () => commit(); };
+        bindR('.r-size', 'size', v => Math.round(+v)); bindR('.r-x', 'x', v => Math.round(+v)); bindR('.r-y', 'y', v => Math.round(+v)); bindR('.r-op', 'opacity');
+        el.querySelector('.c-always').onchange = e => { cur().where = e.target.checked ? 'always' : 'home'; commit(); };
+        el.querySelector('.c-flip').onchange = e => { cur().flip = e.target.checked; commit(); };
+        el.querySelector('.cut').onclick = async () => {
+          try { const c = cutBackdrop(await canvasOf(ASSETS.get(cur().asset))); const a2 = await assetFromCanvas(c, 'sticker'); cur().asset = a2.key; commit(); toast(t('已去掉纯色底。不满意可以撤销。')); }
+          catch (e) { toast(e.message); }
+        };
+        list.appendChild(el);
+      });
+    }
+    [...list.children].forEach((el, i) => {
+      const st = S.stickers[i]; if (!st) return;
+      const val = (cls, v) => { const r = el.querySelector(cls); if (document.activeElement !== r) r.value = v; };
+      el.querySelector('.anchor').value = st.anchor;
+      el.querySelector('.r-size').max = E.STICKER_MAX_SIZE[st.anchor];
+      val('.r-size', st.size); val('.r-x', st.x); val('.r-y', st.y); val('.r-op', st.opacity);
+      el.querySelector('.o-size').textContent = st.size + ' px'; el.querySelector('.o-x').textContent = st.x; el.querySelector('.o-y').textContent = st.y; el.querySelector('.o-op').textContent = Math.round(st.opacity * 100) + '%';
+      el.querySelectorAll('.layer button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.layer === st.layer)); b.disabled = st.anchor === 'sidebar'; });
+      const always = el.querySelector('.c-always'); always.checked = st.where === 'always'; always.disabled = st.anchor === 'hero';
+      el.querySelector('.c-flip').checked = st.flip;
+      el.querySelector('.where').textContent = `${t(ANCHORS[st.anchor])} · ${st.size} px${st.where === 'always' ? ' · ' + t('聊天时也显示') : ''}`;
+      if (el.querySelector('.th').src !== ASSETS.get(st.asset)?.url) el.querySelector('.th').src = ASSETS.get(st.asset).url;
+    });
+  }
+
+  function renderPresets() {
+    const box = $('#stkPresets');
+    const ids = [...TPL_DECOR.entries()].filter(([, d]) => d.stickers.length);
+    const k = ids.map(([id]) => id).join(',') + '|' + LANG;
+    if (box.dataset.k !== k) {
+      box.dataset.k = k;
+      box.innerHTML = ids.length ? `<span class="hint" style="align-self:center">${t('官方挂件：')}</span>` + ids.map(([id, d]) => `<button data-tpl="${id}"><img alt="" src="${ASSETS.get(d.stickers[0].asset).url}">${t(PRESET_WORDS[id] || d.name)}</button>`).join('') : '';
+      box.querySelectorAll('button').forEach(b => b.onclick = () => {
+        if (S.stickers.length >= E.STICKER_LIMITS.count) { toast(t('最多 {n} 个挂件。', { n: E.STICKER_LIMITS.count })); return; }
+        const st = structuredClone(TPL_DECOR.get(b.dataset.tpl).stickers[0]);
+        S.stickers.push(st); if (st.where === 'home') showScene('home'); commit();
+      });
+    }
+    box.querySelectorAll('button').forEach(b => { b.disabled = S.stickers.length >= E.STICKER_LIMITS.count; });
+  }
+
+  function renderPet() {
+    const box = $('#petBox'), pet = livePet();
+    const k = pet ? 'pet:' + pet.asset : 'none:' + [...TPL_DECOR.values()].filter(d => d.pet).length;
+    if (box.dataset.k !== k) {
+      box.dataset.k = k;
+      if (!pet) {
+        const presets = [...TPL_DECOR.entries()].filter(([, d]) => d.pet);
+        box.innerHTML = `<div class="row"><button class="btn" id="petPick">${t('上传一张图做桌宠')}</button></div>`
+          + (presets.length ? `<div class="chips" style="margin-top:8px">${presets.map(([id, d]) => `<button data-tpl="${id}"><img alt="" src="${ASSETS.get(d.pet.asset).url}">${t('用「{name}」的{pet}', { name: d.name, pet: d.pet.name })}</button>`).join('')}</div>` : '');
+        box.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { S.pet = { ...TPL_DECOR.get(b.dataset.tpl).pet }; commit(); });
+      } else {
+        box.innerHTML = `<div class="pet"><img class="th" alt="" src="${ASSETS.get(pet.asset).url}"><div class="fields">
+          <div class="field"><label for="petName">${t('名字')}</label><input type="text" id="petName" maxlength="40"></div>
+          <div class="field"><label for="petDesc">${t('一句介绍（可不填）')}</label><input type="text" id="petDesc" maxlength="200"></div>
+          <div class="row"><button class="btn" id="petPick">${t('换一张图')}</button><button class="btn" id="petCut">${t('去掉纯色底')}</button><button class="btn" id="petDrop">${t('不要桌宠')}</button></div></div></div>`;
+        $('#petName').oninput = e => { S.pet.name = e.target.value; };
+        $('#petName').onchange = () => commit();
+        $('#petDesc').oninput = e => { S.pet.description = e.target.value; };
+        $('#petDesc').onchange = () => commit();
+        $('#petDrop').onclick = () => { S.pet = null; commit(); };
+        $('#petCut').onclick = async () => {
+          try { const a2 = await assetFromCanvas(cutBackdrop(await canvasOf(ASSETS.get(S.pet.asset))), 'pet'); S.pet.asset = a2.key; commit(); toast(t('已去掉纯色底。不满意可以撤销。')); }
+          catch (e) { toast(e.message); }
+        };
+      }
+      $('#petPick').onclick = () => $('#petFile').click();
+    }
+    if (pet) {
+      const n = $('#petName'); if (document.activeElement !== n) n.value = pet.name; n.placeholder = petName();
+      const d = $('#petDesc'); if (document.activeElement !== d) d.value = pet.description;
+    }
+  }
+
+  /** A random set of decorations, for people who would rather pick from what they see. */
+  function diceDecor() {
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+    const r = (lo, hi) => Math.round((lo + Math.random() * (hi - lo)) * 100) / 100;
+    const kinds = E.PARTICLE_KINDS.filter(k => k !== S.effects.particles?.kind);
+    const kind = pick(kinds), d = E.PARTICLE_DEFAULTS[kind];
+    S.effects.particles = { kind, density: r(0.25, 0.55), speed: r(0.2, 0.5), size: r(0.35, 0.65), opacity: d.opacity, color: Math.random() < 0.3 ? tokens()[S.mode].ac.toUpperCase() : null, where: S.effects.particles?.where || 'home' };
+    if (currentImg()) S.effects.motion = { drift: r(0.2, 0.5), parallax: r(0.15, 0.4) };
+    const bubble = pick(Object.keys(BUBBLES).filter(b => b !== 'plain' && b !== S.style.bubble));
+    S.style = { ...S.style, bubble, glow: r(0.3, 0.7), accentActive: true, details: true, syntax: true, terminal: true };
+    showScene('home');
+    commit();
+    toast(t('随机搭了一套：{kind}，{bubble}气泡。不满意就再点一次。', { kind: t(d.label), bubble: t(BUBBLES[bubble]) }));
   }
 
   /* ── readability repair ──────────────────────────────── */
@@ -627,7 +980,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   async function buildZip() {
     const img = currentImg();
-    const files = await E.buildThemePack(design(), img ? pictureOf(img) : null, { createdAt: new Date().toISOString(), lang: LANG });
+    const files = await E.buildThemePack(design(), img ? pictureOf(img) : null, {
+      createdAt: new Date().toISOString(), lang: LANG,
+      stickers: liveStickers().map(x => ({ data: ASSETS.get(x.asset).data })),
+      pet: livePet() ? { data: ASSETS.get(S.pet.asset).data } : null,
+    });
     return makeZip(files);
   }
 
@@ -659,6 +1016,19 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const img = await imageFromBlob(new Blob([pack.picture.data], { type: pack.picture.mimeType }), { keepBytes: true });
       Object.assign(next, { img: img.key, useImage: true, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, read: { ...d.background.read },
         lift: { light: { ...(d.background.lift?.light || {}) }, dark: { ...(d.background.lift?.dark || {}) } } });
+    }
+    if (d.style) next.style = { ...PLAIN_STYLE, ...d.style };
+    next.effects = { particles: d.effects?.particles ? { ...d.effects.particles } : null, motion: d.effects?.motion ? { ...d.effects.motion } : { drift: 0, parallax: 0 } };
+    next.stickers = [];
+    for (const [i, st] of (d.stickers || []).entries()) {
+      const pic = pack.stickers[i]; if (!pic) continue;
+      const a = await addAsset(newAssetKey(), pic.data, st.ext);
+      const { ext, ...place } = st;
+      next.stickers.push({ asset: a.key, ...place });
+    }
+    if (d.pet && pack.pet) {
+      const a = await addAsset(newAssetKey(), pack.pet.data, d.pet.ext);
+      next.pet = { asset: a.key, name: d.pet.name, description: d.pet.description || '' };
     }
     const info = pack.info;
     if (intent === 'remix' && info) {
@@ -731,7 +1101,55 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   bindRange('nh', 'nh'); bindRange('nc', 'nc'); bindRange('ah', 'ah'); bindRange('acc', 'acc'); bindRange('radius', 'radius');
 
   $$('.scenes button').forEach(b => b.onclick = () => { view.scene = b.dataset.scene; render(); });
-  $$('.ptabs button').forEach(b => b.onclick = () => { view.tab = b.dataset.tab; render(); });
+  $$('.ptabs button').forEach(b => b.onclick = () => { view.tab = b.dataset.tab; if (view.tab === 'decor') showScene('home'); render(); });
+  // interface details
+  $$('#bubbleSeg button').forEach(b => b.onclick = () => { S.style.bubble = b.dataset.bubble; showScene('chat'); commit(); });
+  { const g = $('#glow'); g.addEventListener('input', () => { S.style.glow = Number(g.value); render(); }); g.addEventListener('change', () => commit()); }
+  for (const [id, key, scene] of [['stAccentActive', 'accentActive', 'chat'], ['stSyntax', 'syntax', 'chat'], ['stTerminal', 'terminal', null], ['stDetails', 'details', null]]) {
+    $('#' + id).onchange = e => { S.style[key] = e.target.checked; if (scene) showScene(scene); commit(); };
+  }
+  // effects
+  for (const [id, key] of [['fxDensity', 'density'], ['fxSpeed', 'speed'], ['fxSize', 'size'], ['fxOpacity', 'opacity']]) {
+    const el = $('#' + id);
+    el.addEventListener('input', () => { if (S.effects.particles) { S.effects.particles[key] = Number(el.value); render(); } });
+    el.addEventListener('change', () => commit());
+  }
+  $('#fxAlways').onchange = e => { if (S.effects.particles) { S.effects.particles.where = e.target.checked ? 'always' : 'home'; commit(); } };
+  for (const [id, key] of [['mvDrift', 'drift'], ['mvParallax', 'parallax']]) {
+    const el = $('#' + id);
+    el.addEventListener('input', () => { S.effects.motion = { drift: 0, parallax: 0, ...S.effects.motion, [key]: Number(el.value) }; render(); });
+    el.addEventListener('change', () => commit());
+  }
+  $('#fxDice').onclick = diceDecor;
+  // stickers and the pet
+  $('#stkAdd').onclick = () => $('#stkFile').click();
+  $('#stkFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (S.stickers.length >= E.STICKER_LIMITS.count) return;
+    try {
+      const { asset, canvas } = await decorFromBlob(f, 'sticker');
+      const anchor = S.stickers.some(x => x.anchor === 'corner') ? 'hero' : 'corner';
+      S.stickers.push({ asset: asset.key, anchor, layer: 'front', size: Math.min(140, E.STICKER_MAX_SIZE[anchor]), x: 0, y: 0, opacity: 1, where: anchor === 'hero' ? 'home' : 'always', flip: false });
+      showScene('home'); commit();
+      if (plainBackdrop(canvas)) {
+        const cut = await assetFromCanvas(cutBackdrop(canvas), 'sticker');
+        S.stickers[S.stickers.length - 1].asset = cut.key; commit();
+        toast(t('已加上挂件，并去掉了图片的纯色底。想要原图可以撤销一步。'));
+      } else toast(t('已加上挂件。在下面选它放在哪里、多大。'));
+    } catch (err) { toast(err.message); }
+  };
+  $('#petFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const { asset, canvas } = await decorFromBlob(f, 'pet');
+      S.pet = { asset: asset.key, name: S.pet?.name || '', description: S.pet?.description || '' }; commit();
+      if (plainBackdrop(canvas)) {
+        const cut = await assetFromCanvas(cutBackdrop(canvas), 'pet');
+        S.pet.asset = cut.key; commit();
+        toast(t('已换上桌宠，并去掉了图片的纯色底。想要原图可以撤销一步。'));
+      } else toast(t('已换上桌宠。给它起个名字吧。'));
+    } catch (err) { toast(err.message); }
+  };
   $$('#kitSeg button').forEach(b => b.onclick = () => { view.kit = b.dataset.kit; render(); });
   $('#vLight').onclick = () => { S.mode = 'light'; commit(); };
   $('#vDark').onclick = () => { S.mode = 'dark'; commit(); };

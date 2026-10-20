@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CC_HAHA_PARTS, SKIN_VERIFIED_VERSIONS, isCustomThemeId } from '../../../packages/engine/src/index.ts'
 import { CdpPipe, type CdpEvent } from './cdp.ts'
-import { Library, type ThemeEntry } from './library.ts'
+import { Library, periodAt, type ThemeEntry } from './library.ts'
 
 /**
  * Starts cc-haha with the DevTools protocol on a pipe, and dresses every
@@ -17,6 +18,19 @@ export const WORLD = 'cc-haha-skin'
 const BINDING = '__ccHahaSkinSend'
 const here = dirname(fileURLToPath(import.meta.url))
 const RENDERER = readFileSync(join(here, 'renderer.js'), 'utf8')
+
+/**
+ * The engine's ambient effects (packages/engine/src/ambient.ts) as plain
+ * script for the window: types stripped, the exports turned into one object.
+ * The file has no imports, so this is all it needs.
+ */
+export function ambientSource(): string {
+  const ts = readFileSync(join(here, '..', '..', '..', 'packages', 'engine', 'src', 'ambient.ts'), 'utf8')
+  process.removeAllListeners('warning') // type stripping is still marked experimental
+  const js = stripTypeScriptTypes(ts, { mode: 'strip' }).replace(/^export (?=function|const)/gm, '')
+  return `(() => {\n${js}\nreturn { startAmbient }\n})()`
+}
+const AMBIENT = ambientSource()
 
 export type ManagerOptions = {
   /** cc-haha's executable. */
@@ -51,7 +65,7 @@ export function versionFromUserAgent(ua: string): string | null {
 export function rendererSource(initial: { id: string; css: string; hero?: string; picture: { sha256: string; mimeType: string } | null } | null): string {
   // JSON is valid JavaScript; </script> cannot matter here (not HTML), but U+2028/9 are escaped for older engines.
   const json = JSON.stringify(initial).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-  return RENDERER.replace('/*INITIAL*/ null', json)
+  return RENDERER.replace('/*INITIAL*/ null', json).replace('/*AMBIENT*/ null', AMBIENT)
 }
 
 /* ── Messages from the page ───────────────────────────────────────── */
@@ -60,10 +74,27 @@ export type PageMessage =
   | { t: 'hello'; lang: 'zh' | 'en' }
   | { t: 'list' }
   | { t: 'use'; id: string | null }
+  | { t: 'preview'; id: string | null }
+  | { t: 'random' }
   | { t: 'remove'; id: string }
   | { t: 'picture'; sha256: string }
   | { t: 'import'; data: string }
   | { t: 'open'; what: 'folder' }
+  | { t: 'tweak'; id: string; tweak: Record<string, unknown> }
+  | { t: 'schedule'; schedule: Record<string, unknown> }
+  | { t: 'pet'; id: string }
+
+/** A small object of plain values (numbers, booleans, short strings, null), as tweaks and schedules are. */
+function plainObject(v: unknown): Record<string, unknown> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+  const entries = Object.entries(v as Record<string, unknown>)
+  if (entries.length > 12) return null
+  for (const [k, x] of entries) {
+    if (k.length > 24) return null
+    if (!(x === null || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x)) || (typeof x === 'string' && x.length <= 64))) return null
+  }
+  return v as Record<string, unknown>
+}
 
 const MAX_IMPORT_BASE64 = Math.ceil((32 * 1024 * 1024) / 3) * 4
 
@@ -77,8 +108,19 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
     case 'hello': return { t: 'hello', lang: m.lang === 'en' ? 'en' : 'zh' }
     case 'list': return { t: 'list' }
     case 'use':
-      if (m.id === null) return { t: 'use', id: null }
-      return isCustomThemeId(m.id) ? { t: 'use', id: m.id } : null
+    case 'preview':
+      if (m.id === null) return { t: m.t, id: null }
+      return isCustomThemeId(m.id) ? { t: m.t, id: m.id } : null
+    case 'random': return { t: 'random' }
+    case 'tweak': {
+      const tweak = plainObject(m.tweak)
+      return isCustomThemeId(m.id) && tweak ? { t: 'tweak', id: m.id, tweak } : null
+    }
+    case 'schedule': {
+      const schedule = plainObject(m.schedule)
+      return schedule ? { t: 'schedule', schedule } : null
+    }
+    case 'pet': return isCustomThemeId(m.id) ? { t: 'pet', id: m.id } : null
     case 'remove': return isCustomThemeId(m.id) ? { t: 'remove', id: m.id } : null
     case 'picture': return typeof m.sha256 === 'string' && /^[0-9a-f]{64}$/.test(m.sha256) ? { t: 'picture', sha256: m.sha256 } : null
     case 'import':
@@ -98,6 +140,8 @@ export class Manager {
   #pages = new Map<string, Page>()
   #version: string | null = null
   #currentId: string | null = null
+  #clock: ReturnType<typeof setInterval> | null = null
+  #period: 'day' | 'night' | null = null
 
   constructor(options: ManagerOptions) {
     this.#o = options
@@ -164,7 +208,9 @@ export class Manager {
       }
     }
 
+    this.#startClock()
     const code = await exited
+    this.#stopClock()
     cdp.close()
     o.log(`cc-haha closed (code ${code})`)
     return { status: 'closed', code }
@@ -172,7 +218,37 @@ export class Manager {
 
   /** Ask cc-haha to quit (closing the pipe does that). */
   stop() {
+    this.#stopClock()
     this.#cdp?.close()
+  }
+
+  /** Day and night themes: checked every half minute, switched when the part of the day changes. */
+  #startClock() {
+    void this.#tick()
+    this.#clock = setInterval(() => { void this.#tick() }, 30_000)
+    this.#clock.unref?.()
+  }
+
+  #stopClock() {
+    if (this.#clock) clearInterval(this.#clock)
+    this.#clock = null
+  }
+
+  /** Apply the schedule now. Exposed for tests, with the time to use. */
+  async tick(now = new Date()) { return this.#tick(now) }
+
+  async #tick(now = new Date()) {
+    const sch = this.#o.library.settings().schedule
+    if (!sch.on) { this.#period = null; return }
+    const period = periodAt(sch, now)
+    if (period === this.#period) return
+    this.#period = period
+    const id = period === 'day' ? sch.day : sch.night
+    if (id === undefined || id === this.#currentId) return
+    if (id && !(await this.#o.library.get(id))) return
+    this.#o.log(`schedule: ${period}, wearing ${id ?? 'nothing'}`)
+    await this.#use(id)
+    await this.#broadcast(await this.#libraryMessage())
   }
 
   async #onEvent(e: CdpEvent) {
@@ -242,10 +318,14 @@ export class Manager {
   }
 
   async #initial() {
-    if (!this.#currentId) return null
-    const t = await this.#o.library.get(this.#currentId)
-    if (!t) { this.#currentId = null; return null }
-    return Library.payload(t, CC_HAHA_PARTS)
+    return this.#payload(this.#currentId)
+  }
+
+  async #payload(id: string | null) {
+    if (!id) return null
+    const t = await this.#o.library.get(id)
+    if (!t) { if (id === this.#currentId) this.#currentId = null; return null }
+    return Library.payload(t, CC_HAHA_PARTS, this.#o.library.tweaks(id))
   }
 
   async #reply(page: Page, msg: Record<string, unknown>) {
@@ -274,11 +354,16 @@ export class Manager {
       return {
         id: e.id, name: e.name, nameEn: e.nameEn, author: e.author, license: e.license.short, version: e.version, source: e.source,
         defaultVariant: e.defaultVariant, swatches: e.swatches, hasPicture: e.hasPicture, pictureSha: t?.picture?.sha256 ?? null,
+        hasEffects: e.hasEffects, stickers: e.stickers, pet: e.pet, petInstalled: e.pet ? lib.petInstalled(e.id) : false,
+        particles: Boolean(t?.theme.effects.particles), motion: Boolean(t?.theme.effects.motion && t?.theme.look), glass: t?.theme.look?.glass ?? null,
       }
     }))
+    const settings = lib.settings()
     return {
       t: 'library', themes: view, current: this.#currentId, version: this.#version,
       verified: this.#version ? SKIN_VERIFIED_VERSIONS.includes(this.#version) : false,
+      tweaks: this.#currentId ? lib.tweaks(this.#currentId) : null,
+      schedule: settings.schedule,
     }
   }
 
@@ -308,6 +393,44 @@ export class Manager {
         await this.#use(msg.id)
         await this.#broadcast(await this.#libraryMessage())
         return
+      case 'preview': {
+        // Only this window, only for now: nothing is remembered.
+        const id = msg.id ?? this.#currentId
+        const p = await this.#payload(id)
+        await this.#reply(page, { t: 'theme', preview: msg.id !== null, ...(p ?? { id: null, css: '', hero: null, picture: null }) })
+        return
+      }
+      case 'random': {
+        const others = (await lib.list()).filter(e => e.id !== this.#currentId)
+        if (!others.length) return
+        await this.#use(others[Math.floor(Math.random() * others.length)].id)
+        await this.#broadcast(await this.#libraryMessage())
+        return
+      }
+      case 'tweak': {
+        if (!(await lib.get(msg.id))) return
+        lib.setTweaks(msg.id, msg.tweak)
+        if (msg.id === this.#currentId) {
+          const initial = await this.#initial()
+          for (const pg of this.#pages.values()) pg.scriptId = await this.#register(pg, initial).catch(() => pg.scriptId)
+          await this.#broadcast({ t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
+        }
+        await this.#broadcast(await this.#libraryMessage())
+        return
+      }
+      case 'schedule': {
+        lib.setSchedule(msg.schedule)
+        this.#period = null
+        await this.#tick()
+        await this.#broadcast(await this.#libraryMessage())
+        return
+      }
+      case 'pet': {
+        const r = await lib.installPet(msg.id)
+        await this.#reply(page, r.ok ? { t: 'result', op: 'pet', ok: true, name: r.name } : { t: 'result', op: 'pet', ok: false, code: r.code })
+        await this.#broadcast(await this.#libraryMessage())
+        return
+      }
       case 'remove': {
         const t = await lib.get(msg.id)
         const ok = await lib.remove(msg.id)
@@ -317,13 +440,8 @@ export class Manager {
         return
       }
       case 'picture': {
-        for (const e of await lib.list()) {
-          const t = await lib.get(e.id)
-          if (t?.picture?.sha256 === msg.sha256) {
-            await this.#reply(page, { t: 'picture', sha256: msg.sha256, mimeType: t.picture.mimeType, data: Buffer.from(t.picture.data).toString('base64') })
-            return
-          }
-        }
+        const a = await lib.asset(msg.sha256)
+        if (a) await this.#reply(page, { t: 'picture', sha256: msg.sha256, mimeType: a.mimeType, data: Buffer.from(a.data).toString('base64') })
         return
       }
       case 'import': {

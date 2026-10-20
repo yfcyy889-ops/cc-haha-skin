@@ -75,7 +75,7 @@ mkdirSync(join(out, 'data'))
 async function addTheme(kind, files, extra) {
   const zip = E.writeZip(files, new Date(extra.publishedAt))
   const read = await E.readThemePack(await E.readZip(zip)) // the studio's own reader, on the bytes people download
-  const { design, info, picture } = read
+  const { design, info, picture, stickers, pet } = read
   if (!info?.id) throw new Error(`${extra.source}: the pack has no valid id`)
   const tokens = E.designTokens(design)
   const readability = {}
@@ -84,6 +84,10 @@ async function addTheme(kind, files, extra) {
     const failing = results.filter(r => !r.pass)
     if (failing.length) throw new Error(`${info.id} ${v}: ${failing.map(r => `${r.label} ${r.ratio.toFixed(2)}`).join(', ')}`)
     readability[v] = { pass: results.length, total: results.length }
+    if (design.style?.syntax) {
+      const bad = E.checkSyntax(E.syntaxColors(tokens[v], v), tokens[v]).filter(r => !r.pass)
+      if (bad.length) throw new Error(`${info.id} ${v}: ${bad.map(r => `${r.label} ${r.ratio.toFixed(2)}`).join(', ')}`)
+    }
   }
   writeFileSync(join(out, 'packs', `${info.id}.zip`), zip)
   let pic = null
@@ -92,6 +96,10 @@ async function addTheme(kind, files, extra) {
     writeFileSync(join(out, 'media', info.id, picture.file), picture.data)
     pic = { url: `media/${info.id}/${picture.file}`, ...(pictureSize(picture.data) ?? {}) }
   }
+  // Stickers and the pet go next to the picture, for the previews.
+  const media = f => { mkdirSync(join(out, 'media', info.id), { recursive: true }); writeFileSync(join(out, 'media', info.id, f.file), f.data); return { url: `media/${info.id}/${f.file}`, ...(pictureSize(f.data) ?? {}) } }
+  const stickerEntries = (design.stickers ?? []).map((s, i) => ({ ...s, ...media(stickers[i]) }))
+  const petEntry = design.pet && pet ? { name: design.pet.name, description: design.pet.description, ...media(pet) } : null
   const license = design.license
   const entry = {
     id: info.id,
@@ -116,6 +124,11 @@ async function addTheme(kind, files, extra) {
     code: E.encodeShareCode({ mode: design.mode, nh: design.nh, nc: design.nc, ah: design.ah, acc: design.acc, radius: design.radius }, design.overrides),
     pack: { url: `packs/${info.id}.zip`, bytes: zip.length, sha256: await E.sha256Hex(zip) },
     readability,
+    style: design.style ?? null,
+    syntax: design.style?.syntax ? { light: E.syntaxColors(tokens.light, 'light'), dark: E.syntaxColors(tokens.dark, 'dark') } : null,
+    effects: design.effects ?? null,
+    stickers: stickerEntries,
+    pet: petEntry,
   }
   packsByid.set(info.id, { files, read })
   entries.push(entry)
@@ -130,19 +143,20 @@ for (const folder of readdirSync(themesDir).filter(n => statSync(join(themesDir,
 }
 
 for (const work of demo.works) {
-  let design, picture = null, remixOf = null
+  let design, picture = null, remixOf = null, assets = {}
   if (work.base) {
     const base = packsByid.get(work.base)
     if (!base) throw new Error(`${work.id}: base ${work.base} is not an official theme`)
     design = structuredClone(base.read.design)
     design.overrides = { light: {}, dark: {} }
     if (base.read.picture) picture = { data: base.read.picture.data, ext: base.read.picture.file.split('.').pop() }
+    assets = { stickers: base.read.stickers, pet: base.read.pet }
     remixOf = { id: base.read.info.id, name: base.read.info.name, author: base.read.info.author }
   } else {
     design = { mode: 'light', nh: 80, nc: 0.01, ah: 38, acc: 0.12, radius: 1, overrides: { light: {}, dark: {} }, background: null }
   }
   Object.assign(design, work.design, { name: work.name, author: work.author, license: work.license, version: '1.0.0', remixOf })
-  const files = await E.buildThemePack(design, picture, { createdAt: work.createdAt, id: work.id, createdWith: 'cc-haha-skin 演示数据' })
+  const files = await E.buildThemePack(design, picture, { createdAt: work.createdAt, id: work.id, createdWith: 'cc-haha-skin 演示数据', ...assets })
   await addTheme('demo', files, { source: `demo ${work.id}`, publishedAt: work.createdAt, tags: work.tags, description: work.description, en: work.en })
 }
 

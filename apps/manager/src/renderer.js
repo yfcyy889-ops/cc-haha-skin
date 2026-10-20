@@ -3,33 +3,44 @@
 // the manager's message channel (`__ccHahaSkinSend`) exists. cc-haha's own
 // scripts — and anything a conversation might render — cannot reach it.
 //
-// It does three things: puts the theme's stylesheet and picture on the page,
-// tells light from dark (from the palette chosen in cc-haha's settings), and
-// draws the 主题 / Themes button and panel in the sidebar.
+// It puts the theme on the page — the stylesheet, the picture, the effects in
+// the air, the stickers — tells light from dark (from the palette chosen in
+// cc-haha's settings), and draws the 主题 / Themes button and panel in the
+// sidebar: choosing, previewing on hover, a theme at random, someone's own
+// adjustments, day and night themes, a theme's desktop pet, importing.
 //
 // The manager substitutes INITIAL with the current theme's stylesheet before
-// registering this script, so colours are there on the first paint.
+// registering this script, so colours are there on the first paint, and
+// AMBIENT with the engine's effects (packages/engine/src/ambient.ts).
 ;(() => {
   // The blank page a window shows before cc-haha's own page loads: nothing to dress.
   if (globalThis.__ccHahaSkin || location.href === 'about:blank') return
   const INITIAL = /*INITIAL*/ null
+  const Ambient = /*AMBIENT*/ null
 
   const DARK_PALETTES = ['dark', 'ink-blue']
   const LIGHT_PALETTES = ['white', 'paper', 'warm-classic', 'celadon']
   const STYLE_ID = 'cc-haha-skin-style'
   const HOST_ID = 'cc-haha-skin-host'
+  const FX_ID = 'cc-haha-skin-fx'
 
   const state = {
-    id: null,
+    id: null, // the theme on the page (a hovered one while previewing)
     css: '',
     picture: null, // { sha256, mimeType }
     hero: null, // selector of the new-session title and subtitle, from the manager
+    effects: null, // { particles, where, parallax, intensity }
+    stickers: [], // [{ sha256, mimeType, anchor, layer, size, x, y, opacity, where, flip }]
+    pet: null,
+    parts: null, // selectors the manager knows for this cc-haha version
+    previewing: false,
     pictures: new Map(), // sha256 → object URL
     waiting: new Map(), // sha256 → [resolve]
-    library: null, // { themes, current, version, verified }
+    library: null, // { themes, current, version, verified, tweaks, schedule }
     panelOpen: false,
     busy: false,
     off: false, // pet window: nothing here
+    open: { tweaks: false, schedule: false },
   }
 
   const send = msg => {
@@ -43,9 +54,14 @@
       button: '主题', title: '主题', original: '原版 cc-haha', originalNote: '不换肤', official: '官方', using: '正在用',
       import: '导入主题包…', folder: '主题文件夹', importing: '正在导入…', imported: '已导入「{name}」', replaced: '已更新「{name}」',
       removed: '已删除「{name}」', remove: '删除', confirmRemove: '删除「{name}」？删除后要重新导入才能再用。', cancel: '取消',
-      tooBig: '主题包超过 32 MB。', notZip: '请选择 .zip 主题包。', close: '关闭',
+      tooBig: '主题包超过 32 MB。', notZip: '请选择 .zip 主题包。', close: '关闭', random: '随机换一个', dropHere: '松开就导入这个主题包',
       unverified: '这个 cc-haha 版本（{version}）还没核对过，背景效果可能不完整；颜色不受影响。',
-      noPicture: '纯配色', light: '浅色', dark: '深色',
+      noPicture: '纯配色', light: '浅色', dark: '深色', fx: '动效', stickers: '挂件', pet: '桌宠',
+      tweaks: '我的微调', tweaksFor: '只改你这台电脑上的「{name}」，主题本身不变', surface: '背景', surfaceLess: '更通透', surfaceMore: '更清楚',
+      glass: '毛玻璃', effects: '动效强度', effectsOff: '关', motion: '背景缓缓移动、跟随鼠标', showStickers: '显示挂件', reset: '恢复主题原样',
+      schedule: '按时间切换', scheduleOn: '白天、夜晚自动换主题', day: '白天', night: '夜晚', from: '从',
+      petHas: '这个主题附带桌宠「{name}」', petPut: '放进 cc-haha', petDone: '已放进 cc-haha 的桌宠里：在 cc-haha 设置的桌宠里选「{name}」。',
+      petIn: '已放进 cc-haha，在设置的桌宠里可以选它', shortcut: 'Alt+Shift+T 打开或关上这里',
       errors: {
         'not-a-zip': '这不是 .zip 文件，或者文件已损坏。',
         'unsafe-archive': '主题包里有不安全的内容（链接、奇怪的文件名或过大的文件），没有导入。',
@@ -54,7 +70,12 @@
         'no-theme-json': '主题包里没有 theme.json，不像是 cc-haha-skin 主题包。',
         'bad-json': '主题包里的 JSON 格式有误。',
         'not-a-theme': 'theme.json 读不懂，可能不是 cc-haha-skin 的主题。',
+        'bad-picture': '主题包里的挂件或桌宠图片不合格（只能是 PNG 或 WebP 静态图，尺寸和大小有上限）。',
         'official-id': '这个主题包和官方主题用了同一个编号，没有导入。',
+        'no-pet': '这个主题没有桌宠。',
+        'pet-exists': 'cc-haha 的桌宠里已经有同名的文件夹，不是换肤器放的，没有覆盖。',
+        'pet-folder': 'cc-haha 的桌宠文件夹不是普通文件夹，没有写入。',
+        'pet-write': '没能把桌宠写进 cc-haha 的桌宠文件夹。',
         unreadable: '读不了这个主题包。',
       },
     },
@@ -62,9 +83,14 @@
       button: 'Themes', title: 'Themes', original: 'Original cc-haha', originalNote: 'no theme', official: 'Official', using: 'In use',
       import: 'Import a theme pack…', folder: 'Themes folder', importing: 'Importing…', imported: 'Imported “{name}”', replaced: 'Updated “{name}”',
       removed: 'Deleted “{name}”', remove: 'Delete', confirmRemove: 'Delete “{name}”? You would have to import it again to use it.', cancel: 'Cancel',
-      tooBig: 'The pack is larger than 32 MB.', notZip: 'Choose a .zip theme pack.', close: 'Close',
+      tooBig: 'The pack is larger than 32 MB.', notZip: 'Choose a .zip theme pack.', close: 'Close', random: 'Pick one at random', dropHere: 'Drop to import this theme pack',
       unverified: 'This cc-haha version ({version}) has not been checked yet; the picture may not show everywhere. Colours are not affected.',
-      noPicture: 'Colours only', light: 'Light', dark: 'Dark',
+      noPicture: 'Colours only', light: 'Light', dark: 'Dark', fx: 'Effects', stickers: 'Stickers', pet: 'Pet',
+      tweaks: 'My adjustments', tweaksFor: 'Only “{name}” on this computer changes; the theme itself stays as it is', surface: 'Background', surfaceLess: 'More picture', surfaceMore: 'Clearer',
+      glass: 'Frosted glass', effects: 'Effects', effectsOff: 'Off', motion: 'Let the picture drift and follow the pointer', showStickers: 'Show stickers', reset: 'Back to the theme as made',
+      schedule: 'By the clock', scheduleOn: 'Switch themes for day and night', day: 'Day', night: 'Night', from: 'from',
+      petHas: 'This theme comes with a desktop pet, “{name}”', petPut: 'Add to cc-haha', petDone: 'Added to cc-haha’s pets: pick “{name}” under pets in cc-haha’s settings.',
+      petIn: 'Added to cc-haha; pick it under pets in the settings', shortcut: 'Alt+Shift+T opens or closes this',
       errors: {
         'not-a-zip': 'This is not a .zip file, or it is damaged.',
         'unsafe-archive': 'The pack holds something unsafe (a link, an odd file name or an oversized file) and was not imported.',
@@ -73,7 +99,12 @@
         'no-theme-json': 'The pack has no theme.json; it does not look like a cc-haha-skin theme pack.',
         'bad-json': 'The pack has malformed JSON.',
         'not-a-theme': 'theme.json could not be read; it may not be a cc-haha-skin theme.',
+        'bad-picture': 'A sticker or pet picture in the pack is not usable (still PNG or WebP only, within the size limits).',
         'official-id': 'The pack uses the id of an official theme and was not imported.',
+        'no-pet': 'This theme has no pet.',
+        'pet-exists': 'cc-haha already has a pet folder of that name that the manager did not make; it was left alone.',
+        'pet-folder': 'cc-haha’s pet folder is not a plain folder; nothing was written.',
+        'pet-write': 'The pet could not be written into cc-haha’s pet folder.',
         unreadable: 'The pack could not be read.',
       },
     },
@@ -120,13 +151,17 @@
   function render() {
     const h = html()
     if (!h) return
+    if (ui) ui.wrap.dataset.ground = groundOf()
     if (state.off || !state.id) {
       h.removeAttribute('data-skin')
       h.removeAttribute('data-skin-ground')
       h.removeAttribute('data-skin-look')
+      h.removeAttribute('data-skin-idle')
       h.style.removeProperty('--skin-wall')
       const s = document.getElementById(STYLE_ID)
       if (s) s.textContent = ''
+      renderFx()
+      renderStickers()
       return
     }
     const s = styleElement()
@@ -141,6 +176,8 @@
       h.removeAttribute('data-skin-look')
       h.style.removeProperty('--skin-wall')
     }
+    renderFx()
+    renderStickers()
   }
 
   function pictureUrl(sha256) {
@@ -166,10 +203,158 @@
     state.css = msg.css || ''
     state.picture = msg.picture || null
     state.hero = typeof msg.hero === 'string' ? msg.hero : null
+    state.effects = msg.effects && typeof msg.effects === 'object' ? msg.effects : null
+    state.stickers = Array.isArray(msg.stickers) ? msg.stickers : []
+    state.pet = typeof msg.pet === 'string' ? msg.pet : null
+    if (msg.parts && typeof msg.parts === 'object') state.parts = msg.parts
+    state.previewing = Boolean(msg.preview)
     render()
     placeHero()
     if (state.picture) pictureUrl(state.picture.sha256).then(render)
-    if (state.library) { state.library.current = state.id; drawPanel() }
+    if (state.library && !msg.preview) { state.library.current = state.id; drawPanel() }
+  }
+
+  /* ── Effects in the air (engine: ambient.ts) ───────────────────── */
+
+  let fx = null // { canvas, ambient }
+
+  function fxSpec() {
+    const e = state.effects || {}
+    return { particles: e.particles || null, parallax: Number(e.parallax) || 0, intensity: typeof e.intensity === 'number' ? e.intensity : 1 }
+  }
+
+  function renderFx() {
+    const spec = fxSpec()
+    const want = !state.off && state.id && Ambient && html().hasAttribute('data-skin-look') && (spec.particles || spec.parallax > 0) && document.body
+    if (!want) {
+      if (fx) { fx.ambient.destroy(); fx.canvas.remove(); fx = null }
+      return
+    }
+    if (!fx) {
+      const canvas = document.createElement('canvas')
+      canvas.id = FX_ID
+      canvas.setAttribute('aria-hidden', 'true')
+      canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;transition:opacity .6s ease;'
+      document.body.appendChild(canvas)
+      fx = { canvas, ambient: Ambient.startAmbient(canvas, spec, { parallaxTarget: html() }) }
+    } else {
+      if (!fx.canvas.isConnected) document.body.appendChild(fx.canvas)
+      fx.ambient.update(spec)
+    }
+    fxActivity()
+  }
+
+  /** A conversation is open, with something in it (a new session in a tab still greets like the new-session page). */
+  const working = () => Boolean(state.parts && state.parts.workPage && document.querySelector(state.parts.workPage) && !(state.parts.emptyHero && document.querySelector(state.parts.emptyHero)))
+
+  /** Nothing moves while the window is in the background; effects meant for the new-session page rest during a conversation. */
+  function fxActivity() {
+    const idle = document.hidden || !document.hasFocus()
+    if (state.id) html().toggleAttribute('data-skin-idle', idle)
+    if (!fx) return
+    const away = state.effects && state.effects.where !== 'always' && working()
+    fx.canvas.style.opacity = away ? '0' : '1'
+    fx.ambient.setActive(!idle && !away)
+  }
+
+  /* ── Stickers ──────────────────────────────────────────────────── */
+
+  let deco = null // { front, back, key, items: [{ s, img }] }
+
+  function renderStickers() {
+    const list = state.off || !state.id ? [] : state.stickers
+    if (!list.length || !document.body) {
+      if (deco) { deco.front.remove(); deco.back.remove(); deco = null }
+      return
+    }
+    if (!deco) {
+      const layer = z => { const d = document.createElement('div'); d.setAttribute('aria-hidden', 'true'); d.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:${z};overflow:hidden;`; return d }
+      deco = { front: layer(40), back: layer(-1), key: '', items: [] }
+      deco.front.id = 'cc-haha-skin-stickers'
+      deco.back.id = 'cc-haha-skin-stickers-back'
+    }
+    for (const d of [deco.back, deco.front]) if (!d.isConnected) document.body.appendChild(d)
+    const key = JSON.stringify(list)
+    if (key !== deco.key) {
+      deco.key = key
+      deco.front.textContent = ''
+      deco.back.textContent = ''
+      deco.items = list.map(s => {
+        const img = document.createElement('img')
+        img.alt = ''
+        img.draggable = false
+        img.style.cssText = `position:absolute;left:0;top:0;width:${Math.round(s.size)}px;height:auto;opacity:0;transition:opacity .4s ease;${s.flip ? 'transform:scaleX(-1);' : ''}`
+        img.onload = () => placeStickers()
+        pictureUrl(s.sha256).then(url => { img.src = url })
+        ;(s.layer === 'back' ? deco.back : deco.front).appendChild(img)
+        return { s, img }
+      })
+    }
+    placeStickers()
+  }
+
+  const rectOf = sel => {
+    if (!sel) return null
+    let best = null
+    for (const e of document.querySelectorAll(sel)) {
+      const r = e.getBoundingClientRect()
+      if (r.width > 0 && r.height > 0 && (!best || r.width * r.height > best.width * best.height)) best = r
+    }
+    return best
+  }
+  const overlaps = (a, b, pad = 6) => b && a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad
+
+  function heroSelector() {
+    const empty = state.parts && state.parts.emptyHero
+    return empty && document.querySelector(empty) ? `${empty} h1, ${empty} h1 + p` : state.hero
+  }
+
+  function heroRect() {
+    const sel = heroSelector()
+    const boxes = (sel ? [...document.querySelectorAll(sel)] : []).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
+    if (!boxes.length) return null
+    return { left: Math.min(...boxes.map(r => r.left)), right: Math.max(...boxes.map(r => r.right)), top: Math.min(...boxes.map(r => r.top)), bottom: Math.max(...boxes.map(r => r.bottom)) }
+  }
+
+  function placeStickers() {
+    if (!deco) return
+    const P = state.parts || {}
+    const W = window.innerWidth, H = window.innerHeight
+    const busy = working()
+    const side = rectOf(P.sidebar)
+    const sideOpen = side && side.width > 120 && side.left < 40
+    const mainLeft = sideOpen ? side.right : 0
+    const comp = rectOf(P.composer) || rectOf(P.homeComposer)
+    const column = busy ? rectOf(P.column) : null
+    const hero = busy ? null : heroRect()
+    const dock = rectOf(P.sidebarDock)
+    for (const { s, img } of deco.items) {
+      const ratio = img.naturalWidth ? img.naturalHeight / img.naturalWidth : 1
+      const width = s.size, height = width * ratio
+      let left = null, top = null
+      if (s.where === 'home' && busy) left = null
+      else if (s.anchor === 'hero' && hero) {
+        // Above the title and whatever cc-haha puts over it (its mark): the title's own group.
+        const group = document.querySelector(heroSelector())?.parentElement?.getBoundingClientRect()
+        left = (hero.left + hero.right) / 2 - width / 2; top = Math.min(group ? group.top : hero.top, hero.top) - height - 10
+      }
+      else if (s.anchor === 'composer' && comp) { left = comp.right - width - 26; top = comp.top - height * 0.8 }
+      else if (s.anchor === 'corner') { left = W - width - 22; top = H - height - 18 }
+      else if (s.anchor === 'corner-left') { left = mainLeft + 22; top = H - height - 18 }
+      else if (s.anchor === 'sidebar' && sideOpen) { left = side.left + (side.width - width) / 2; top = (dock ? dock.top : side.bottom) - height - 10 }
+      let show = left !== null && img.complete && img.naturalWidth > 0
+      if (show) {
+        left += s.x; top += s.y
+        const box = { left, top, right: left + width, bottom: top + height }
+        // In front of cc-haha, a sticker keeps out of what people read and press.
+        if (s.layer !== 'back' && s.anchor !== 'composer' && (overlaps(box, comp) || overlaps(box, column))) show = false
+        if (s.layer !== 'back' && s.anchor === 'hero' && box.top < 8) show = false
+        if (s.layer !== 'back' && (s.anchor === 'corner' || s.anchor === 'corner-left') && box.left < mainLeft) show = false
+        img.style.left = `${Math.round(left)}px`
+        img.style.top = `${Math.round(top)}px`
+      }
+      img.style.opacity = show ? String(s.opacity) : '0'
+    }
   }
 
   /* ── Button and panel ──────────────────────────────────────────── */
@@ -180,21 +365,25 @@
   const PANEL_CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
-.wrap { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--cc-t1, #222); }
-button { font: inherit; color: inherit; }
+.wrap { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--cc-t1, #222); color-scheme: light; }
+.wrap[data-ground="dark"] { color-scheme: dark; }
+button, input, select { font: inherit; color: inherit; }
 .btn { position: fixed; z-index: 2147483000; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px;
   border: 1px solid var(--cc-bd, #ddd); border-radius: 8px; background: var(--cc-bg, #fff); cursor: pointer; color: var(--cc-t2, #555);
   box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .btn:hover { color: var(--cc-t1, #222); border-color: var(--cc-bd-strong, #bbb); }
-.btn:focus-visible, .row:focus-visible, .act:focus-visible { outline: 2px solid var(--cc-ac, #c96442); outline-offset: 2px; }
+.btn:focus-visible, .row:focus-visible, .act:focus-visible, .x:focus-visible, .chip:focus-visible, summary:focus-visible { outline: 2px solid var(--cc-ac, #c96442); outline-offset: 2px; }
 .btn svg { width: 15px; height: 15px; }
-.panel { position: fixed; z-index: 2147483001; width: 340px; max-height: min(560px, calc(100vh - 80px)); display: flex; flex-direction: column;
+.panel { position: fixed; z-index: 2147483001; width: 356px; max-height: min(640px, calc(100vh - 72px)); display: flex; flex-direction: column;
   background: var(--cc-bg, #fff); border: 1px solid var(--cc-bd, #ddd); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.28); overflow: hidden; }
-.head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px; font-weight: 600; font-size: 14px; }
-.x { border: 0; background: transparent; cursor: pointer; width: 26px; height: 26px; border-radius: 6px; color: var(--cc-t3, #888); }
+.panel.drop { outline: 2px dashed var(--cc-ac, #c96442); outline-offset: -6px; }
+.head { display: flex; align-items: center; gap: 4px; padding: 12px 10px 8px 14px; font-weight: 600; font-size: 14px; }
+.head .t { margin-right: auto; }
+.x { border: 0; background: transparent; cursor: pointer; width: 28px; height: 28px; border-radius: 7px; color: var(--cc-t3, #888); display: grid; place-items: center; }
 .x:hover { background: var(--cc-s1, #f2f2f2); color: var(--cc-t1, #222); }
+.x svg { width: 16px; height: 16px; }
 .note { margin: 0 14px 8px; padding: 8px 10px; border-radius: 8px; background: var(--cc-wn-soft, #fff4e0); color: var(--cc-wn-ink, #7a4b00); font-size: 12px; }
-.list { overflow: auto; padding: 4px 8px 8px; }
+.list { overflow: auto; padding: 4px 8px 8px; min-height: 120px; flex: 1 1 auto; }
 .row { display: grid; grid-template-columns: 64px 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 7px 8px; border: 1px solid transparent;
   border-radius: 10px; background: transparent; cursor: pointer; text-align: left; }
 .row:hover { background: var(--cc-s1, #f4f4f4); }
@@ -204,12 +393,35 @@ button { font: inherit; color: inherit; }
 .thumb .sw i { display: block; width: 8px; height: 8px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
 .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta { color: var(--cc-t3, #888); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tag { font-size: 11px; color: var(--cc-ac-ink, #9a3f22); }
+.badges { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: 1px; }
+.badge { font-size: 10.5px; font-weight: 500; line-height: 1; padding: 2px 5px; border-radius: 99px; background: var(--cc-s2, #eee); color: var(--cc-t2, #555); }
 .del { border: 0; background: transparent; color: var(--cc-t3, #888); cursor: pointer; padding: 4px 6px; border-radius: 6px; font-size: 12px; visibility: hidden; }
 .row:hover .del, .row:focus-within .del { visibility: visible; }
 .del:hover { background: var(--cc-er-soft, #fde8e8); color: var(--cc-er-ink, #a11); }
-.foot { display: flex; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--cc-bd, #e5e5e5); }
-.act { flex: 1; height: 32px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; }
+details { border-top: 1px solid var(--cc-bd, #e5e5e5); }
+summary { list-style: none; cursor: pointer; padding: 9px 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 1.6px solid var(--cc-t3, #888); border-bottom: 1.6px solid var(--cc-t3, #888); transform: rotate(-45deg); transition: transform .15s; }
+details[open] summary::after { transform: rotate(45deg); }
+summary .sub { font-weight: 400; color: var(--cc-t3, #888); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box { padding: 0 14px 12px; display: grid; gap: 10px; }
+.hint { color: var(--cc-t3, #888); font-size: 12px; margin: 0; }
+.field { display: grid; gap: 4px; }
+.field .lab { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--cc-t2, #555); }
+.field .ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--cc-t3, #888); }
+input[type="range"] { width: 100%; accent-color: var(--cc-ac, #c96442); margin: 0; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
+.check input { accent-color: var(--cc-ac, #c96442); margin: 0; }
+.pair { display: grid; grid-template-columns: 40px 1fr auto 74px; gap: 6px; align-items: center; font-size: 12.5px; }
+select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--cc-bd2, #ccc); border-radius: 7px; background: var(--cc-s2, #fafafa); padding: 0 6px; font-size: 12.5px; }
+.chip { justify-self: start; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; font-size: 12.5px; }
+.chip:hover { border-color: var(--cc-bd-strong, #bbb); }
+.chip.primary { background: var(--cc-ac, #c96442); color: var(--cc-on-ac, #fff); border-color: transparent; }
+.petrow { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--cc-bd, #e5e5e5); font-size: 12.5px; }
+.petrow span { flex: 1; min-width: 0; }
+.foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px 6px; border-top: 1px solid var(--cc-bd, #e5e5e5); }
+.keys { padding: 0 14px 10px; font-size: 11px; color: var(--cc-t3, #888); }
+.act { height: 32px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; }
 .act.primary { background: var(--cc-ac, #c96442); color: var(--cc-on-ac, #fff); border-color: transparent; }
 .act:hover { filter: brightness(1.05); }
 .act[disabled] { opacity: .6; cursor: default; }
@@ -218,17 +430,20 @@ button { font: inherit; color: inherit; }
 .toast.err { background: var(--cc-er, #c33); color: #fff; }
 .confirm { padding: 10px 14px; border-top: 1px solid var(--cc-bd, #e5e5e5); display: grid; gap: 8px; }
 .confirm .actions { display: flex; gap: 8px; justify-content: flex-end; }
-.confirm .act { flex: 0 0 auto; padding: 0 12px; }
+.confirm .act { padding: 0 12px; }
 .confirm .danger { background: var(--cc-er, #c33); color: #fff; border-color: transparent; }
 @media (prefers-reduced-motion: no-preference) { .panel { animation: rise .14s ease-out; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 `
   const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3Z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15.5" cy="7.5" r="1"/></svg>'
+  const DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.1" fill="currentColor"/><circle cx="15" cy="15" r="1.1" fill="currentColor"/><circle cx="15" cy="9" r="1.1" fill="currentColor"/><circle cx="9" cy="15" r="1.1" fill="currentColor"/></svg>'
+  const CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>'
 
   function el(tag, attrs = {}, children = []) {
     const e = document.createElement(tag)
     for (const [k, v] of Object.entries(attrs)) {
       if (k === 'text') e.textContent = v
+      else if (k === 'html') e.innerHTML = v
       else if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
       else if (v !== false && v !== null && v !== undefined) e.setAttribute(k, v === true ? '' : String(v))
     }
@@ -251,30 +466,29 @@ button { font: inherit; color: inherit; }
     root.append(style, wrap)
     document.body.appendChild(host)
     ui = { root, wrap, btn, panel: null, toast: null, confirm: null, file: null }
+    wrap.dataset.ground = groundOf()
     placeButton()
   }
 
-  /** In the sidebar's bottom bar, left of the version number; bottom-left of the window when the sidebar is closed. */
   /** Where the new-session title and subtitle are, for the soft backing the stylesheet draws behind them. */
   function placeHero() {
     const h = html()
-    const sel = state.hero
-    const els = sel ? [...document.querySelectorAll(sel)] : []
-    const boxes = els.map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
-    if (!boxes.length) {
+    const r = heroRect()
+    if (!r) {
       for (const k of ['x', 'y', 'w', 'h']) h.style.removeProperty(`--skin-hero-${k}`)
       return
     }
-    const left = Math.min(...boxes.map(r => r.left)), right = Math.max(...boxes.map(r => r.right))
-    const top = Math.min(...boxes.map(r => r.top)), bottom = Math.max(...boxes.map(r => r.bottom))
-    h.style.setProperty('--skin-hero-x', `${Math.round((left + right) / 2)}px`)
-    h.style.setProperty('--skin-hero-y', `${Math.round((top + bottom) / 2)}px`)
-    h.style.setProperty('--skin-hero-w', `${Math.round((right - left) / 2 + 150)}px`)
-    h.style.setProperty('--skin-hero-h', `${Math.round((bottom - top) / 2 + 90)}px`)
+    h.style.setProperty('--skin-hero-x', `${Math.round((r.left + r.right) / 2)}px`)
+    h.style.setProperty('--skin-hero-y', `${Math.round((r.top + r.bottom) / 2)}px`)
+    h.style.setProperty('--skin-hero-w', `${Math.round((r.right - r.left) / 2 + 150)}px`)
+    h.style.setProperty('--skin-hero-h', `${Math.round((r.bottom - r.top) / 2 + 90)}px`)
   }
 
+  /** In the sidebar's bottom bar, left of the version number; bottom-left of the window when the sidebar is closed. */
   function placeButton() {
     placeHero()
+    placeStickers()
+    fxActivity()
     if (!ui) return
     const b = ui.btn
     const version = document.querySelector('[data-testid="sidebar-app-version"]')
@@ -298,15 +512,17 @@ button { font: inherit; color: inherit; }
   function placePanel() {
     const b = ui.btn.getBoundingClientRect()
     const p = ui.panel
-    const left = Math.min(Math.max(8, b.left - 10), window.innerWidth - 348)
+    const left = Math.min(Math.max(8, b.left - 10), window.innerWidth - 364)
     p.style.left = `${Math.round(left)}px`
     p.style.bottom = `${Math.round(window.innerHeight - b.top + 8)}px`
   }
 
   function togglePanel(open = !state.panelOpen) {
+    if (!ui) return
     state.panelOpen = open
     ui.btn.setAttribute('aria-expanded', String(open))
     if (!open) {
+      endHover()
       ui.panel?.remove()
       ui.panel = null
       ui.confirm = null
@@ -329,16 +545,109 @@ button { font: inherit; color: inherit; }
     return box
   }
 
+  /* hover to preview: the theme shows on the page; leaving the list or closing the panel puts the chosen one back */
+  let hoverTimer = null
+  let hovered = null
+  function hoverTheme(id) {
+    clearTimeout(hoverTimer)
+    hoverTimer = setTimeout(() => {
+      const chosen = state.library ? state.library.current : null
+      if (id === hovered) return
+      hovered = id
+      if (id === chosen) { send({ t: 'preview', id: null }); return }
+      send({ t: 'preview', id })
+    }, 260)
+  }
+  function endHover() {
+    clearTimeout(hoverTimer)
+    if (hovered !== null || state.previewing) { hovered = null; send({ t: 'preview', id: null }) }
+  }
+
+  let tweakTimer = null
+  function sendTweak(id, tweak, now = false) {
+    clearTimeout(tweakTimer)
+    const go = () => send({ t: 'tweak', id, tweak })
+    if (now) go(); else tweakTimer = setTimeout(go, 140)
+  }
+
+  function rangeField(label, value, min, max, step, onInput, ends) {
+    const out = el('span', { text: '' })
+    const input = el('input', { type: 'range', min, max, step, value })
+    const update = () => { out.textContent = onInput.format ? onInput.format(Number(input.value)) : '' }
+    input.addEventListener('input', () => { update(); onInput(Number(input.value), false) })
+    input.addEventListener('change', () => onInput(Number(input.value), true))
+    update()
+    return el('label', { class: 'field' }, [
+      el('span', { class: 'lab' }, [el('span', { text: label }), out]),
+      input,
+      ends ? el('span', { class: 'ends' }, [el('span', { text: ends[0] }), el('span', { text: ends[1] })]) : null,
+    ])
+  }
+
+  function tweaksSection(t, tw) {
+    const box = el('div', { class: 'box' }, [el('p', { class: 'hint', text: w('tweaksFor', { name: themeName(t) }) })])
+    const cur = { ...tw }
+    const commit = (patch, now) => { Object.assign(cur, patch); sendTweak(t.id, cur, now) }
+    if (t.hasPicture) {
+      box.append(rangeField(w('surface'), cur.surface, -0.2, 0.2, 0.02, Object.assign((v, done) => commit({ surface: v }, done), { format: v => (v > 0 ? '+' : '') + Math.round(v * 100) }), [w('surfaceLess'), w('surfaceMore')]))
+      const g = cur.glass ?? (typeof t.glass === 'number' ? t.glass : 16)
+      box.append(rangeField(w('glass'), g, 0, 32, 1, Object.assign((v, done) => commit({ glass: v }, done), { format: v => `${v}px` })))
+    }
+    if (t.particles) {
+      box.append(rangeField(w('effects'), cur.effects, 0, 1, 0.05, Object.assign((v, done) => commit({ effects: v }, done), { format: v => (v <= 0 ? w('effectsOff') : `${Math.round(v * 100)}%`) })))
+    }
+    if (t.motion) {
+      const c = el('input', { type: 'checkbox', checked: cur.motion, onchange: () => commit({ motion: c.checked }, true) })
+      box.append(el('label', { class: 'check' }, [c, el('span', { text: w('motion') })]))
+    }
+    if (t.stickers) {
+      const c = el('input', { type: 'checkbox', checked: cur.stickers, onchange: () => commit({ stickers: c.checked }, true) })
+      box.append(el('label', { class: 'check' }, [c, el('span', { text: w('showStickers') })]))
+    }
+    box.append(el('button', { class: 'chip', type: 'button', text: w('reset'), onclick: () => { sendTweak(t.id, {}, true) } }))
+    const d = el('details', { open: state.open.tweaks, ontoggle: () => { state.open.tweaks = d.open } }, [
+      el('summary', { class: 'sum' }, [el('span', { text: w('tweaks') }), el('span', { class: 'sub', text: themeName(t) })]),
+      box,
+    ])
+    return d
+  }
+
+  function scheduleSection(lib) {
+    const sch = { ...(lib.schedule || { on: false, day: null, night: null, dayAt: '07:00', nightAt: '19:00' }) }
+    const save = () => send({ t: 'schedule', schedule: sch })
+    const options = sel => [el('option', { value: '', text: w('original'), selected: !sel }), ...(lib.themes || []).map(t => el('option', { value: t.id, text: themeName(t), selected: t.id === sel }))]
+    const on = el('input', { type: 'checkbox', checked: sch.on, onchange: () => { sch.on = on.checked; save() } })
+    const pair = (key, atKey, label) => {
+      const s = el('select', { 'aria-label': label, onchange: () => { sch[key] = s.value || null; save() } }, options(sch[key]))
+      const time = el('input', { type: 'time', value: sch[atKey], 'aria-label': `${label} ${w('from')}`, onchange: () => { if (/^\d\d:\d\d$/.test(time.value)) { sch[atKey] = time.value; save() } } })
+      return el('div', { class: 'pair' }, [el('span', { text: label }), s, el('span', { text: w('from') }), time])
+    }
+    const d = el('details', { open: state.open.schedule, ontoggle: () => { state.open.schedule = d.open } }, [
+      el('summary', { class: 'sum' }, [el('span', { text: w('schedule') }), sch.on ? el('span', { class: 'sub', text: '●' }) : null]),
+      el('div', { class: 'box' }, [el('label', { class: 'check' }, [on, el('span', { text: w('scheduleOn') })]), pair('day', 'dayAt', w('day')), pair('night', 'nightAt', w('night'))]),
+    ])
+    return d
+  }
+
+  // While a slider is held, the panel is not rebuilt under the pointer; it catches up when let go.
+  let holding = false
+  let behind = false
   function drawPanel() {
     if (!ui || !state.panelOpen) return
+    if (holding) { behind = true; return }
     const lib = state.library
+    const keep = ui.panel?.querySelector('.list')?.scrollTop ?? 0
     const panel = el('div', { class: 'panel', role: 'dialog', 'aria-label': w('title') })
-    const head = el('div', { class: 'head' }, [el('span', { text: w('title') }), el('button', { class: 'x', type: 'button', 'aria-label': w('close'), text: '✕', onclick: () => togglePanel(false) })])
+    const head = el('div', { class: 'head' }, [
+      el('span', { class: 't', text: w('title') }),
+      el('button', { class: 'x', type: 'button', title: w('random'), 'aria-label': w('random'), html: DICE, onclick: () => send({ t: 'random' }) }),
+      el('button', { class: 'x', type: 'button', 'aria-label': w('close'), html: CROSS, onclick: () => togglePanel(false) }),
+    ])
     panel.append(head)
     if (lib && !lib.verified && lib.version) panel.append(el('div', { class: 'note', text: w('unverified', { version: lib.version }) }))
-    const list = el('div', { class: 'list', role: 'radiogroup', 'aria-label': w('title') })
-    const current = state.id
-    const original = el('button', { class: 'row', type: 'button', role: 'radio', 'aria-checked': String(!current), onclick: () => choose(null) }, [
+    const list = el('div', { class: 'list', role: 'radiogroup', 'aria-label': w('title'), onmouseleave: () => endHover() })
+    const current = lib ? lib.current : state.id
+    const original = el('button', { class: 'row', type: 'button', role: 'radio', 'aria-checked': String(!current), onclick: () => choose(null), onmouseenter: () => endHover() }, [
       (() => { const b = el('span', { class: 'thumb', 'aria-hidden': 'true' }); b.style.background = 'linear-gradient(135deg, #ffffff 0 50%, #1f1f1f 50% 100%)'; return b })(),
       el('span', {}, [el('div', { class: 'name', text: w('original') }), el('div', { class: 'meta', text: w('originalNote') })]),
       el('span'),
@@ -349,25 +658,47 @@ button { font: inherit; color: inherit; }
       const del = t.source === 'imported'
         ? el('button', { class: 'del', type: 'button', text: w('remove'), onclick: e => { e.stopPropagation(); askRemove(t) } })
         : el('span')
-      list.append(el('button', { class: 'row', type: 'button', role: 'radio', 'aria-checked': String(current === t.id), title: themeName(t), onclick: () => choose(t.id) }, [
+      const badges = [t.hasEffects ? w('fx') : null, t.stickers ? w('stickers') : null, t.pet ? w('pet') : null].filter(Boolean)
+      const name = el('div', { class: 'name' }, [el('span', { text: themeName(t) }), badges.length ? el('span', { class: 'badges' }, badges.map(b => el('span', { class: 'badge', text: b }))) : null])
+      list.append(el('button', {
+        class: 'row', type: 'button', role: 'radio', 'aria-checked': String(current === t.id), title: themeName(t),
+        onclick: () => choose(t.id), onmouseenter: () => hoverTheme(t.id), onfocus: () => hoverTheme(t.id),
+      }, [
         thumbFor(t),
-        el('span', { style: 'min-width:0' }, [el('div', { class: 'name', text: themeName(t) }), el('div', { class: 'meta', text: meta })]),
+        el('span', { style: 'min-width:0' }, [name, el('div', { class: 'meta', text: meta })]),
         del,
       ]))
     }
     panel.append(list)
+    const chosen = (lib?.themes || []).find(t => t.id === current)
+    if (chosen && lib.tweaks && (chosen.hasPicture || chosen.particles || chosen.motion || chosen.stickers)) panel.append(tweaksSection(chosen, lib.tweaks))
+    if (lib && (lib.themes || []).length) panel.append(scheduleSection(lib))
+    if (chosen && chosen.pet) {
+      panel.append(el('div', { class: 'petrow' }, [
+        el('span', { text: chosen.petInstalled ? w('petIn') : w('petHas', { name: chosen.pet }) }),
+        chosen.petInstalled ? null : el('button', { class: 'chip primary', type: 'button', text: w('petPut'), onclick: () => send({ t: 'pet', id: chosen.id }) }),
+      ]))
+    }
     if (ui.confirm) panel.append(ui.confirm)
-    const file = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => importFile(file) })
+    const file = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { importFile(file.files && file.files[0]); file.value = '' } })
     const imp = el('button', { class: 'act primary', type: 'button', text: state.busy ? w('importing') : w('import'), disabled: state.busy, onclick: () => file.click() })
     const folder = el('button', { class: 'act', type: 'button', text: w('folder'), onclick: () => send({ t: 'open', what: 'folder' }) })
-    panel.append(el('div', { class: 'foot' }, [imp, folder, file]))
+    panel.append(el('div', { class: 'foot' }, [imp, folder, file]), el('div', { class: 'keys', text: w('shortcut') }))
+    // A pack dragged onto the panel is imported.
+    panel.addEventListener('dragover', e => { if ([...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) { e.preventDefault(); e.stopPropagation(); panel.classList.add('drop') } })
+    panel.addEventListener('dragleave', () => panel.classList.remove('drop'))
+    panel.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); panel.classList.remove('drop'); importFile(e.dataTransfer?.files?.[0]) })
+    panel.addEventListener('pointerdown', e => { if (e.target instanceof HTMLInputElement && e.target.type === 'range') holding = true })
     if (ui.panel) ui.panel.replaceWith(panel)
     else ui.wrap.append(panel)
     ui.panel = panel
+    list.scrollTop = keep
     placePanel()
   }
 
   function choose(id) {
+    clearTimeout(hoverTimer)
+    hovered = null
     send({ t: 'use', id })
   }
 
@@ -391,9 +722,7 @@ button { font: inherit; color: inherit; }
     setTimeout(() => { if (ui.toast === t) { t.remove(); ui.toast = null } }, error ? 7000 : 3500)
   }
 
-  function importFile(input) {
-    const f = input.files && input.files[0]
-    input.value = ''
+  function importFile(f) {
     if (!f) return
     if (!/\.zip$/i.test(f.name)) { toast(w('notZip'), true); return }
     if (f.size > 32 * 1024 * 1024) { toast(w('tooBig'), true); return }
@@ -418,7 +747,10 @@ button { font: inherit; color: inherit; }
       case 'theme': applyTheme(msg); break
       case 'picture': receivePicture(msg); break
       case 'library':
-        state.library = { themes: msg.themes || [], current: msg.current ?? null, version: msg.version || null, verified: Boolean(msg.verified) }
+        state.library = {
+          themes: msg.themes || [], current: msg.current ?? null, version: msg.version || null, verified: Boolean(msg.verified),
+          tweaks: msg.tweaks || null, schedule: msg.schedule || null,
+        }
         drawPanel()
         break
       case 'result':
@@ -427,6 +759,7 @@ button { font: inherit; color: inherit; }
           if (msg.ok) toast(w(msg.replaced ? 'replaced' : 'imported', { name: msg.name }))
           else toast(w('errors.' + msg.code), true)
         } else if (msg.op === 'remove' && msg.ok) toast(w('removed', { name: msg.name }))
+        else if (msg.op === 'pet') toast(msg.ok ? w('petDone', { name: msg.name }) : w('errors.' + msg.code), !msg.ok)
         drawPanel()
         break
     }
@@ -436,7 +769,10 @@ button { font: inherit; color: inherit; }
 
   /* ── Start ─────────────────────────────────────────────────────── */
 
-  if (INITIAL && INITIAL.id) { state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null; state.hero = INITIAL.hero || null }
+  if (INITIAL && INITIAL.id) {
+    state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null; state.hero = INITIAL.hero || null
+    state.effects = INITIAL.effects || null; state.stickers = INITIAL.stickers || []; state.pet = INITIAL.pet || null; state.parts = INITIAL.parts || null
+  }
 
   function isPet() {
     return html()?.dataset.windowKind === 'pet' || /[#?&/]pet\b/.test(location.href)
@@ -457,18 +793,27 @@ button { font: inherit; color: inherit; }
     const boot = () => {
       if (state.off) return
       ensureUi()
+      render()
       send({ t: 'hello', lang: lang() })
       let queued = false
       const reflow = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placeButton() }) }
-      window.addEventListener('resize', reflow)
+      window.addEventListener('resize', () => { fx?.ambient.resize(); reflow() })
       new MutationObserver(reflow).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'class', 'style'] })
+      for (const ev of ['focus', 'blur']) window.addEventListener(ev, () => fxActivity())
+      document.addEventListener('visibilitychange', () => fxActivity())
       // On window, in the capture phase, so cc-haha's own handlers cannot swallow the key first.
       window.addEventListener('keydown', e => {
         if (e.key === 'Escape' && state.panelOpen) { togglePanel(false); e.stopPropagation() }
+        else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing && (e.code === 'KeyT' || e.key === 'T' || e.key === 't')) {
+          e.preventDefault(); e.stopPropagation(); togglePanel()
+        }
       }, true)
       window.addEventListener('pointerdown', e => {
         if (state.panelOpen && host && !e.composedPath().includes(host)) togglePanel(false)
       }, true)
+      const letGo = () => { if (!holding) return; holding = false; if (behind) { behind = false; setTimeout(drawPanel, 180) } }
+      window.addEventListener('pointerup', letGo, true)
+      window.addEventListener('pointercancel', letGo, true)
     }
     if (document.body) boot()
     else document.addEventListener('DOMContentLoaded', boot, { once: true })

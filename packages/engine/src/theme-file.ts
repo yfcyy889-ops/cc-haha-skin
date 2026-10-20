@@ -1,8 +1,13 @@
 import { clamp, hex, parseHex } from './color.ts'
 import { CUSTOM_THEME_FORMAT, CUSTOM_THEME_MIN_SURFACE_ALPHA, isCustomThemeId, parseCustomThemeJson, parseCustomThemeVersion, sanitizeCustomThemeText, type CustomThemeBackgroundMime } from './contract.ts'
 import { generate, TOKEN_ORDER, type ThemeInputs, type ThemeTokens, type TokenOverrides, type Variant } from './generate.ts'
+import {
+  PET_PICTURE_LIMITS, STICKER_PICTURE_LIMITS, decorPictureProblem, effectsJson, parseEffects, parsePet, parseStickers, stickerFileName, stickersJson,
+  type SkinEffects, type Sticker,
+} from './decor.ts'
 import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
 import { SKIN_MAX_SCRIM, heroScrim } from './skin.ts'
+import { BUBBLE_STYLES, parseSkinStyle, syntaxColors, terminalColors, type BubbleStyle } from './style.ts'
 
 /**
  * A theme as the studio edits it — the few numbers it is generated from, the
@@ -62,6 +67,24 @@ export type BackgroundLayout = {
 
 export type RegionLift = { side?: number; scrim?: number }
 
+/** The finer look a design asks for (style.ts); code and terminal colours are generated from the palette. */
+export type DesignStyle = {
+  bubble: BubbleStyle
+  glow: number
+  accentActive: boolean
+  details: boolean
+  /** Code colours that follow the theme (otherwise cc-haha's own). */
+  syntax: boolean
+  /** Terminal colours that follow the theme (otherwise cc-haha's own). */
+  terminal: boolean
+}
+
+/** A sticker as a design places it; the picture travels separately, its file name follows from its place in the list. */
+export type DesignSticker = Omit<Sticker, 'file'> & { ext: 'png' | 'webp' }
+
+/** The pet a design comes with; the picture travels separately. */
+export type DesignPet = { name: string; description: string | null; ext: 'png' | 'webp' }
+
 export type ThemeDesign = {
   mode: Variant
   nh: number
@@ -77,6 +100,11 @@ export type ThemeDesign = {
   license: LicenseId
   version: string
   remixOf: RemixRef | null
+  /** Absent in packs made before these existed: cc-haha's own look. */
+  style?: DesignStyle
+  effects?: SkinEffects
+  stickers?: DesignSticker[]
+  pet?: DesignPet | null
 }
 
 export type SurfaceAlphas = { col: number; amb: number; side: number; home: number; comp: number; scrim: number }
@@ -163,13 +191,33 @@ export function buildThemeJson(design: ThemeDesign, backgroundFile: string | nul
           ...(bg.workBlur !== undefined ? { workBlur: bg.workBlur } : {}),
         }
       : null,
+    ...extrasJson(design, tokens),
   }
+}
+
+/** The sections added after the first version of the format, each only when it says something. */
+function extrasJson(design: ThemeDesign, tokens: Record<Variant, ThemeTokens>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  const st = design.style
+  if (st) {
+    out.style = { bubble: st.bubble, glow: Math.round(clamp(st.glow, 0, 1) * 1000) / 1000, accentActive: st.accentActive, details: st.details }
+    if (st.syntax) out.syntax = { light: syntaxColors(tokens.light, 'light'), dark: syntaxColors(tokens.dark, 'dark') }
+    if (st.terminal) out.terminal = { light: terminalColors(tokens.light, 'light'), dark: terminalColors(tokens.dark, 'dark') }
+  }
+  const fx = effectsJson(design.effects)
+  if (fx) out.effects = fx
+  if (design.stickers?.length) out.stickers = stickersJson(design.stickers.map((s, i) => ({ ...s, file: stickerFileName(i, s.ext) })))
+  if (design.pet) out.pet = { file: `pet.${design.pet.ext}`, name: design.pet.name, description: design.pet.description }
+  return out
 }
 
 export type Picture = { data: Uint8Array; ext: 'webp' | 'png' | 'jpg' }
 
 export type PackOptions = {
   createdAt: string
+  /** The pictures of the design's stickers, in its order, and of its pet. */
+  stickers?: Array<{ data: Uint8Array }>
+  pet?: { data: Uint8Array } | null
   createdWith?: string
   /** Defaults to `hs-` and the first 12 hex digits of theme.json's SHA-256. */
   id?: string
@@ -194,6 +242,15 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
   const theme = enc.encode(JSON.stringify(buildThemeJson(design, bgName), null, 2))
   const content: PackFile[] = [{ path: 'theme.json', data: theme }]
   if (bgName && picture) content.push({ path: bgName, data: picture.data })
+  ;(design.stickers ?? []).forEach((s, i) => {
+    const data = options.stickers?.[i]?.data
+    if (!data) throw new ThemeFileError('bad-picture', '挂件 {file} 没有图片。', { file: stickerFileName(i, s.ext) })
+    content.push({ path: stickerFileName(i, s.ext), data })
+  })
+  if (design.pet) {
+    if (!options.pet?.data) throw new ThemeFileError('bad-picture', '桌宠没有图片。')
+    content.push({ path: `pet.${design.pet.ext}`, data: options.pet.data })
+  }
   const id = options.id && isCustomThemeId(options.id) ? options.id : 'hs-' + (await sha256Hex(theme)).slice(0, 12)
   const en = options.lang === 'en'
   const name = sanitizeCustomThemeText(design.name, 60) ?? (en ? 'Untitled theme' : '未命名主题')
@@ -220,7 +277,9 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
     `"${name}" — a cc-haha-skin theme pack (format v1)`, '',
     'theme.json      cc-haha colour variables for light and dark, and the background settings',
     'manifest.json   name, author, licence and the SHA-256 of every file',
-    bgName ? `${bgName.padEnd(16)}background picture (camera data removed)` : '(this theme has no background picture)', '',
+    bgName ? `${bgName.padEnd(16)}background picture (camera data removed)` : '(this theme has no background picture)',
+    ...(design.stickers?.length ? [`sticker-*.png    ${design.stickers.length} sticker(s)`] : []),
+    ...(design.pet ? [`pet.${design.pet.ext.padEnd(12)}a desktop pet for cc-haha ("${design.pet.name}")`] : []), '',
     `Licence: ${licenseLabel}`, '',
     'To use it: open cc-haha with the cc-haha-skin manager, then Themes → Import a theme pack….',
     'To keep editing, open it in the cc-haha-skin theme studio: Export → Open a theme pack.',
@@ -228,7 +287,9 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
     `「${name}」—— cc-haha-skin 主题包（格式 v1）`, '',
     'theme.json      浅色、深色两版 cc-haha 颜色变量，以及背景设置',
     'manifest.json   名称、作者、许可和每个文件的 SHA-256',
-    bgName ? `${bgName.padEnd(16)}背景图（已去除拍摄信息）` : '（这个主题没有背景图）', '',
+    bgName ? `${bgName.padEnd(16)}背景图（已去除拍摄信息）` : '（这个主题没有背景图）',
+    ...(design.stickers?.length ? [`sticker-*.png    ${design.stickers.length} 个挂件`] : []),
+    ...(design.pet ? [`pet.${design.pet.ext.padEnd(12)}cc-haha 桌宠「${design.pet.name}」`] : []), '',
     `许可：${LICENSES[design.license].label}`, '',
     '使用：用 cc-haha-skin 换肤器打开 cc-haha，在「主题」面板里选「导入主题包…」。',
     '在 cc-haha-skin 主题工坊里选「导出 → 打开主题包」可以继续修改。',
@@ -239,7 +300,7 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
 /* ── Reading a pack back ───────────────────────────────────────────── */
 
 export class ThemeFileError extends Error {
-  readonly code: 'no-theme-json' | 'bad-json' | 'not-a-theme'
+  readonly code: 'no-theme-json' | 'bad-json' | 'not-a-theme' | 'bad-picture'
   /** The message with {placeholders} left in, and their values, for pages that show it in another language. */
   readonly template: string
   readonly params: Record<string, string>
@@ -267,8 +328,24 @@ export type ReadPack = {
   /** `null` when the pack has no manifest.json (a bare theme.json). */
   info: PackInfo | null
   picture: { file: string; data: Uint8Array; mimeType: CustomThemeBackgroundMime } | null
+  /** The stickers' pictures, in the design's order. */
+  stickers: Array<{ file: string; data: Uint8Array; mimeType: 'image/png' | 'image/webp' }>
+  pet: { file: string; data: Uint8Array; mimeType: 'image/png' | 'image/webp' } | null
   remixAllowed: boolean
 }
+
+function decorPicture(files: Map<string, Uint8Array>, file: string, limits: typeof STICKER_PICTURE_LIMITS | typeof PET_PICTURE_LIMITS) {
+  const data = files.get(file)
+  if (!data) throw new ThemeFileError('bad-picture', '主题包里缺少 {file}。', { file })
+  const problem = decorPictureProblem(data, file, limits)
+  if (problem === 'type') throw new ThemeFileError('bad-picture', '{file} 的内容和扩展名对不上，挂件和桌宠只能是 PNG 或 WebP。', { file })
+  if (problem === 'bytes') throw new ThemeFileError('bad-picture', '{file} 太大了。', { file })
+  if (problem === 'size') throw new ThemeFileError('bad-picture', '{file} 的尺寸不合适。', { file })
+  if (problem === 'animated') throw new ThemeFileError('bad-picture', '{file} 是动图，挂件和桌宠暂时只支持静态图。', { file })
+  if (problem === 'metadata') throw new ThemeFileError('bad-picture', '{file} 带有拍摄信息，请在工坊里重新导出。', { file })
+  return { file, data, mimeType: (file.endsWith('.png') ? 'image/png' : 'image/webp') as 'image/png' | 'image/webp' }
+}
+
 
 const num = (x: unknown, lo: number, hi: number, fallback: number) => (typeof x === 'number' && Number.isFinite(x) ? clamp(x, lo, hi) : fallback)
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -355,6 +432,21 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
     picture = { file: parsed.background.file, data: files.get(parsed.background.file)!, mimeType: parsed.background.mimeType }
   }
 
+  // Sections added after the first version of the format.
+  const extras: Pick<ThemeDesign, 'style' | 'effects' | 'stickers' | 'pet'> = {}
+  if (isRecord(t.style) || isRecord(t.syntax) || isRecord(t.terminal)) {
+    const st = parseSkinStyle(t)
+    extras.style = { bubble: st.bubble, glow: st.glow, accentActive: st.accentActive, details: st.details, syntax: Boolean(st.syntax), terminal: Boolean(st.terminal) }
+  }
+  const fx = parseEffects(t)
+  if (fx.particles || fx.motion) extras.effects = fx
+  const stickerList = parseStickers(t)
+  const stickers = stickerList.map(s => decorPicture(files, s.file, STICKER_PICTURE_LIMITS))
+  if (stickerList.length) extras.stickers = stickerList.map(({ file, ...rest }) => ({ ...rest, ext: file.endsWith('.png') ? 'png' : 'webp' }))
+  const petInfo = parsePet(t)
+  const pet = petInfo ? decorPicture(files, petInfo.file, PET_PICTURE_LIMITS) : null
+  if (petInfo) extras.pet = { name: petInfo.name, description: petInfo.description, ext: petInfo.file.endsWith('.png') ? 'png' : 'webp' }
+
   const design: ThemeDesign = {
     mode: t.defaultVariant === 'dark' ? 'dark' : 'light',
     nh: num(inputs.neutralHue, 0, 360, 80),
@@ -370,6 +462,7 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
     license: rawLicense === null || rawLicense === undefined ? 'remix' : licenseId(rawLicense) ?? 'reserved',
     version: info?.version ?? '1.0.0',
     remixOf: info?.remixOf ?? null,
+    ...extras,
   }
 
   // What the numbers give now, against what the file says: keep the file's colours.
@@ -381,5 +474,8 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
     }
   }
 
-  return { design, info, picture, remixAllowed: allowsRemix(rawLicense) }
+  return { design, info, picture, stickers, pet, remixAllowed: allowsRemix(rawLicense) }
 }
+
+/** Every bubble style, for pages that offer them. */
+export const DESIGN_BUBBLES = BUBBLE_STYLES
