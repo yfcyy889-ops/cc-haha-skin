@@ -318,6 +318,42 @@ for (const backend of BACKENDS) {
       assert.equal((await off.call('POST', '/api/auth/dev', { json: { login: 'x' } })).status, 404)
     })
 
+    it('keeps a theme\'s stickers and pet with the version, private until it is approved', async () => {
+      const { client, blobs } = setup(backend)
+      const lee = client(), admin = client(), anon = client()
+      await lee.login('lee'); await admin.login('admin')
+      const ink = (f: string) => new Uint8Array(readFileSync(new URL(`../../../themes/ink/${f}`, import.meta.url)))
+      const d = withPicture({
+        name: '纸鹤',
+        style: { bubble: 'outline', glow: 0.4, accentActive: true, details: true, syntax: true, terminal: true },
+        effects: { particles: { kind: 'petals', density: 0.3, speed: 0.3, size: 0.5, opacity: 0.8, color: '#C8463B', where: 'home' }, motion: { drift: 0.3, parallax: 0.2 } },
+        stickers: [{ anchor: 'composer', layer: 'front', size: 96, x: 0, y: 6, opacity: 1, where: 'home', flip: false, ext: 'png' }],
+        pet: { name: '红纸鹤', description: null, ext: 'png' },
+      })
+      const files = await buildThemePack(d, harborPicture, { createdAt: '2026-10-14T00:00:00.000Z', stickers: [{ data: ink('sticker-1.png') }], pet: { data: ink('pet.png') } })
+      const sub = await lee.json('POST', '/api/submissions', { form: form(new Blob([writeZip(files)], { type: 'application/zip' })) })
+      assert.equal(sub.status, 201, JSON.stringify(sub.body))
+      assert.ok(sub.body.checks.some((c: any) => c.id === 'syntax' && c.ok), 'code colours are checked')
+      assert.ok(sub.body.checks.some((c: any) => c.id === 'decor'))
+      const item = (await admin.json('GET', '/api/admin/queue')).body.queue[0]
+      const sticker = item.entry.stickers[0]
+      assert.equal(sticker.anchor, 'composer'); assert.match(sticker.url, /^api\/media\/[0-9a-f]{64}\.png$/)
+      assert.equal(item.entry.pet.name, '红纸鹤')
+      assert.equal(item.entry.effects.particles.kind, 'petals')
+      assert.equal(item.entry.style.bubble, 'outline')
+      assert.equal((await admin.call('GET', '/' + sticker.url)).status, 200, 'reviewers see the sticker')
+      assert.equal((await anon.call('GET', '/' + sticker.url)).status, 404, 'nobody else does yet')
+      await admin.json('POST', `/api/admin/versions/${item.versionId}/decision`, { json: { decision: 'approve' } })
+      const e = (await anon.json('GET', `/api/themes/${sub.body.themeId}`)).body.theme
+      const pic = await anon.call('GET', '/' + e.pet.url)
+      assert.equal(pic.status, 200); assert.equal(pic.headers.get('content-type'), 'image/png')
+      assert.deepEqual(new Uint8Array(await pic.arrayBuffer()), ink('pet.png'))
+      // and they go with the account
+      await lee.json('DELETE', '/api/me', { json: { confirm: 'dev-lee' } })
+      assert.equal(await blobs.get(`media/${sticker.url.split('/').pop()}`), null, 'the sticker is gone with the account')
+      assert.equal(await blobs.get(`media/${e.pet.url.split('/').pop()}`), null, 'so is the pet')
+    })
+
     it('deletes an account with everything it published', async () => {
       const { client, blobs } = setup(backend)
       const jo = client(), admin = client(), kim = client()

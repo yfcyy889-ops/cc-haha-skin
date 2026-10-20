@@ -1,6 +1,6 @@
 import {
-  LICENSES, PackError, ThemeFileError, check, designTokens, encodeShareCode, licenseId, layoutAlphas, readThemePack, readZip, surfaceAlphas,
-  type ReadPack, type ThemeTokens, type Variant,
+  LICENSES, PackError, ThemeFileError, check, checkSyntax, designTokens, encodeShareCode, licenseId, layoutAlphas, readThemePack, readZip, scanPicture, sha256Hex, surfaceAlphas, syntaxColors,
+  type DesignStyle, type DesignSticker, type ReadPack, type SkinEffects, type SyntaxColors, type ThemeTokens, type Variant,
 } from '../../../packages/engine/src/index.ts'
 
 /**
@@ -45,7 +45,17 @@ export type Summary = {
   code: string
   readability: Record<Variant, { pass: number; total: number }>
   picture: { ext: string; w: number; h: number } | null
+  /** Added with effects and stickers; absent in summaries written before. */
+  style?: DesignStyle | null
+  syntax?: Record<Variant, SyntaxColors> | null
+  effects?: SkinEffects | null
+  /** Each sticker as the design places it, with where its picture is kept (`media/<sha256>.<ext>`). */
+  stickers?: Array<DesignSticker & { key: string; w: number; h: number }>
+  pet?: { name: string; description: string | null; key: string; w: number; h: number } | null
 }
+
+/** A sticker or pet picture to keep next to the background picture. */
+export type MediaFile = { key: string; data: Uint8Array; mimeType: string }
 
 export type Inspection = {
   ok: boolean
@@ -53,9 +63,13 @@ export type Inspection = {
   pack: ReadPack | null
   picture: PictureInfo | null
   summary: Summary | null
+  media: MediaFile[]
 }
 
-const ALLOWED_FILES = new Set(['manifest.json', 'theme.json', 'background.webp', 'background.png', 'background.jpg', 'background.jpeg', 'LICENSE.txt', 'README.txt'])
+const ALLOWED_FILES = new Set([
+  'manifest.json', 'theme.json', 'background.webp', 'background.png', 'background.jpg', 'background.jpeg', 'LICENSE.txt', 'README.txt',
+  ...[1, 2, 3, 4].flatMap(n => [`sticker-${n}.png`, `sticker-${n}.webp`]), 'pet.png', 'pet.webp',
+])
 const PACK_MESSAGES: Record<string, string> = {
   'not-a-zip': '这不是有效的 .zip 文件。',
   'too-large': '主题包超过 32 MB。',
@@ -63,65 +77,9 @@ const PACK_MESSAGES: Record<string, string> = {
   'checksum-mismatch': '主题包里的文件和 manifest.json 记录的不一致，可能被改动过。',
 }
 
-/* ── pictures ──────────────────────────────────────────────────────── */
+/* ── pictures: the engine reads them (packages/engine/src/image.ts) ── */
 
-const ascii = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n))
-const u16be = (b: Uint8Array, at: number) => (b[at] << 8) | b[at + 1]
-const u32be = (b: Uint8Array, at: number) => ((b[at] << 24) >>> 0) + (b[at + 1] << 16) + (b[at + 2] << 8) + b[at + 3]
-const u32le = (b: Uint8Array, at: number) => (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0
-
-type Scanned = { kind: 'webp' | 'png' | 'jpg' | null; w: number; h: number; metadata: string[]; animated: boolean }
-
-/** Read size and metadata blocks from a picture's own structure, without decoding it. */
-export function scanPicture(b: Uint8Array): Scanned {
-  const out: Scanned = { kind: null, w: 0, h: 0, metadata: [], animated: false }
-  if (b.length > 30 && ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 4) === 'WEBP') {
-    out.kind = 'webp'
-    for (let at = 12; at + 8 <= b.length;) {
-      const tag = ascii(b, at, 4), size = u32le(b, at + 4), body = at + 8
-      if (tag === 'VP8X') {
-        out.animated = (b[body] & 0x02) !== 0
-        out.w = 1 + (b[body + 4] | (b[body + 5] << 8) | (b[body + 6] << 16))
-        out.h = 1 + (b[body + 7] | (b[body + 8] << 8) | (b[body + 9] << 16))
-      } else if (tag === 'VP8L' && !out.w) {
-        const bits = u32le(b, body + 1)
-        out.w = 1 + (bits & 0x3fff); out.h = 1 + ((bits >>> 14) & 0x3fff)
-      } else if (tag === 'VP8 ' && !out.w) {
-        out.w = (b[body + 6] | (b[body + 7] << 8)) & 0x3fff; out.h = (b[body + 8] | (b[body + 9] << 8)) & 0x3fff
-      } else if (tag === 'EXIF') out.metadata.push('EXIF')
-      else if (tag === 'XMP ') out.metadata.push('XMP')
-      else if (tag === 'ANIM' || tag === 'ANMF') out.animated = true
-      at = body + size + (size & 1)
-    }
-  } else if (b.length > 24 && b[0] === 0x89 && ascii(b, 1, 3) === 'PNG') {
-    out.kind = 'png'
-    out.w = u32be(b, 16); out.h = u32be(b, 20)
-    for (let at = 8; at + 8 <= b.length;) {
-      const size = u32be(b, at), tag = ascii(b, at + 4, 4)
-      if (tag === 'eXIf') out.metadata.push('EXIF')
-      else if (tag === 'iTXt' && ascii(b, at + 8, 17) === 'XML:com.adobe.xmp') out.metadata.push('XMP')
-      else if (tag === 'acTL') out.animated = true
-      else if (tag === 'IEND') break
-      at += 12 + size
-    }
-  } else if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
-    out.kind = 'jpg'
-    for (let at = 2; at + 4 <= b.length;) {
-      if (b[at] !== 0xff) break
-      const marker = b[at + 1]
-      if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) { at += 2; continue }
-      const size = u16be(b, at + 2)
-      if (marker === 0xe1 && ascii(b, at + 4, 4) === 'Exif') out.metadata.push('EXIF')
-      if (marker === 0xe1 && ascii(b, at + 4, 28) === 'http://ns.adobe.com/xap/1.0/') out.metadata.push('XMP')
-      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-        out.h = u16be(b, at + 5); out.w = u16be(b, at + 7)
-      }
-      if (marker === 0xda) break
-      at += 2 + size
-    }
-  }
-  return out
-}
+export { scanPicture }
 
 /* ── the inspection ────────────────────────────────────────────────── */
 
@@ -129,7 +87,8 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
   const items: CheckItem[] = []
   const add = (id: string, label: string, ok: boolean, level: CheckItem['level'] = 'error', detail?: string | ReturnType<typeof withDetail>) =>
     items.push({ id, label, ok, level, ...(typeof detail === 'string' ? { detail } : detail ?? {}) })
-  const done = (): Inspection => ({ ok: items.every(i => i.ok || i.level !== 'error'), items, pack, picture, summary })
+  const done = (): Inspection => ({ ok: items.every(i => i.ok || i.level !== 'error'), items, pack, picture, summary, media })
+  const media: MediaFile[] = []
   let pack: ReadPack | null = null
   let picture: PictureInfo | null = null
   let summary: Summary | null = null
@@ -143,7 +102,7 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
   add('zip', '主题包能安全读取', true)
 
   const stray = [...files.keys()].filter(n => !ALLOWED_FILES.has(n))
-  add('files', '只含主题包该有的文件', !stray.length, 'error', stray.length ? withDetail('多出了：{files}。主题包只能有 manifest.json、theme.json、背景图、LICENSE.txt 和 README.txt。', { files: stray.slice(0, 5).join(', ') }) : undefined)
+  add('files', '只含主题包该有的文件', !stray.length, 'error', stray.length ? withDetail('多出了：{files}。主题包只能有 manifest.json、theme.json、背景图、挂件、桌宠、LICENSE.txt 和 README.txt。', { files: stray.slice(0, 5).join(', ') }) : undefined)
 
   if (!files.has('manifest.json')) {
     add('manifest', '有 manifest.json', false, 'error', '投稿需要完整的主题包：请从工坊的“导出”下载，再上传。')
@@ -175,6 +134,36 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     ? withDetail('{list}。在工坊里点“一键提高可读性”后重新导出。', { list: failing.slice(0, 6) })
     : withDetail('浅色 {light} 条、深色 {dark} 条全部通过', { light: readability.light.total, dark: readability.dark.total }))
 
+  const d = pack.design
+  if (d.style?.syntax) {
+    const bad: Array<{ key: string; params: CheckParams }> = []
+    for (const v of ['light', 'dark'] as const) {
+      for (const r of checkSyntax(syntaxColors(tokens[v], v), tokens[v]).filter(r => !r.pass)) bad.push({ key: '{t_variant}：{t_rule}（{ratio} / {min}）', params: { t_variant: v === 'light' ? '浅色' : '深色', t_rule: r.label, ratio: r.ratio.toFixed(2), min: r.min } })
+    }
+    add('syntax', '代码高亮的颜色看得清', !bad.length, 'error', bad.length ? withDetail('{list}。', { list: bad.slice(0, 6) }) : undefined)
+  }
+
+  // Stickers and the pet: readThemePack has already refused wrong types, sizes, animation and camera data.
+  const stickers: NonNullable<Summary['stickers']> = []
+  for (const [i, st] of (d.stickers ?? []).entries()) {
+    const pic = pack.stickers[i]
+    const scan = scanPicture(pic.data)
+    const key = `media/${await sha256Hex(pic.data)}.${st.ext}`
+    media.push({ key, data: pic.data, mimeType: pic.mimeType })
+    stickers.push({ ...st, key, w: scan.w, h: scan.h })
+  }
+  let pet: Summary['pet'] = null
+  if (d.pet && pack.pet) {
+    const scan = scanPicture(pack.pet.data)
+    const key = `media/${await sha256Hex(pack.pet.data)}.${d.pet.ext}`
+    media.push({ key, data: pack.pet.data, mimeType: pack.pet.mimeType })
+    pet = { name: d.pet.name, description: d.pet.description, key, w: scan.w, h: scan.h }
+  }
+  if (stickers.length || pet) {
+    add('decor', '挂件和桌宠的图片格式、尺寸正确', true, 'info', withDetail(pet ? '{stickers} 个挂件，1 只桌宠' : '{stickers} 个挂件', { stickers: stickers.length }))
+    add('decor-review', '挂件和桌宠的图片内容', true, 'info', '和背景图一样，请审核时看一眼图片内容。')
+  }
+
   if (pack.picture) {
     const scan = scanPicture(pack.picture.data)
     const declared = pack.picture.mimeType === 'image/webp' ? 'webp' : pack.picture.mimeType === 'image/png' ? 'png' : 'jpg'
@@ -188,7 +177,6 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     if (typeOk) picture = { ext: declared, mimeType: pack.picture.mimeType, w: scan.w, h: scan.h, data: pack.picture.data }
   }
 
-  const d = pack.design
   summary = {
     defaultVariant: d.mode,
     radius: d.radius,
@@ -199,6 +187,11 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     code: encodeShareCode({ mode: d.mode, nh: d.nh, nc: d.nc, ah: d.ah, acc: d.acc, radius: d.radius }, d.overrides),
     readability,
     picture: picture ? { ext: picture.ext, w: picture.w, h: picture.h } : null,
+    style: d.style ?? null,
+    syntax: d.style?.syntax ? { light: syntaxColors(tokens.light, 'light'), dark: syntaxColors(tokens.dark, 'dark') } : null,
+    effects: d.effects ?? null,
+    stickers,
+    pet,
   }
   return done()
 }

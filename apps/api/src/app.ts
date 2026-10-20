@@ -131,9 +131,19 @@ function entry(row: EntryRow) {
     code: s.code,
     pack: { url: `api/themes/${row.theme_id}/versions/${row.version}/pack`, bytes: row.pack_bytes, sha256: row.pack_sha256 },
     readability: s.readability,
+    style: s.style ?? null,
+    syntax: s.syntax ?? null,
+    effects: s.effects ?? null,
+    stickers: (s.stickers ?? []).map(({ key, ...rest }) => ({ ...rest, url: mediaUrl(key) })),
+    pet: s.pet ? { name: s.pet.name, description: s.pet.description, url: mediaUrl(s.pet.key), w: s.pet.w, h: s.pet.h } : null,
     stats: { downloads: Number(row.downloads), favorites: Number(row.favorites) },
   }
 }
+const mediaUrl = (key: string) => `api/media/${key.slice('media/'.length)}`
+/** Every picture a version keeps: its background, and the stickers and pet its summary names. */
+const MEDIA_KEY = /media\/[0-9a-f]{64}\.(?:webp|png|jpg)/g
+const mediaKeys = (row: { picture_key: string | null; summary: string | null }): string[] =>
+  [...new Set([row.picture_key, ...((row.summary ?? '').match(MEDIA_KEY) ?? [])].filter((k): k is string => !!k))]
 
 /* ── handlers: session ─────────────────────────────────────────────── */
 
@@ -302,7 +312,7 @@ const media: Handler = async ctx => {
   const key = ctx.params.key
   if (!/^[0-9a-f]{64}\.(webp|png|jpg)$/.test(key)) throw new HttpError(404, 'not-found', '没有这张图。')
   const refs = await ctx.env.db.all<{ status: string; theme_status: string; owner_id: number }>(
-    'SELECT v.status, t.status AS theme_status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.picture_key = ?', `media/${key}`)
+    'SELECT v.status, t.status AS theme_status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.picture_key = ? OR v.summary LIKE ?', `media/${key}`, `%"media/${key}"%`)
   const isPublic = refs.some(r => r.status === 'approved' && r.theme_status === 'listed')
   if (!refs.length || (!isPublic && !(await canSeeUnpublished(ctx, refs.map(r => r.owner_id))))) throw new HttpError(404, 'not-found', '没有这张图。')
   const blob = await ctx.env.blobs.get(`media/${key}`)
@@ -418,6 +428,7 @@ const submit: Handler = async ctx => {
     pictureKey = `media/${await sha256Hex(inspection.picture.data)}.${inspection.picture.ext}`
     await ctx.env.blobs.put(pictureKey, inspection.picture.data, inspection.picture.mimeType)
   }
+  for (const m of inspection.media) await ctx.env.blobs.put(m.key, m.data, m.mimeType)
   const info = inspection.pack.info!
   const writes: Statement[] = []
   if (isNew) writes.push(stmt('INSERT INTO themes (id, owner_id, status, created_at) VALUES (?, ?, ?, ?)', id, user.id, 'unlisted', iso(ctx.now)))
@@ -475,7 +486,7 @@ const deleteMe: Handler = async ctx => {
   if (body.confirm !== user.login) throw new HttpError(400, 'confirm', `请输入你的用户名 ${user.login} 确认删除。`)
   const themes = (await ctx.env.db.all<{ id: string }>('SELECT id FROM themes WHERE owner_id = ?', user.id)).map(t => t.id)
   const marks = themes.map(() => '?').join(', ')
-  const files = themes.length ? await ctx.env.db.all<{ pack_key: string; picture_key: string | null }>(`SELECT pack_key, picture_key FROM versions WHERE theme_id IN (${marks})`, ...themes) : []
+  const files = themes.length ? await ctx.env.db.all<{ pack_key: string; picture_key: string | null; summary: string | null }>(`SELECT pack_key, picture_key, summary FROM versions WHERE theme_id IN (${marks})`, ...themes) : []
   const writes: Statement[] = [
     stmt('DELETE FROM favorites WHERE user_id = ?', user.id),
     stmt('DELETE FROM reports WHERE reporter_id = ?', user.id),
@@ -494,8 +505,8 @@ const deleteMe: Handler = async ctx => {
   writes.push(stmt('DELETE FROM users WHERE id = ?', user.id))
   writes.push(stmt('INSERT INTO audit (at, actor_id, action, target, detail) VALUES (?, NULL, ?, ?, ?)', iso(ctx.now), 'account-delete', `user:${user.id}`, `${themes.length} themes`))
   await ctx.env.db.batch(writes)
-  for (const key of new Set(files.flatMap(f => [f.pack_key, f.picture_key]).filter((k): k is string => !!k))) {
-    const still = await ctx.env.db.get('SELECT 1 AS x FROM versions WHERE pack_key = ? OR picture_key = ?', key, key)
+  for (const key of new Set(files.flatMap(f => [f.pack_key, ...mediaKeys(f)]))) {
+    const still = await ctx.env.db.get('SELECT 1 AS x FROM versions WHERE pack_key = ? OR picture_key = ? OR summary LIKE ?', key, key, `%"${key}"%`)
     if (!still) await ctx.env.blobs.delete(key)
   }
   return withCookies(json({ ok: true, deletedThemes: themes.length }), [setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })])
