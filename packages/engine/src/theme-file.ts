@@ -8,6 +8,7 @@ import {
 import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
 import { SKIN_MAX_SCRIM, heroScrim } from './skin.ts'
 import { BUBBLE_STYLES, parseSkinStyle, syntaxColors, terminalColors, type BubbleStyle } from './style.ts'
+import { parseUiProfile } from './profiles.ts'
 
 /**
  * A theme as the studio edits it — the few numbers it is generated from, the
@@ -69,6 +70,8 @@ export type RegionLift = { side?: number; scrim?: number }
 
 /** The finer look a design asks for (style.ts); code and terminal colours are generated from the palette. */
 export type DesignStyle = {
+  profile?: import('./profiles.ts').UiProfile
+  customize?: import('./style.ts').SkinStyle['customize']
   bubble: BubbleStyle
   glow: number
   accentActive: boolean
@@ -200,7 +203,7 @@ function extrasJson(design: ThemeDesign, tokens: Record<Variant, ThemeTokens>): 
   const out: Record<string, unknown> = {}
   const st = design.style
   if (st) {
-    out.style = { bubble: st.bubble, glow: Math.round(clamp(st.glow, 0, 1) * 1000) / 1000, accentActive: st.accentActive, details: st.details }
+    out.style = { ...(parseUiProfile(st.profile) ? { profile: parseUiProfile(st.profile) } : {}), ...(parseSkinStyle({ style: st }).customize ? { customize: parseSkinStyle({ style: st }).customize } : {}), bubble: st.bubble, glow: Math.round(clamp(st.glow, 0, 1) * 1000) / 1000, accentActive: st.accentActive, details: st.details }
     if (st.syntax) out.syntax = { light: syntaxColors(tokens.light, 'light'), dark: syntaxColors(tokens.dark, 'dark') }
     if (st.terminal) out.terminal = { light: terminalColors(tokens.light, 'light'), dark: terminalColors(tokens.dark, 'dark') }
   }
@@ -436,7 +439,7 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
   const extras: Pick<ThemeDesign, 'style' | 'effects' | 'stickers' | 'pet'> = {}
   if (isRecord(t.style) || isRecord(t.syntax) || isRecord(t.terminal)) {
     const st = parseSkinStyle(t)
-    extras.style = { bubble: st.bubble, glow: st.glow, accentActive: st.accentActive, details: st.details, syntax: Boolean(st.syntax), terminal: Boolean(st.terminal) }
+    extras.style = { ...(st.profile ? { profile: st.profile } : {}), ...(st.customize ? { customize: st.customize } : {}), bubble: st.bubble, glow: st.glow, accentActive: st.accentActive, details: st.details, syntax: Boolean(st.syntax), terminal: Boolean(st.terminal) }
   }
   const fx = parseEffects(t)
   if (fx.particles || fx.motion) extras.effects = fx

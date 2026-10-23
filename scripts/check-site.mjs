@@ -53,7 +53,7 @@ const byId = id => catalog.themes.find(t => t.id === id)
 let failures = 0, passes = 0
 const ok = (cond, label) => { if (cond) { passes++; console.log('  ✓ ' + label) } else { failures++; console.log('  ✗ ' + label) } }
 
-const browser = await chromium.launch()
+const browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {})
 // Chinese first: the browser's language picks the page language (shared/lang.js).
 const context = await browser.newContext({ acceptDownloads: true, locale: 'zh-CN' })
 // Pages must not reach other sites (fonts are self-hosted). GitHub avatars are the

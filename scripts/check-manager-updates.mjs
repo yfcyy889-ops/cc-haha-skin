@@ -1,7 +1,8 @@
 // Isolated renderer fixture in headless Chromium. No cc-haha or user profile.
 // PLAYWRIGHT_MODULE points to an existing optional development-only install.
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
+import { rendererSource } from '../apps/manager/src/manager.ts'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -27,7 +28,7 @@ try {
     globalThis.sent = []
     globalThis.__ccHahaSkinSend = text => globalThis.sent.push(JSON.parse(text))
   })
-  await page.addScriptTag({ content: readFileSync(join(root, 'apps/manager/src/renderer.js'), 'utf8') })
+  await page.addScriptTag({ content: rendererSource(null) })
   const view = { version: '0.1.0-dev.0', status: 'available', latest: '0.1.0-test.1', notes: '测试说明 <img src=x onerror=alert(1)>', autoCheck: true, autoInstall: false, installable: true, local: false, pending: null }
   await page.evaluate(update => {
     globalThis.__ccHahaSkin.receive({ t: 'library', themes: [], current: null, update })
@@ -67,6 +68,47 @@ try {
   assert.equal(await section.getByRole('button', { name: 'Download for the next start', exact: true }).isDisabled(), true)
   const box = await panel.boundingBox()
   assert.ok(box && box.y >= 0 && box.y + box.height <= 820, 'panel fits the fixture viewport')
+  await page.setViewportSize({ width: 390, height: 600 })
+  await page.evaluate(update => {
+    document.documentElement.lang = 'zh-CN'
+    globalThis.fixtureLibrary = { t: 'library', current: 'official-aurora', verified: true, update,
+      tweaks: { surface: 0, glass: null, effects: 1, motion: true, stickers: true }, schedule: { on: false, day: null, night: null, dayAt: '07:00', nightAt: '19:00' },
+      themes: Array.from({ length: 7 }, (_, i) => ({ id: i ? `official-test-${i}` : 'official-aurora', name: `测试主题 ${i + 1}`, defaultVariant: 'light', swatches: { light: ['#fafafa', '#eee', '#779484'], dark: ['#202a28', '#384942', '#9dbcaf'] }, source: 'official', license: 'CC0', hasPicture: true, particles: true, motion: true, stickers: 1, profile: 'glass' })) }
+    globalThis.__ccHahaSkinSend = text => {
+      const m = JSON.parse(text); globalThis.sent.push(m)
+      if (m.t === 'tweak') { globalThis.fixtureLibrary.tweaks = m.tweak; globalThis.__ccHahaSkin.receive(globalThis.fixtureLibrary) }
+    }
+    globalThis.__ccHahaSkin.receive(globalThis.fixtureLibrary)
+    const shadow = document.querySelector('#cc-haha-skin-host').shadowRoot
+    shadow.querySelectorAll('details').forEach(d => { d.open = true })
+  }, { ...view, installable: true, status: 'no-release', latest: null, notes: '' })
+  const body = page.locator('#cc-haha-skin-host .panel-body')
+  assert.ok(await body.evaluate(n => n.scrollHeight > n.clientHeight), 'all expanded controls share a scrollable body')
+  for (const group of ['minimal', 'modern', 'classic', 'organic', 'expressive', 'digital']) {
+    await page.locator(`#cc-haha-skin-host [data-profile-group="${group}"]`).evaluate(n => n.click())
+    assert.equal(await page.locator('#cc-haha-skin-host .profile-option').count(), 2)
+    assert.equal(await page.locator(`#cc-haha-skin-host [data-profile-group="${group}"]`).getAttribute('aria-pressed'), 'true')
+  }
+  const keyboardChoice = page.locator('#cc-haha-skin-host .profile-option').last()
+  const keyboardProfile = await keyboardChoice.getAttribute('data-profile')
+  await keyboardChoice.focus(); await page.keyboard.press('Enter')
+  assert.equal(await page.evaluate(() => document.querySelector('#cc-haha-skin-host').shadowRoot.activeElement?.dataset.profile), keyboardProfile, 'library replies preserve keyboard focus on the selected profile')
+  const slider = page.locator('#cc-haha-skin-host input[type=range]').first()
+  await slider.focus()
+  const sliderKey = await slider.getAttribute('data-focus-key')
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await page.evaluate(() => document.querySelector('#cc-haha-skin-host').shadowRoot.activeElement?.dataset.focusKey), sliderKey, 'keyboard range edits retain focus after redraw')
+  await body.evaluate(n => { n.scrollTop = n.scrollHeight })
+  const position = await body.evaluate(n => ({ top: n.scrollTop, end: n.scrollHeight - n.clientHeight }))
+  assert.ok(position.top > 0 && Math.abs(position.top - position.end) <= 1, 'the final update controls can be reached')
+  await page.evaluate(() => globalThis.__ccHahaSkin.receive(globalThis.fixtureLibrary))
+  assert.ok(Math.abs(await body.evaluate(n => n.scrollTop) - position.top) <= 1, 'redraw preserves the body scroll position')
+  const foot = await page.locator('#cc-haha-skin-host .foot').boundingBox()
+  assert.ok(foot && foot.y > 0 && foot.y + foot.height <= 600, 'import and folder actions stay visible')
+  await page.screenshot({ path: join(out, 'manager-scroll-small-zh.png') })
+  await page.setViewportSize({ width: 1100, height: 820 })
+  await body.evaluate(n => { n.scrollTop = 380 })
+  await page.screenshot({ path: join(out, 'manager-style-categories-zh.png') })
   assert.deepEqual(errors, [])
   console.log(`manager update panel: Chinese/English, switches, local confirmation, ready/source states passed; screenshots → ${out}`)
 } finally {

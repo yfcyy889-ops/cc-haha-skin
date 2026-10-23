@@ -181,6 +181,7 @@
     "workBlur": 8
   },
   "style": {
+    "profile": "glass",
     "bubble": "glass",
     "glow": 0.7,
     "accentActive": true,

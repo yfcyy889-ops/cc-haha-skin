@@ -12,6 +12,9 @@
  */
 
 import { LANG, t, translatePage } from './i18n.js'
+// Source imports also support the engine's Node-only consistency checks.
+const { applyUiProfile, UI_PROFILES, profileCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/profiles.ts' : '../engine/profiles.js')
+const { parseSkinStyle } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/style.ts' : '../engine/style.js')
 
 export const W = 1200
 export const H = 760
@@ -220,15 +223,28 @@ export function heroScrim(home) {
  * where `alphas` comes from the engine's surfaceAlphas() for the variant shown.
  */
 export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens), style = null, syntax = null, effects = null, stickers = null } = {}) {
+  let profileSheet = document.getElementById('cc-profile-recipes')
+  if (!profileSheet) {
+    profileSheet = document.createElement('style'); profileSheet.id = 'cc-profile-recipes'
+    profileSheet.textContent = UI_PROFILES.map(profile => profileCss(profile, `.cc[data-profile="${profile}"]`, { composer: '.cc-comp', homeComposer: '.cc-comp', userBubble: '.cc-user', sidebar: '.cc-side', starters: '.cc-sugs span' })).join('\n')
+    document.head.prepend(profileSheet)
+  }
+  const rawRegions = wall ? previewRegions(wall.alphas) : { col: 1, amb: 1, home: 1, side: 1, comp: 1, scrim: 0 }
+  const presented = applyUiProfile({ variants: { light: tokens, dark: tokens }, style: { ...parseSkinStyle({ style }), radius },
+    look: wall ? { picture: { file: 'preview', mimeType: 'image/png', focusX: wall.fx, focusY: wall.fy, zoom: wall.zoom, blur: wall.blur }, hero: { title: null, subtitle: null }, regions: { light: rawRegions, dark: rawRegions }, glass: wall.glass ?? 16, workBlur: wall.workBlur ?? 6 } : null,
+    effects: effects || { particles: null, motion: null }, stickers: stickers || [], pet: null })
+  style = presented.style; effects = presented.effects; stickers = presented.stickers
+  cc.dataset.profile = style.profile || ''
   const st = cc.style
+  st.setProperty('--skin-radius', style.radius)
   for (const k of order) st.setProperty('--cc-' + k, tokens[k])
   st.setProperty('--s0-rgb', rgbOf(tokens.s0)); st.setProperty('--bd-rgb', rgbOf(tokens.bd))
-  const a = wall ? previewRegions(wall.alphas) : { col: 1, amb: 1, home: 1, side: 1, comp: 1, scrim: 0 }
+  const a = presented.look?.regions.light || rawRegions
   for (const k of ['col', 'amb', 'home', 'side', 'comp']) st.setProperty(`--${k}-a`, a[k])
   st.setProperty('--scrim', wall ? a.scrim : 0)
-  st.setProperty('--glass', (wall ? (wall.glass ?? 16) : 0) + 'px')
+  st.setProperty('--glass', (presented.look?.glass ?? 0) + 'px')
   st.setProperty('--wblur', (wall ? (wall.workBlur ?? 6) : 0) + 'px')
-  st.setProperty('--r', radius); st.setProperty('--blur', (wall ? wall.blur : 0) + 'px')
+  st.setProperty('--r', style.radius); st.setProperty('--blur', (wall ? wall.blur : 0) + 'px')
   cc.toggleAttribute('data-wall', Boolean(wall))
   const el = cc.querySelector('.cc-wall')
   if (wall) {

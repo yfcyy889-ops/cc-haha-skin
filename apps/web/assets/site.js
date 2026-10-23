@@ -1,5 +1,6 @@
 /* Pieces every page of the site shares: header and footer, the catalog, theme cards, small helpers. */
 import { mountPreview, paintPreview, W } from '../shared/preview.js'
+import { profileGroup } from '../engine/profiles.js'
 import { LANG, fmtDate as fmtDateIn, langSwitch, pick, t, translatePage } from '../shared/i18n.js'
 
 export { LANG, pick, t }
@@ -278,12 +279,15 @@ export function themeCard(entry, { base, order }) {
   a.className = 'card'
   a.href = `${base}theme/?id=${encodeURIComponent(entry.id)}`
   const v = entry.defaultVariant, T = entry.tokens[v]
+  const group = profileGroup(entry.style?.profile)
+  const language = group?.profiles.find(p => p.id === entry.style?.profile)
   a.innerHTML = `<div class="card-shot"></div>
     <div class="card-meta">
       <b>${esc(themeName(entry))}</b>
       <span class="badges">${kindBadge(entry)}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.s1}"></i><i style="background:${T.ac}"></i></span></span>
       <span class="by">${esc(authorName(entry))} · ${entry.picture ? t('有背景图') : t('纯配色')} · ${v === 'dark' ? t('默认深色') : t('默认浅色')}${popularity(entry) ? ' · ' + popularity(entry) : ''}</span>
-      ${extrasOf(entry).length ? `<span class="extras">${extrasOf(entry).map(w => `<i>${esc(w)}</i>`).join('')}</span>` : ''}
+        ${group ? `<span class="by">${esc(LANG === 'en' ? group.en : group.name)} / ${esc(LANG === 'en' ? language.en : language.name)}</span>` : ''}
+        ${extrasOf(entry).length ? `<span class="extras">${extrasOf(entry).map(w => `<i>${esc(w)}</i>`).join('')}</span>` : ''}
     </div>`
   a.setAttribute('aria-label', `${themeName(entry)}${t('，')}${authorName(entry)}${entry.kind === 'demo' ? t('，演示数据') : entry.kind === 'official' ? t('，官方主题') : ''}`)
   const shot = a.querySelector('.card-shot')

@@ -181,6 +181,7 @@
     "workBlur": 6
   },
   "style": {
+    "profile": "paper",
     "bubble": "outline",
     "glow": 0.4,
     "accentActive": true,

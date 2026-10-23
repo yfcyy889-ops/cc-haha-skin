@@ -324,7 +324,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const STATE_NUMBERS = ['nh', 'nc', 'ah', 'acc', 'blur', 'radius', 'fx', 'fy', 'zoom'];
   let saving = Promise.resolve();
   function setSaveState(html) { $('#saveState').innerHTML = html; }
-  function scheduleSave() { clearTimeout(scheduleSave.t); scheduleSave.t = setTimeout(() => { saveDraft(); }, 600); }
+  function scheduleSave() { setSaveState(t('正在保存草稿…')); clearTimeout(scheduleSave.t); scheduleSave.t = setTimeout(() => { saveDraft(); }, 600); }
   /** Save now, after any save already running; resolves when the draft is on disk. */
   function saveDraft() {
     clearTimeout(scheduleSave.t);
@@ -565,7 +565,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     set('nc', S.nc, fmt(S.nc, 3));
     set('ah', Math.round(S.ah), Math.round(S.ah) + '°');
     set('acc', S.acc, fmt(S.acc, 3));
-    set('radius', S.radius, Math.round(S.radius * 100) + '%');
+    const shownRadius = E.resolveProfileStyle({ ...E.parseSkinStyle({ style: S.style }), radius: S.radius }).radius;
+    set('radius', shownRadius, Math.round(shownRadius * 100) + '%');
     $('#vLight').setAttribute('aria-pressed', String(S.mode === 'light'));
     $('#vDark').setAttribute('aria-pressed', String(S.mode === 'dark'));
     $$('.scenes button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.scene === view.scene)));
@@ -641,7 +642,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       pet: livePet() ? { name: petName(), description: S.pet.description.trim() || null, ext: ASSETS.get(S.pet.asset).ext } : null,
     };
   }
-  const isPlainStyle = st => Object.keys(PLAIN_STYLE).every(k => st[k] === PLAIN_STYLE[k]);
+  const isPlainStyle = st => !E.parseUiProfile(st.profile) && Object.keys(PLAIN_STYLE).every(k => st[k] === PLAIN_STYLE[k]);
   const liveStickers = () => S.stickers.filter(x => ASSETS.has(x.asset)).slice(0, E.STICKER_LIMITS.count);
   const livePet = () => (S.pet && ASSETS.has(S.pet.asset) ? S.pet : null);
   const petName = () => (S.pet?.name || '').trim() || t('{name}的桌宠', { name: themeName() }).slice(0, 40);
@@ -683,7 +684,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     paint(tokens()[S.mode]);
     syncControls(); renderTemplates(); renderFocus(); renderSwatches(); renderCands(); renderChecks();
     if (view.tab === 'adv') renderTokens();
-    if (view.tab === 'more') renderStyle();
+    if (view.tab === 'basic' || view.tab === 'more') renderStyle();
     if (view.tab === 'decor') renderDecor();
     document.title = themeName() + ' · ' + t('主题工坊') + ' · cc-haha-skin';
     if (view.tab === 'out') renderExport();
@@ -771,8 +772,20 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
 
   function renderStyle() {
     const st = S.style;
-    $$('#bubbleSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bubble === st.bubble)));
-    const g = $('#glow'); if (document.activeElement !== g) g.value = st.glow; $('#glowOut').textContent = st.glow ? Math.round(st.glow * 100) + '%' : t('关');
+    const effective = E.resolveProfileStyle({ ...E.parseSkinStyle({ style: st }), radius: S.radius });
+    const group = E.profileGroup(st.profile) || E.UI_PROFILE_GROUPS.find(g => g.id === 'modern');
+    const text = item => LANG === 'en' ? item.en : item.name;
+    $('#profileCategories').replaceChildren(...E.UI_PROFILE_GROUPS.map(g => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.profileGroup = g.id; b.textContent = text(g); b.setAttribute('aria-pressed', String(group.id === g.id));
+      b.onclick = () => { S.style.profile = g.profiles[0].id; delete S.style.customize; commit(); }; return b;
+    }));
+    $('#profileVariants').replaceChildren(...group.profiles.map(p => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.profile = p.id; b.setAttribute('aria-pressed', String(st.profile === p.id));
+      const title = document.createElement('b'); title.textContent = text(p); const note = document.createElement('small'); note.textContent = LANG === 'en' ? p.enNote : p.note; b.append(title, note);
+      b.onclick = () => { S.style.profile = p.id; delete S.style.customize; commit(); }; return b;
+    }));
+    $$('#bubbleSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bubble === effective.bubble)));
+    const g = $('#glow'); if (document.activeElement !== g) g.value = effective.glow; $('#glowOut').textContent = effective.glow ? Math.round(effective.glow * 100) + '%' : t('关');
     $('#stAccentActive').checked = st.accentActive; $('#stSyntax').checked = st.syntax; $('#stTerminal').checked = st.terminal; $('#stDetails').checked = st.details;
   }
 
@@ -1091,20 +1104,29 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   /* ── events ──────────────────────────────────────────── */
+  const decorPanel = document.querySelector('.pbody[data-tab="decor"]');
+  for (const event of ['click', 'input', 'change']) decorPanel.addEventListener(event, e => {
+    if (!S.style.profile || !(e.target instanceof Element)) return;
+    const target = e.target.closest('[id]');
+    const id = target?.id || '';
+    const key = e.target.closest('#stkList, #stkPresets') || id.startsWith('stk') ? 'stickers' : e.target.closest('#fxKinds, #fxColors, #fxMore') || /^(fx|mv)/.test(id) ? 'effects' : null;
+    if (key) S.style.customize = { ...S.style.customize, [key]: true };
+  }, true);
   function bindRange(id, key, cast = Number) {
     const el = $('#' + id);
-    el.addEventListener('input', () => { S[key] = cast(el.value); render(); });
+    el.addEventListener('input', () => { if (key === 'radius') S.style.customize = { ...S.style.customize, radius: true }; if (key === 'blur') S.style.customize = { ...S.style.customize, surface: true }; S[key] = cast(el.value); render(); });
     el.addEventListener('change', () => commit());
   }
   bindRange('zoom', 'zoom'); bindRange('blur', 'blur');
-  { const el = $('#read'); el.addEventListener('input', () => { S.read[S.mode] = Number(el.value); render(); }); el.addEventListener('change', () => commit()); }
+  { const el = $('#read'); el.addEventListener('input', () => { S.style.customize = { ...S.style.customize, surface: true }; S.read[S.mode] = Number(el.value); render(); }); el.addEventListener('change', () => commit()); }
   bindRange('nh', 'nh'); bindRange('nc', 'nc'); bindRange('ah', 'ah'); bindRange('acc', 'acc'); bindRange('radius', 'radius');
 
   $$('.scenes button').forEach(b => b.onclick = () => { view.scene = b.dataset.scene; render(); });
   $$('.ptabs button').forEach(b => b.onclick = () => { view.tab = b.dataset.tab; if (view.tab === 'decor') showScene('home'); render(); });
   // interface details
-  $$('#bubbleSeg button').forEach(b => b.onclick = () => { S.style.bubble = b.dataset.bubble; showScene('chat'); commit(); });
-  { const g = $('#glow'); g.addEventListener('input', () => { S.style.glow = Number(g.value); render(); }); g.addEventListener('change', () => commit()); }
+  $('#profileOriginal').onclick = () => { delete S.style.profile; commit(); };
+  $$('#bubbleSeg button').forEach(b => b.onclick = () => { S.style.customize = { ...S.style.customize, bubble: true }; S.style.bubble = b.dataset.bubble; showScene('chat'); commit(); });
+  { const g = $('#glow'); g.addEventListener('input', () => { S.style.customize = { ...S.style.customize, glow: true }; S.style.glow = Number(g.value); render(); }); g.addEventListener('change', () => commit()); }
   for (const [id, key, scene] of [['stAccentActive', 'accentActive', 'chat'], ['stSyntax', 'syntax', 'chat'], ['stTerminal', 'terminal', null], ['stDetails', 'details', null]]) {
     $('#' + id).onchange = e => { S.style[key] = e.target.checked; if (scene) showScene(scene); commit(); };
   }

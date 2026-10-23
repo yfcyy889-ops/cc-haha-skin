@@ -227,6 +227,13 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   .cand small { font-size: 11px; }
   .cand .sw { justify-self: start; }
 }
+.profile-categories { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 12px 0 8px; }
+.profile-categories button { padding: 8px 2px; font-size: 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+.profile-variants { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 10px; }
+.profile-variants button { text-align: left; padding: 12px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.profile-variants small { display: block; margin-top: 5px; color: var(--ink-3); font-size: 11px; }
+.interface-profiles [aria-pressed="true"] { background: var(--accent-soft, #ece9e3); border-color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.interface-profiles button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -284,6 +291,13 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       </div>
 
       <div class="pbody" data-tab="basic">
+        <div class="sec interface-profiles">
+          <h3>界面风格<span class="aside">大类 → 小类 → 具体皮肤</span></h3>
+          <p class="hint">材质、边缘、消息和动效一起变化；配色与背景仍可自由搭配。</p>
+          <div class="profile-categories" id="profileCategories" role="group" aria-label="风格大类"></div>
+          <div class="profile-variants" id="profileVariants" role="group" aria-label="设计小类"></div>
+          <button class="btn" id="profileOriginal">使用主题原样</button>
+        </div>
         <div class="sec">
           <h3><span class="n">1</span>放一张图<span class="aside">或从模板开始</span></h3>
           <div class="dropzone">

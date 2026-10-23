@@ -1,6 +1,7 @@
 import { clamp } from './color.ts'
 import { parseEffects, parsePet, parseStickers, type SkinEffects, type Sticker, type ThemePet } from './decor.ts'
 import { buildStyleCss, parseSkinStyle, type SkinStyle } from './style.ts'
+import { applyUiProfile, parseUiProfile, profileCss, type UiProfile } from './profiles.ts'
 import {
   CUSTOM_THEME_MAX_BLUR, CUSTOM_THEME_TOKENS, normalizeCustomThemeValue, parseCustomThemeJson, sanitizeCustomThemeText,
   type CustomThemeBackgroundMime, type CustomThemeToken, type CustomThemeTokens, type CustomThemeVariant,
@@ -259,6 +260,8 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   for (const v of ['light', 'dark'] as const) out.push(`${ROOT}${ground(v)} {\n${declarations(theme.variants[v])}\n}`)
   const style = theme.style ? buildStyleCss(theme.style, { userBubble: parts.userBubble, composer: parts.composer, homeComposer: parts.homeComposer }, ROOT, ground) : ''
   if (style) out.push(style)
+  const profile = profileCss(theme.style.profile, ROOT, parts)
+  if (profile) out.push(profile)
 
   const look = theme.look
   if (!look) return out.join('\n\n') + '\n'
@@ -446,6 +449,7 @@ ${selector}::after {
  * the manager's settings, never in the pack.
  */
 export type SkinTweaks = {
+  profile?: UiProfile | null
   /** −0.2 (more picture, on the regions without running text only) to +0.2 (more surface everywhere). */
   surface: number
   /** Frosted-glass blur, px, or `null` for the theme's own. */
@@ -461,6 +465,7 @@ export const DEFAULT_TWEAKS: SkinTweaks = { surface: 0, glass: null, effects: 1,
 export function parseSkinTweaks(raw: unknown): SkinTweaks {
   const r = isRecord(raw) ? raw : {}
   return {
+    ...(parseUiProfile(r.profile) ? { profile: parseUiProfile(r.profile)! } : {}),
     surface: Math.round(num(r.surface, -0.2, 0.2, 0) * 100) / 100,
     glass: typeof r.glass === 'number' && Number.isFinite(r.glass) ? Math.round(clamp(r.glass, 0, SKIN_LIMITS.glass)) : null,
     effects: Math.round(num(r.effects, 0, 1, 1) * 100) / 100,
@@ -469,7 +474,7 @@ export function parseSkinTweaks(raw: unknown): SkinTweaks {
   }
 }
 
-export const isDefaultTweaks = (t: SkinTweaks) => t.surface === 0 && t.glass === null && t.effects === 1 && t.motion && t.stickers
+export const isDefaultTweaks = (t: SkinTweaks) => !t.profile && t.surface === 0 && t.glass === null && t.effects === 1 && t.motion && t.stickers
 
 /**
  * A theme with someone's adjustments applied. Readability never goes below the
@@ -477,6 +482,7 @@ export const isDefaultTweaks = (t: SkinTweaks) => t.surface === 0 && t.glass ===
  * beside a conversation, where there is no running text.
  */
 export function applySkinTweaks(theme: SkinTheme, tweaks: SkinTweaks): SkinTheme {
+  theme = applyUiProfile(theme, tweaks.profile ?? theme.style.profile ?? null)
   const out: SkinTheme = { ...theme, effects: { ...theme.effects }, stickers: tweaks.stickers ? theme.stickers : [] }
   if (!tweaks.motion) out.effects.motion = null
   if (tweaks.effects <= 0) out.effects.particles = null
