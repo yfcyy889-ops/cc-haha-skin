@@ -52,7 +52,7 @@ loadCatalog(BASE).then(catalog => {
     $('#heroThemeName').textContent = themeName(entry)
     $('#heroIndex').textContent = `${String(official.indexOf(entry) + 1).padStart(2, '0')} / ${String(official.length).padStart(2, '0')}`
     $('#heroLight').setAttribute('aria-pressed', String(mode === 'light')); $('#heroDark').setAttribute('aria-pressed', String(mode === 'dark'))
-    $('#cap').innerHTML = `${esc(t(mode === 'dark' ? '「{name}」，深色版。' : '「{name}」，浅色版。', { name: themeName(entry) }))}${t('示意界面，按 cc-haha v0.7.3 绘制，背景透出的程度和 cc-haha 实际一致。')} <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('查看这个主题')}</a>`
+    $('#cap').innerHTML = `${t('界面示意（cc-haha v0.7.3）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
   }
   picker.innerHTML = official.map(e => {
     const T = e.tokens[e.defaultVariant]
@@ -64,9 +64,9 @@ loadCatalog(BASE).then(catalog => {
   $('#styleShelf').innerHTML = UI_PROFILE_GROUPS.map((g, i) => `<a data-category="${g.id}" href="${BASE}themes/?category=${g.id}"><span class="style-mark style-mark-${g.id}" aria-hidden="true"><i></i><i></i><i></i></span><span><b>${esc(LANG === 'en' ? g.en : g.name)}</b><small>${g.profiles.map(p => esc(LANG === 'en' ? p.en : p.name)).join(' / ')}</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>`).join('')
   if (first) show(first)
   $('#featured').replaceChildren(...official.map(e => themeCard(e, { base: BASE, order: catalog.tokenOrder })))
-  $('#allLink').textContent = t('看全部 {n} 个主题 →', { n: catalog.themes.length })
+  $('#allLink').textContent = t('全部主题 →')
 }).catch(() => {
-  $('#cap').textContent = t('主题目录读不出来。请用 npm run site 启动本地网站后再打开。')
+  $('#cap').textContent = t('无法加载主题，请刷新重试。')
 })
 getApi(BASE).then(h => {
   const el = $('#communityStatus')

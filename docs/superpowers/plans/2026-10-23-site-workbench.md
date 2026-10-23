@@ -32,3 +32,5 @@
 2026-10-24 验证：npm test 183/183，0 跳过（含 PowerShell/C# 隔离用例）；既有 check-site 179/179；check-style-profiles 与 check-site-workbench 全过；根/manager TypeScript 通过，git diff --check 通过。独立审查覆盖分隔条短屏/手机往返/ARIA/键盘边界，无新增问题。直接在受限沙箱运行 API 测试曾因临时目录 rename EPERM 失败，同一测试在既有沙箱外测试方式下 19/19，通过后完整套件 183/183；没有为环境问题修改产品文件操作规则。生产 OAuth 尚待用户配置，不等同完整上线冒烟通过。
 
 交付：PR https://github.com/yfcyy889-ops/cc-haha-skin/pull/10，保持未合并。功能提交 972a97e0031ff10380937643bc34a69cbf759710 已发布至 https://cc-haha-skin.cc-haha-skin.workers.dev，Worker 版本 a7c2e486-1e6b-4e32-b8f9-4d75db571aaa；原脚本基础检查及独立匿名生产浏览器检查通过，首页/主题库/工作台/手机交互、6 个关键资源逐字节一致，0 页面错误。复用原 D1/R2/网站密钥；GitHub 凭据配置跳过，未验证真实登录、投稿和审核。仅文档补充不改变已发布代码。
+
+文案跟进：按用户反馈精简首页及英文，更新首页实拍示意截图，追加到同一未合并 PR。完整 npm test 183/183；浏览器检查发现安装段落含 code/link 需要整句翻译，补齐后双语/手机/场景/工作台检查通过，最终词典测试通过。后续生产版本与实际验证记入既有外部 report.md。
