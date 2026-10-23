@@ -54,7 +54,7 @@
 
 - `src/` 只用 Web 标准的 `Request`/`Response`，存储只通过两个接口（`types.ts`）：一个 SQL 数据库、一个文件存储。
 - `node/`：`node:sqlite` + 文件夹，网站和接口在同一个端口（同源，登录 cookie 才好用）。`npm run dev` 用于本机，`npm start` 用于服务器。
-- `worker/`：Cloudflare Workers，D1 + R2，页面走 Workers 静态资源，`/api/*` 先交给后端。还没在真实账号上部署过。
+- `worker/`：Cloudflare Workers，D1 + R2，页面走 Workers 静态资源，`/api/*` 先交给后端。部署用 `scripts/deploy-cloudflare.mjs`（根目录 `deploy-cloudflare.cmd`）：建资源、生成 `wrangler.toml`、发布、设置 GitHub 登录、检查线上网站；密码类的值只经 wrangler 的标准输入交给 Cloudflare。还没在真实账号上部署过。
 - 投稿检查用引擎的同一套规则（`src/checks.ts`），再加发布才需要的几项：不许多余文件、图片不带 EXIF/XMP、不是动图、改作许可、版本号递增。
 - 页面通过 `api/health` 判断有没有后端：静态托管时这是构建出的一个静态文件（`{"api":0}`），有后端时由后端回答。所以同一份 `dist/site` 既能静态托管，也能配后端。
 

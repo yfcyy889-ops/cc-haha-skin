@@ -32,7 +32,7 @@
 | 主题码和分享链接：一串文字分享一套配色 | 可用（链接要等网站上线才能发给别人） |
 | 投稿、自动检查、人工审核、发布新版本、收藏、举报、下架、删除账号 | 本地可用（`npm run dev`），还没部署上线 |
 | GitHub 登录 | 代码完成并有测试；需要你建一个 GitHub 登录应用才能用 |
-| 部署到 Cloudflare 或自己的服务器 | 代码和步骤写好了，还没在真实环境部署过，见 [apps/api](apps/api/) |
+| 部署到 Cloudflare 或自己的服务器 | 代码和步骤写好了；Cloudflare 有一键脚本 `deploy-cloudflare.cmd`。都还没在真实环境部署过，见 [apps/api](apps/api/) |
 | 同一套配色导出到 VS Code、Windows Terminal、Ghostty | 实验 |
 | cc-haha 原生支持自定义主题 | 给 cc-haha 的提议（原型补丁），未合并；开发者可以用 `try-cc-haha.cmd` 在 Windows 上构建试用版，见 [integrations/cc-haha](integrations/cc-haha/) |
 
