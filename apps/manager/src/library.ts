@@ -30,6 +30,7 @@ export type ThemeEntry = {
   hasPicture: boolean
   /** Something moving in the air, or the picture moving. */
   hasEffects: boolean
+  profile?: import('../../../packages/engine/src/profiles.ts').UiProfile | null
   stickers: number
   /** The name of the desktop pet the theme comes with. */
   pet: string | null
@@ -141,6 +142,7 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
       swatches: swatches(parsed.theme),
       hasPicture: Boolean(picture && parsed.theme.look),
       hasEffects: Boolean(fx.particles || (fx.motion && parsed.theme.look)),
+      profile: parsed.theme.style.profile ?? null,
       stickers: read.stickers.length,
       pet: parsed.theme.pet?.name ?? null,
     },

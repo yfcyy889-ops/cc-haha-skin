@@ -38,6 +38,7 @@ export const LOOK = {
  * pet are drawn by scripts/art/decor.py.
  */
 const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
+const PROFILES = { dawn: 'natural', harbor: 'vivid', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft' }
 export const DECOR = {
   dawn: {
     style: { bubble: 'tint', glow: 0.5, ...FULL_STYLE },
@@ -80,7 +81,7 @@ export const NEW = {
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
-export const VERSION = '1.2.0'
+export const VERSION = '1.3.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
 
@@ -113,6 +114,8 @@ export async function refresh(dir, look, decor = null) {
   const { design } = await E.readThemePack(new Map([...files].filter(([n]) => n !== 'manifest.json')))
   if (look && design.background) Object.assign(design.background, look)
   applyDecor(design, decor)
+  const profile = PROFILES[manifest.id.replace(/^official-/, '')]
+  if (profile && design.style) design.style.profile = profile
   const bgName = design.background ? 'background.webp' : null
   const themeBytes = new TextEncoder().encode(JSON.stringify(E.buildThemeJson(design, bgName), null, 2))
   const content = [{ path: 'theme.json', data: themeBytes }]

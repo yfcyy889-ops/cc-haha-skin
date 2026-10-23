@@ -1,4 +1,5 @@
 import { clamp, contrast, hex, lch, parseHex, toLch, type Rgb } from './color.ts'
+import { parseUiProfile } from './profiles.ts'
 import type { ThemeTokens, Variant } from './generate.ts'
 
 /**
@@ -44,6 +45,8 @@ export type TerminalKey = (typeof TERMINAL_KEYS)[number]
 export type TerminalColors = Record<TerminalKey, string>
 
 export type SkinStyle = {
+  profile?: import('./profiles.ts').UiProfile
+  customize?: Partial<Record<'bubble' | 'glow' | 'radius' | 'effects' | 'stickers' | 'surface', true>>
   bubble: BubbleStyle
   /** Accent glow round the composer while it has focus, 0–1 (0 = none). */
   glow: number
@@ -90,6 +93,9 @@ export function parseSkinStyle(theme: unknown): SkinStyle {
   const s = isRecord(t.style) ? t.style : {}
   const shape = isRecord(t.shape) ? t.shape : {}
   return {
+    ...(parseUiProfile(s.profile) ? { profile: parseUiProfile(s.profile)! } : {}),
+    ...(isRecord(s.customize) && Object.keys(s.customize).some(k => ['bubble', 'glow', 'radius', 'effects', 'stickers', 'surface'].includes(k) && (s.customize as Record<string, unknown>)[k] === true)
+      ? { customize: Object.fromEntries(Object.entries(s.customize).filter(([k, v]) => ['bubble', 'glow', 'radius', 'effects', 'stickers', 'surface'].includes(k) && v === true)) } : {}),
     bubble: (BUBBLE_STYLES as readonly string[]).includes(s.bubble as string) ? (s.bubble as BubbleStyle) : 'plain',
     glow: num(s.glow, 0, 1, 0),
     accentActive: s.accentActive === true,
@@ -200,6 +206,7 @@ const f3 = (x: number) => String(Math.round(x * 1000) / 1000)
 export function buildStyleCss(style: SkinStyle, targets: StyleTargets, root: string, ground: (v: Variant) => string): string {
   const out: string[] = []
   const vars: string[] = []
+  if (style.profile) vars.push(`  --skin-radius: ${f3(style.radius)};`)
   if (Math.abs(style.radius - 1) > 0.001) {
     for (const [k, px] of Object.entries(CC_HAHA_RADII)) vars.push(`  --radius-${k}: ${Math.round(px * style.radius * 10) / 10}px;`)
   }

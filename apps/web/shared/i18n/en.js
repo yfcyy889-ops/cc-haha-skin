@@ -5,6 +5,15 @@
 // scripts/i18n-keys.mjs lists keys the scripts use that are missing here;
 // npm run check:site opens every page in English and fails on any miss.
 export default {
+  "正在保存草稿…": "Saving draft…",
+  "界面风格": "Interface style",
+  "大类 → 小类 → 具体皮肤": "Category → design language → theme",
+  "材质、边缘、消息和动效一起变化；配色与背景仍可自由搭配。": "Materials, edges, messages and motion change together; pair them with your own palette and background.",
+  "风格大类": "Style category",
+  "设计小类": "Design language",
+  "使用主题原样": "Use the theme original",
+  "全部风格": "All styles",
+  "全部小类": "All design languages",
   // ── punctuation and glue ──
   "。": ". ",
   "，": ", ",

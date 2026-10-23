@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CC_HAHA_PARTS, SKIN_VERIFIED_VERSIONS, isCustomThemeId } from '../../../packages/engine/src/index.ts'
+import { CC_HAHA_PARTS, SKIN_VERIFIED_VERSIONS, UI_PROFILE_GROUPS, isCustomThemeId } from '../../../packages/engine/src/index.ts'
 import { CdpPipe, type CdpEvent } from './cdp.ts'
 import { Library, periodAt, type ThemeEntry } from './library.ts'
 import type { Updater } from './updates.ts'
@@ -67,7 +67,7 @@ export function versionFromUserAgent(ua: string): string | null {
 export function rendererSource(initial: { id: string; css: string; hero?: string; picture: { sha256: string; mimeType: string } | null } | null): string {
   // JSON is valid JavaScript; </script> cannot matter here (not HTML), but U+2028/9 are escaped for older engines.
   const json = JSON.stringify(initial).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-  return RENDERER.replace('/*INITIAL*/ null', json).replace('/*AMBIENT*/ null', AMBIENT)
+  return RENDERER.replace('/*INITIAL*/ null', json).replace('/*AMBIENT*/ null', AMBIENT).replace('/*PROFILES*/ []', JSON.stringify(UI_PROFILE_GROUPS))
 }
 
 /* ── Messages from the page ───────────────────────────────────────── */
@@ -374,6 +374,7 @@ export class Manager {
       return {
         id: e.id, name: e.name, nameEn: e.nameEn, author: e.author, license: e.license.short, version: e.version, source: e.source,
         defaultVariant: e.defaultVariant, swatches: e.swatches, hasPicture: e.hasPicture, pictureSha: t?.picture?.sha256 ?? null,
+        profile: e.profile ?? null,
         hasEffects: e.hasEffects, stickers: e.stickers, pet: e.pet, petInstalled: e.pet ? lib.petInstalled(e.id) : false,
         particles: Boolean(t?.theme.effects.particles), motion: Boolean(t?.theme.effects.motion && t?.theme.look), glass: t?.theme.look?.glass ?? null,
       }

@@ -17,6 +17,7 @@
   if (globalThis.__ccHahaSkin || location.href === 'about:blank') return
   const INITIAL = /*INITIAL*/ null
   const Ambient = /*AMBIENT*/ null
+  const PROFILE_GROUPS = /*PROFILES*/ []
 
   const DARK_PALETTES = ['dark', 'ink-blue']
   const LIGHT_PALETTES = ['white', 'paper', 'warm-classic', 'celadon']
@@ -64,6 +65,9 @@
       petHas: '这个主题附带桌宠「{name}」', petPut: '放进 cc-haha', petDone: '已放进 cc-haha 的桌宠里：在 cc-haha 设置的桌宠里选「{name}」。',
       petIn: '已放进 cc-haha，在设置的桌宠里可以选它', shortcut: 'Alt+Shift+T 打开或关上这里',
       updateTitle: '版本与更新', managerVersion: '换肤器 {version}', updateCheck: '检查更新', updateInstall: '下载并在下次启动安装',
+      profileTitle: '外观风格', profileNote: '同一套配色与背景，也能换一种界面质感。', profileOriginal: '跟随主题原样',
+      profileGlass: '通透玻璃', profileVivid: '插画剧场', profileQuiet: '静谧专注', profilePaper: '纸感编辑', profileTerminal: '终端工坊', profileNeon: '霓虹夜航',
+      profileGlassNote: '磨砂 · 细边光', profileVividNote: '鲜明 · 动态装饰', profileQuietNote: '实色 · 无动态', profilePaperNote: '纸面 · 细线条', profileTerminalNote: '方角 · 工具感', profileNeonNote: '轮廓 · 局部辉光',
       updateLocalInstall: '确认安装这个更新包', updateLocal: '导入本地更新包测试…', updateLocalNote: '这是程序更新包。确认来源可信后，再点击安装；普通主题包请用下面的“导入主题包”。',
       updateAutoCheck: '每天自动检查更新', updateAutoInstall: '自动下载，下次启动安装（默认关闭）',
       updateIdle: '可以检查是否有新版。', updateChecking: '正在检查…', updateAvailable: '有新版 {version}', updateLatest: '已是最新正式版。',
@@ -103,6 +107,9 @@
       petHas: 'This theme comes with a desktop pet, “{name}”', petPut: 'Add to cc-haha', petDone: 'Added to cc-haha’s pets: pick “{name}” under pets in cc-haha’s settings.',
       petIn: 'Added to cc-haha; pick it under pets in the settings', shortcut: 'Alt+Shift+T opens or closes this',
       updateTitle: 'Version & updates', managerVersion: 'Theme manager {version}', updateCheck: 'Check for updates', updateInstall: 'Download for the next start',
+      profileTitle: 'Interface style', profileNote: 'One palette and background, different interface materials.', profileOriginal: 'Use the theme original',
+      profileGlass: 'Frosted glass', profileVivid: 'Illustrated stage', profileQuiet: 'Quiet focus', profilePaper: 'Paper editorial', profileTerminal: 'Terminal workshop', profileNeon: 'Neon voyage',
+      profileGlassNote: 'Frost · fine highlights', profileVividNote: 'Color · animated decor', profileQuietNote: 'Solid · no motion', profilePaperNote: 'Paper · fine rules', profileTerminalNote: 'Square · precise', profileNeonNote: 'Contours · soft glow',
       updateLocalInstall: 'Confirm this program update', updateLocal: 'Test a local update package…', updateLocalNote: 'This updates the program. Confirm that you trust its source before installing. Use Import a theme pack below for themes.',
       updateAutoCheck: 'Check automatically once a day', updateAutoInstall: 'Download automatically; install on next start (off by default)',
       updateIdle: 'Check whether a newer version is available.', updateChecking: 'Checking…', updateAvailable: 'Version {version} is available', updateLatest: 'The latest stable version is installed.',
@@ -400,8 +407,10 @@ button, input, select { font: inherit; color: inherit; }
 .btn:hover { color: var(--cc-t1, #222); border-color: var(--cc-bd-strong, #bbb); }
 .btn:focus-visible, .row:focus-visible, .act:focus-visible, .x:focus-visible, .chip:focus-visible, summary:focus-visible { outline: 2px solid var(--cc-ac, #c96442); outline-offset: 2px; }
 .btn svg { width: 15px; height: 15px; }
-.panel { position: fixed; z-index: 2147483001; width: 356px; max-height: min(640px, calc(100vh - 72px)); display: flex; flex-direction: column;
-  background: var(--cc-bg, #fff); border: 1px solid var(--cc-bd, #ddd); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.28); overflow: hidden; }
+.panel { position: fixed; z-index: 2147483001; width: min(380px, calc(100vw - 16px)); max-height: min(700px, calc(100dvh - 72px)); display: flex; flex-direction: column;
+  background: var(--cc-bg, #fff); border: 1px solid var(--cc-bd, #ddd); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.22); overflow: hidden; }
+.panel-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; flex: 1 1 auto; scrollbar-width: thin; scrollbar-color: var(--cc-ac-border, #b7bcc2) transparent; }
+.head, .foot, .keys { flex: 0 0 auto; }
 .panel.drop { outline: 2px dashed var(--cc-ac, #c96442); outline-offset: -6px; }
 .head { display: flex; align-items: center; gap: 4px; padding: 12px 10px 8px 14px; font-weight: 600; font-size: 14px; }
 .head .t { margin-right: auto; }
@@ -409,7 +418,7 @@ button, input, select { font: inherit; color: inherit; }
 .x:hover { background: var(--cc-s1, #f2f2f2); color: var(--cc-t1, #222); }
 .x svg { width: 16px; height: 16px; }
 .note { margin: 0 14px 8px; padding: 8px 10px; border-radius: 8px; background: var(--cc-wn-soft, #fff4e0); color: var(--cc-wn-ink, #7a4b00); font-size: 12px; }
-.list { overflow: auto; padding: 4px 8px 8px; min-height: 120px; flex: 1 1 auto; }
+.list { padding: 4px 8px 12px; }
 .row { display: grid; grid-template-columns: 64px 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 7px 8px; border: 1px solid transparent;
   border-radius: 10px; background: transparent; cursor: pointer; text-align: left; }
 .row:hover { background: var(--cc-s1, #f4f4f4); }
@@ -447,7 +456,27 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
 .petrow span { flex: 1; min-width: 0; }
 .foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px 6px; border-top: 1px solid var(--cc-bd, #e5e5e5); }
 .keys { padding: 0 14px 10px; font-size: 11px; color: var(--cc-t3, #888); }
-.updates .box { max-height: 245px; overflow-y: auto; }
+.profiles { padding: 12px 14px 14px; border-bottom: 1px solid var(--cc-bd, #e5e5e5); }
+.profiles h3 { margin: 0 0 4px; font-size: 13px; font-weight: 650; }
+.profiles .hint { line-height: 1.6; }
+.profile-options { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 10px 0; }
+.profile-groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 10px 0; }
+.profile-groups button { border: 1px solid transparent; padding: 6px 2px; border-radius: 6px; font-size: 11px; background: var(--cc-s1, #eee); cursor: pointer; }
+.profile-groups [aria-pressed="true"] { color: var(--cc-ac-ink, #86452b); border-color: var(--cc-ac-border, #c79b85); background: var(--cc-ac-soft, #f5e9e2); }
+.profile-option { text-align: left; position: relative; display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 8px; padding: 9px; border: 1px solid var(--cc-bd, #ddd); border-radius: 10px; background: var(--cc-s0, #fafafa); cursor: pointer; min-width: 0; }
+.profile-option b { font-size: 12px; font-weight: 600; }
+.profile-option small { display: block; color: var(--cc-t3, #888); font-size: 10px; margin-top: 2px; }
+.profile-option[aria-pressed="true"] { background: var(--cc-ac-soft, #f2ebe5); border-color: var(--cc-ac, #b86b45); box-shadow: inset 0 0 0 1px var(--cc-ac, #b86b45); }
+.profile-option:focus-visible { outline: 2px solid var(--cc-ac, #b86b45); outline-offset: 2px; }
+.profile-sample { height: 34px; border: 1px solid var(--cc-ac-border, #b7bcc2); border-radius: 8px; background: linear-gradient(135deg, var(--cc-s1, #eee), var(--cc-ac-soft, #f8eee9)); padding: 6px 4px; display: grid; gap: 3px; }
+.profile-sample::before, .profile-sample::after { content: ''; background: var(--cc-ac, #b86b45); opacity: .35; height: 4px; border-radius: 3px; }
+.profile-sample::after { width: 65%; justify-self: end; opacity: .65; }
+[data-profile="vivid"] .profile-sample { background: var(--cc-ac-soft, #f8eee9); border-left: 3px solid var(--cc-ac, #b86b45); }
+[data-profile="quiet"] .profile-sample { background: var(--cc-bg, #fff); border-radius: 5px; }
+[data-profile="paper"] .profile-sample { background: #f0e9d9; border-radius: 2px; border-bottom: 3px double #b5a589; }
+[data-profile="terminal"] .profile-sample { border-radius: 1px; background: var(--cc-s2, #eee); border-top: 2px solid var(--cc-ac, #b86b45); }
+[data-profile="neon"] .profile-sample { background: var(--cc-s0, #222); box-shadow: inset 0 0 8px var(--cc-ac-soft, #988899), 0 0 6px var(--cc-ac-border, #988899); }
+@media (prefers-reduced-motion: no-preference) { .profile-option { transition: border-color .18s ease, background-color .18s ease; } }
 .update-notes { white-space: pre-wrap; max-height: 90px; overflow: auto; font-size: 12px; }
 .act { height: 32px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; }
 .act.primary { background: var(--cc-ac, #c96442); color: var(--cc-on-ac, #fff); border-color: transparent; }
@@ -540,9 +569,10 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
   function placePanel() {
     const b = ui.btn.getBoundingClientRect()
     const p = ui.panel
-    const left = Math.min(Math.max(8, b.left - 10), window.innerWidth - 364)
+    const left = Math.max(8, Math.min(b.left - 10, window.innerWidth - p.offsetWidth - 8))
     p.style.left = `${Math.round(left)}px`
     p.style.bottom = `${Math.round(window.innerHeight - b.top + 8)}px`
+    p.style.maxHeight = `${Math.max(80, Math.min(700, b.top - 16))}px`
   }
 
   function togglePanel(open = !state.panelOpen) {
@@ -640,6 +670,23 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     return d
   }
 
+  function profilesSection(t, tw) {
+    const chosen = tw?.profile || t.profile || null
+    const group = PROFILE_GROUPS.find(g => g.profiles.some(p => p.id === chosen)) || PROFILE_GROUPS.find(g => g.id === 'modern')
+    if (!group) return el('span', {})
+    const english = lang() === 'en'
+    const box = el('section', { class: 'profiles', 'aria-label': w('profileTitle') }, [
+      el('h3', { text: w('profileTitle') }), el('p', { class: 'hint', text: w('profileNote') }),
+      el('div', { class: 'profile-groups', role: 'group', 'aria-label': w('profileTitle') }, PROFILE_GROUPS.map(g => el('button', { type: 'button', 'data-profile-group': g.id, 'aria-pressed': String(g.id === group.id), text: english ? g.en : g.name, onclick: () => sendTweak(t.id, { ...tw, profile: g.profiles[0].id }, true) }))),
+      el('div', { class: 'profile-options', role: 'group', 'aria-label': english ? group.en : group.name }, group.profiles.map(p =>
+        el('button', { class: 'profile-option', type: 'button', 'data-profile': p.id, 'aria-pressed': String(chosen === p.id), onclick: () => sendTweak(t.id, { ...tw, profile: p.id }, true) }, [
+          el('span', { class: 'profile-sample', 'aria-hidden': 'true' }), el('span', {}, [el('b', { text: english ? p.en : p.name }), el('small', { text: english ? p.enNote : p.note })]),
+        ]))),
+      el('button', { class: 'chip', type: 'button', text: w('profileOriginal'), onclick: () => sendTweak(t.id, { ...tw, profile: null }, true) }),
+    ])
+    return box
+  }
+
   function scheduleSection(lib) {
     const sch = { ...(lib.schedule || { on: false, day: null, night: null, dayAt: '07:00', nightAt: '19:00' }) }
     const save = () => send({ t: 'schedule', schedule: sch })
@@ -708,7 +755,8 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     if (!ui || !state.panelOpen) return
     if (holding) { behind = true; return }
     const lib = state.library
-    const keep = ui.panel?.querySelector('.list')?.scrollTop ?? 0
+    const keep = ui.panel?.querySelector('.panel-body')?.scrollTop ?? 0
+    const focusedKey = ui.root.activeElement?.dataset.focusKey
     const panel = el('div', { class: 'panel', role: 'dialog', 'aria-label': w('title') })
     const head = el('div', { class: 'head' }, [
       el('span', { class: 't', text: w('title') }),
@@ -716,7 +764,9 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       el('button', { class: 'x', type: 'button', 'aria-label': w('close'), html: CROSS, onclick: () => togglePanel(false) }),
     ])
     panel.append(head)
-    if (lib && !lib.verified && lib.version) panel.append(el('div', { class: 'note', text: w('unverified', { version: lib.version }) }))
+    const body = el('div', { class: 'panel-body', tabindex: '0', 'aria-label': w('title') })
+    panel.append(body)
+    if (lib && !lib.verified && lib.version) body.append(el('div', { class: 'note', text: w('unverified', { version: lib.version }) }))
     const list = el('div', { class: 'list', role: 'radiogroup', 'aria-label': w('title'), onmouseleave: () => endHover() })
     const current = lib ? lib.current : state.id
     const original = el('button', { class: 'row', type: 'button', role: 'radio', 'aria-checked': String(!current), onclick: () => choose(null), onmouseenter: () => endHover() }, [
@@ -741,18 +791,19 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
         del,
       ]))
     }
-    panel.append(list)
+    body.append(list)
     const chosen = (lib?.themes || []).find(t => t.id === current)
-    if (chosen && lib.tweaks && (chosen.hasPicture || chosen.particles || chosen.motion || chosen.stickers)) panel.append(tweaksSection(chosen, lib.tweaks))
-    if (lib && (lib.themes || []).length) panel.append(scheduleSection(lib))
-    if (state.update) panel.append(updatesSection(state.update))
+    if (chosen && lib.tweaks) body.append(profilesSection(chosen, lib.tweaks))
+    if (chosen && lib.tweaks && (chosen.hasPicture || chosen.particles || chosen.motion || chosen.stickers)) body.append(tweaksSection(chosen, lib.tweaks))
+    if (lib && (lib.themes || []).length) body.append(scheduleSection(lib))
+    if (state.update) body.append(updatesSection(state.update))
     if (chosen && chosen.pet) {
-      panel.append(el('div', { class: 'petrow' }, [
+      body.append(el('div', { class: 'petrow' }, [
         el('span', { text: chosen.petInstalled ? w('petIn') : w('petHas', { name: chosen.pet }) }),
         chosen.petInstalled ? null : el('button', { class: 'chip primary', type: 'button', text: w('petPut'), onclick: () => send({ t: 'pet', id: chosen.id }) }),
       ]))
     }
-    if (ui.confirm) panel.append(ui.confirm)
+    if (ui.confirm) body.append(ui.confirm)
     const file = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { importFile(file.files && file.files[0]); file.value = '' } })
     const imp = el('button', { class: 'act primary', type: 'button', text: state.busy ? w('importing') : w('import'), disabled: state.busy, onclick: () => file.click() })
     const folder = el('button', { class: 'act', type: 'button', text: w('folder'), onclick: () => send({ t: 'open', what: 'folder' }) })
@@ -762,10 +813,13 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     panel.addEventListener('dragleave', () => panel.classList.remove('drop'))
     panel.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); panel.classList.remove('drop'); importFile(e.dataTransfer?.files?.[0]) })
     panel.addEventListener('pointerdown', e => { if (e.target instanceof HTMLInputElement && e.target.type === 'range') holding = true })
+    const controls = [...panel.querySelectorAll('button, input, select, summary, .panel-body')]
+    controls.forEach((node, index) => { node.dataset.focusKey = node.dataset.profileGroup ? `group:${node.dataset.profileGroup}` : node.dataset.profile ? `profile:${node.dataset.profile}` : node.classList.contains('panel-body') ? 'body' : `control:${index}:${node.type || node.tagName}` })
     if (ui.panel) ui.panel.replaceWith(panel)
     else ui.wrap.append(panel)
     ui.panel = panel
-    list.scrollTop = keep
+    body.scrollTop = keep
+    if (focusedKey) (controls.find(node => node.dataset.focusKey === focusedKey) || body).focus({ preventScroll: true })
     placePanel()
   }
 

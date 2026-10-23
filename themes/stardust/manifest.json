@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-stardust",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "name": "星河",
   "author": "cc-haha-skin",
   "license": {
@@ -24,8 +24,8 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 7771,
-      "sha256": "3db426762574d6fe5060cd708ffe0c2e0b961ee00ca14fc936860fe19e0ca3c0"
+      "bytes": 7794,
+      "sha256": "ac34323e3522e8cdb46eaffc238fec32d092e70390d41779bc56c76609ad2231"
     },
     {
       "path": "background.webp",

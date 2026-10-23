@@ -1,15 +1,26 @@
 import { HUES, LANG, authorName, esc, hueFamily, loadCatalog, loginErrorNote, renderChrome, t, themeCard, themeDescription, themeName, themeTags } from './site.js'
+import { UI_PROFILE_GROUPS, profileGroup } from '../engine/profiles.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
 loginErrorNote()
 
 const $ = s => document.querySelector(s)
-const FILTERS = ['q', 'tone', 'hue', 'pic', 'src', 'sort']
+const FILTERS = ['q', 'tone', 'hue', 'pic', 'src', 'sort', 'category', 'profile']
 const state = Object.fromEntries(FILTERS.map(k => [k, '']))
 const params = new URLSearchParams(location.search)
 for (const k of FILTERS) state[k] = params.get(k) ?? ''
 if (!['new', 'name'].includes(state.sort)) state.sort = 'new'
+const label = item => LANG === 'en' ? item.en : item.name
+const option = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o }
+$('#styleCategory').replaceChildren(option('', t('全部风格')), ...UI_PROFILE_GROUPS.map(g => option(g.id, label(g))))
+function syncProfiles() {
+  const group = UI_PROFILE_GROUPS.find(g => g.id === state.category)
+  $('#styleProfile').replaceChildren(option('', t('全部小类')), ...(group ? group.profiles : UI_PROFILE_GROUPS.flatMap(g => g.profiles)).map(p => option(p.id, label(p))))
+  $('#styleCategory').value = state.category; $('#styleProfile').value = state.profile
+}
+$('#styleCategory').onchange = e => { state.category = e.target.value; state.profile = ''; render() }
+$('#styleProfile').onchange = e => { state.profile = e.target.value; if (state.profile) state.category = profileGroup(state.profile)?.id || ''; render() }
 
 $('#filters').addEventListener('submit', e => e.preventDefault())
 $('#hues').innerHTML = HUES.map(h => `<button type="button" class="hue" data-hue="${h.id}" aria-pressed="false"><i class="dot" style="background:${h.swatch}"></i>${h.label}</button>`).join('')
@@ -18,6 +29,8 @@ let catalog = null
 const cardOf = new Map()
 
 function matches(e) {
+  if (state.category && profileGroup(e.style?.profile)?.id !== state.category) return false
+  if (state.profile && e.style?.profile !== state.profile) return false
   if (state.tone && e.defaultVariant !== state.tone) return false
   if (state.hue && hueFamily(e) !== state.hue) return false
   if (state.pic === 'yes' && !e.picture) return false
@@ -33,6 +46,7 @@ function matches(e) {
 }
 
 function sync() {
+  syncProfiles()
   const p = new URLSearchParams()
   for (const k of FILTERS) if (state[k] && !(k === 'sort' && state[k] === 'new')) p.set(k, state[k])
   const qs = p.toString()
