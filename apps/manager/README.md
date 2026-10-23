@@ -116,6 +116,8 @@ test/               单元测试、真 cc-haha 上的端到端测试、截图
 
 ## 测试
 
+桌面新外观见[部件与外观](../../docs/desktop-presentation.md)：主题搜索/收藏/最近使用、独立外观页、原创花边与材质、阅读排版、聊天背景及受校验的部件 CSS。所有个人选择仍保存在换肤器自己的目录里。
+
 ```bash
 npm test                                   # 包括换肤器的单元测试和 Windows 文件检查
 PWSH=/path/to/pwsh npm test                # 再用 PowerShell 7 解析安装脚本、编译启动程序

@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CC_HAHA_PARTS, SKIN_VERIFIED_VERSIONS, UI_PROFILE_GROUPS, isCustomThemeId } from '../../../packages/engine/src/index.ts'
+import { CC_HAHA_PARTS, DEFAULT_PRESENTATION, SKIN_VERIFIED_VERSIONS, UI_PROFILE_GROUPS, applySkinTweaks, isCustomThemeId, presentationForProfile, type Presentation } from '../../../packages/engine/src/index.ts'
 import { CdpPipe, type CdpEvent } from './cdp.ts'
-import { Library, periodAt, type ThemeEntry } from './library.ts'
+import { Library, checkedPresentation, periodAt, type ThemeEntry } from './library.ts'
 import type { Updater } from './updates.ts'
 
 /**
@@ -32,6 +32,14 @@ export function ambientSource(): string {
   return `(() => {\n${js}\nreturn { startAmbient }\n})()`
 }
 const AMBIENT = ambientSource()
+
+/** The bounded pixel analysis is shared with the engine; no browser/network dependencies. */
+function backgroundFocusSource(): string {
+  const ts = readFileSync(join(here, '..', '..', '..', 'packages', 'engine', 'src', 'background-focus.ts'), 'utf8')
+  const js = stripTypeScriptTypes(ts, { mode: 'strip' }).replace(/^export (?=function|const)/gm, '')
+  return `(() => {\n${js}\nreturn { analyzeBackgroundFocus }\n})()`
+}
+const FOCUS = backgroundFocusSource()
 
 export type ManagerOptions = {
   /** cc-haha's executable. */
@@ -64,10 +72,10 @@ export function versionFromUserAgent(ua: string): string | null {
 }
 
 /** The script registered in every new document of cc-haha's windows, with the theme's stylesheet already inside. */
-export function rendererSource(initial: { id: string; css: string; hero?: string; picture: { sha256: string; mimeType: string } | null } | null): string {
+export function rendererSource(initial: { id: string; css: string; hero?: string; picture: { sha256: string; mimeType: string } | null; presentation?: Presentation | null } | null): string {
   // JSON is valid JavaScript; </script> cannot matter here (not HTML), but U+2028/9 are escaped for older engines.
   const json = JSON.stringify(initial).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-  return RENDERER.replace('/*INITIAL*/ null', json).replace('/*AMBIENT*/ null', AMBIENT).replace('/*PROFILES*/ []', JSON.stringify(UI_PROFILE_GROUPS))
+  return RENDERER.replace('/*INITIAL*/ null', json).replace('/*AMBIENT*/ null', AMBIENT).replace('/*FOCUS*/ null', FOCUS).replace('/*PROFILES*/ []', JSON.stringify(UI_PROFILE_GROUPS))
 }
 
 /* ── Messages from the page ───────────────────────────────────────── */
@@ -83,6 +91,8 @@ export type PageMessage =
   | { t: 'import'; data: string }
   | { t: 'open'; what: 'folder' }
   | { t: 'tweak'; id: string; tweak: Record<string, unknown> }
+  | { t: 'presentation'; id: string; presentation: Presentation | null }
+  | { t: 'favorite'; id: string; on: boolean }
   | { t: 'schedule'; schedule: Record<string, unknown> }
   | { t: 'pet'; id: string }
   | { t: 'update-check' | 'update-download' }
@@ -128,6 +138,14 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
       if (m.id === null) return { t: m.t, id: null }
       return isCustomThemeId(m.id) ? { t: m.t, id: m.id } : null
     case 'random': return { t: 'random' }
+    case 'favorite':
+      return Object.keys(m).length === 3 && isCustomThemeId(m.id) && typeof m.on === 'boolean' ? { t: 'favorite', id: m.id, on: m.on } : null
+    case 'presentation': {
+      if (Object.keys(m).length !== 3 || !isCustomThemeId(m.id)) return null
+      if (m.presentation === null) return { t: 'presentation', id: m.id, presentation: null }
+      const checked = checkedPresentation(m.presentation)
+      return checked.ok ? { t: 'presentation', id: m.id, presentation: checked.presentation } : null
+    }
     case 'tweak': {
       const tweak = plainObject(m.tweak)
       return isCustomThemeId(m.id) && tweak ? { t: 'tweak', id: m.id, tweak } : null
@@ -288,7 +306,13 @@ export class Manager {
         page.contextId = p.executionContextId
         const msg = parsePageMessage(p.payload)
         if (msg) await this.#handle(page, msg)
-        else this.#o.log('dropped a malformed message from the page')
+        else {
+          // A rejected appearance save needs an explicit visible result; no partial form is persisted.
+          try {
+            if (p.payload.length <= 100_000 && JSON.parse(p.payload)?.t === 'presentation') await this.#reply(page, { t: 'result', op: 'presentation', ok: false, code: 'invalid-presentation' })
+          } catch { /* malformed JSON has no operation to reply to */ }
+          this.#o.log('dropped a malformed message from the page')
+        }
       } else if (e.method === 'Runtime.executionContextsCleared' && e.sessionId) {
         const page = this.#pages.get(e.sessionId)
         if (page) page.contextId = null
@@ -379,11 +403,20 @@ export class Manager {
         particles: Boolean(t?.theme.effects.particles), motion: Boolean(t?.theme.effects.motion && t?.theme.look), glass: t?.theme.look?.glass ?? null,
       }
     }))
+    lib.reconcileCollections(themes.map(t => t.id))
     const settings = lib.settings()
+    const currentTheme = this.#currentId ? await lib.get(this.#currentId) : null
+    const effective = currentTheme ? applySkinTweaks(currentTheme.theme, lib.tweaks(currentTheme.entry.id)) : null
+    const withoutPresentation = this.#currentId ? { ...lib.tweaks(this.#currentId) } : null
+    if (withoutPresentation) delete withoutPresentation.presentation
+    const themeOriginal = currentTheme && withoutPresentation ? applySkinTweaks(currentTheme.theme, withoutPresentation) : null
     return {
       t: 'library', themes: view, current: this.#currentId, version: this.#version,
       verified: this.#version ? SKIN_VERIFIED_VERSIONS.includes(this.#version) : false,
       tweaks: this.#currentId ? lib.tweaks(this.#currentId) : null,
+      presentation: effective ? effective.presentation ?? (effective.style.profile ? presentationForProfile(effective.style.profile) : DEFAULT_PRESENTATION) : null,
+      themePresentation: themeOriginal ? themeOriginal.presentation ?? (themeOriginal.style.profile ? presentationForProfile(themeOriginal.style.profile) : DEFAULT_PRESENTATION) : null,
+      favorites: settings.favorites, recent: settings.recent,
       schedule: settings.schedule,
       update: this.#o.updater?.view() ?? null,
     }
@@ -439,7 +472,10 @@ export class Manager {
       }
       case 'tweak': {
         if (!(await lib.get(msg.id))) return
-        lib.setTweaks(msg.id, msg.tweak)
+        const previous = lib.tweaks(msg.id)
+        const tweak = { ...msg.tweak }
+        if (Object.keys(tweak).length && previous.presentation && (!('profile' in tweak) || tweak.profile === previous.profile)) tweak.presentation = previous.presentation
+        lib.setTweaks(msg.id, tweak)
         if (msg.id === this.#currentId) {
           const initial = await this.#initial()
           for (const pg of this.#pages.values()) pg.scriptId = await this.#register(pg, initial).catch(() => pg.scriptId)
@@ -448,6 +484,27 @@ export class Manager {
         await this.#broadcast(await this.#libraryMessage())
         return
       }
+      case 'presentation': {
+        if (!(await lib.get(msg.id))) {
+          await this.#reply(page, { t: 'result', op: 'presentation', ok: false, code: 'theme-unavailable' })
+          return
+        }
+        const result = lib.setPresentation(msg.id, msg.presentation)
+        await this.#reply(page, { t: 'result', op: 'presentation', ok: result.ok, ...(!result.ok ? { code: result.reason } : {}) })
+        if (!result.ok) return
+        if (msg.id === this.#currentId) {
+          const initial = await this.#initial()
+          for (const pg of this.#pages.values()) pg.scriptId = await this.#register(pg, initial).catch(() => pg.scriptId)
+          await this.#broadcast({ t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
+        }
+        await this.#broadcast(await this.#libraryMessage())
+        return
+      }
+      case 'favorite':
+        if (!(await lib.get(msg.id))) return
+        lib.setFavorite(msg.id, msg.on)
+        await this.#broadcast(await this.#libraryMessage())
+        return
       case 'schedule': {
         lib.setSchedule(msg.schedule)
         this.#period = null
