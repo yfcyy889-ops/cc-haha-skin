@@ -16,6 +16,8 @@ apps/studio/engine/
 server.json
 wrangler.toml
 .wrangler/
+# deploy-cloudflare.cmd: its wrangler, remembered settings (nothing secret) and logs
+.deploy/
 
 # try-cc-haha.cmd: the Bun it downloads, and the work folder when not on Windows
 .tools/
