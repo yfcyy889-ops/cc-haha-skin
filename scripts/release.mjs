@@ -14,9 +14,10 @@
 // to publish. Nothing here talks to the network.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { freshDir } from './fresh-dir.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -48,9 +49,9 @@ const sha256 = data => createHash('sha256').update(data).digest('hex')
 export function makeRelease({ version, out, build }, repo = root) {
   if (build) execFileSync(process.execPath, [join(repo, 'scripts', 'build-site.mjs')], { stdio: 'inherit' })
   const dir = join(out, `v${version}`)
-  rmSync(dir, { recursive: true, force: true })
+  freshDir(dir)
   const themesDir = join(dir, `cc-haha-skin-themes-v${version}`)
-  mkdirSync(themesDir, { recursive: true })
+  mkdirSync(themesDir)
 
   const packs = join(repo, 'dist', 'site', 'packs')
   const official = readdirSync(packs).filter(n => n.startsWith('official-') && n.endsWith('.zip')).sort()

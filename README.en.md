@@ -32,7 +32,7 @@ Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the
 | Theme codes and share links: share a colour scheme as a short string | Works (links need the site to be online to share) |
 | Submissions, automatic checks, human review, new versions, favourites, reports, take-downs, account deletion | Works locally (`npm run dev`), not deployed yet |
 | GitHub login | Implemented and tested; needs a GitHub OAuth app to be registered |
-| Deploying to Cloudflare or your own server | Code and steps written, not yet deployed for real; see [apps/api](apps/api/) |
+| Deploying to Cloudflare or your own server | Code and steps written; Cloudflare has a one-click script, `deploy-cloudflare.cmd`. Neither has been deployed for real yet; see [apps/api](apps/api/) |
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
 | Native custom themes in cc-haha | A proposal to cc-haha (prototype patch), not merged; developers can build a test copy on Windows with `try-cc-haha.cmd`, see [integrations/cc-haha](integrations/cc-haha/) |
 

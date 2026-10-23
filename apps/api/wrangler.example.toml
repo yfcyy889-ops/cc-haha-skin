@@ -1,5 +1,7 @@
-# Cloudflare Workers 配置模板。复制到仓库根目录，改名为 wrangler.toml，再按
-# apps/api/README.md 的“部署到 Cloudflare”一步步填。
+# Cloudflare Workers 配置模板，手动部署时用。
+# 更省事的是双击仓库根目录的 deploy-cloudflare.cmd：它会建好 D1、R2，生成 wrangler.toml
+# 并发布（见 apps/api/README.md 的“部署到 Cloudflare”）。
+# 手动的话：复制到仓库根目录，改名为 wrangler.toml，再按那一节的“手动”一步步填。
 # 注意：这份配置还没有在真实的 Cloudflare 账号上部署验证过。
 
 name = "cc-haha-skin"

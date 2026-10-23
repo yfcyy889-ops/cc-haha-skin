@@ -108,9 +108,72 @@ Windows 上用 `server.json`（见下面“三”的第 4 步）更方便。
 
 ## 四、部署到 Cloudflare
 
-> **还没有在真实的 Cloudflare 账号上部署验证过。** 适配 D1、R2 的代码在测试里用模拟环境跑过，真实环境可能还有要调整的地方。
+> 部署脚本按 wrangler 4.143.0 的源码写成，有模拟测试，**还没在真实的 Cloudflare 账号上跑过**。第一次跑时如果哪一步对不上，把窗口里的文字发给 Claude（窗口里不会出现任何 secret）。
 
-1. 注册 Cloudflare 账号。开通 R2 时 Cloudflare 可能要求绑定付款方式（免费额度内不收费，以 Cloudflare 页面为准）。
+### 用脚本（推荐）
+
+先准备好：
+
+- Cloudflare 账号，免费版就行。R2 要在控制台开通一次，Cloudflare 可能要求先绑定银行卡或 PayPal（免费额度内不收费，以 Cloudflare 页面为准）。
+- GitHub 账号，用来建网站的登录应用。
+- Node.js 22.18 或更高版本（<https://nodejs.org>，选 LTS）。
+
+Windows 上双击仓库根目录的 **`deploy-cloudflare.cmd`**；macOS / Linux 上运行 `npm run deploy:cloudflare`。它一共 9 步：
+
+| 步 | 脚本做什么 | 你要做什么 |
+| --- | --- | --- |
+| 1 | 把 wrangler 4.143.0（Cloudflare 的命令行工具）装进 `.deploy/wrangler/`，不装到全局 | 下载失败时它会问要不要改用国内镜像 |
+| 2 | 登录 Cloudflare | 浏览器里点 **Allow**；看窗口里显示的邮箱和账户对不对；有几个账户时选一个 |
+| 3 | 建 R2 存储桶 `cc-haha-skin-packs`（放主题包和背景图） | 没开通 R2 时，它会打开控制台页面：按页面提示开通，回来按回车 |
+| 4 | 建 D1 数据库 `cc-haha-skin` | — |
+| 5 | 生成 `wrangler.toml` | 填审核员的 GitHub 用户名（会去 GitHub 核对这个人存在） |
+| 6 | 构建页面（`dist/site`） | — |
+| 7 | 发布；第一次还会生成网站密钥 `SECRET` | 第一次发布时 wrangler 可能让你起一个 workers.dev 子域名，网址就是 `https://cc-haha-skin.<子域名>.workers.dev` |
+| 8 | 设置 GitHub 登录 | 按窗口里的说明在 GitHub 建 OAuth 应用（三个格子怎么填会写出来，回调网址已复制好），把 Client ID 和 Client secret 粘进窗口 |
+| 9 | 检查线上网站：后端、数据库、GitHub 登录、页面安全响应头 | — |
+
+中途停下（比如等 R2 开通），再运行一次会接着做，做完的不会重做。不想现在设置 GitHub 登录也可以跳过：网站能看、能下载，只是不能登录和投稿。
+
+**密码类的值不落地。** `SECRET` 和 GitHub 的 Client secret 只通过 wrangler 的标准输入交给 Cloudflare，不写进任何文件、日志，也不显示在屏幕上；输入 secret 时窗口里什么都不显示，粘贴后直接回车。存进 Cloudflare 的值谁都看不到，只能覆盖。上传前，脚本拿一个编造的授权码向 GitHub 的令牌接口问一次：GitHub 回答“授权码不对”就说明 Client ID、secret 和回调网址都对；回答“Client ID 或 secret 不对”或“回调网址不对”就让你改好再试。
+
+#### 以后
+
+| 想做的事 | 怎么做 |
+| --- | --- |
+| 发布新代码 | 更新仓库（`git pull`）后再双击 `deploy-cloudflare.cmd` |
+| 换审核员 | `deploy-cloudflare.cmd --admins 名字1,名字2` |
+| 用自己的域名 | 域名先加到同一个 Cloudflare 账户里（DNS 由 Cloudflare 管），再运行 `deploy-cloudflare.cmd --origin https://skins.example.com`。脚本把它设成这个网站的自定义域，并提醒你把 GitHub 应用里的两个网址改成新的；workers.dev 地址仍然能打开。换回来：`--origin none` |
+| 换 GitHub 应用或 secret | `deploy-cloudflare.cmd --github` |
+| 只检查线上网站，不发布 | `deploy-cloudflare.cmd --check` |
+| 用国内镜像下载 wrangler | `deploy-cloudflare.cmd --mirror` |
+
+在命令行里运行时，选项跟在后面，比如在仓库文件夹的地址栏输入 `cmd` 回车，再输入 `deploy-cloudflare.cmd --check`。
+
+#### 电脑上留下了什么
+
+都在 `.gitignore` 里，不会被提交：
+
+- `.deploy/wrangler/`：脚本用的 wrangler。删掉的话下次会重新下载。
+- `.deploy/cloudflare.json`：用哪个账户、数据库编号、审核员、网址。没有任何密码类的值。
+- `.deploy/logs/deploy.log`：脚本运行的命令和输出，出错时看。
+- `.deploy/wrangler.toml.before-script`：如果原来有手写的 `wrangler.toml`，第一次运行时移到这里。
+- `wrangler.toml`：脚本生成，每次运行都会重写。
+- Cloudflare 的登录状态由 wrangler 存在你的用户文件夹里。要退出登录：`node .deploy/wrangler/node_modules/wrangler/bin/wrangler.js logout`。
+
+#### 免费版够不够用
+
+按 Cloudflare 2026 年 10 月的说明（[Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)、[价格](https://developers.cloudflare.com/workers/platform/pricing/)）：
+
+- 免费版每天 10 万次请求。
+- 每个请求最多 10 ms CPU 时间。偶尔超一点有余量，经常超会被中止，访客看到错误 1102。看页面、下载主题包用的 CPU 很少；最费的是投稿时的自动检查。在本机 Node 上测官方主题包（40–170 KB）：中位 2–5 ms，个别到 13 ms（Cloudflare 上的数字可能不同）。所以大的投稿可能会超。如果投稿常报 1102，换 Workers 付费版（每个账户每月最低 5 美元，每个请求默认 30 秒 CPU）就不会了。
+
+`*.workers.dev` 的网址在中国大陆有时打不开（常见说法，没有找到权威来源）。访客多在大陆的话，绑自己的域名更稳。
+
+### 手动（不用脚本）
+
+脚本做的就是下面这些；想自己一步步来，或者脚本哪一步卡住了，可以照着做。
+
+1. 注册 Cloudflare 账号，开通 R2。
 2. 在仓库文件夹里：
 
    ```bash
@@ -120,15 +183,15 @@ Windows 上用 `server.json`（见下面“三”的第 4 步）更方便。
    ```
 
 3. 把 `apps/api/wrangler.example.toml` 复制到仓库根目录，改名为 `wrangler.toml`，填上 `database_id`、`ADMIN_LOGINS`、`PUBLIC_ORIGIN`（先用 `https://cc-haha-skin.<你的子域>.workers.dev`，部署后会显示）。
-4. 设置三个密码类的值（每条命令会提示你粘贴）：
+4. 构建并发布：`npm run build && npx wrangler deploy`。
+5. 设置三个密码类的值（每条命令会提示你粘贴）：
 
    ```bash
+   npx wrangler secret put SECRET          # 随便一长串字母数字，比如 64 位
    npx wrangler secret put GITHUB_CLIENT_ID
    npx wrangler secret put GITHUB_CLIENT_SECRET
-   npx wrangler secret put SECRET          # 随便一长串字母数字，比如 64 位
    ```
 
-5. 构建并发布：`npm run build && npx wrangler deploy`。
 6. 按“二”把 GitHub 登录应用的地址改成 workers.dev 地址（或你自己的域名）。
 
 数据库表在第一次请求时自动建立。页面的安全响应头由 `dist/site/_headers` 提供。
