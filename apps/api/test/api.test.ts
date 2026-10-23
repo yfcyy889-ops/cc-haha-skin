@@ -25,7 +25,7 @@ const withPicture = (over: Partial<ThemeDesign> = {}) => design({ mode: 'dark', 
 async function packOf(d: ThemeDesign, picture: Picture | null = null, edit?: (files: PackFile[]) => PackFile[]): Promise<Blob> {
   let files = await buildThemePack(d, picture, { createdAt: '2026-10-14T00:00:00.000Z' })
   if (edit) files = edit(files)
-  return new Blob([writeZip(files)], { type: 'application/zip' })
+  return new Blob([writeZip(files, new Date('2026-10-14T00:00:00.000Z'))], { type: 'application/zip' })
 }
 
 function form(pack: Blob, fields: Record<string, string> = {}): FormData {
