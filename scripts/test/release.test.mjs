@@ -30,7 +30,8 @@ describe('release files', () => {
       const shipped = readdirSync(join(import.meta.dirname, '..', '..', 'themes'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => `official-${d.name}.zip`).sort()
       assert.deepEqual(themes, shipped)
       const lines = readFileSync(join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n')
-      assert.equal(lines.length, shipped.length + 2)
+      assert.equal(lines.length, shipped.length + 3)
+      assert.ok(lines.some(l => l.endsWith('  cc-haha-skin-manager-v0.1.0.zip')), 'the release includes the manager update package')
       assert.ok(lines.some(l => l.endsWith('  LICENSE-cc-haha.txt')))
       for (const line of lines) {
         const [hash, file] = line.split('  ')

@@ -18,6 +18,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } fro
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { freshDir } from './fresh-dir.mjs'
+import { makeManagerPackage } from './pack-manager.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -60,7 +61,8 @@ export function makeRelease({ version, out, build }, repo = root) {
   const integration = ['0001-custom-themes.patch', 'LICENSE-cc-haha.txt']
   for (const n of integration) copyFileSync(join(repo, 'integrations', 'cc-haha', n), join(dir, n))
 
-  const files = [...official.map(n => join(themesDir, n)), ...integration.map(n => join(dir, n))]
+  const manager = makeManagerPackage({ version, out: dir }, repo)
+  const files = [...official.map(n => join(themesDir, n)), ...integration.map(n => join(dir, n)), manager.file]
   const sums = files.map(f => `${sha256(readFileSync(f))}  ${relative(dir, f).split(sep).join('/')}`).join('\n') + '\n'
   writeFileSync(join(dir, 'SHA256SUMS.txt'), sums)
 
@@ -72,6 +74,7 @@ export function makeRelease({ version, out, build }, repo = root) {
     '## 附件 / Files',
     '',
     `- \`cc-haha-skin-themes-v${version}/\`：官方主题包（CC0 1.0）/ official theme packs (CC0 1.0)`,
+    `- \`cc-haha-skin-manager-v${version}.zip\`：换肤器程序更新包 / manager program update (upload this asset to the Release)`,
     '- `0001-custom-themes.patch`：cc-haha 原生自定义主题的原型补丁 / prototype patch for native custom themes in cc-haha (v0.7.3)',
     '- `LICENSE-cc-haha.txt`：补丁修改的是 cc-haha 源码，适用 cc-haha 的许可（Based on cc-haha: https://github.com/NanmiCoder/cc-haha）/ the patch modifies cc-haha source, which is under this licence',
     '- `SHA256SUMS.txt`：`sha256sum -c SHA256SUMS.txt`',

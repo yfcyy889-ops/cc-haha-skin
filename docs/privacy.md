@@ -7,7 +7,8 @@
 - 在首页拖进去的图片会先暂存在同一个 IndexedDB 里，工坊打开它时就删除；一小时内没被打开的也不会再用。
 - 主题码和分享链接只包含配色参数，不包含图片、名字或作者。
 - 本地服务器 `scripts/serve.mjs` 只把构建好的网站文件（`dist/site`）发给你的浏览器，只监听本机，不记录请求，不联网。
-- 换肤器只在你的电脑上运行，不联网，不收集任何东西。它保存的是你导入的主题包、选的是哪个主题（`settings.json`）和日志，都在 `%LOCALAPPDATA%\cc-haha-skin`（macOS 是 `~/Library/Application Support/cc-haha-skin`，Linux 是 `~/.local/share/cc-haha-skin`）。日志只记启动、换主题、导入这类事件和 cc-haha 的版本，不记会话内容；只有加了 `--trace` 才会记下全部通信，用来排查问题，发给别人之前请先看一眼。换肤器不读取你的会话、设置和密钥。
+- 换肤器在你的电脑上运行，不收集会话内容。它保存的是你导入的主题包、选的是哪个主题（`settings.json`）、更新偏好、待安装程序包和日志，都在 `%LOCALAPPDATA%\cc-haha-skin`（macOS 是 `~/Library/Application Support/cc-haha-skin`，Linux 是 `~/.local/share/cc-haha-skin`）。日志只记启动、换主题、导入和更新恢复这类事件，不记会话内容；只有加了 `--trace` 才会记下全部通信，用来排查问题，发给别人之前请先看一眼。换肤器不读取你的会话和 cc-haha 的设置、密钥。
+- 检查程序更新时会请求固定 GitHub 仓库 `yfcyy889-ops/cc-haha-skin` 的 Release；下载程序更新包时会访问 GitHub 的附件服务。GitHub 会收到正常网络请求的地址和时间，不会收到你的主题、会话或设置。每天自动检查默认开启，可在“主题 → 版本与更新”关闭；自动下载默认关闭。私有仓库可选调用本机已有 GitHub CLI，由 CLI 使用其自己的登录信息；换肤器不读取或保存 token，不显示登录密码输入框。本地更新包测试不联网。
 - 网站和工坊不使用 Cookie，不做统计，不加载第三方脚本，字体也由本站自己提供，打开页面不会向其他网站发请求。唯一的例外是登录后显示的 GitHub 头像，由浏览器直接从 GitHub 加载。
 
 ## 有后端时（投稿、收藏、审核）

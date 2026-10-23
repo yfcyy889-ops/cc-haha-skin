@@ -42,6 +42,10 @@
 - cc-haha 设置里的“浅色 / 深色”照常有效，主题两套都有。
 - 关掉 cc-haha，换肤器也跟着退出。
 
+## 检查与安装更新
+
+在“主题 → 版本与更新”中查看换肤器版本、检查正式 Release、下载并在下次启动安装。每天自动检查默认开启，自动下载默认关闭。旧版需先完全退出后运行一次新版 setup；原版 cc-haha 的升级另行处理。当前私有仓库可借用已有 GitHub CLI 登录，也可以直接导入本地程序包测试。完整步骤、版本规则和恢复方法见 [更新说明](../../docs/manager-updates.md)。
+
 ## 恢复原样、卸载
 
 - 临时不用：在“主题”里选“原版 cc-haha”，或者直接用平时的 cc-haha 图标打开。
@@ -94,7 +98,12 @@ ELECTRON_RUN_AS_NODE=1 "/Applications/Claude Code Haha.app/Contents/MacOS/Claude
 ## 文件
 
 ```
-src/run.ts          启动入口（Windows 启动程序调用它）
+windows/bootstrap.ts Windows 稳定启动入口（安装成 start.ts，先装排队更新）
+src/run.ts          程序入口（bootstrap 在独立进程调用，避免新旧模块缓存混用）
+src/updates.ts      检查、下载、偏好与本地程序包确认
+src/update-source.ts 固定 GitHub Release 源及可选已有 gh 登录
+src/update-package.ts 程序包清单、路径、版本和哈希校验
+src/update-install.ts 暂存、启动替换、备份和失败恢复
 src/main.ts         命令行：找 cc-haha、单实例锁、日志、退出码
 src/manager.ts      启动 cc-haha、调试管道、给每个窗口放脚本、处理消息
 src/cdp.ts          管道上的调试协议（以 NUL 分隔的 JSON）
