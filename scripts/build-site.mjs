@@ -10,10 +10,11 @@
 // Official themes come from themes/; demo works from apps/web/data/demo-works.json.
 // Every pack is read back with the same reader the studio uses and must pass
 // every readability rule, or the build stops.
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { freshDir } from './fresh-dir.mjs'
 
 process.removeAllListeners('warning') // type stripping is still marked experimental
 
@@ -22,8 +23,7 @@ const out = join(root, 'dist/site')
 const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts')).href)
 const { headersFile } = await import(pathToFileURL(join(root, 'apps/api/security-headers.mjs')).href)
 
-rmSync(out, { recursive: true, force: true })
-mkdirSync(out, { recursive: true })
+freshDir(out)
 
 /* ── engine → plain ES modules ─────────────────────────────────────── */
 const engineSrc = join(root, 'packages/engine/src')
