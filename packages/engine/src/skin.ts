@@ -2,6 +2,8 @@ import { clamp } from './color.ts'
 import { parseEffects, parsePet, parseStickers, type SkinEffects, type Sticker, type ThemePet } from './decor.ts'
 import { buildStyleCss, parseSkinStyle, type SkinStyle } from './style.ts'
 import { applyUiProfile, parseUiProfile, profileCss, type UiProfile } from './profiles.ts'
+import { buildPresentationCss, parsePresentation, presentationForProfile, type Presentation, type PresentationParts } from './presentation.ts'
+import { compileComponentCss, parseComponentCss } from './component-css.ts'
 import {
   CUSTOM_THEME_MAX_BLUR, CUSTOM_THEME_TOKENS, normalizeCustomThemeValue, parseCustomThemeJson, sanitizeCustomThemeText,
   type CustomThemeBackgroundMime, type CustomThemeToken, type CustomThemeTokens, type CustomThemeVariant,
@@ -71,6 +73,8 @@ export type SkinLook = {
 }
 
 export type SkinTheme = {
+  /** Optional component appearance; old packs remain valid. */
+  presentation?: Presentation
   variants: Record<Variant, CustomThemeTokens>
   /** `null` for a theme without a picture: colours only. */
   look: SkinLook | null
@@ -117,7 +121,14 @@ export function skinRegions(raw: unknown): SkinRegions {
 export function parseSkinTheme(raw: unknown): { ok: true; theme: SkinTheme } | { ok: false; reason: string } {
   const parsed = parseCustomThemeJson(raw)
   if (!parsed.ok) return parsed
-  const extras = { style: parseSkinStyle(raw), effects: parseEffects(raw), stickers: parseStickers(raw), pet: parsePet(raw) }
+  const input = raw as Record<string, unknown>
+  if (input.presentation !== undefined && !isRecord(input.presentation)) return { ok: false, reason: 'presentation 必须为对象 / presentation must be an object' }
+  const presentation = input.presentation === undefined ? undefined : parsePresentation(input.presentation)
+  if (presentation) {
+    const checked = parseComponentCss(input.presentation && (input.presentation as Record<string, unknown>).css !== undefined ? (input.presentation as Record<string, unknown>).css : '')
+    if (!checked.ok) return { ok: false, reason: checked.reason }
+  }
+  const extras = { style: parseSkinStyle(raw), effects: parseEffects(raw), stickers: parseStickers(raw), pet: parsePet(raw), ...(presentation ? { presentation } : {}) }
   const bg = parsed.background
   if (!bg) return { ok: true, theme: { variants: parsed.variants, look: null, ...extras, effects: { ...extras.effects, motion: null } } }
   const b = (raw as Record<string, unknown>).background as Record<string, unknown>
@@ -215,6 +226,23 @@ export const CC_HAHA_PARTS: CcHahaParts = {
  */
 export const onScreen = (selector: string): string => `${selector}:not([inert] *)`
 
+/** Part names are mapped by application code; authors never supply DOM selectors. */
+export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationParts {
+  const safe = ':not([role="dialog"] *):not([data-testid*="approval"] *)'
+  return {
+    sidebar: p.sidebar,
+    header: p.sessionHeader,
+    composer: `${p.composer}, ${p.homeComposer}`,
+    message: `${p.userBubble}${safe}`,
+    reading: `.chat-reading-markdown${safe}, ${p.userBubble}${safe}`,
+    input: `:is(${p.composer}, ${p.homeComposer}) :is(textarea, [contenteditable="true"])${safe}`,
+    code: `.chat-reading-markdown pre${safe}, [data-message-body] pre${safe}`,
+    starter: p.starters,
+    project: `${p.sidebar} [data-testid^="sidebar-project-group-"] > div > button[aria-expanded]`,
+    nav: `${p.sidebar} [data-sidebar-session-id] > button, ${p.sidebar} button[class~="group/nav"]`,
+  }
+}
+
 /** Official cc-haha releases the look was checked against, by screenshot and computed style. */
 export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5']
 
@@ -257,6 +285,15 @@ const f3 = (x: number) => String(Math.round(x * 1000) / 1000)
  */
 export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PARTS): string {
   const out: string[] = []
+  const presentation = theme.presentation ?? (theme.style.profile ? presentationForProfile(theme.style.profile) : undefined)
+  const partMap = presentationParts(parts)
+  const finish = () => {
+    if (presentation) {
+      out.push(buildPresentationCss(presentation, partMap, ROOT))
+      out.push(compileComponentCss(presentation.css, partMap, ROOT))
+    }
+    return out.filter(Boolean).join('\n\n') + '\n'
+  }
   for (const v of ['light', 'dark'] as const) out.push(`${ROOT}${ground(v)} {\n${declarations(theme.variants[v])}\n}`)
   const style = theme.style ? buildStyleCss(theme.style, { userBubble: parts.userBubble, composer: parts.composer, homeComposer: parts.homeComposer }, ROOT, ground) : ''
   if (style) out.push(style)
@@ -264,7 +301,7 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   if (profile) out.push(profile)
 
   const look = theme.look
-  if (!look) return out.join('\n\n') + '\n'
+  if (!look) return finish()
   const p = look.picture
   const P = parts
   const motion = theme.effects?.motion ?? null
@@ -278,12 +315,13 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   for (const v of ['light', 'dark'] as const) {
     const r = look.regions[v]
     const side = rgbOf(theme.variants[v].s0) ?? 'var(--cc-bg-rgb)'
+    const surface = (n: number) => presentation?.focus === 'auto' ? `min(1, calc(${f3(n)} + var(--skin-focus-surface, 0)))` : f3(n)
     out.push(`${LOOK}${ground(v)} {
   --skin-home: ${f3(r.home)};
   --skin-amb: ${f3(r.amb)};
-  --skin-col: ${f3(r.col)};
-  --skin-side: ${f3(r.side)};
-  --skin-comp: ${f3(r.comp)};
+  --skin-col: ${surface(r.col)};
+  --skin-side: ${surface(r.side)};
+  --skin-comp: ${surface(r.comp)};
   --skin-side-rgb: ${side};
   /* The hero's own backing: as much as the page itself leaves out, and never none. */
   --skin-scrim: ${f3(r.scrim)};
@@ -311,7 +349,7 @@ ${LOOK} body::before {
   inset: ${-2 * Math.max(blur, blur + work) - (drift || lean ? 28 : 0)}px;
   z-index: -1;
   pointer-events: none;
-  background: var(--skin-wall) ${x} ${y} / cover no-repeat;
+  background: var(--skin-wall) var(--skin-focus-x, ${presentation?.focus === 'left' ? '0%' : presentation?.focus === 'right' ? '100%' : x}) ${y} / cover no-repeat;
   transform: scale(${f3(clamp(p.zoom, 1, SKIN_LIMITS.zoom))});
   transform-origin: ${x} ${y};
   filter: blur(${blur}px);
@@ -423,7 +461,9 @@ ${LOOK} ${P.composerShell}::before {
   if (title) out.push(heroText(`${LOOK} ${P.heroTitle}`, title, 26, 1.3))
   if (subtitle) out.push(heroText(`${LOOK} ${P.heroSubtitle}`, subtitle, 14, 1.7))
 
-  return out.join('\n\n') + '\n'
+  if (presentation?.workMode === 'off') out.push(`${LOOK} ${WORK} { --skin-wall: none; }`)
+  if (presentation?.workMode === 'full') out.push(`${LOOK} ${WORK}::before { filter: blur(${blur}px); }`)
+  return finish()
 }
 
 /** Words of the theme's own in place of cc-haha's; the original stays in the page for screen readers. */
@@ -449,6 +489,7 @@ ${selector}::after {
  * the manager's settings, never in the pack.
  */
 export type SkinTweaks = {
+  presentation?: Presentation
   profile?: UiProfile | null
   /** −0.2 (more picture, on the regions without running text only) to +0.2 (more surface everywhere). */
   surface: number
@@ -464,7 +505,9 @@ export const DEFAULT_TWEAKS: SkinTweaks = { surface: 0, glass: null, effects: 1,
 
 export function parseSkinTweaks(raw: unknown): SkinTweaks {
   const r = isRecord(raw) ? raw : {}
+  const presentation = isRecord(r.presentation) && parseComponentCss(r.presentation.css === undefined ? '' : r.presentation.css).ok ? parsePresentation(r.presentation) : undefined
   return {
+    ...(presentation ? { presentation } : {}),
     ...(parseUiProfile(r.profile) ? { profile: parseUiProfile(r.profile)! } : {}),
     surface: Math.round(num(r.surface, -0.2, 0.2, 0) * 100) / 100,
     glass: typeof r.glass === 'number' && Number.isFinite(r.glass) ? Math.round(clamp(r.glass, 0, SKIN_LIMITS.glass)) : null,
@@ -474,7 +517,7 @@ export function parseSkinTweaks(raw: unknown): SkinTweaks {
   }
 }
 
-export const isDefaultTweaks = (t: SkinTweaks) => !t.profile && t.surface === 0 && t.glass === null && t.effects === 1 && t.motion && t.stickers
+export const isDefaultTweaks = (t: SkinTweaks) => !t.presentation && !t.profile && t.surface === 0 && t.glass === null && t.effects === 1 && t.motion && t.stickers
 
 /**
  * A theme with someone's adjustments applied. Readability never goes below the
@@ -484,6 +527,8 @@ export const isDefaultTweaks = (t: SkinTweaks) => !t.profile && t.surface === 0 
 export function applySkinTweaks(theme: SkinTheme, tweaks: SkinTweaks): SkinTheme {
   theme = applyUiProfile(theme, tweaks.profile ?? theme.style.profile ?? null)
   const out: SkinTheme = { ...theme, effects: { ...theme.effects }, stickers: tweaks.stickers ? theme.stickers : [] }
+  const presentation = tweaks.presentation ?? (tweaks.profile ? presentationForProfile(tweaks.profile) : theme.presentation ?? (theme.style.profile ? presentationForProfile(theme.style.profile) : undefined))
+  if (presentation) out.presentation = presentation
   if (!tweaks.motion) out.effects.motion = null
   if (tweaks.effects <= 0) out.effects.particles = null
   if (theme.look) {

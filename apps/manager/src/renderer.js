@@ -17,6 +17,7 @@
   if (globalThis.__ccHahaSkin || location.href === 'about:blank') return
   const INITIAL = /*INITIAL*/ null
   const Ambient = /*AMBIENT*/ null
+  const BackgroundFocus = /*FOCUS*/ null
   const PROFILE_GROUPS = /*PROFILES*/ []
 
   const DARK_PALETTES = ['dark', 'ink-blue']
@@ -29,6 +30,10 @@
     id: null, // the theme on the page (a hovered one while previewing)
     css: '',
     picture: null, // { sha256, mimeType }
+    presentation: null, // effective checked appearance, including background mode and focus
+    focusCache: new Map(), // sha256 → Promise<local pixel analysis | null>
+    focusKey: null,
+    focusRequest: 0,
     hero: null, // selector of the new-session title and subtitle, from the manager
     effects: null, // { particles, where, parallax, intensity }
     stickers: [], // [{ sha256, mimeType, anchor, layer, size, x, y, opacity, where, flip }]
@@ -41,6 +46,11 @@
     update: null,
     panelOpen: false,
     busy: false,
+    tab: 'themes', search: '', filter: 'all',
+    searchComposing: false, searchDrawPending: false,
+    presentationDrafts: new Map(),
+    presentationErrors: new Map(),
+    presentationPending: null,
     off: false, // pet window: nothing here
     open: { tweaks: false, schedule: false, updates: false },
   }
@@ -54,6 +64,18 @@
   const WORDS = {
     zh: {
       button: '主题', title: '主题', original: '原版 cc-haha', originalNote: '不换肤', official: '官方', using: '正在用',
+      tabThemes: '主题', tabAppearance: '外观', tabSettings: '设置', searchThemes: '搜索主题名称、作者或风格', allThemes: '全部', favorites: '收藏', recent: '最近',
+      favoriteAdd: '收藏「{name}」', favoriteRemove: '取消收藏「{name}」', noThemes: '没有匹配的主题。', currentTheme: '当前：{name}',
+      appearanceEmpty: '先选择一个主题，再调整它的外观。', appearanceNote: '这些设置仅保存在本机。编辑后点击保存，主题包保持原样。',
+      ornamentTitle: '装饰与材质', readingTitle: '阅读', backgroundTitle: '聊天背景', frame: '边缘装饰', ornamentStrength: '装饰强度', material: '材质', font: '字体',
+      textSize: '正文字号', codeSize: '代码字号', lineHeight: '行高', density: '密度', workMode: '聊天页背景', focus: '背景焦点',
+      frameNone: '无装饰', frameFiligree: '雕花角饰', frameLace: '蕾丝', frameBotanical: '植物线饰', frameDeco: '几何饰线', frameCircuit: '电路', framePrint: '印刷线',
+      materialPlain: '纯色', materialParchment: '纸张', materialLinen: '亚麻', materialBrushed: '拉丝', materialGlass: '玻璃',
+      fontSystem: '系统字体', fontSerif: '衬线', fontHumanist: '人文无衬线', fontMono: '等宽', densityComfortable: '舒适', densityCompact: '紧凑',
+      modeAmbient: '柔和遮罩', modeFull: '完整背景', modeOff: '关闭', focusTheme: '跟随主题', focusLeft: '偏左', focusRight: '偏右', focusAuto: '自动（本机分析）',
+      advancedCss: '高级：部件 CSS', cssHelp: '部件：sidebar、header、composer、message、code、starter、project、nav。可写 dark composer:hover 或 light composer:focus-within；不能用网页选择器、URL 或隐藏内容。最多 8192 字符。',
+      cssExample: '例如 composer { border: 1px solid var(--cc-ac); }', cssReset: '恢复主题 CSS', appearanceSave: '保存外观', appearanceSaving: '正在保存…',
+      appearanceSaved: '外观已保存。', appearanceRestore: '恢复主题外观', appearanceInvalid: '没有保存：请检查外观值和部件 CSS。只支持指定部件及装饰属性，不能使用 URL、隐藏或任意选择器。', cssTooLong: '没有保存：部件 CSS 不能超过 8192 字符。', themeUnavailable: '主题已不可用，请重新选择。',
       import: '导入主题包…', folder: '主题文件夹', importing: '正在导入…', imported: '已导入「{name}」', replaced: '已更新「{name}」',
       removed: '已删除「{name}」', remove: '删除', confirmRemove: '删除「{name}」？删除后要重新导入才能再用。', cancel: '取消',
       tooBig: '主题包超过 32 MB。', notZip: '请选择 .zip 主题包。', close: '关闭', random: '随机换一个', dropHere: '松开就导入这个主题包',
@@ -96,6 +118,18 @@
     },
     en: {
       button: 'Themes', title: 'Themes', original: 'Original cc-haha', originalNote: 'no theme', official: 'Official', using: 'In use',
+      tabThemes: 'Themes', tabAppearance: 'Appearance', tabSettings: 'Settings', searchThemes: 'Search theme name, author or style', allThemes: 'All', favorites: 'Favorites', recent: 'Recent',
+      favoriteAdd: 'Favorite “{name}”', favoriteRemove: 'Unfavorite “{name}”', noThemes: 'No matching themes.', currentTheme: 'Current: {name}',
+      appearanceEmpty: 'Choose a theme to customize its appearance.', appearanceNote: 'Saved on this computer only. Click Save after editing; the theme pack stays as made.',
+      ornamentTitle: 'Ornaments & material', readingTitle: 'Reading', backgroundTitle: 'Chat background', frame: 'Edge ornament', ornamentStrength: 'Ornament strength', material: 'Material', font: 'Font',
+      textSize: 'Text size', codeSize: 'Code size', lineHeight: 'Line height', density: 'Density', workMode: 'Chat background', focus: 'Picture focus',
+      frameNone: 'None', frameFiligree: 'Filigree', frameLace: 'Lace', frameBotanical: 'Botanical', frameDeco: 'Geometric deco', frameCircuit: 'Circuit', framePrint: 'Print rules',
+      materialPlain: 'Plain', materialParchment: 'Parchment', materialLinen: 'Linen', materialBrushed: 'Brushed', materialGlass: 'Glass',
+      fontSystem: 'System', fontSerif: 'Serif', fontHumanist: 'Humanist', fontMono: 'Monospace', densityComfortable: 'Comfortable', densityCompact: 'Compact',
+      modeAmbient: 'Soft reading veil', modeFull: 'Full picture', modeOff: 'Off', focusTheme: 'Theme original', focusLeft: 'Left', focusRight: 'Right', focusAuto: 'Auto (analyzed locally)',
+      advancedCss: 'Advanced: component CSS', cssHelp: 'Parts: sidebar, header, composer, message, code, starter, project, nav. Optional: dark composer:hover or light composer:focus-within. Page selectors, URLs and hiding content are rejected. Maximum 8192 characters.',
+      cssExample: 'Example: composer { border: 1px solid var(--cc-ac); }', cssReset: 'Restore theme CSS', appearanceSave: 'Save appearance', appearanceSaving: 'Saving…',
+      appearanceSaved: 'Appearance saved.', appearanceRestore: 'Restore theme appearance', appearanceInvalid: 'Not saved: check the appearance values and component CSS. Only named parts and decorative properties are supported; URLs, hiding content and arbitrary selectors are rejected.', cssTooLong: 'Not saved: component CSS must be at most 8192 characters.', themeUnavailable: 'This theme is no longer available. Choose another theme.',
       import: 'Import a theme pack…', folder: 'Themes folder', importing: 'Importing…', imported: 'Imported “{name}”', replaced: 'Updated “{name}”',
       removed: 'Deleted “{name}”', remove: 'Delete', confirmRemove: 'Delete “{name}”? You would have to import it again to use it.', cancel: 'Cancel',
       tooBig: 'The pack is larger than 32 MB.', notZip: 'Choose a .zip theme pack.', close: 'Close', random: 'Pick one at random', dropHere: 'Drop to import this theme pack',
@@ -186,6 +220,7 @@
       h.removeAttribute('data-skin-look')
       h.removeAttribute('data-skin-idle')
       h.style.removeProperty('--skin-wall')
+      renderBackgroundFocus(null)
       const s = document.getElementById(STYLE_ID)
       if (s) s.textContent = ''
       renderFx()
@@ -204,6 +239,7 @@
       h.removeAttribute('data-skin-look')
       h.style.removeProperty('--skin-wall')
     }
+    renderBackgroundFocus(url)
     renderFx()
     renderStickers()
   }
@@ -226,10 +262,71 @@
     state.waiting.delete(msg.sha256)
   }
 
+  function clearBackgroundFocus() {
+    const h = html()
+    h?.style.removeProperty('--skin-focus-x')
+    h?.style.removeProperty('--skin-focus-surface')
+  }
+
+  function analyzePictureFocus(url) {
+    return new Promise(resolve => {
+      try {
+        if (!BackgroundFocus || typeof Image !== 'function') { resolve(null); return }
+        const image = new Image()
+        const finish = value => { image.onload = null; image.onerror = null; resolve(value) }
+        image.onerror = () => finish(null)
+        image.onload = () => {
+          try {
+            const width = image.naturalWidth, height = image.naturalHeight
+            if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) { finish(null); return }
+            const scale = Math.min(1, 64 / width, 64 / height)
+            const canvas = document.createElement('canvas')
+            canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale))
+            const ctx = canvas.getContext('2d', { willReadFrequently: true })
+            if (!ctx) { finish(null); return }
+            ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+            finish(BackgroundFocus.analyzeBackgroundFocus(ctx.getImageData(0, 0, canvas.width, canvas.height)))
+          } catch { finish(null) }
+        }
+        image.src = url // An existing manager-owned blob URL; no network request.
+      } catch { resolve(null) }
+    })
+  }
+
+  function renderBackgroundFocus(url) {
+    const focus = state.presentation?.focus
+    const mode = state.presentation?.workMode || 'ambient'
+    const active = !state.off && state.id && state.picture && url && focus === 'auto' && mode !== 'off'
+    if (!active) {
+      state.focusKey = null; state.focusRequest++
+      clearBackgroundFocus()
+      return
+    }
+    const id = state.id, hash = state.picture.sha256
+    const key = `${id}|${hash}|${focus}|${mode}`
+    if (key === state.focusKey) return
+    state.focusKey = key
+    const request = ++state.focusRequest
+    clearBackgroundFocus()
+    let pending = state.focusCache.get(hash)
+    if (!pending) {
+      pending = analyzePictureFocus(url)
+      state.focusCache.set(hash, pending)
+    }
+    pending.then(result => {
+      if (!result || request !== state.focusRequest || state.focusKey !== key || state.off || state.id !== id || state.picture?.sha256 !== hash || state.presentation?.focus !== focus || (state.presentation?.workMode || 'ambient') !== mode || state.pictures.get(hash) !== url) return
+      html()?.style.setProperty('--skin-focus-x', `${Math.round(result.focusX * 1000) / 10}%`)
+      html()?.style.setProperty('--skin-focus-surface', String(Math.round(result.busyness * 0.12 * 1000) / 1000))
+    })
+  }
+
   function applyTheme(msg) {
+    state.focusKey = null; state.focusRequest++
+    clearBackgroundFocus()
     state.id = msg.id || null
     state.css = msg.css || ''
     state.picture = msg.picture || null
+    state.presentation = msg.presentation && typeof msg.presentation === 'object' ? msg.presentation : null
     state.hero = typeof msg.hero === 'string' ? msg.hero : null
     state.effects = msg.effects && typeof msg.effects === 'object' ? msg.effects : null
     state.stickers = Array.isArray(msg.stickers) ? msg.stickers : []
@@ -400,7 +497,7 @@
 * { box-sizing: border-box; }
 .wrap { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--cc-t1, #222); color-scheme: light; }
 .wrap[data-ground="dark"] { color-scheme: dark; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 .btn { position: fixed; z-index: 2147483000; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px;
   border: 1px solid var(--cc-bd, #ddd); border-radius: 8px; background: var(--cc-bg, #fff); cursor: pointer; color: var(--cc-t2, #555);
   box-shadow: 0 1px 2px rgba(0,0,0,.06); }
@@ -410,16 +507,44 @@ button, input, select { font: inherit; color: inherit; }
 .panel { position: fixed; z-index: 2147483001; width: min(380px, calc(100vw - 16px)); max-height: min(700px, calc(100dvh - 72px)); display: flex; flex-direction: column;
   background: var(--cc-bg, #fff); border: 1px solid var(--cc-bd, #ddd); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.22); overflow: hidden; }
 .panel-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; flex: 1 1 auto; scrollbar-width: thin; scrollbar-color: var(--cc-ac-border, #b7bcc2) transparent; }
-.head, .foot, .keys { flex: 0 0 auto; }
+.head, .foot, .keys, .tabs { flex: 0 0 auto; }
 .panel.drop { outline: 2px dashed var(--cc-ac, #c96442); outline-offset: -6px; }
 .head { display: flex; align-items: center; gap: 4px; padding: 12px 10px 8px 14px; font-weight: 600; font-size: 14px; }
 .head .t { margin-right: auto; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid var(--cc-bd, #ddd); }
+.tab { min-height: 30px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--cc-ac-soft, #fbeee8); color: var(--cc-ac-ink, #86452b); font-weight: 600; }
+.tab:focus-visible, .favorite:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--cc-ac, #c96442); outline-offset: 2px; }
+.current { padding: 10px 14px 0; display: grid; gap: 7px; }
+.current .hint { color: var(--cc-t2, #555); overflow-wrap: anywhere; }
+.search-tools { display: grid; gap: 8px; padding: 10px 14px 4px; }
+input[type="search"] { width: 100%; min-width: 0; height: 32px; background: var(--cc-s0, #fafafa); border: 1px solid var(--cc-bd, #ddd); border-radius: 8px; padding: 0 9px; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.filters [aria-pressed="true"] { border-color: var(--cc-ac, #c96442); background: var(--cc-ac-soft, #fbeee8); }
+.theme-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px; }
+.row-actions { display: flex; flex-direction: column; align-items: center; padding-right: 4px; }
+.favorite { width: 28px; min-height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--cc-t3, #888); cursor: pointer; font-size: 18px; }
+.favorite[aria-pressed="true"] { color: var(--cc-ac, #c96442); }
+.theme-item:hover .del { visibility: visible; }
+.empty { padding: 18px 14px; color: var(--cc-t3, #888); }
+.appearance { padding: 12px 14px; display: grid; gap: 12px; }
+.appearance fieldset { min-width: 0; margin: 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--cc-bd, #ddd); display: grid; gap: 10px; }
+.appearance legend { padding: 0 7px 0 0; font-size: 12px; font-weight: 600; }
+.appearance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.appearance-grid label { min-width: 0; }
+.appearance select { height: 32px; }
+.appearance-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.appearance-actions .act { padding: 0 10px; }
+.css-details { border-top: 0; }
+.css-details summary { padding: 4px 0; font-size: 12px; }
+.css-editor { display: block; width: 100%; min-height: 130px; resize: vertical; max-height: 260px; margin: 9px 0; border: 1px solid var(--cc-bd, #ddd); border-radius: 7px; padding: 8px; background: var(--cc-s0, #fafafa); font: 12px/1.6 ui-monospace, Consolas, monospace; tab-size: 2; }
+.appearance-error { font-size: 12px; color: var(--cc-er-ink, #a11); padding: 8px; background: var(--cc-er-soft, #fde8e8); border-radius: 6px; overflow-wrap: anywhere; }
 .x { border: 0; background: transparent; cursor: pointer; width: 28px; height: 28px; border-radius: 7px; color: var(--cc-t3, #888); display: grid; place-items: center; }
 .x:hover { background: var(--cc-s1, #f2f2f2); color: var(--cc-t1, #222); }
 .x svg { width: 16px; height: 16px; }
 .note { margin: 0 14px 8px; padding: 8px 10px; border-radius: 8px; background: var(--cc-wn-soft, #fff4e0); color: var(--cc-wn-ink, #7a4b00); font-size: 12px; }
 .list { padding: 4px 8px 12px; }
-.row { display: grid; grid-template-columns: 64px 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 7px 8px; border: 1px solid transparent;
+.row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 7px 8px; border: 1px solid transparent;
   border-radius: 10px; background: transparent; cursor: pointer; text-align: left; }
 .row:hover { background: var(--cc-s1, #f4f4f4); }
 .row[aria-checked="true"] { border-color: var(--cc-ac-border, #c96442); background: var(--cc-ac-soft, #fbeee8); }
@@ -433,6 +558,7 @@ button, input, select { font: inherit; color: inherit; }
 .del { border: 0; background: transparent; color: var(--cc-t3, #888); cursor: pointer; padding: 4px 6px; border-radius: 6px; font-size: 12px; visibility: hidden; }
 .row:hover .del, .row:focus-within .del { visibility: visible; }
 .del:hover { background: var(--cc-er-soft, #fde8e8); color: var(--cc-er-ink, #a11); }
+.row-actions:focus-within .del { visibility: visible; }
 details { border-top: 1px solid var(--cc-bd, #e5e5e5); }
 summary { list-style: none; cursor: pointer; padding: 9px 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 summary::-webkit-details-marker { display: none; }
@@ -447,14 +573,14 @@ summary .sub { font-weight: 400; color: var(--cc-t3, #888); font-size: 12px; ove
 input[type="range"] { width: 100%; accent-color: var(--cc-ac, #c96442); margin: 0; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
 .check input { accent-color: var(--cc-ac, #c96442); margin: 0; }
-.pair { display: grid; grid-template-columns: 40px 1fr auto 74px; gap: 6px; align-items: center; font-size: 12.5px; }
+.pair { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 74px; gap: 6px; align-items: center; font-size: 12.5px; }
 select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--cc-bd2, #ccc); border-radius: 7px; background: var(--cc-s2, #fafafa); padding: 0 6px; font-size: 12.5px; }
 .chip { justify-self: start; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; font-size: 12.5px; }
 .chip:hover { border-color: var(--cc-bd-strong, #bbb); }
 .chip.primary { background: var(--cc-ac, #c96442); color: var(--cc-on-ac, #fff); border-color: transparent; }
 .petrow { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--cc-bd, #e5e5e5); font-size: 12.5px; }
 .petrow span { flex: 1; min-width: 0; }
-.foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px 6px; border-top: 1px solid var(--cc-bd, #e5e5e5); }
+.foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 14px 6px; border-top: 1px solid var(--cc-bd, #e5e5e5); }
 .keys { padding: 0 14px 10px; font-size: 11px; color: var(--cc-t3, #888); }
 .profiles { padding: 12px 14px 14px; border-bottom: 1px solid var(--cc-bd, #e5e5e5); }
 .profiles h3 { margin: 0 0 4px; font-size: 13px; font-weight: 650; }
@@ -478,7 +604,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
 [data-profile="neon"] .profile-sample { background: var(--cc-s0, #222); box-shadow: inset 0 0 8px var(--cc-ac-soft, #988899), 0 0 6px var(--cc-ac-border, #988899); }
 @media (prefers-reduced-motion: no-preference) { .profile-option { transition: border-color .18s ease, background-color .18s ease; } }
 .update-notes { white-space: pre-wrap; max-height: 90px; overflow: auto; font-size: 12px; }
-.act { height: 32px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; }
+.act { min-height: 32px; height: auto; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; }
 .act.primary { background: var(--cc-ac, #c96442); color: var(--cc-on-ac, #fff); border-color: transparent; }
 .act:hover { filter: brightness(1.05); }
 .act[disabled] { opacity: .6; cursor: default; }
@@ -580,6 +706,8 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     state.panelOpen = open
     ui.btn.setAttribute('aria-expanded', String(open))
     if (!open) {
+      state.searchComposing = false
+      state.searchDrawPending = false
       endHover()
       ui.panel?.remove()
       ui.panel = null
@@ -624,7 +752,8 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
   let tweakTimer = null
   function sendTweak(id, tweak, now = false) {
     clearTimeout(tweakTimer)
-    const go = () => send({ t: 'tweak', id, tweak })
+    const { presentation: ignored, ...plain } = tweak
+    const go = () => send({ t: 'tweak', id, tweak: plain })
     if (now) go(); else tweakTimer = setTimeout(go, 140)
   }
 
@@ -662,7 +791,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       const c = el('input', { type: 'checkbox', checked: cur.stickers, onchange: () => commit({ stickers: c.checked }, true) })
       box.append(el('label', { class: 'check' }, [c, el('span', { text: w('showStickers') })]))
     }
-    box.append(el('button', { class: 'chip', type: 'button', text: w('reset'), onclick: () => { sendTweak(t.id, {}, true) } }))
+    box.append(el('button', { class: 'chip', type: 'button', text: w('reset'), onclick: () => { state.presentationDrafts.delete(t.id); state.presentationErrors.delete(t.id); sendTweak(t.id, {}, true) } }))
     const d = el('details', { open: state.open.tweaks, ontoggle: () => { state.open.tweaks = d.open } }, [
       el('summary', { class: 'sum' }, [el('span', { text: w('tweaks') }), el('span', { class: 'sub', text: themeName(t) })]),
       box,
@@ -675,16 +804,82 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const group = PROFILE_GROUPS.find(g => g.profiles.some(p => p.id === chosen)) || PROFILE_GROUPS.find(g => g.id === 'modern')
     if (!group) return el('span', {})
     const english = lang() === 'en'
+    const changeProfile = profile => {
+      state.presentationDrafts.delete(t.id)
+      state.presentationErrors.delete(t.id)
+      sendTweak(t.id, { ...tw, profile }, true)
+    }
     const box = el('section', { class: 'profiles', 'aria-label': w('profileTitle') }, [
       el('h3', { text: w('profileTitle') }), el('p', { class: 'hint', text: w('profileNote') }),
-      el('div', { class: 'profile-groups', role: 'group', 'aria-label': w('profileTitle') }, PROFILE_GROUPS.map(g => el('button', { type: 'button', 'data-profile-group': g.id, 'aria-pressed': String(g.id === group.id), text: english ? g.en : g.name, onclick: () => sendTweak(t.id, { ...tw, profile: g.profiles[0].id }, true) }))),
+      el('div', { class: 'profile-groups', role: 'group', 'aria-label': w('profileTitle') }, PROFILE_GROUPS.map(g => el('button', { type: 'button', 'data-profile-group': g.id, 'aria-pressed': String(g.id === group.id), text: english ? g.en : g.name, onclick: () => changeProfile(g.profiles[0].id) }))),
       el('div', { class: 'profile-options', role: 'group', 'aria-label': english ? group.en : group.name }, group.profiles.map(p =>
-        el('button', { class: 'profile-option', type: 'button', 'data-profile': p.id, 'aria-pressed': String(chosen === p.id), onclick: () => sendTweak(t.id, { ...tw, profile: p.id }, true) }, [
+        el('button', { class: 'profile-option', type: 'button', 'data-profile': p.id, 'aria-pressed': String(chosen === p.id), onclick: () => changeProfile(p.id) }, [
           el('span', { class: 'profile-sample', 'aria-hidden': 'true' }), el('span', {}, [el('b', { text: english ? p.en : p.name }), el('small', { text: english ? p.enNote : p.note })]),
         ]))),
-      el('button', { class: 'chip', type: 'button', text: w('profileOriginal'), onclick: () => sendTweak(t.id, { ...tw, profile: null }, true) }),
+      el('button', { class: 'chip', type: 'button', text: w('profileOriginal'), onclick: () => changeProfile(null) }),
     ])
     return box
+  }
+
+  function appearanceSection(t, lib) {
+    if (!lib.presentation) return el('p', { class: 'empty', text: w('appearanceEmpty') })
+    let draft = state.presentationDrafts.get(t.id)
+    if (!draft || !draft.dirty) {
+      draft = { value: { ...lib.presentation }, dirty: false }
+      state.presentationDrafts.set(t.id, draft)
+    }
+    const change = (key, value) => { draft.value[key] = value; draft.dirty = true; state.presentationErrors.delete(t.id) }
+    const select = (key, title, options) => {
+      const input = el('select', { 'data-control': key, onchange: () => change(key, input.value) }, options.map(([value, label]) => el('option', { value, selected: draft.value[key] === value, text: w(label) })))
+      return el('label', { class: 'field' }, [el('span', { class: 'lab', text: w(title) }), input])
+    }
+    const range = (key, title, min, max, step, unit = '') => rangeField(w(title), draft.value[key], min, max, step,
+      Object.assign(v => change(key, v), { format: v => key === 'ornamentStrength' ? `${Math.round(v * 100)}%` : `${Number(v.toFixed(2))}${unit}` }))
+    const section = (title, children) => el('fieldset', {}, [el('legend', { text: w(title) }), ...children])
+    const grid = children => el('div', { class: 'appearance-grid' }, children)
+    const cap = s => s[0].toUpperCase() + s.slice(1)
+    const options = (prefix, values) => values.map(v => [v, prefix + cap(v)])
+    const submit = () => {
+      if (state.presentationPending) return
+      if (draft.value.css.length > 8192) { state.presentationErrors.set(t.id, 'cssTooLong'); drawPanel(); return }
+      state.presentationErrors.delete(t.id)
+      state.presentationPending = { id: t.id, snapshot: JSON.stringify(draft.value) }
+      send({ t: 'presentation', id: t.id, presentation: { ...draft.value } })
+      drawPanel()
+    }
+    const css = el('textarea', {
+      class: 'css-editor', 'data-control': 'component-css', 'aria-label': w('advancedCss'), spellcheck: 'false',
+      placeholder: w('cssExample'), oninput: () => change('css', css.value),
+    })
+    css.value = draft.value.css
+    const error = state.presentationErrors.get(t.id)
+    const advanced = el('details', { class: 'css-details', open: state.open.css || Boolean(error), ontoggle: e => { state.open.css = e.currentTarget.open } }, [
+      el('summary', { text: w('advancedCss') }), el('p', { class: 'hint', text: w('cssHelp') }), css,
+      el('button', { class: 'chip', type: 'button', text: w('cssReset'), onclick: () => { change('css', lib.themePresentation?.css || ''); drawPanel() } }),
+    ])
+    return el('section', { class: 'appearance', 'aria-label': w('tabAppearance') }, [
+      el('p', { class: 'hint', text: w('appearanceNote') }),
+      section('ornamentTitle', [
+        grid([select('frame', 'frame', options('frame', ['none', 'filigree', 'lace', 'botanical', 'deco', 'circuit', 'print'])), select('material', 'material', options('material', ['plain', 'parchment', 'linen', 'brushed', 'glass']))]),
+        range('ornamentStrength', 'ornamentStrength', 0, 1, 0.05),
+      ]),
+      section('readingTitle', [
+        grid([select('font', 'font', options('font', ['system', 'serif', 'humanist', 'mono'])), select('density', 'density', options('density', ['comfortable', 'compact']))]),
+        range('textSize', 'textSize', 13, 20, 1, 'px'), range('codeSize', 'codeSize', 11, 18, 1, 'px'), range('lineHeight', 'lineHeight', 1.4, 2, 0.05),
+      ]),
+      section('backgroundTitle', [grid([
+        select('workMode', 'workMode', options('mode', ['ambient', 'full', 'off'])), select('focus', 'focus', options('focus', ['theme', 'left', 'right', 'auto'])),
+      ])]),
+      advanced,
+      error ? el('div', { class: 'appearance-error', role: 'alert', text: w(error) }) : null,
+      el('div', { class: 'appearance-actions' }, [
+        el('button', { class: 'act primary', type: 'button', 'data-control': 'save-presentation', text: w(state.presentationPending?.id === t.id ? 'appearanceSaving' : 'appearanceSave'), disabled: Boolean(state.presentationPending), onclick: submit }),
+        el('button', { class: 'act', type: 'button', text: w('appearanceRestore'), disabled: Boolean(state.presentationPending), onclick: () => {
+          state.presentationDrafts.delete(t.id); state.presentationErrors.delete(t.id); state.presentationPending = { id: t.id, snapshot: null }
+          send({ t: 'presentation', id: t.id, presentation: null }); drawPanel()
+        } }),
+      ]),
+    ])
   }
 
   function scheduleSection(lib) {
@@ -753,55 +948,100 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
   let behind = false
   function drawPanel() {
     if (!ui || !state.panelOpen) return
+    // The IME owns this node until composition ends. Keep incoming state, then redraw once.
+    if (state.searchComposing) { state.searchDrawPending = true; return }
     if (holding) { behind = true; return }
     const lib = state.library
-    const keep = ui.panel?.querySelector('.panel-body')?.scrollTop ?? 0
+    const oldBody = ui.panel?.querySelector('.panel-body')
+    state.scrolls ||= {}
+    if (ui.panel) state.scrolls[ui.panel.dataset.tab] = oldBody?.scrollTop ?? 0
+    const keep = state.scrolls[state.tab] ?? 0
     const focusedKey = ui.root.activeElement?.dataset.focusKey
-    const panel = el('div', { class: 'panel', role: 'dialog', 'aria-label': w('title') })
+    const selection = ui.root.activeElement && 'selectionStart' in ui.root.activeElement ? [ui.root.activeElement.selectionStart, ui.root.activeElement.selectionEnd] : null
+    const panel = el('div', { class: 'panel', 'data-tab': state.tab, role: 'dialog', 'aria-label': w('title') })
     const head = el('div', { class: 'head' }, [
       el('span', { class: 't', text: w('title') }),
       el('button', { class: 'x', type: 'button', title: w('random'), 'aria-label': w('random'), html: DICE, onclick: () => send({ t: 'random' }) }),
       el('button', { class: 'x', type: 'button', 'aria-label': w('close'), html: CROSS, onclick: () => togglePanel(false) }),
     ])
     panel.append(head)
-    const body = el('div', { class: 'panel-body', tabindex: '0', 'aria-label': w('title') })
+    const setTab = tab => { endHover(); state.tab = tab; drawPanel() }
+    const tabs = ['themes', 'appearance', 'settings']
+    panel.append(el('div', { class: 'tabs', role: 'tablist', 'aria-label': w('title') }, tabs.map((tab, i) => el('button', {
+      class: 'tab', type: 'button', role: 'tab', id: `skin-tab-${tab}`, 'data-control': `tab-${tab}`,
+      'aria-controls': 'skin-panel-content', 'aria-selected': String(tab === state.tab), tabindex: tab === state.tab ? '0' : '-1', text: w('tab' + tab[0].toUpperCase() + tab.slice(1)),
+      onclick: () => setTab(tab), onkeydown: e => {
+        const at = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null
+        if (at === null) return
+        e.preventDefault(); setTab(tabs[at]); ui.panel.querySelector(`[data-control="tab-${tabs[at]}"]`)?.focus()
+      },
+    }))))
+    const body = el('div', { class: 'panel-body', id: 'skin-panel-content', role: 'tabpanel', tabindex: '0', 'aria-labelledby': `skin-tab-${state.tab}` })
     panel.append(body)
     if (lib && !lib.verified && lib.version) body.append(el('div', { class: 'note', text: w('unverified', { version: lib.version }) }))
-    const list = el('div', { class: 'list', role: 'radiogroup', 'aria-label': w('title'), onmouseleave: () => endHover() })
     const current = lib ? lib.current : state.id
-    const original = el('button', { class: 'row', type: 'button', role: 'radio', 'aria-checked': String(!current), onclick: () => choose(null), onmouseenter: () => endHover() }, [
-      (() => { const b = el('span', { class: 'thumb', 'aria-hidden': 'true' }); b.style.background = 'linear-gradient(135deg, #ffffff 0 50%, #1f1f1f 50% 100%)'; return b })(),
-      el('span', {}, [el('div', { class: 'name', text: w('original') }), el('div', { class: 'meta', text: w('originalNote') })]),
-      el('span'),
-    ])
-    list.append(original)
-    for (const t of lib?.themes || []) {
-      const meta = [t.source === 'official' ? w('official') : t.author, t.license, t.hasPicture ? null : w('noPicture')].filter(Boolean).join(' · ')
-      const del = t.source === 'imported'
-        ? el('button', { class: 'del', type: 'button', text: w('remove'), onclick: e => { e.stopPropagation(); askRemove(t) } })
-        : el('span')
-      const badges = [t.hasEffects ? w('fx') : null, t.stickers ? w('stickers') : null, t.pet ? w('pet') : null].filter(Boolean)
-      const name = el('div', { class: 'name' }, [el('span', { text: themeName(t) }), badges.length ? el('span', { class: 'badges' }, badges.map(b => el('span', { class: 'badge', text: b }))) : null])
-      list.append(el('button', {
-        class: 'row', type: 'button', role: 'radio', 'aria-checked': String(current === t.id), title: themeName(t),
-        onclick: () => choose(t.id), onmouseenter: () => hoverTheme(t.id), onfocus: () => hoverTheme(t.id),
-      }, [
-        thumbFor(t),
-        el('span', { style: 'min-width:0' }, [name, el('div', { class: 'meta', text: meta })]),
-        del,
-      ]))
-    }
-    body.append(list)
     const chosen = (lib?.themes || []).find(t => t.id === current)
-    if (chosen && lib.tweaks) body.append(profilesSection(chosen, lib.tweaks))
-    if (chosen && lib.tweaks && (chosen.hasPicture || chosen.particles || chosen.motion || chosen.stickers)) body.append(tweaksSection(chosen, lib.tweaks))
-    if (lib && (lib.themes || []).length) body.append(scheduleSection(lib))
-    if (state.update) body.append(updatesSection(state.update))
-    if (chosen && chosen.pet) {
-      body.append(el('div', { class: 'petrow' }, [
-        el('span', { text: chosen.petInstalled ? w('petIn') : w('petHas', { name: chosen.pet }) }),
-        chosen.petInstalled ? null : el('button', { class: 'chip primary', type: 'button', text: w('petPut'), onclick: () => send({ t: 'pet', id: chosen.id }) }),
+    body.append(el('div', { class: 'current' }, [
+      el('p', { class: 'hint', text: w('currentTheme', { name: chosen ? themeName(chosen) : w('original') }) }),
+      current ? el('button', { class: 'chip', type: 'button', text: w('original'), onclick: () => choose(null) }) : null,
+    ]))
+    if (state.tab === 'themes') {
+      const commitSearch = () => {
+        if (state.search === search.value && !state.searchDrawPending) return
+        state.searchDrawPending = false
+        endHover(); state.search = search.value; drawPanel()
+      }
+      const search = el('input', {
+        type: 'search', value: state.search, placeholder: w('searchThemes'), 'aria-label': w('searchThemes'), 'data-control': 'theme-search',
+        oncompositionstart: () => { state.searchComposing = true },
+        oncompositionend: () => { state.searchComposing = false; commitSearch() },
+        oninput: event => { if (!state.searchComposing && !event.isComposing) commitSearch() },
+      })
+      body.append(el('div', { class: 'search-tools' }, [search, el('div', { class: 'filters', role: 'group', 'aria-label': w('tabThemes') }, ['all', 'favorites', 'recent'].map(filter => el('button', {
+        class: 'chip', type: 'button', 'aria-pressed': String(filter === state.filter), 'data-control': `filter-${filter}`, text: w(filter === 'all' ? 'allThemes' : filter),
+        onclick: () => { endHover(); state.filter = filter; state.scrolls.themes = 0; drawPanel() },
+      })))]))
+      const list = el('div', { class: 'list', role: 'radiogroup', 'aria-label': w('tabThemes'), onmouseleave: () => endHover() })
+      list.append(el('button', { class: 'row', type: 'button', role: 'radio', 'aria-checked': String(!current), onclick: () => choose(null), onmouseenter: () => endHover(), onfocus: () => endHover() }, [
+        (() => { const b = el('span', { class: 'thumb', 'aria-hidden': 'true' }); b.style.background = 'linear-gradient(135deg, #ffffff 0 50%, #1f1f1f 50% 100%)'; return b })(),
+        el('span', {}, [el('div', { class: 'name', text: w('original') }), el('div', { class: 'meta', text: w('originalNote') })]),
       ]))
+      let themes = lib?.themes || []
+      if (state.filter === 'favorites') themes = themes.filter(t => (lib.favorites || []).includes(t.id))
+      if (state.filter === 'recent') themes = (lib.recent || []).map(id => themes.find(t => t.id === id)).filter(Boolean)
+      const query = state.search.trim().toLocaleLowerCase()
+      if (query) themes = themes.filter(t => {
+        const profile = PROFILE_GROUPS.flatMap(g => g.profiles).find(p => p.id === t.profile)
+        return [t.name, t.nameEn, t.author, t.license, t.id, t.profile, t.source, profile?.name, profile?.en].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
+      })
+      for (const t of themes) {
+        const favorite = (lib.favorites || []).includes(t.id)
+        const meta = [t.source === 'official' ? w('official') : t.author, t.license, t.hasPicture ? null : w('noPicture')].filter(Boolean).join(' · ')
+        const actions = el('span', { class: 'row-actions' }, [
+          el('button', { class: 'favorite', type: 'button', 'data-control': `favorite-${t.id}`, 'aria-pressed': String(favorite), title: w(favorite ? 'favoriteRemove' : 'favoriteAdd', { name: themeName(t) }), 'aria-label': w(favorite ? 'favoriteRemove' : 'favoriteAdd', { name: themeName(t) }), text: favorite ? '★' : '☆', onfocus: () => endHover(), onclick: () => send({ t: 'favorite', id: t.id, on: !favorite }) }),
+          t.source === 'imported' ? el('button', { class: 'del', type: 'button', text: w('remove'), onfocus: () => endHover(), onclick: () => askRemove(t) }) : null,
+        ])
+        const badges = [t.hasEffects ? w('fx') : null, t.stickers ? w('stickers') : null, t.pet ? w('pet') : null].filter(Boolean)
+        const name = el('div', { class: 'name' }, [el('span', { text: themeName(t) }), badges.length ? el('span', { class: 'badges' }, badges.map(b => el('span', { class: 'badge', text: b }))) : null])
+        list.append(el('div', { class: 'theme-item' }, [el('button', {
+          class: 'row', type: 'button', role: 'radio', 'data-control': `theme-${t.id}`, 'aria-checked': String(current === t.id), title: themeName(t),
+          onclick: () => choose(t.id), onmouseenter: () => hoverTheme(t.id), onfocus: () => hoverTheme(t.id),
+        }, [thumbFor(t), el('span', { style: 'min-width:0' }, [name, el('div', { class: 'meta', text: meta })]), current === t.id ? el('span', { class: 'meta', text: '✓', 'aria-label': w('using') }) : null]), actions]))
+      }
+      if (!themes.length) list.append(el('div', { class: 'empty', role: 'status', text: w('noThemes') }))
+      body.append(list)
+    } else if (state.tab === 'appearance') {
+      if (chosen && lib.tweaks) {
+        body.append(profilesSection(chosen, lib.tweaks), appearanceSection(chosen, lib))
+        if (chosen.hasPicture || chosen.particles || chosen.motion || chosen.stickers) body.append(tweaksSection(chosen, lib.tweaks))
+      } else body.append(el('p', { class: 'empty', text: w('appearanceEmpty') }))
+    } else {
+      if (lib && (lib.themes || []).length) body.append(scheduleSection(lib))
+      if (state.update) body.append(updatesSection(state.update))
+      if (chosen && chosen.pet) body.append(el('div', { class: 'petrow' }, [
+          el('span', { text: chosen.petInstalled ? w('petIn') : w('petHas', { name: chosen.pet }) }),
+          chosen.petInstalled ? null : el('button', { class: 'chip primary', type: 'button', text: w('petPut'), onclick: () => send({ t: 'pet', id: chosen.id }) }),
+        ]))
     }
     if (ui.confirm) body.append(ui.confirm)
     const file = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { importFile(file.files && file.files[0]); file.value = '' } })
@@ -813,13 +1053,17 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     panel.addEventListener('dragleave', () => panel.classList.remove('drop'))
     panel.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); panel.classList.remove('drop'); importFile(e.dataTransfer?.files?.[0]) })
     panel.addEventListener('pointerdown', e => { if (e.target instanceof HTMLInputElement && e.target.type === 'range') holding = true })
-    const controls = [...panel.querySelectorAll('button, input, select, summary, .panel-body')]
-    controls.forEach((node, index) => { node.dataset.focusKey = node.dataset.profileGroup ? `group:${node.dataset.profileGroup}` : node.dataset.profile ? `profile:${node.dataset.profile}` : node.classList.contains('panel-body') ? 'body' : `control:${index}:${node.type || node.tagName}` })
+    const controls = [...panel.querySelectorAll('button, input, select, textarea, summary, .panel-body')]
+    controls.forEach((node, index) => { node.dataset.focusKey = node.dataset.control || (node.dataset.profileGroup ? `group:${node.dataset.profileGroup}` : node.dataset.profile ? `profile:${node.dataset.profile}` : node.classList.contains('panel-body') ? 'body' : `control:${index}:${node.type || node.tagName}`) })
     if (ui.panel) ui.panel.replaceWith(panel)
     else ui.wrap.append(panel)
     ui.panel = panel
     body.scrollTop = keep
-    if (focusedKey) (controls.find(node => node.dataset.focusKey === focusedKey) || body).focus({ preventScroll: true })
+    if (focusedKey) {
+      const target = controls.find(node => node.dataset.focusKey === focusedKey) || body
+      target.focus({ preventScroll: true })
+      if (selection && typeof target.setSelectionRange === 'function' && selection[0] !== null) target.setSelectionRange(...selection)
+    }
     placePanel()
   }
 
@@ -878,6 +1122,8 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
         state.library = {
           themes: msg.themes || [], current: msg.current ?? null, version: msg.version || null, verified: Boolean(msg.verified),
           tweaks: msg.tweaks || null, schedule: msg.schedule || null,
+          presentation: msg.presentation || null, themePresentation: msg.themePresentation || null,
+          favorites: msg.favorites || [], recent: msg.recent || [],
         }
         drawPanel()
         break
@@ -886,7 +1132,20 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
         drawPanel()
         break
       case 'result':
-        if (msg.op === 'import') {
+        if (msg.op === 'presentation') {
+          const pending = state.presentationPending
+          const id = pending?.id
+          state.presentationPending = null
+          if (msg.ok) {
+            const draft = state.presentationDrafts.get(id)
+            if (draft && JSON.stringify(draft.value) === pending?.snapshot) draft.dirty = false
+            state.presentationErrors.delete(id)
+            toast(w('appearanceSaved'))
+          } else {
+            state.presentationErrors.set(id, msg.code === 'theme-unavailable' ? 'themeUnavailable' : 'appearanceInvalid')
+            toast(w(msg.code === 'theme-unavailable' ? 'themeUnavailable' : 'appearanceInvalid'), true)
+          }
+        } else if (msg.op === 'import') {
           state.busy = false
           if (msg.ok) toast(w(msg.replaced ? 'replaced' : 'imported', { name: msg.name }))
           else toast(w('errors.' + msg.code), true)
@@ -903,6 +1162,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
 
   if (INITIAL && INITIAL.id) {
     state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null; state.hero = INITIAL.hero || null
+    state.presentation = INITIAL.presentation || null
     state.effects = INITIAL.effects || null; state.stickers = INITIAL.stickers || []; state.pet = INITIAL.pet || null; state.parts = INITIAL.parts || null
   }
 
