@@ -235,6 +235,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 .interface-profiles [aria-pressed="true"] { background: var(--accent-soft, #ece9e3); border-color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .interface-profiles button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 </style>
+<link rel="stylesheet" href="src/workbench.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -254,11 +255,6 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 <div class="app">
   <header class="top">
     <div class="brand"><a class="home" href="../" title="回到首页"><span class="mark">cc-haha-skin</span></a><span class="sub">主题工坊</span><a class="navlink" href="../themes/">主题库</a><span id="langSwitch"></span></div>
-    <div class="seg scenes" role="tablist" aria-label="预览场景">
-      <button role="tab" data-scene="home" aria-selected="false">新会话</button>
-      <button role="tab" data-scene="chat" aria-selected="true">会话</button>
-      <button role="tab" data-scene="review" aria-selected="false">审阅</button>
-    </div>
     <div class="tools">
       <div class="seg" aria-label="明暗">
         <button id="vLight" data-variant="light" aria-pressed="true">浅色</button>
@@ -272,7 +268,25 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   </header>
 
   <div class="work">
+    <nav class="ptabs" role="tablist" aria-label="创作流程" aria-orientation="vertical">
+      <span class="rail-title">创作流程</span>
+      <button role="tab" id="phase-basic" data-tab="basic" data-step="01" aria-controls="tools-basic" aria-selected="true">基础</button>
+      <button role="tab" id="phase-more" data-tab="more" data-step="02" aria-controls="tools-more" aria-selected="false" tabindex="-1">细调</button>
+      <button role="tab" id="phase-decor" data-tab="decor" data-step="03" aria-controls="tools-decor" aria-selected="false" tabindex="-1">装饰</button>
+      <button role="tab" id="phase-adv" data-tab="adv" data-step="04" aria-controls="tools-adv" aria-selected="false" tabindex="-1">高级</button>
+      <button role="tab" id="phase-out" data-tab="out" data-step="05" aria-controls="tools-out" aria-selected="false" tabindex="-1">导出</button>
+      <span class="rail-note">从风格到作品</span>
+    </nav>
     <section class="stage-col" aria-label="预览">
+      <div class="canvas-toolbar">
+        <b class="canvas-title">实时画布</b>
+        <div class="seg scenes" role="tablist" aria-label="预览场景">
+          <button role="tab" data-scene="home" aria-selected="false">新会话</button>
+          <button role="tab" data-scene="chat" aria-selected="true">会话</button>
+          <button role="tab" data-scene="review" aria-selected="false">审阅</button>
+        </div>
+        <button class="btn focus-preview" id="focusPreview" type="button" aria-pressed="false"><span aria-hidden="true">⛶</span><span id="focusPreviewLabel">专注预览</span></button>
+      </div>
       <div class="stage" id="stage">
         <div class="stage-inner" id="stageInner"></div>
         <div class="drop-hint" id="dropHint" hidden>松开即可换成这张图</div>
@@ -282,15 +296,8 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
     </section>
 
     <aside class="panel" aria-label="设置">
-      <div class="ptabs" role="tablist">
-        <button role="tab" data-tab="basic" aria-selected="true">基础</button>
-        <button role="tab" data-tab="more" aria-selected="false">细调</button>
-        <button role="tab" data-tab="decor" aria-selected="false">装饰</button>
-        <button role="tab" data-tab="adv" aria-selected="false">高级</button>
-        <button role="tab" data-tab="out" aria-selected="false">导出</button>
-      </div>
-
-      <div class="pbody" data-tab="basic">
+      <div class="dock-resize" id="dockResize" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="tools-basic tools-more tools-decor tools-adv tools-out" aria-label="调整工具区高度" aria-valuemin="180" aria-valuemax="480" aria-valuenow="280" title="拖动或用上下方向键调整工具区高度；双击或 Home 恢复默认"><span aria-hidden="true"></span></div>
+      <div class="pbody" data-tab="basic" id="tools-basic" role="tabpanel" aria-labelledby="phase-basic">
         <div class="sec interface-profiles">
           <h3>界面风格<span class="aside">大类 → 小类 → 具体皮肤</span></h3>
           <p class="hint">材质、边缘、消息和动效一起变化；配色与背景仍可自由搭配。</p>
@@ -302,7 +309,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3><span class="n">1</span>放一张图<span class="aside">或从模板开始</span></h3>
           <div class="dropzone">
             <button class="btn" id="pick"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-image"/></svg>选择图片</button>
-            <p>也可以拖进左边预览区，或直接粘贴。</p>
+            <p>也可以拖进画布预览区，或直接粘贴。</p>
             <input type="file" id="file" accept="image/*" hidden>
           </div>
           <div class="tpls" id="tpls"></div>
@@ -321,7 +328,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
       </div>
 
-      <div class="pbody" data-tab="more" hidden>
+      <div class="pbody" data-tab="more" id="tools-more" role="tabpanel" aria-labelledby="phase-more" hidden>
         <div class="sec">
           <h3>底色</h3>
           <div class="field"><label for="nh">色相<output id="nhOut"></output></label><input type="range" class="hue" id="nh" min="0" max="359" step="1"></div>
@@ -357,7 +364,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <button class="btn" id="resetCand">恢复到所选候选</button>
       </div>
 
-      <div class="pbody" data-tab="decor" hidden>
+      <div class="pbody" data-tab="decor" id="tools-decor" role="tabpanel" aria-labelledby="phase-decor" hidden>
         <div class="sec">
           <h3>飘在空中<button class="btn" id="fxDice" style="margin-left:auto;padding:4px 10px;font-size:12.5px" title="随机换一种动效、气泡和发光">随便来一套</button></h3>
           <div class="chips" id="fxKinds" role="group" aria-label="飘在空中的东西"></div>
@@ -374,7 +381,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3>让图片动起来</h3>
           <div class="field"><label for="mvDrift">缓慢漂移<output id="mvDriftOut"></output></label><input type="range" id="mvDrift" min="0" max="1" step="0.01"><div class="ends"><span>不动</span><span>明显</span></div></div>
           <div class="field"><label for="mvParallax">跟着鼠标微微移动<output id="mvParallaxOut"></output></label><input type="range" id="mvParallax" min="0" max="1" step="0.01"><div class="ends"><span>不动</span><span>明显</span></div></div>
-          <p class="hint">在左边预览上移动鼠标试试。系统设置了“减少动态效果”时，动效都会停下；cc-haha 在后台时也会暂停，不占资源。</p>
+          <p class="hint">在画布预览上移动鼠标试试。系统设置了“减少动态效果”时，动效都会停下；cc-haha 在后台时也会暂停，不占资源。</p>
         </div>
         <div class="sec">
           <h3>挂件<span class="aside" id="stkCount"></span></h3>
@@ -391,7 +398,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
       </div>
 
-      <div class="pbody" data-tab="adv" hidden>
+      <div class="pbody" data-tab="adv" id="tools-adv" role="tabpanel" aria-labelledby="phase-adv" hidden>
         <div class="sec">
           <h3>颜色变量<span class="aside" id="advVariant"></span></h3>
           <p class="hint">直接改 cc-haha 的颜色变量。改过的带 ● 标记，可以单独恢复；改坏了可读性会提示你。</p>
@@ -406,7 +413,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
       </div>
 
-      <div class="pbody" data-tab="out" hidden>
+      <div class="pbody" data-tab="out" id="tools-out" role="tabpanel" aria-labelledby="phase-out" hidden>
         <div class="sec">
           <h3>作品信息</h3>
           <div class="field"><label for="tName">名称</label><input type="text" id="tName" maxlength="40"></div>

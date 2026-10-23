@@ -8,6 +8,10 @@
 
 `npm run check:site` 每次也会把所有页面在 1440 / 1024 / 390 宽下拍一遍，存在 `dist/check/`，不进仓库。
 
+### 2026-10-24 工作台改版（`site-workbench-*.png`）
+
+通过 `node scripts/check-site-workbench.mjs` 访问已构建的本地网站，用独立无界面 Chromium、1440×1000 窗口拍摄，PNG 原样保存。首页展示“极光”；中文工坊在晨山基础上选择“未来科技 / 霓虹界面”；英文工坊展示深色工作台外壳和浅色主题预览。画布中的对话来自项目自带的示例预览，没有打开用户个人 cc-haha 或读取真实聊天。该检查另验证三场景、工具台鼠标/键盘调整、600px 短屏、390px 双语页面和多个中间宽度的控件实际点击目标。
+
 ## cc-haha 套上主题（`docs/images/manager-*.webp`）
 
 2026-10-20 拍摄，由 [apps/manager/test/screenshots.ts](../apps/manager/test/screenshots.ts) 自动完成。用的是 **cc-haha 官方发布的 v0.7.4**（Linux 版 `.deb`，解开即用），一个文件都没改。动效是动的，截图是其中一帧：

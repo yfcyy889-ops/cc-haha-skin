@@ -58,6 +58,7 @@
   .rows li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 </style>
+<link rel="stylesheet" href="assets/home.css">
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
@@ -65,23 +66,30 @@
 <main id="main">
   <section class="wrap hero">
     <div>
-      <p class="eyebrow">CC-HAHA 主题</p>
-      <h1>自己的图片，<br>自己的工作区</h1>
-      <p class="lede">放一张图，得到一套浅色、深色都看得清的 cc-haha 主题。也可以挑一套别人做好的，下载下来用，或者改成你的。</p>
+      <p class="eyebrow">为每天的创作留一点喜欢</p>
+      <h1><span>让工作区，</span><span>有你的样子。</span></h1>
+      <p class="lede">从一张喜欢的图开始，把配色、材质与动态一起做成你的 cc-haha 主题。</p>
       <div class="ctas">
         <a class="btn primary big" href="studio/">制作自己的主题</a>
         <a class="btn big" href="themes/">找一套直接用</a>
       </div>
-      <p class="try"><span>想马上看看效果？</span><button type="button" id="pickImg">选一张图</button><span>或把图拖到右边的界面上。图片只在你的浏览器里处理。</span></p>
+      <p class="try"><button type="button" id="pickImg">选一张图</button><span>或拖入预览区，直接开始。图片只在浏览器里处理。</span></p>
       <input type="file" id="file" accept="image/*" hidden>
     </div>
     <div class="show">
+      <div class="preview-top"><span id="heroIndex" class="mono"></span><span id="heroThemeName"></span><div class="seg" role="group" aria-label="明暗"><button type="button" id="heroLight" aria-pressed="false">浅色</button><button type="button" id="heroDark" aria-pressed="true">深色</button></div></div>
       <div class="frame" id="frame">
         <div class="drop" id="drop" hidden>松开，在工坊里用这张图做主题</div>
       </div>
+      <div class="hero-preview-tools"><span>换个场景看看</span><div class="seg" id="heroScenes" role="group" aria-label="预览场景"><button type="button" data-scene="home" aria-pressed="true">新会话</button><button type="button" data-scene="chat" aria-pressed="false">会话</button><button type="button" data-scene="review" aria-pressed="false">审阅</button></div></div>
       <div class="picker" role="group" aria-label="换一个官方主题看看" id="picker"></div>
       <p class="cap" id="cap">示意界面，按 cc-haha v0.7.3 绘制，背景透出的程度和 cc-haha 实际一致。</p>
     </div>
+  </section>
+
+  <section class="wrap style-section" aria-labelledby="styleH">
+    <div class="style-intro"><h2 id="styleH">先选一种表达</h2><p>风格决定界面的性格，图片和配色由你自由搭配。</p></div>
+    <div id="styleShelf" class="style-shelf"></div>
   </section>
 
   <section class="band" aria-labelledby="stepsH">
@@ -97,8 +105,8 @@
 
   <section class="band" aria-labelledby="featH">
     <div class="wrap">
-      <div class="sec-h"><h2 id="featH">官方主题</h2><p>随项目发布，CC0 许可，可以随意改。</p><a class="more" href="themes/" id="allLink">看全部主题 →</a></div>
-      <div class="cards" id="featured"></div>
+      <div class="sec-h"><h2 id="featH">从一套完整作品开始</h2><p>官方主题均为 CC0 许可，下载使用，也能继续改作。</p><a class="more" href="themes/" id="allLink">看全部主题 →</a></div>
+      <div class="cards featured-collection" id="featured"></div>
     </div>
   </section>
 
@@ -111,10 +119,10 @@
       </div>
       <ul class="rows">
         <li><span>在工坊里制作、预览、检查可读性、导出</span><span class="st ok">可以用</span></li>
-        <li><span>浏览主题、下载、以此制作</span><span class="st ok">可以用（本地预览版）</span></li>
+        <li><span>浏览主题、下载、以此制作</span><span class="st ok">可以用</span></li>
         <li><span>在 cc-haha 里换主题、导入主题包</span><span class="st wip">测试版（Windows）</span></li>
-        <li><span>投稿、审核、收藏</span><span class="st wip">本地可用，未上线</span></li>
-        <li><span>从网站一键装进 cc-haha</span><span class="st">之后，网站上线后</span></li>
+        <li><span>投稿、审核、收藏</span><span class="st wip" id="communityStatus">连接网站后可用</span></li>
+        <li><span>使用下载的主题包</span><span class="st ok">在换肤器中导入</span></li>
       </ul>
     </div>
   </section>

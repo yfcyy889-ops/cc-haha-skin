@@ -4,6 +4,7 @@ import { mountPreview, paintPreview, setScene, wallGeom, W, H, PAD } from '../..
 import * as D from '../../shared/drafts.js';
 import { LANG, langSwitch, t, translatePage } from '../../shared/i18n.js';
 import { HSArt } from './art.js';
+import { installDockResize } from './workbench.js';
 
 /* The studio's view of the engine (packages/engine), under the names the page uses. */
 const HS = {
@@ -54,7 +55,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const PLAIN_STYLE = DEFAULT_STATE.style;
 
   let S = structuredClone(DEFAULT_STATE);
-  const view = { scene: 'chat', tab: 'basic', kit: 'vscode' };
+  const view = { scene: 'chat', tab: 'basic', kit: 'vscode', focus: false };
   const IMGS = new Map();          // key -> {key,url,thumb,w,h,el,clusters,cands}
   const TPL_CANVAS = new Map();
   const hist = { stack: [], i: -1 };
@@ -570,8 +571,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     $('#vLight').setAttribute('aria-pressed', String(S.mode === 'light'));
     $('#vDark').setAttribute('aria-pressed', String(S.mode === 'dark'));
     $$('.scenes button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.scene === view.scene)));
-    $$('.ptabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === view.tab)));
+    $$('.ptabs button').forEach(b => { const active = b.dataset.tab === view.tab; b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1; });
     $$('.pbody').forEach(p => { p.hidden = p.dataset.tab !== view.tab; });
+    $('.app').classList.toggle('is-focused', view.focus);
+    $('#focusPreview').setAttribute('aria-pressed', String(view.focus));
+    $('#focusPreviewLabel').textContent = t(view.focus ? '返回编辑' : '专注预览');
+    $('#focusPreview').title = t(view.focus ? '按 Esc 返回编辑' : '放大预览，保留当前编辑');
     $('#undo').disabled = hist.i <= 0; $('#redo').disabled = hist.i >= hist.stack.length - 1;
   }
 
@@ -1122,7 +1127,19 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   bindRange('nh', 'nh'); bindRange('nc', 'nc'); bindRange('ah', 'ah'); bindRange('acc', 'acc'); bindRange('radius', 'radius');
 
   $$('.scenes button').forEach(b => b.onclick = () => { view.scene = b.dataset.scene; render(); });
-  $$('.ptabs button').forEach(b => b.onclick = () => { view.tab = b.dataset.tab; if (view.tab === 'decor') showScene('home'); render(); });
+  const choosePhase = b => { view.tab = b.dataset.tab; if (view.tab === 'decor') showScene('home'); render(); };
+  $$('.ptabs button').forEach(b => b.onclick = () => choosePhase(b));
+  $('.ptabs').addEventListener('keydown', e => {
+    const b = e.target.closest('button[data-tab]'); if (!b) return;
+    const tabs = $$('.ptabs button'), i = tabs.indexOf(b);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : ['ArrowRight', 'ArrowDown'].includes(e.key) ? (i + 1) % tabs.length : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? (i + tabs.length - 1) % tabs.length : null;
+    if (next === null) return;
+    e.preventDefault(); choosePhase(tabs[next]); tabs[next].focus();
+  });
+  const compactWorkbench = matchMedia('(max-width: 820px)');
+  const orientPhases = () => $('.ptabs').setAttribute('aria-orientation', compactWorkbench.matches ? 'horizontal' : 'vertical');
+  compactWorkbench.addEventListener('change', orientPhases); orientPhases();
+  $('#focusPreview').onclick = () => { view.focus = !view.focus; render(); };
   // interface details
   $('#profileOriginal').onclick = () => { delete S.style.profile; commit(); };
   $$('#bubbleSeg button').forEach(b => b.onclick = () => { S.style.customize = { ...S.style.customize, bubble: true }; S.style.bubble = b.dataset.bubble; showScene('chat'); commit(); });
@@ -1261,7 +1278,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   $('#newDraft').onclick = async () => { await startDraft(stateFromImage(templateImage('dawn'), 'dawn')); openDrafts(false); toast(t('已新建草稿。原来的草稿还在“草稿”里。')); };
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { openSheet(false); openDrafts(false); }
+    if (e.key === 'Escape') { openSheet(false); openDrafts(false); if (view.focus) { view.focus = false; render(); $('#focusPreview').focus(); } }
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -1277,6 +1294,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   new ResizeObserver(fit).observe(stage);
   new ResizeObserver(() => renderFocus()).observe(focus);
+  installDockResize($('.work'), $('.panel'), $('#dockResize'));
 
   /* ── boot ────────────────────────────────────────────── */
   // Entry links: ?theme=<id> (以此制作), #code=HS1-… (theme code links), ?from=inbox

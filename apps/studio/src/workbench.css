@@ -1,0 +1,117 @@
+/* A canvas with a phase rail and a context dock, not a second app sidebar. */
+:root { --paper: #F3F6F3; --well: #E7EDE8; --ink: #172B25; --ink-2: #465C54; --ink-3: #5B7067; --line: #D7E1DA; --line-2: #B9CCC1; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #0F1715; --well: #0B1210; --ink: #E7ECE9; --ink-2: #B6C6BE; --ink-3: #96AA9E; --line: #2A3B32; --line-2: #41564A; } }
+:root[data-theme="dark"] { --paper: #0F1715; --well: #0B1210; --ink: #E7ECE9; --ink-2: #B6C6BE; --ink-3: #96AA9E; --line: #2A3B32; --line-2: #41564A; }
+html, body { height: 100%; }
+.app { height: 100dvh; padding-inline: max(18px, env(safe-area-inset-left, 0px)); }
+.top { min-height: 64px; padding-block: 12px; gap: 16px; border-bottom: 1px solid var(--line); }
+.brand { gap: 10px; }
+.brand .mark { font-size: 19px; }
+.brand .sub { border-left: 1px solid var(--line-2); padding-left: 12px; font-size: 13px; }
+.work { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: minmax(300px, 1fr) var(--dock-size, clamp(228px, 28vh, 300px)); gap: 12px 20px; padding-top: 14px; padding-bottom: 16px; }
+.ptabs { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; align-items: stretch; gap: 7px; border: 0; padding: 10px 0; min-width: 0; }
+.rail-title { color: var(--ink-3); font-size: 11px; margin: 0 10px 14px; }
+.ptabs button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 13px 12px; border: 1px solid transparent; border-radius: 9px; color: var(--ink-2); font-size: 13px; }
+.ptabs button::before { content: attr(data-step); font: 11px/1 var(--f-mono); color: var(--ink-3); }
+.ptabs button[aria-selected="true"] { color: var(--accent); background: var(--panel); border-color: var(--line); box-shadow: 0 2px 5px rgba(23, 53, 45, .04); }
+.ptabs button[aria-selected="true"]::before { color: var(--accent); }
+.ptabs button:hover { background: var(--accent-soft); }
+.rail-note { font-size: 10px; color: var(--ink-3); writing-mode: vertical-rl; letter-spacing: .15em; margin: auto auto 12px 14px; }
+.stage-col { grid-column: 2; grid-row: 1; gap: 9px; }
+.canvas-toolbar { display: flex; align-items: center; gap: 14px; min-height: 33px; flex: 0 0 auto; }
+.canvas-title { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.canvas-toolbar .scenes { margin-left: auto; }
+.canvas-toolbar .seg { background: transparent; padding: 0; }
+.canvas-toolbar .seg button { font-size: 12px; padding: 5px 10px; }
+.canvas-toolbar .seg button[aria-selected="true"] { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.focus-preview { font-size: 12px; padding: 5px 10px; border-color: var(--line); background: transparent; }
+.focus-preview > span:first-child { font-size: 17px; line-height: 1; }
+.stage { min-height: 0; border-radius: 11px; border: 1px solid var(--line); background-color: var(--well); background-image: radial-gradient(var(--line-2) .65px, transparent .65px); background-size: 14px 14px; }
+.stage .cc { border-radius: 10px; box-shadow: 0 16px 40px rgba(18, 42, 31, .15); }
+.cands { gap: 9px; }
+.cand { display: flex; padding: 7px 12px; gap: 10px; border-radius: 8px; background: transparent; }
+.cand[aria-pressed="true"] { background: var(--panel); border-color: var(--accent); box-shadow: none; }
+.cand .sw { flex: 0 0 auto; grid-template-columns: repeat(2, 11px); grid-template-rows: repeat(2, 11px); border-radius: 4px; }
+.cand b { font-size: 12px; }
+.cand small { font-size: 10px; }
+.stage-note { font-size: 10px; line-height: 1.5; }
+.panel { grid-column: 2; grid-row: 2; border-radius: 11px; border-color: var(--line-2); min-width: 0; }
+.dock-resize { display: grid; place-items: center; height: 15px; flex: 0 0 auto; cursor: ns-resize; touch-action: none; border-bottom: 1px solid var(--line); background: var(--paper); }
+.dock-resize span { width: 40px; height: 3px; border-radius: 3px; background: var(--line-2); transition: width .18s ease, background .18s ease; }
+.dock-resize:hover span, .dock-resize:focus-visible span { width: 60px; background: var(--accent); }
+.dock-resize:focus-visible { outline-offset: -2px; }
+.pbody { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-content: start; padding: 16px 20px; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.pbody > .sec { min-width: 0; padding-right: 18px; border-right: 1px solid var(--line); }
+.pbody > .sec:nth-child(3n) { border-right: 0; padding-right: 0; }
+.pbody > p, .pbody > .hint { grid-column: 1 / -1; }
+.pbody > .btn, .pbody > .note { grid-column: 1 / -1; align-self: start; }
+.pbody > .btn { justify-self: start; }
+.pbody .seg { flex-wrap: wrap; }
+.pbody[data-tab="adv"] { display: flex; }
+.pfoot { background: var(--paper); padding: 7px 20px; font-size: 11px; }
+.sec h3 { font-size: 13px; }
+.hint { font-size: 12px; line-height: 1.6; }
+.profile-categories { margin: 0; gap: 4px; }
+.profile-categories button { padding: 5px 3px; font-size: 12px; }
+.profile-variants { gap: 6px; }
+.profile-variants button { padding: 8px; }
+.profile-variants small { font-size: 10px; }
+.interface-profiles .btn { padding: 5px 9px; font-size: 11px; }
+.tpls { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.tpl small { font-size: 10px; padding: 2px 5px; }
+.dropzone { padding: 9px; gap: 8px; }
+.dropzone .btn { padding: 5px 8px; font-size: 11px; }
+.dropzone p { font-size: 12px; }
+.focus { max-width: 260px; }
+.focus img { width: 100%; }
+.field { gap: 4px; }
+.field label, .field .lab { font-size: 12px; }
+.ends { font-size: 10px; }
+.app.is-focused .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.app.is-focused .ptabs, .app.is-focused .panel { display: none; }
+.app.is-focused .stage-col { grid-column: 1; grid-row: 1; }
+.app.is-focused .cands, .app.is-focused .stage-note { display: none; }
+@media (max-width: 1200px) and (min-width: 821px) {
+  .pbody { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pbody > .sec:nth-child(n) { border-right: 1px solid var(--line); padding-right: 18px; }
+  .pbody > .sec:nth-child(2n) { border-right: 0; padding-right: 0; }
+}
+@media (max-width: 1080px) and (min-width: 821px) { .work { grid-template-columns: 92px minmax(0, 1fr); gap: 12px; } .ptabs button { gap: 7px; padding: 12px 9px; } .pbody { gap: 16px; padding: 14px; } .pbody > .sec:nth-child(odd) { padding-right: 12px; } }
+@media (max-width: 820px) {
+  html, body { height: auto; }
+  .app { height: auto; padding-inline: max(12px, env(safe-area-inset-left, 0px)); display: block; }
+  .top { gap: 12px; padding-block: 13px; }
+  .brand { flex-wrap: wrap; gap: 9px; }
+  .brand .sub { padding-left: 9px; }
+  .tools { gap: 6px; }
+  .badge { margin-left: auto; max-width: 100%; font-size: 11px; padding-inline: 8px; }
+  .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; padding-top: 10px; gap: 12px; }
+  .ptabs { grid-column: 1; grid-row: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 0; }
+  .ptabs button { display: flex; flex-direction: column; gap: 5px; padding: 9px 3px; font-size: 12px; text-align: center; }
+  .rail-title, .rail-note { display: none; }
+  .stage-col, .panel { grid-column: 1; grid-row: auto; }
+  .stage { flex: none; aspect-ratio: 1200 / 760; width: 100%; min-height: 0; }
+  .canvas-toolbar { gap: 8px; }
+  .canvas-title { display: none; }
+  .canvas-toolbar .scenes { margin-left: 0; width: auto; order: 0; }
+  .focus-preview { margin-left: auto; }
+  .canvas-toolbar .seg button { font-size: 11px; padding: 5px 8px; }
+  .panel { overflow: hidden; }
+  .dock-resize { display: none; }
+  .pbody { display: flex; overflow: visible; padding: 16px; gap: 22px; }
+  .pbody > .sec { padding: 0; border: 0; }
+  .profile-categories button { font-size: 12px; padding: 8px 3px; }
+  .profile-variants button { padding: 12px; }
+  .profile-variants small, .hint, .dropzone p { font-size: 12px; }
+  .field label, .field .lab { font-size: 12px; }
+  .tpl small { font-size: 11px; }
+  .focus { max-width: none; }
+  .cand { padding: 7px; gap: 7px; }
+  .cand .sw { display: none; }
+  .cand small { font-size: 9px; }
+  .pfoot { padding: 9px 16px; }
+  .app.is-focused { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .app.is-focused .work { min-height: 0; }
+  .app.is-focused .stage { flex: 1 1 auto; aspect-ratio: auto; }
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none !important; } }

@@ -1,0 +1,122 @@
+// Actual browser checks against a prebuilt site, never the user's cc-haha.
+import assert from 'node:assert/strict'
+import { readFileSync, mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { extname, join, resolve, sep } from 'node:path'
+const root = resolve(import.meta.dirname, '..'), site = join(root, 'dist/site')
+const out = resolve(process.env.WORKBENCH_CHECK_OUT || join(root, 'dist/check-workbench'))
+const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png' }
+const server = createServer((req, res) => {
+  let file = resolve(site, '.' + decodeURIComponent(new URL(req.url, 'http://local').pathname))
+  if (file !== site && !file.startsWith(site + sep)) { res.writeHead(403).end(); return }
+  if (!extname(file)) file = join(file, 'index.html')
+  try { const bytes = readFileSync(file); res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/json' }).end(bytes) }
+  catch { res.writeHead(404).end() }
+})
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+const base = `http://127.0.0.1:${server.address().port}`
+let browser
+try {
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}) })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' }), errors = []
+  page.on('pageerror', e => errors.push(e.message)); mkdirSync(out, { recursive: true })
+  await page.goto(base + '/?lang=zh'); await page.waitForSelector('#picker .pick')
+  await page.screenshot({ path: join(out, 'home-viewport-zh.png') })
+  await page.screenshot({ path: join(out, 'home-zh.png'), fullPage: true })
+  assert.equal(await page.locator('#heroDark').count(), 1, 'homepage offers an explicit live appearance control')
+  await page.locator('#heroLight').click()
+  const light = await page.locator('#frame .cc').evaluate(el => el.style.getPropertyValue('--cc-bg'))
+  await page.locator('#heroDark').click()
+  assert.notEqual(await page.locator('#frame .cc').evaluate(el => el.style.getPropertyValue('--cc-bg')), light)
+  assert.equal(await page.locator('#heroScenes').count(), 1, 'homepage offers scene preview controls')
+  await page.locator('#heroScenes [data-scene="chat"]').click()
+  assert.equal(await page.locator('#frame .cc').getAttribute('data-scene'), 'chat')
+  assert.equal(await page.locator('#heroDark').getAttribute('aria-pressed'), 'true')
+  await page.locator('#picker .pick').nth(1).click()
+  assert.equal(await page.locator('#frame .cc').getAttribute('data-scene'), 'chat')
+  await page.locator('#heroScenes [data-scene="review"]').click()
+  assert.equal(await page.locator('#frame .cc').getAttribute('data-scene'), 'review')
+  await page.locator('#heroScenes [data-scene="home"]').click()
+  assert.equal(await page.locator('#styleShelf a[data-category]').count(), 6)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const cta = await page.locator('.hero .ctas').boundingBox(); assert.ok(cta.y + cta.height < 768, 'primary action fits a laptop viewport')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(base + '/studio/?lang=zh'); await page.waitForURL(/draft=/)
+  await page.waitForSelector('#profileCategories button')
+  const canvas = await page.locator('#stage').boundingBox(), tools = await page.locator('.panel').boundingBox()
+  assert.ok(tools.y >= canvas.y + canvas.height, 'context tools sit beneath the canvas')
+  await page.locator('[data-profile-group="digital"]').click(); await page.locator('#profileVariants [data-profile="neon"]').click()
+  await page.screenshot({ path: join(out, 'studio-workbench-zh.png') })
+  const before = await page.locator('#stage').boundingBox()
+  const dock = page.locator('.panel'), divider = page.locator('#dockResize')
+  const initialDock = await dock.boundingBox()
+  await divider.focus(); await page.keyboard.press('ArrowUp')
+  assert.ok((await dock.boundingBox()).height >= initialDock.height + 20)
+  await page.keyboard.press('Home')
+  assert.ok(Math.abs((await dock.boundingBox()).height - initialDock.height) < 2)
+  const grip = await divider.boundingBox()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2); await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 55, { steps: 5 }); await page.mouse.up()
+  const resizedDock = (await dock.boundingBox()).height
+  assert.ok(resizedDock >= initialDock.height + 40)
+  await page.locator('#focusPreview').click()
+  assert.equal(await page.locator('.panel').isVisible(), false)
+  assert.ok((await page.locator('#stage').boundingBox()).height > before.height + 80)
+  await page.screenshot({ path: join(out, 'studio-focus-zh.png') })
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.panel').isVisible(), true)
+  assert.ok(Math.abs((await dock.boundingBox()).height - resizedDock) < 2)
+  await divider.dblclick()
+  assert.ok(Math.abs((await dock.boundingBox()).height - initialDock.height) < 2)
+  assert.equal(await page.locator('#stage .cc').getAttribute('data-profile'), 'neon')
+  await page.locator('.ptabs [data-tab="basic"]').focus(); await page.keyboard.press('ArrowDown')
+  assert.equal(await page.locator('.ptabs [data-tab="more"]').getAttribute('aria-selected'), 'true')
+  assert.equal(await page.locator('.ptabs [data-tab="more"]').evaluate(el => el === document.activeElement), true)
+  // A control can fit the page yet be covered by a neighbouring grid column.
+  // Verify the real pointer target before clicking, in both UI languages.
+  for (const lang of ['zh', 'en']) {
+    await page.goto(base + '/studio/?lang=' + lang); await page.waitForSelector('#profileCategories button')
+    for (const width of [821, 900, 1024, 1366]) {
+      await page.setViewportSize({ width, height: 768 })
+      for (const [phase, selector, attr] of [['more', '#bubbleSeg [data-bubble="outline"]', 'aria-pressed'], ['out', '#kitSeg [data-kit="ghostty"]', 'aria-selected']]) {
+        await page.locator(`.ptabs [data-tab="${phase}"]`).click()
+        const control = page.locator(selector); await control.scrollIntoViewIfNeeded()
+        assert.equal(await control.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }), true, `${lang} ${width}px ${selector} is not covered`)
+        await control.click(); assert.equal(await control.getAttribute(attr), 'true')
+      }
+    }
+    await page.setViewportSize({ width: 900, height: 600 })
+    await page.waitForFunction(() => { const h = document.querySelector('#dockResize'); return +h.getAttribute('aria-valuenow') >= +h.getAttribute('aria-valuemin') && +h.getAttribute('aria-valuenow') <= +h.getAttribute('aria-valuemax') })
+    assert.ok((await page.locator('.panel').boundingBox()).y + (await page.locator('.panel').boundingBox()).height <= 601, 'dock stays reachable on a short laptop display')
+    await page.screenshot({ path: join(out, `studio-short-${lang}.png`) })
+  }
+  await page.route('**/api/health', route => route.fulfill({ json: { ok: true, api: 1, github: false, devLogin: true } }))
+  await page.goto(base + '/?lang=zh')
+  await page.waitForFunction(() => document.querySelector('#communityStatus')?.classList.contains('ok'))
+  assert.equal(await page.locator('#communityStatus').textContent(), '登录后可用')
+  assert.equal(await page.locator('#communityStatus').evaluate(el => el.classList.contains('wip')), false)
+  await page.unroute('**/api/health')
+  await page.goto(base + '/themes/?lang=zh&category=organic'); await page.waitForSelector('#cards .card')
+  assert.equal(await page.locator('#styleCategory').inputValue(), 'organic')
+  await page.screenshot({ path: join(out, 'gallery-zh.png'), fullPage: true })
+  for (const lang of ['zh', 'en']) for (const path of ['/', '/themes/', '/studio/']) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(base + path + '?lang=' + lang)
+    await page.waitForSelector(path === '/studio/' ? '#profileCategories button' : path === '/themes/' ? '#cards .card' : '#picker .pick')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${lang} ${path} has no horizontal overflow`)
+    if (path === '/studio/') assert.equal(await page.locator('#dockResize').isVisible(), false)
+    if (lang === 'en') {
+      // The language switch intentionally says 中文 on an English page.
+      const text = (await page.locator('body').innerText()).replaceAll('中文', '')
+      assert.deepEqual(text.match(/[^\n]{0,18}[㐀-鿿][^\n]{0,18}/g) || [], [], `${path} has no untranslated interface text`)
+    }
+    await page.screenshot({ path: join(out, `${path === '/' ? 'home' : path.split('/')[1]}-${lang}-mobile.png`), fullPage: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 }); await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(base + '/studio/?lang=en'); await page.waitForSelector('#profileCategories button')
+  await page.screenshot({ path: join(out, 'studio-workbench-en-dark.png') })
+  assert.deepEqual(errors, [])
+  console.log(`Home appearance and 3 scenes / 6 categories / resizable dock with pointer and keyboard / focus / short screen / bilingual mobile passed; screenshots → ${out}`)
+} finally { await browser?.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) }

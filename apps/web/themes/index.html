@@ -40,6 +40,7 @@
   .sort { margin-left: 0; }
 }
 </style>
+<link rel="stylesheet" href="../assets/gallery.css">
 </head>
 <body>
 <a class="skip" href="#main">跳到主题列表</a>
@@ -54,6 +55,8 @@
   </div>
   <p class="notice" id="demoNotice" hidden><b>演示数据</b><span>标着“演示”的作品是用来测试主题库的示例，作者是虚构的，不是真实投稿。投稿功能上线后会换成真实作品；官方主题是真实的。</span></p>
 
+  <div class="library-layout">
+  <aside class="library-tools" aria-label="筛选主题">
   <form class="filters" id="filters" role="search">
     <div class="fgroup"><label for="styleCategory">风格大类</label><select id="styleCategory"></select></div>
     <div class="fgroup"><label for="styleProfile">设计小类</label><select id="styleProfile"></select></div>
@@ -81,7 +84,9 @@
       <select id="sort"><option value="new">最新</option><option value="name">名称</option></select>
     </label>
   </form>
+  </aside>
 
+  <section class="library-results" aria-label="主题列表">
   <div class="lib-count" aria-live="polite"><span id="count"></span><button type="button" id="clearTop" hidden>清除筛选</button></div>
   <div class="cards" id="cards"></div>
   <p class="loading" id="loading">正在读取主题…</p>
@@ -89,6 +94,8 @@
     <h2>没有符合条件的主题</h2>
     <p>换个关键词，或者放宽筛选条件。</p>
     <button class="btn" type="button" id="clear">清除筛选</button>
+  </div>
+  </section>
   </div>
 </main>
 <footer data-site-foot></footer>
