@@ -3,9 +3,9 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { homedir } from 'node:os'
 import { join, posix, resolve, win32 } from 'node:path'
 import {
-  CC_HAHA_PARTS, DEFAULT_TWEAKS, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks,
-  parseSkinTheme, parseSkinTweaks, petFolderName, petManifest, readThemePack, readZip,
-  type CcHahaParts, type SkinTheme, type SkinTweaks,
+  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks, presentationForProfile,
+  parseSkinTheme, parseSkinTweaks, parsePresentation, parseComponentCss, petFolderName, petManifest, readThemePack, readZip,
+  type CcHahaParts, type Presentation, type SkinTheme, type SkinTweaks,
 } from '../../../packages/engine/src/index.ts'
 
 /**
@@ -53,6 +53,8 @@ export const DEFAULT_SCHEDULE: Schedule = { on: false, day: null, night: null, d
 
 export type Settings = {
   current: string | null
+  favorites: string[]
+  recent: string[]
   tweaks: Record<string, SkinTweaks>
   schedule: Schedule
   /** Pets put into cc-haha's pet folder, by theme id → folder name. */
@@ -60,6 +62,32 @@ export type Settings = {
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export const COLLECTION_LIMITS = { favorites: 128, recent: 32 } as const
+
+function themeIds(raw: unknown, max: number): string[] {
+  return Array.isArray(raw) ? [...new Set(raw.filter(isCustomThemeId))].slice(0, max) : []
+}
+
+/** Strict personal-save boundary: malformed forms must never silently become defaults. */
+export function checkedPresentation(raw: unknown): { ok: true; presentation: Presentation } | { ok: false; reason: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, reason: 'invalid-presentation' }
+  const r = raw as Record<string, unknown>
+  const enums: Record<string, readonly string[]> = {
+    frame: ['none', 'filigree', 'lace', 'botanical', 'deco', 'circuit', 'print'],
+    material: ['plain', 'parchment', 'linen', 'brushed', 'glass'], font: ['system', 'serif', 'humanist', 'mono'],
+    density: ['comfortable', 'compact'], workMode: ['ambient', 'full', 'off'], focus: ['theme', 'left', 'right', 'auto'],
+  }
+  const numbers: Record<string, readonly [number, number]> = { ornamentStrength: [0, 1], textSize: [13, 20], codeSize: [11, 18], lineHeight: [1.4, 2] }
+  const keys = [...Object.keys(enums), ...Object.keys(numbers), 'css']
+  if (Object.keys(r).length !== keys.length || !Object.keys(r).every(k => keys.includes(k))) return { ok: false, reason: 'invalid-presentation' }
+  for (const [key, values] of Object.entries(enums)) if (typeof r[key] !== 'string' || !values.includes(r[key] as string)) return { ok: false, reason: 'invalid-presentation' }
+  for (const [key, [min, max]] of Object.entries(numbers)) if (typeof r[key] !== 'number' || !Number.isFinite(r[key]) || (r[key] as number) < min || (r[key] as number) > max) return { ok: false, reason: 'invalid-presentation' }
+  if (typeof r.css !== 'string' || r.css.length > 8192) return { ok: false, reason: 'invalid-component-css' }
+  const css = parseComponentCss(r.css)
+  if (!css.ok) return { ok: false, reason: 'invalid-component-css' }
+  return { ok: true, presentation: parsePresentation(r) }
+}
 
 export function parseSchedule(raw: unknown): Schedule {
   const r = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
@@ -262,6 +290,8 @@ export class Library {
     const s = this.settings()
     if (s.current === id) s.current = null
     delete s.tweaks[id]
+    s.favorites = s.favorites.filter(x => x !== id)
+    s.recent = s.recent.filter(x => x !== id)
     this.#save(s)
     this.#log(`removed ${id}`)
     return true
@@ -270,7 +300,10 @@ export class Library {
   /** Everything the manager remembers. An older settings file (version 1: the current theme only) reads as is. */
   settings(): Settings {
     let raw: Record<string, unknown> = {}
-    try { raw = JSON.parse(readFileSync(this.settingsFile, 'utf8')) } catch { /* none yet */ }
+    try {
+      const saved = JSON.parse(readFileSync(this.settingsFile, 'utf8'))
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) raw = saved
+    } catch { /* none yet */ }
     const tweaks: Record<string, SkinTweaks> = {}
     if (raw.tweaks && typeof raw.tweaks === 'object') {
       for (const [id, t] of Object.entries(raw.tweaks as Record<string, unknown>)) if (isCustomThemeId(id)) tweaks[id] = parseSkinTweaks(t)
@@ -279,12 +312,12 @@ export class Library {
     if (raw.pets && typeof raw.pets === 'object') {
       for (const [id, f] of Object.entries(raw.pets as Record<string, unknown>)) if (isCustomThemeId(id) && typeof f === 'string' && f === petFolderName(id)) pets[id] = f
     }
-    return { current: isCustomThemeId(raw.current) ? raw.current : null, tweaks, schedule: parseSchedule(raw.schedule), pets }
+    return { current: isCustomThemeId(raw.current) ? raw.current : null, favorites: themeIds(raw.favorites, COLLECTION_LIMITS.favorites), recent: themeIds(raw.recent, COLLECTION_LIMITS.recent), tweaks, schedule: parseSchedule(raw.schedule), pets }
   }
 
   #save(s: Settings) {
     const tmp = `${this.settingsFile}.${process.pid}.tmp`
-    writeFileSync(tmp, JSON.stringify({ version: 2, ...s }, null, 2) + '\n')
+    writeFileSync(tmp, JSON.stringify({ version: 3, ...s }, null, 2) + '\n')
     renameSync(tmp, this.settingsFile)
   }
 
@@ -293,9 +326,27 @@ export class Library {
   }
 
   setCurrent(id: string | null) {
+    if (id !== null && !isCustomThemeId(id)) return
     const s = this.settings()
     s.current = id
+    if (id) s.recent = [id, ...s.recent.filter(x => x !== id)].slice(0, COLLECTION_LIMITS.recent)
     this.#save(s)
+  }
+
+  setFavorite(id: string, on: boolean) {
+    if (!isCustomThemeId(id) || typeof on !== 'boolean') return
+    const s = this.settings()
+    s.favorites = on ? [id, ...s.favorites.filter(x => x !== id)].slice(0, COLLECTION_LIMITS.favorites) : s.favorites.filter(x => x !== id)
+    this.#save(s)
+  }
+
+  /** Remove entries that no longer load, including imports removed outside the manager. */
+  reconcileCollections(ids: readonly string[]) {
+    const s = this.settings()
+    const valid = new Set(ids)
+    const favorites = s.favorites.filter(id => valid.has(id)), recent = s.recent.filter(id => valid.has(id))
+    if (favorites.length === s.favorites.length && recent.length === s.recent.length) return
+    this.#save({ ...s, favorites, recent })
   }
 
   tweaks(id: string): SkinTweaks {
@@ -309,6 +360,17 @@ export class Library {
     else s.tweaks[id] = t
     this.#save(s)
     return t
+  }
+
+  setPresentation(id: string, raw: unknown): { ok: true } | { ok: false; reason: string } {
+    if (!isCustomThemeId(id)) return { ok: false, reason: 'invalid-presentation' }
+    const checked = raw === null ? null : checkedPresentation(raw)
+    if (checked && !checked.ok) return checked
+    const tweak = { ...this.tweaks(id) }
+    if (checked?.ok) tweak.presentation = checked.presentation
+    else delete tweak.presentation
+    this.setTweaks(id, tweak)
+    return { ok: true }
   }
 
   setSchedule(raw: unknown): Schedule {
@@ -385,6 +447,7 @@ export class Library {
     return {
       id: t.entry.id,
       css: buildSkinCss(theme, parts),
+      presentation: theme.presentation ?? (theme.style.profile ? presentationForProfile(theme.style.profile) : DEFAULT_PRESENTATION),
       hero: `${parts.heroTitle}, ${parts.heroSubtitle}`,
       picture: look ? { sha256: t.picture!.sha256, mimeType: t.picture!.mimeType } : null,
       effects: {

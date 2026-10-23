@@ -9,6 +9,8 @@ import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './
 import { SKIN_MAX_SCRIM, heroScrim } from './skin.ts'
 import { BUBBLE_STYLES, parseSkinStyle, syntaxColors, terminalColors, type BubbleStyle } from './style.ts'
 import { parseUiProfile } from './profiles.ts'
+import { parsePresentation, type Presentation } from './presentation.ts'
+import { parseComponentCss } from './component-css.ts'
 
 /**
  * A theme as the studio edits it — the few numbers it is generated from, the
@@ -89,6 +91,7 @@ export type DesignSticker = Omit<Sticker, 'file'> & { ext: 'png' | 'webp' }
 export type DesignPet = { name: string; description: string | null; ext: 'png' | 'webp' }
 
 export type ThemeDesign = {
+  presentation?: Presentation
   mode: Variant
   nh: number
   nc: number
@@ -201,6 +204,11 @@ export function buildThemeJson(design: ThemeDesign, backgroundFile: string | nul
 /** The sections added after the first version of the format, each only when it says something. */
 function extrasJson(design: ThemeDesign, tokens: Record<Variant, ThemeTokens>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
+  if (design.presentation !== undefined) {
+    const checked = parseComponentCss(design.presentation.css === undefined ? '' : design.presentation.css)
+    if (!checked.ok) throw new ThemeFileError('not-a-theme', 'theme.json 读不懂：{reason}', { reason: checked.reason })
+    out.presentation = parsePresentation(design.presentation)
+  }
   const st = design.style
   if (st) {
     out.style = { ...(parseUiProfile(st.profile) ? { profile: parseUiProfile(st.profile) } : {}), ...(parseSkinStyle({ style: st }).customize ? { customize: parseSkinStyle({ style: st }).customize } : {}), bubble: st.bubble, glow: Math.round(clamp(st.glow, 0, 1) * 1000) / 1000, accentActive: st.accentActive, details: st.details }
@@ -436,7 +444,13 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
   }
 
   // Sections added after the first version of the format.
-  const extras: Pick<ThemeDesign, 'style' | 'effects' | 'stickers' | 'pet'> = {}
+  const extras: Pick<ThemeDesign, 'style' | 'effects' | 'stickers' | 'pet' | 'presentation'> = {}
+  if (t.presentation !== undefined) {
+    if (!isRecord(t.presentation)) throw new ThemeFileError('not-a-theme', 'theme.json 读不懂：{reason}', { reason: 'presentation 必须为对象 / presentation must be an object' })
+    const checked = parseComponentCss(t.presentation.css === undefined ? '' : t.presentation.css)
+    if (!checked.ok) throw new ThemeFileError('not-a-theme', 'theme.json 读不懂：{reason}', { reason: checked.reason })
+    extras.presentation = parsePresentation(t.presentation)
+  }
   if (isRecord(t.style) || isRecord(t.syntax) || isRecord(t.terminal)) {
     const st = parseSkinStyle(t)
     extras.style = { ...(st.profile ? { profile: st.profile } : {}), ...(st.customize ? { customize: st.customize } : {}), bubble: st.bubble, glow: st.glow, accentActive: st.accentActive, details: st.details, syntax: Boolean(st.syntax), terminal: Boolean(st.terminal) }
