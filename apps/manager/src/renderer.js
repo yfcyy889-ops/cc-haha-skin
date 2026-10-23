@@ -37,10 +37,11 @@
     pictures: new Map(), // sha256 → object URL
     waiting: new Map(), // sha256 → [resolve]
     library: null, // { themes, current, version, verified, tweaks, schedule }
+    update: null,
     panelOpen: false,
     busy: false,
     off: false, // pet window: nothing here
-    open: { tweaks: false, schedule: false },
+    open: { tweaks: false, schedule: false, updates: false },
   }
 
   const send = msg => {
@@ -62,6 +63,16 @@
       schedule: '按时间切换', scheduleOn: '白天、夜晚自动换主题', day: '白天', night: '夜晚', from: '从',
       petHas: '这个主题附带桌宠「{name}」', petPut: '放进 cc-haha', petDone: '已放进 cc-haha 的桌宠里：在 cc-haha 设置的桌宠里选「{name}」。',
       petIn: '已放进 cc-haha，在设置的桌宠里可以选它', shortcut: 'Alt+Shift+T 打开或关上这里',
+      updateTitle: '版本与更新', managerVersion: '换肤器 {version}', updateCheck: '检查更新', updateInstall: '下载并在下次启动安装',
+      updateLocalInstall: '确认安装这个更新包', updateLocal: '导入本地更新包测试…', updateLocalNote: '这是程序更新包。确认来源可信后，再点击安装；普通主题包请用下面的“导入主题包”。',
+      updateAutoCheck: '每天自动检查更新', updateAutoInstall: '自动下载，下次启动安装（默认关闭）',
+      updateIdle: '可以检查是否有新版。', updateChecking: '正在检查…', updateAvailable: '有新版 {version}', updateLatest: '已是最新正式版。',
+      updateNone: '尚无正式发布版本。现在可用本地更新包测试。', updateDownloading: '正在下载和校验… {progress}%',
+      updateReady: '已准备 {version}。正常退出 cc-haha，下次启动主题版时安装。',
+      updateSetup: '从源码运行时不能替换程序。请完全退出后，运行一次新版 cc-haha-skin-setup.cmd 以启用更新。',
+      updateError: '更新未完成，现有版本仍可使用。请重试或用本地更新包测试。',
+      updatePrivate: '无法读取 GitHub 更新。私有仓库需本机已有并已登录的 GitHub CLI；也可能是网络暂不可用。',
+      updateNoAsset: '这个 Release 尚未包含合格的换肤器更新包和校验和。', updateFailedStart: '上次更新未完成或已恢复旧版，可查看日志。',
       errors: {
         'not-a-zip': '这不是 .zip 文件，或者文件已损坏。',
         'unsafe-archive': '主题包里有不安全的内容（链接、奇怪的文件名或过大的文件），没有导入。',
@@ -91,6 +102,16 @@
       schedule: 'By the clock', scheduleOn: 'Switch themes for day and night', day: 'Day', night: 'Night', from: 'from',
       petHas: 'This theme comes with a desktop pet, “{name}”', petPut: 'Add to cc-haha', petDone: 'Added to cc-haha’s pets: pick “{name}” under pets in cc-haha’s settings.',
       petIn: 'Added to cc-haha; pick it under pets in the settings', shortcut: 'Alt+Shift+T opens or closes this',
+      updateTitle: 'Version & updates', managerVersion: 'Theme manager {version}', updateCheck: 'Check for updates', updateInstall: 'Download for the next start',
+      updateLocalInstall: 'Confirm this program update', updateLocal: 'Test a local update package…', updateLocalNote: 'This updates the program. Confirm that you trust its source before installing. Use Import a theme pack below for themes.',
+      updateAutoCheck: 'Check automatically once a day', updateAutoInstall: 'Download automatically; install on next start (off by default)',
+      updateIdle: 'Check whether a newer version is available.', updateChecking: 'Checking…', updateAvailable: 'Version {version} is available', updateLatest: 'The latest stable version is installed.',
+      updateNone: 'No stable release yet. You can test a local update package.', updateDownloading: 'Downloading and verifying… {progress}%',
+      updateReady: '{version} is ready. Quit cc-haha normally; it will be installed on the next themed start.',
+      updateSetup: 'A source checkout cannot replace the installed program. Quit completely and run the new cc-haha-skin-setup.cmd once to enable updates.',
+      updateError: 'The update did not complete. The current version remains usable. Retry or test a local update package.',
+      updatePrivate: 'GitHub updates could not be read. Private repositories need an existing signed-in GitHub CLI, or the network may be unavailable.',
+      updateNoAsset: 'This release does not include a valid manager update package and checksum yet.', updateFailedStart: 'The previous update failed or was rolled back. See the logs for details.',
       errors: {
         'not-a-zip': 'This is not a .zip file, or it is damaged.',
         'unsafe-archive': 'The pack holds something unsafe (a link, an odd file name or an oversized file) and was not imported.',
@@ -426,6 +447,8 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
 .petrow span { flex: 1; min-width: 0; }
 .foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px 6px; border-top: 1px solid var(--cc-bd, #e5e5e5); }
 .keys { padding: 0 14px 10px; font-size: 11px; color: var(--cc-t3, #888); }
+.updates .box { max-height: 245px; overflow-y: auto; }
+.update-notes { white-space: pre-wrap; max-height: 90px; overflow: auto; font-size: 12px; }
 .act { height: 32px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; }
 .act.primary { background: var(--cc-ac, #c96442); color: var(--cc-on-ac, #fff); border-color: transparent; }
 .act:hover { filter: brightness(1.05); }
@@ -634,6 +657,50 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     return d
   }
 
+  function updatesSection(u) {
+    const busy = u.status === 'checking' || u.status === 'downloading'
+    let message = w('updateIdle')
+    if (u.status === 'checking') message = w('updateChecking')
+    else if (u.status === 'available') message = w('updateAvailable', { version: u.latest })
+    else if (u.status === 'latest') message = w('updateLatest')
+    else if (u.status === 'no-release') message = w('updateNone')
+    else if (u.status === 'downloading') message = w('updateDownloading', { progress: u.progress || 0 })
+    else if (u.status === 'ready') message = w('updateReady', { version: u.pending || u.latest })
+    else if (u.status === 'error') message = w(u.code === 'private-or-unavailable' ? 'updatePrivate' : /missing-.*(package|digest)/.test(u.code || '') ? 'updateNoAsset' : 'updateError')
+    const check = el('button', { class: 'chip', type: 'button', text: w('updateCheck'), disabled: busy || Boolean(u.pending), onclick: () => send({ t: 'update-check' }) })
+    const box = el('div', { class: 'box' }, [
+      el('div', { class: 'hint', text: w('managerVersion', { version: u.version }) }),
+      el('div', { class: 'hint', role: 'status', 'aria-live': 'polite', text: message }), check,
+    ])
+    if (u.notes) box.append(el('div', { class: 'update-notes', text: u.notes }))
+    if (!u.installable) box.append(el('div', { class: 'hint', text: w('updateSetup') }))
+    if (u.local) box.append(el('p', { class: 'hint', text: w('updateLocalNote') }))
+    if (u.status === 'available') box.append(el('button', { class: 'act primary', type: 'button', text: w(u.local ? 'updateLocalInstall' : 'updateInstall'), disabled: !u.installable, onclick: () => send({ t: 'update-download' }) }))
+    for (const [key, label] of [['autoCheck', 'updateAutoCheck'], ['autoInstall', 'updateAutoInstall']]) {
+      const input = el('input', { type: 'checkbox', checked: u[key], disabled: busy, onchange: () => send({ t: 'update-config', [key]: input.checked }) })
+      box.append(el('label', { class: 'check' }, [input, el('span', { text: w(label) })]))
+    }
+    const file = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { readUpdateFile(file.files?.[0]); file.value = '' } })
+    box.append(el('button', { class: 'chip', type: 'button', text: w('updateLocal'), disabled: busy || Boolean(u.pending), onclick: () => file.click() }), file)
+    if (u.lastResult === 'failed' || u.lastResult === 'rolled-back') box.append(el('div', { class: 'hint', text: w('updateFailedStart') }))
+    return el('details', { class: 'updates', open: state.open.updates, ontoggle: e => { state.open.updates = e.currentTarget.open } }, [
+      el('summary', { class: 'sum' }, [el('span', { text: w('updateTitle') }), u.status === 'available' || u.pending ? el('span', { class: 'sub', text: '●' }) : null]), box,
+    ])
+  }
+
+  function readUpdateFile(file) {
+    if (!file) return
+    if (!/\.zip$/i.test(file.name) || file.size > 32 * 1024 * 1024) { toast(w('updateError'), true); return }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const bytes = new Uint8Array(reader.result); let bin = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+      send({ t: 'update-import', data: btoa(bin) })
+    }
+    reader.onerror = () => toast(w('updateError'), true)
+    reader.readAsArrayBuffer(file)
+  }
+
   // While a slider is held, the panel is not rebuilt under the pointer; it catches up when let go.
   let holding = false
   let behind = false
@@ -678,6 +745,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const chosen = (lib?.themes || []).find(t => t.id === current)
     if (chosen && lib.tweaks && (chosen.hasPicture || chosen.particles || chosen.motion || chosen.stickers)) panel.append(tweaksSection(chosen, lib.tweaks))
     if (lib && (lib.themes || []).length) panel.append(scheduleSection(lib))
+    if (state.update) panel.append(updatesSection(state.update))
     if (chosen && chosen.pet) {
       panel.append(el('div', { class: 'petrow' }, [
         el('span', { text: chosen.petInstalled ? w('petIn') : w('petHas', { name: chosen.pet }) }),
@@ -752,10 +820,15 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       case 'theme': applyTheme(msg); break
       case 'picture': receivePicture(msg); break
       case 'library':
+        if (msg.update) state.update = msg.update
         state.library = {
           themes: msg.themes || [], current: msg.current ?? null, version: msg.version || null, verified: Boolean(msg.verified),
           tweaks: msg.tweaks || null, schedule: msg.schedule || null,
         }
+        drawPanel()
+        break
+      case 'updates':
+        if (msg.update && typeof msg.update === 'object') state.update = msg.update
         drawPanel()
         break
       case 'result':

@@ -49,7 +49,7 @@ npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程
 npm run release -- --version 0.1.0
 ```
 
-在 `dist/release/v0.1.0/` 准备好要附在 GitHub Release 上的文件：官方主题包、cc-haha 原型补丁、`SHA256SUMS.txt`，以及从本文件“未发布”一节整理出的 `RELEASE-NOTES.md`。脚本只准备文件，不联网；建 Release、上传附件由人在 GitHub 上手动做。发版前把 `CHANGELOG.md` 的“未发布”改成版本号和日期。
+在 `dist/release/v0.1.0/` 准备好要附在 GitHub Release 上的文件：官方主题包、换肤器程序更新包、cc-haha 原型补丁、`SHA256SUMS.txt`，以及从 `CHANGELOG.md`“未发布”一节整理出的 `RELEASE-NOTES.md`。脚本只准备文件，不联网；建 Release、上传附件由人在 GitHub 上手动做。发版前整理 `CHANGELOG.md` 并更新 `apps/manager/version.json`。换肤器只检查正式 Release，不追踪每次提交和合并，详见 [发布与本地测试约定](docs/manager-updates.md)。
 
 ## 行为准则
 

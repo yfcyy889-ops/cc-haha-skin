@@ -91,9 +91,18 @@ if (-not (Test-RunAsNode $Exe)) {
 
 # ── 2. Copy the manager, the engine and the official themes ─────────────────
 
+$PidFile = Join-Path $Home_ 'manager.pid'
+if (Test-Path -LiteralPath $PidFile) {
+  $ManagerPid = 0
+  if ([int]::TryParse((Get-Content -LiteralPath $PidFile -Raw).Trim(), [ref]$ManagerPid) -and $ManagerPid -gt 0 -and (Get-Process -Id $ManagerPid -ErrorAction SilentlyContinue)) {
+    Say '请先完全退出 cc-haha（包括托盘图标），再运行安装。主题和设置会保留。' 'Quit cc-haha completely (including its tray icon), then run setup again. Themes and settings will be kept.' 'Warning' | Out-Null
+    exit 1
+  }
+}
 if (Test-Path $App) { Remove-Item -Recurse -Force $App }
 $parts = @(
   @('apps\manager\src', 'apps\manager\src'),
+  @('apps\manager\version.json', 'apps\manager\version.json'),
   @('packages\engine\src', 'packages\engine\src'),
   @('themes', 'themes'),
   @('apps\web\data\official.json', 'apps\web\data\official.json')
@@ -106,6 +115,7 @@ foreach ($p in $parts) {
   Copy-Item -Recurse -Force -Path $from -Destination $to
 }
 Get-ChildItem -Recurse -File $App | Unblock-File
+Copy-Item -LiteralPath (Join-Path $Here 'bootstrap.ts') -Destination (Join-Path $Home_ 'start.ts') -Force
 Set-Content -Path (Join-Path $Home_ 'cc-haha-path.txt') -Value $Exe -Encoding UTF8
 Copy-Item -Force (Join-Path $Here 'uninstall.ps1') (Join-Path $Home_ 'uninstall.ps1')
 Log "copied to $App"

@@ -16,7 +16,7 @@ $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'cc-haha-skin'
 foreach ($name in @('cc-haha（主题版）.lnk', 'cc-haha (themes).lnk')) { Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $desktop $name) }
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $menu
 if ($keep) {
-  foreach ($item in @('app', 'cc-haha-skin.exe', 'cc-haha-path.txt', 'uninstall.ps1', 'manager.pid', 'logs')) {
+  foreach ($item in @('app', 'app.previous', 'updates', 'start.ts', 'cc-haha-skin.exe', 'cc-haha-path.txt', 'uninstall.ps1', 'manager.pid', 'logs')) {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $Home_ $item)
   }
 } else {

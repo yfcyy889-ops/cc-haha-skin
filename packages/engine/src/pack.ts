@@ -17,6 +17,10 @@ export const PACK_LIMITS = {
   maxTotalBytes: 48 * MIB,
 } as const
 
+/** Internal callers for other archive formats supply their own bounded limits.
+ * Theme callers keep PACK_LIMITS; an archive cannot choose its own limits. */
+export type ZipLimits = { maxArchiveBytes: number; maxEntries: number; maxEntryBytes: number; maxTotalBytes: number }
+
 export class PackError extends Error {
   readonly code: 'not-a-zip' | 'unsafe-archive' | 'too-large' | 'checksum-mismatch'
   constructor(code: PackError['code'], message: string) {
@@ -108,8 +112,8 @@ async function inflateRaw(data: Uint8Array, limit: number): Promise<Uint8Array> 
 const UNSAFE_NAME = /[\u0000-\u001f\u007f\\:*?"<>|]/
 
 /** The members of a pack by name, with a single wrapping folder taken off. */
-export async function readZip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
-  if (bytes.length > PACK_LIMITS.maxArchiveBytes) throw new PackError('too-large', 'The pack is larger than 32 MB.')
+export async function readZip(bytes: Uint8Array, limits: ZipLimits = PACK_LIMITS): Promise<Map<string, Uint8Array>> {
+  if (bytes.length > limits.maxArchiveBytes) throw new PackError('too-large', 'The pack is larger than 32 MB.')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let end = -1
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xffff); i--) {
@@ -118,7 +122,7 @@ export async function readZip(bytes: Uint8Array): Promise<Map<string, Uint8Array
   if (end < 0) throw new PackError('not-a-zip', 'This is not a .zip file.')
   const count = view.getUint16(end + 10, true)
   let cursor = view.getUint32(end + 16, true)
-  if (count > PACK_LIMITS.maxEntries) throw new PackError('unsafe-archive', `The pack holds more than ${PACK_LIMITS.maxEntries} files.`)
+  if (count > limits.maxEntries) throw new PackError('unsafe-archive', `The pack holds more than ${limits.maxEntries} files.`)
   const decoder = new TextDecoder()
   const raw = new Map<string, Uint8Array>()
   let total = 0
@@ -143,9 +147,9 @@ export async function readZip(bytes: Uint8Array): Promise<Map<string, Uint8Array
       throw new PackError('unsafe-archive', 'The pack contains an unsafe file name.')
     }
     if (method !== 0 && method !== 8) throw new PackError('unsafe-archive', 'The pack uses an unsupported compression method.')
-    if (size > PACK_LIMITS.maxEntryBytes) throw new PackError('unsafe-archive', 'A member is too large.')
+    if (size > limits.maxEntryBytes) throw new PackError('unsafe-archive', 'A member is too large.')
     total += size
-    if (total > PACK_LIMITS.maxTotalBytes) throw new PackError('unsafe-archive', 'The pack inflates to too much data.')
+    if (total > limits.maxTotalBytes) throw new PackError('unsafe-archive', 'The pack inflates to too much data.')
     if (local + 30 > bytes.length || view.getUint32(local, true) !== 0x04034b50) throw new PackError('not-a-zip', 'The pack is damaged.')
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
     if (start + compressed > bytes.length) throw new PackError('not-a-zip', 'The pack is truncated.')

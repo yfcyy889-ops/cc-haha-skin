@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { CC_HAHA_PARTS, SKIN_VERIFIED_VERSIONS, isCustomThemeId } from '../../../packages/engine/src/index.ts'
 import { CdpPipe, type CdpEvent } from './cdp.ts'
 import { Library, periodAt, type ThemeEntry } from './library.ts'
+import type { Updater } from './updates.ts'
 
 /**
  * Starts cc-haha with the DevTools protocol on a pipe, and dresses every
@@ -42,6 +43,7 @@ export type ManagerOptions = {
   log: (line: string) => void
   /** Open the themes folder in the system file manager. */
   openFolder: (path: string) => void
+  updater?: Updater
   /** Log every protocol message (long). */
   trace?: boolean
   /** How long to wait for cc-haha's first window before giving up, ms. */
@@ -83,6 +85,9 @@ export type PageMessage =
   | { t: 'tweak'; id: string; tweak: Record<string, unknown> }
   | { t: 'schedule'; schedule: Record<string, unknown> }
   | { t: 'pet'; id: string }
+  | { t: 'update-check' | 'update-download' }
+  | { t: 'update-config'; autoCheck?: boolean; autoInstall?: boolean }
+  | { t: 'update-import'; data: string }
 
 /** A small object of plain values (numbers, booleans, short strings, null), as tweaks and schedules are. */
 function plainObject(v: unknown): Record<string, unknown> | null {
@@ -105,6 +110,17 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
   try { m = JSON.parse(payload) } catch { return null }
   if (!m || typeof m !== 'object' || Array.isArray(m)) return null
   switch (m.t) {
+    case 'update-check':
+    case 'update-download':
+      return Object.keys(m).length === 1 ? { t: m.t } : null
+    case 'update-config': {
+      if (!Object.keys(m).every(k => ['t', 'autoCheck', 'autoInstall'].includes(k))) return null
+      if ('autoCheck' in m && typeof m.autoCheck !== 'boolean' || 'autoInstall' in m && typeof m.autoInstall !== 'boolean') return null
+      if (!('autoCheck' in m) && !('autoInstall' in m)) return null
+      return { t: 'update-config', ...(typeof m.autoCheck === 'boolean' ? { autoCheck: m.autoCheck } : {}), ...(typeof m.autoInstall === 'boolean' ? { autoInstall: m.autoInstall } : {}) }
+    }
+    case 'update-import':
+      return Object.keys(m).length === 2 && typeof m.data === 'string' && m.data.length <= MAX_IMPORT_BASE64 && /^[A-Za-z0-9+/]*={0,2}$/.test(m.data) ? { t: 'update-import', data: m.data } : null
     case 'hello': return { t: 'hello', lang: m.lang === 'en' ? 'en' : 'zh' }
     case 'list': return { t: 'list' }
     case 'use':
@@ -151,6 +167,10 @@ export class Manager {
   get currentId() { return this.#currentId }
   /** The protocol connection and the windows' sessions — for tests and diagnosis. */
   get connection() { return { cdp: this.#cdp, sessions: [...this.#pages.keys()] } }
+
+  async notifyUpdates() {
+    if (this.#o.updater) await this.#broadcast({ t: 'updates', update: this.#o.updater.view() })
+  }
 
   /** Run cc-haha until it quits. */
   async run(): Promise<ManagerResult> {
@@ -364,6 +384,7 @@ export class Manager {
       verified: this.#version ? SKIN_VERIFIED_VERSIONS.includes(this.#version) : false,
       tweaks: this.#currentId ? lib.tweaks(this.#currentId) : null,
       schedule: settings.schedule,
+      update: this.#o.updater?.view() ?? null,
     }
   }
 
@@ -381,6 +402,14 @@ export class Manager {
   async #handle(page: Page, msg: PageMessage) {
     const lib = this.#o.library
     switch (msg.t) {
+      case 'update-check':
+        await this.#o.updater?.check(); await this.notifyUpdates(); return
+      case 'update-download':
+        await this.#o.updater?.download(); await this.notifyUpdates(); return
+      case 'update-config':
+        this.#o.updater?.configure(msg); await this.notifyUpdates(); return
+      case 'update-import':
+        await this.#o.updater?.inspectLocal(new Uint8Array(Buffer.from(msg.data, 'base64'))); await this.notifyUpdates(); return
       case 'hello': {
         const initial = await this.#initial()
         await this.#reply(page, { t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })

@@ -76,7 +76,8 @@ public static class CcHahaSkinLauncher
     {
         string home = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         string pathFile = Path.Combine(home, "cc-haha-path.txt");
-        string main = Path.Combine(Path.Combine(Path.Combine(Path.Combine(Path.Combine(home, "app"), "apps"), "manager"), "src"), "run.ts");
+        string main = Path.Combine(home, "start.ts");
+        if (!File.Exists(main)) main = Path.Combine(Path.Combine(Path.Combine(Path.Combine(Path.Combine(home, "app"), "apps"), "manager"), "src"), "run.ts");
         string logs = Path.Combine(home, "logs");
         string exe = File.Exists(pathFile) ? File.ReadAllText(pathFile, Encoding.UTF8).Trim() : "";
 

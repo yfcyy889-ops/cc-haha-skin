@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { Library, defaultDataDir } from './library.ts'
 import { locateCcHaha } from './locate.ts'
 import { Manager } from './manager.ts'
+import { Updater } from './updates.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(here, '..', '..', '..')
@@ -95,8 +96,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
 
   const library = new Library({ dataDir, officialDir: o.official ? resolve(o.official) : join(ROOT, 'themes'), officialNames: officialNames(), log })
-  const manager = new Manager({ app, args: o.passthrough, library, log, openFolder, trace: o.trace })
-  const stop = () => manager.stop()
+  let manager: Manager | undefined
+  const updater = new Updater({ root: ROOT, dataDir, onChange: () => { void manager?.notifyUpdates() } })
+  manager = new Manager({ app, args: o.passthrough, library, log, openFolder, trace: o.trace, updater })
+  const updateTimer = setTimeout(() => { void updater.maybeCheck() }, 1500)
+  updateTimer.unref()
+  const stop = () => manager?.stop()
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   // Whatever goes wrong inside, cc-haha must not lose its connection (and close) because of it.
@@ -110,6 +115,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     if (result.status === 'failed') { log(result.message); return EXIT.failed }
     return EXIT.ok
   } finally {
+    clearTimeout(updateTimer)
     held.release()
   }
 }
