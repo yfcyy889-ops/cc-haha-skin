@@ -2,7 +2,9 @@
 
 English · [中文](README.md)
 
-Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the whole window and colours tuned to it, snow, starlight or fireflies in the air, small stickers on the interface, message bubbles and code colours that follow the theme, even a desktop pet. Readable in both light and dark mode. Open your own, unmodified cc-haha through the manager and pick a theme from the Themes button in the corner; or make your own in the theme studio with your picture, your effects and your stickers.
+Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha). Pick one to use, or adjust the background, colours, materials, ornaments and type in your browser, then import it into the desktop theme manager.
+
+**[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev) · [Make a theme](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [Windows installation](#install-in-cc-haha-windows)**
 
 ![cc-haha wearing Aurora](docs/images/manager-aurora-home-en.webp)
 
@@ -18,9 +20,11 @@ Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the
 | Seven official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, each with an original picture and its own effect (CC0); Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Works |
 | Effects: snow, starlight, fireflies, petals, drizzle, bubbles, embers, leaves and sparkles, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
+| Component appearance: filigree, lace, botanical, geometric, circuit and print ornaments, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
+| Component CSS: style the sidebar, composer, messages and code separately, validate before applying, and target light/dark modes; no scripts, external URLs or hidden controls | Studio editing, preview, drafts, export and reimport; see [component appearance](docs/desktop-presentation.md) |
 | Stickers: up to 4, above the title, on the composer, in a corner or at the foot of the sidebar, never over buttons or text; upload them in the studio, plain white backdrops removed in one click | Works |
 | Desktop pet: a theme can bring a pet in cc-haha's own format; installing the theme asks whether to add it to cc-haha | Works (cc-haha 0.7 and later) |
-| Themes panel: preview on hover, live tweaks (transparency, frosted glass, effect strength), a random pick, day/night switching by the clock, Alt+Shift+T | Works |
+| Themes panel: Themes/Appearance/Settings tabs, search, favourites, recent use, hover preview, personal adjustments and time switching | Works; Alt+Shift+T remains available |
 | Theme studio: six categories, twelve design languages and DIY; a phase rail, live canvas, bottom tool dock and focus preview; existing framing, palettes, decor, drafts and export remain available | Online and local |
 | Site and studio in Chinese and English, picked from the browser's language, switchable at the top | Works |
 | Readability check: 14 contrast rules per variant, one-click repair | Works |
@@ -35,6 +39,8 @@ Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the
 | Deploying to Cloudflare or your own server | Cloudflare Workers + D1 + R2 deployed and basic checks passed; update using `deploy-cloudflare.cmd`. Self-hosting steps: [apps/api](apps/api/) |
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
 | Native custom themes in cc-haha | A proposal to cc-haha (prototype patch), not merged; developers can build a test copy on Windows with `try-cc-haha.cmd`, see [integrations/cc-haha](integrations/cc-haha/) |
+
+Choose ornaments, materials and reading settings in the studio's Components tab. CSS edits require Apply CSS; pending or invalid edits block export and submission with a clear message. Drafts preserve unapplied text, while packs contain checked, applied settings. Desktop and website favourites are separate; website account features still require GitHub login configuration.
 
 ## What it looks like
 

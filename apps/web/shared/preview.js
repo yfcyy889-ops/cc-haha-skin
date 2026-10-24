@@ -13,8 +13,11 @@
 
 import { LANG, t, translatePage } from './i18n.js'
 // Source imports also support the engine's Node-only consistency checks.
-const { applyUiProfile, UI_PROFILES, profileCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/profiles.ts' : '../engine/profiles.js')
+const { applyUiProfile, profileCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/profiles.ts' : '../engine/profiles.js')
 const { parseSkinStyle } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/style.ts' : '../engine/style.js')
+const { parsePresentation, presentationForProfile, buildPresentationCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/presentation.ts' : '../engine/presentation.js')
+const { compileComponentCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/component-css.ts' : '../engine/component-css.js')
+const { analyzeBackgroundFocus } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/background-focus.ts' : '../engine/background-focus.js')
 
 export const W = 1200
 export const H = 760
@@ -176,7 +179,15 @@ export function mountPreview(host, { scene = 'chat', mini = false, label = t('cc
 
 export function setScene(cc, scene) {
   cc.dataset.scene = scene
-  cc.querySelectorAll('[data-for]').forEach(el => el.classList.toggle('act', el.dataset.for === scene))
+  cc.querySelectorAll('[data-for]').forEach(el => {
+    const active = el.dataset.for === scene
+    el.classList.toggle('act', active)
+    if (el.matches('.cc-sess li')) {
+      el.classList.toggle('sidebar-session-row--active', active)
+      el.setAttribute('aria-selected', String(active))
+    }
+  })
+  paintBackground(cc)
   fxActivity(cc)
   placeStickers(cc)
 }
@@ -221,43 +232,192 @@ export function heroScrim(home) {
  * Colour the preview. `tokens` is one finished variant (every token, no prefix).
  * `wall` is optional: { url, w, h, fx, fy, zoom, blur, alphas, glass?, workBlur? }
  * where `alphas` comes from the engine's surfaceAlphas() for the variant shown.
+ * `presentation` uses the engine contract (or the profile recipe when absent).
+ * `variant` selects light/dark author rules, inferred from tokens when absent.
  */
-export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens), style = null, syntax = null, effects = null, stickers = null } = {}) {
-  let profileSheet = document.getElementById('cc-profile-recipes')
-  if (!profileSheet) {
-    profileSheet = document.createElement('style'); profileSheet.id = 'cc-profile-recipes'
-    profileSheet.textContent = UI_PROFILES.map(profile => profileCss(profile, `.cc[data-profile="${profile}"]`, { composer: '.cc-comp', homeComposer: '.cc-comp', userBubble: '.cc-user', sidebar: '.cc-side', starters: '.cc-sugs span' })).join('\n')
-    document.head.prepend(profileSheet)
-  }
+export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens), style = null, syntax = null, effects = null, stickers = null, presentation = null, variant = null } = {}) {
   const rawRegions = wall ? previewRegions(wall.alphas) : { col: 1, amb: 1, home: 1, side: 1, comp: 1, scrim: 0 }
   const presented = applyUiProfile({ variants: { light: tokens, dark: tokens }, style: { ...parseSkinStyle({ style }), radius },
     look: wall ? { picture: { file: 'preview', mimeType: 'image/png', focusX: wall.fx, focusY: wall.fy, zoom: wall.zoom, blur: wall.blur }, hero: { title: null, subtitle: null }, regions: { light: rawRegions, dark: rawRegions }, glass: wall.glass ?? 16, workBlur: wall.workBlur ?? 6 } : null,
     effects: effects || { particles: null, motion: null }, stickers: stickers || [], pet: null })
   style = presented.style; effects = presented.effects; stickers = presented.stickers
+  const state = previewState(cc)
+  state.presentation = presentation != null ? parsePresentation(presentation) : style.profile ? presentationForProfile(style.profile) : null
+  state.wall = wall
+  state.regions = presented.look?.regions[variant === 'dark' ? 'dark' : 'light'] || rawRegions
+  state.glass = presented.look?.glass ?? 0
+  cc.dataset.skinGround = variant === 'light' || variant === 'dark' ? variant : inferVariant(tokens)
   cc.dataset.profile = style.profile || ''
   const st = cc.style
   st.setProperty('--skin-radius', style.radius)
   for (const k of order) st.setProperty('--cc-' + k, tokens[k])
   st.setProperty('--s0-rgb', rgbOf(tokens.s0)); st.setProperty('--bd-rgb', rgbOf(tokens.bd))
-  const a = presented.look?.regions.light || rawRegions
-  for (const k of ['col', 'amb', 'home', 'side', 'comp']) st.setProperty(`--${k}-a`, a[k])
-  st.setProperty('--scrim', wall ? a.scrim : 0)
-  st.setProperty('--glass', (presented.look?.glass ?? 0) + 'px')
-  st.setProperty('--wblur', (wall ? (wall.workBlur ?? 6) : 0) + 'px')
-  st.setProperty('--r', style.radius); st.setProperty('--blur', (wall ? wall.blur : 0) + 'px')
-  cc.toggleAttribute('data-wall', Boolean(wall))
-  const el = cc.querySelector('.cc-wall')
-  if (wall) {
-    if (el.dataset.url !== wall.url) { el.style.backgroundImage = `url("${wall.url}")`; el.dataset.url = wall.url }
-    const g = wallGeom(wall, wall.fx, wall.fy, wall.zoom)
-    el.style.backgroundSize = `${g.dw}px ${g.dh}px`; el.style.backgroundPosition = `${g.x}px ${g.y}px`
-    el.hidden = false
-  } else {
-    el.hidden = true
-  }
+  st.setProperty('--r', style.radius)
+  paintPresentation(state, style.profile)
+  updateBackgroundFocus(cc, state)
+  paintBackground(cc)
   paintStyle(cc, style, syntax)
   setEffects(cc, wall ? effects : (effects ? { ...effects, motion: null } : null))
   setStickers(cc, stickers, Boolean(wall))
+}
+
+/* Adapter selectors are trusted application code, never theme input. Approval
+ * cards deliberately stay outside the prose/code adapter. Pre text needs its
+ * own target because the fixture, like cc-haha, gives it an explicit font. */
+const PRESENTATION_PARTS = {
+  sidebar: '.cc-side', header: '.cc-head, .cc-tabs', composer: '.cc-comp',
+  message: '.cc-md, .cc-user', code: '.cc-code, .cc-code pre, .cc-md code, .cc-diff',
+  starter: '.cc-sugs span', project: '.cc-proj', nav: '.cc-nav a, .cc-sess li',
+  reading: '.cc-md, .cc-user', input: '.cc-ph',
+}
+const COMPONENT_PARTS = { ...PRESENTATION_PARTS,
+  message: '.cc-md, .cc-user, .cc-md :is(p, li, blockquote):not([role="dialog"] *):not([data-testid*="approval"] *)',
+}
+const ENGINE_ROOT = 'html[data-skin]'
+const previews = new WeakMap()
+const removalObservers = new WeakMap()
+let nextPreview = 0
+
+function previewState(cc) {
+  let state = previews.get(cc)
+  if (state) return state
+  // A controlled data root leaves caller IDs intact and cannot contain CSS.
+  cc.dataset.ccPreview = `cc-preview-${++nextPreview}`
+  const sheet = cc.ownerDocument.createElement('style')
+  sheet.dataset.ccPreviewStyle = ''
+  cc.prepend(sheet)
+  state = { sheet, root: `.cc[data-cc-preview="${cc.dataset.ccPreview}"]`, focusKey: null, focusResult: null, cancelFocus: null }
+  previews.set(cc, state)
+  const doc = cc.ownerDocument
+  if (!removalObservers.has(doc) && doc.defaultView?.MutationObserver) {
+    // One observer per document, with no retained list of preview elements.
+    const observer = new doc.defaultView.MutationObserver(records => {
+      for (const record of records) for (const node of record.removedNodes) {
+        if (node.nodeType !== 1) continue
+        const roots = node.matches('.cc') ? [node, ...node.querySelectorAll('.cc')] : node.querySelectorAll('.cc')
+        for (const root of roots) if (!root.isConnected && previews.has(root)) destroyPreview(root)
+      }
+    })
+    observer.observe(doc.documentElement, { childList: true, subtree: true })
+    removalObservers.set(doc, observer)
+  }
+  return state
+}
+
+function inferVariant(tokens) {
+  const rgb = /^#[a-f0-9]{6}$/i.test(tokens.bg) ? [1, 3, 5].map(i => parseInt(tokens.bg.slice(i, i + 2), 16)) : [255, 255, 255]
+  return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722 < 128 ? 'dark' : 'light'
+}
+
+function paintPresentation(state, profile) {
+  // Compile against the engine's fixed HTML boundary first. Only generated CSS
+  // is redirected; the author grammar and its selector validation stay intact.
+  const p = state.presentation
+  const css = [profileCss(profile, ENGINE_ROOT, { composer: '.cc-comp', homeComposer: '.cc-comp', userBubble: '.cc-user', sidebar: '.cc-side', starters: '.cc-sugs span' }),
+    // The old mock uses 12.5px/1.6. Explicit recipes use the engine's neutral
+    // 13px/1.7 baseline; legacy callers without a recipe retain their old view.
+    p ? `${ENGINE_ROOT} :is(${PRESENTATION_PARTS.code}), ${ENGINE_ROOT} :is(${PRESENTATION_PARTS.code}) > code { font-size: 13px !important; line-height: 1.7 !important; }` : '',
+    p ? buildPresentationCss(p, PRESENTATION_PARTS, ENGINE_ROOT) : '',
+    p ? compileComponentCss(p.css, COMPONENT_PARTS, ENGINE_ROOT) : ''].filter(Boolean).join('\n')
+  const scoped = css.replaceAll(ENGINE_ROOT, state.root)
+  if (state.sheet.textContent !== scoped) state.sheet.textContent = scoped
+}
+
+function paintBackground(cc) {
+  const state = previews.get(cc)
+  if (!state) return
+  const { wall, presentation: p, focusResult } = state
+  const work = cc.dataset.scene !== 'home'
+  const active = Boolean(wall) && !(work && p?.workMode === 'off')
+  const st = cc.style, el = cc.querySelector('.cc-wall')
+  cc.toggleAttribute('data-wall', active)
+  const extra = p?.focus === 'auto' ? (focusResult?.busyness ?? 0) * .12 : 0
+  const a = state.regions
+  for (const key of ['col', 'amb', 'home', 'side', 'comp']) {
+    const value = active ? Math.min(1, a[key] + (['col', 'side', 'comp'].includes(key) ? extra : 0)) : 1
+    st.setProperty(`--${key}-a`, value)
+  }
+  st.setProperty('--scrim', active ? a.scrim : 0)
+  st.setProperty('--glass', (active ? state.glass : 0) + 'px')
+  st.setProperty('--wblur', (active && p?.workMode !== 'full' ? wall.workBlur ?? 6 : 0) + 'px')
+  st.setProperty('--blur', (active ? wall.blur : 0) + 'px')
+  el.hidden = !active
+  if (!wall) {
+    el.style.backgroundImage = ''; delete el.dataset.url
+    return
+  }
+  // A single property assignment handles ordinary image URLs. Author CSS can
+  // never supply a URL; generated frame masks are the engine's local data SVGs.
+  if (el.dataset.url !== wall.url) { el.style.backgroundImage = `url(${JSON.stringify(String(wall.url))})`; el.dataset.url = wall.url }
+  const focus = p?.focus === 'left' ? 0 : p?.focus === 'right' ? 1 : p?.focus === 'auto' && focusResult ? focusResult.focusX : wall.fx
+  const g = wallGeom(wall, focus, wall.fy, wall.zoom)
+  el.style.backgroundSize = `${g.dw}px ${g.dh}px`; el.style.backgroundPosition = `${g.x}px ${g.y}px`
+}
+
+function updateBackgroundFocus(cc, state) {
+  const key = state.wall && state.presentation?.focus === 'auto' && state.presentation.workMode !== 'off' ? state.wall.url : null
+  if (key === state.focusKey) return
+  state.cancelFocus?.(); state.cancelFocus = null
+  state.focusKey = key; state.focusResult = null
+  cc.style.removeProperty('--skin-focus-x'); cc.style.removeProperty('--skin-focus-surface')
+  if (!key) return
+  const pending = analyzePictureFocus(cc.ownerDocument, key)
+  state.cancelFocus = pending.cancel
+  pending.promise.then(result => {
+    if (!result || previews.get(cc) !== state || state.focusKey !== key || state.cancelFocus !== pending.cancel || !cc.isConnected) return
+    state.focusResult = result
+    cc.style.setProperty('--skin-focus-x', `${Math.round(result.focusX * 1000) / 10}%`)
+    cc.style.setProperty('--skin-focus-surface', String(Math.round(result.busyness * .12 * 1000) / 1000))
+    paintBackground(cc)
+  })
+}
+
+function analyzePictureFocus(doc, url) {
+  let cancel = () => {}
+  const promise = new Promise(resolve => {
+    let image, timer, done = false
+    const finish = value => {
+      if (done) return
+      done = true; clearTimeout(timer)
+      if (image) { image.onload = null; image.onerror = null }
+      resolve(value)
+    }
+    cancel = () => { finish(null); image?.removeAttribute('src') }
+    try {
+      if (typeof doc.defaultView?.Image !== 'function') { finish(null); return }
+      image = new doc.defaultView.Image()
+      image.onerror = () => finish(null)
+      image.onload = () => {
+        try {
+          const w = image.naturalWidth, h = image.naturalHeight
+          if (!(w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h))) { finish(null); return }
+          const scale = Math.min(1, 64 / w, 64 / h), canvas = doc.createElement('canvas')
+          canvas.width = Math.max(1, Math.round(w * scale)); canvas.height = Math.max(1, Math.round(h * scale))
+          const ctx = canvas.getContext('2d', { willReadFrequently: true })
+          if (!ctx) { finish(null); return }
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+          finish(analyzeBackgroundFocus(ctx.getImageData(0, 0, canvas.width, canvas.height)))
+        } catch { finish(null) } // Missing canvas support, tainted pixels or bad image: keep theme focus.
+      }
+      timer = setTimeout(() => finish(null), 5000)
+      image.src = url
+    } catch { finish(null) }
+  })
+  return { promise, cancel }
+}
+
+/** Release per-preview styles, image work, effects and listeners before reuse/removal. */
+export function destroyPreview(cc) {
+  const state = previews.get(cc)
+  if (state) { state.cancelFocus?.(); state.sheet.remove(); previews.delete(cc) }
+  cc._fx?.ambient?.destroy()
+  if (cc._fx) { cc._fx.spec = null; cc._fx = null }
+  if (cc._lean) { cc.removeEventListener('pointermove', cc._lean); cc._lean = null }
+  for (const { img } of cc._stickers || []) img.onload = null
+  cc._stickers = null; cc._stickersKey = null
+  cc.querySelector('.cc-stk-back')?.replaceChildren(); cc.querySelector('.cc-stk-front')?.replaceChildren()
+  for (const key of ['--skin-focus-x', '--skin-focus-surface', '--px', '--py']) cc.style.removeProperty(key)
+  delete cc.dataset.ccPreview; delete cc.dataset.skinGround
 }
 
 /* ── The finer style (engine: style.ts) ─────────────────────────── */
@@ -306,7 +466,10 @@ function setEffects(cc, effects) {
     }
     cc.addEventListener('pointermove', cc._lean)
   }
-  if (!fx.parallax) { cc.style.removeProperty('--px'); cc.style.removeProperty('--py') }
+  if (!fx.parallax) {
+    if (cc._lean) { cc.removeEventListener('pointermove', cc._lean); cc._lean = null }
+    cc.style.removeProperty('--px'); cc.style.removeProperty('--py')
+  }
   const spec = { particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null } : null, parallax: 0 }
   fx.spec = spec
   const canvas = cc.querySelector('.cc-fx')
@@ -321,7 +484,7 @@ function setEffects(cc, effects) {
   fx.pending = true
   loadAmbient().then(m => {
     fx.pending = false
-    if (!m || !fx.spec?.particles || fx.ambient) return
+    if (!m || !fx.spec?.particles || fx.ambient || cc._fx !== fx || !cc.isConnected) return
     fx.ambient = m.startAmbient(canvas, fx.spec, { logicalSize: { w: W, h: H }, maxRatio: 1 })
     fxActivity(cc)
   })

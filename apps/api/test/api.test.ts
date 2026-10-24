@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { buildThemePack, designTokens, writeZip, type PackFile, type Picture, type ThemeDesign } from '../../../packages/engine/src/index.ts'
+import { buildThemePack, designTokens, parsePresentation, writeZip, type PackFile, type Picture, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { createApp } from '../src/app.ts'
 import type { Blobs, Config, Db } from '../src/types.ts'
 import worker, { d1, r2, type D1Database, type D1PreparedStatement, type R2Bucket } from '../worker/worker.ts'
@@ -116,7 +116,8 @@ for (const backend of BACKENDS) {
       assert.equal((await alice.login('alice')).login, 'dev-alice')
       assert.equal((await admin.login('admin')).admin, true)
 
-      const sub = await alice.json('POST', '/api/submissions', { form: form(await packOf(withPicture(), harborPicture), { description: '夜里的港口', tags: '夜景, 冷色' }) })
+      const presentation = parsePresentation({ frame: 'lace', material: 'linen', font: 'serif', textSize: 17, codeSize: 14, lineHeight: 1.85, workMode: 'off', focus: 'auto', css: 'composer { border: 2px double var(--cc-ac); }' })
+      const sub = await alice.json('POST', '/api/submissions', { form: form(await packOf(withPicture({ presentation }), harborPicture), { description: '夜里的港口', tags: '夜景, 冷色' }) })
       assert.equal(sub.status, 201, JSON.stringify(sub.body))
       assert.equal(sub.body.status, 'pending')
       const id = sub.body.themeId
@@ -134,6 +135,7 @@ for (const backend of BACKENDS) {
       assert.equal(q.body.queue.length, 1)
       const item = q.body.queue[0]
       assert.equal(item.sourceNote, '程序生成')
+      assert.deepEqual(item.entry.presentation, presentation, 'review sees the same checked component appearance as the pack')
       const pic = await admin.call('GET', '/' + item.entry.picture.url)
       assert.equal(pic.status, 200, 'reviewers see the picture before it is public')
       assert.equal((await anon.call('GET', '/' + item.entry.picture.url)).status, 404, 'nobody else does')
@@ -142,6 +144,7 @@ for (const backend of BACKENDS) {
       const list = (await anon.json('GET', '/api/themes')).body.themes
       assert.equal(list.length, 1)
       const e = list[0]
+      assert.deepEqual(e.presentation, presentation, 'public gallery retains author component appearance')
       assert.equal(e.name, '夜色'); assert.equal(e.author, 'dev-alice'); assert.deepEqual(e.tags, ['夜景', '冷色'])
       assert.deepEqual(e.tokens, designTokens(withPicture()), 'the site gets exactly the colours the pack holds')
       assert.equal(e.license.id, 'remix'); assert.equal(e.license.remix, true)
@@ -152,6 +155,7 @@ for (const backend of BACKENDS) {
       // downloads: once per address and day, and the address itself is not stored
       for (const ip of ['10.0.0.1', '10.0.0.1', '10.0.0.2']) assert.equal((await anon.call('GET', `/${e.pack.url}`, { ip })).status, 200)
       const detail = (await anon.json('GET', `/api/themes/${id}`)).body
+      assert.deepEqual(detail.theme.presentation, presentation, 'detail preview does not drop CSS or typography')
       assert.equal(detail.theme.stats.downloads, 2)
       const seen = await db.all<{ hash: string }>('SELECT hash FROM download_seen')
       assert.ok(seen.every(r => /^[0-9a-f]{64}$/.test(r.hash) && !r.hash.includes('10.0.0')))

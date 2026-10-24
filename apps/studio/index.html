@@ -92,7 +92,7 @@ button { cursor: pointer; }
 
 /* ── Control rail ────────────────────────────────────── */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.ptabs { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--line); }
+.ptabs { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--line); }
 .ptabs button { border: 0; background: none; padding: 11px 0 10px; color: var(--ink-3); border-bottom: 2px solid transparent; font-size: 13.5px; }
 .ptabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
 .pbody { flex: 1 1 auto; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; min-height: 0; }
@@ -272,9 +272,10 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       <span class="rail-title">创作流程</span>
       <button role="tab" id="phase-basic" data-tab="basic" data-step="01" aria-controls="tools-basic" aria-selected="true">基础</button>
       <button role="tab" id="phase-more" data-tab="more" data-step="02" aria-controls="tools-more" aria-selected="false" tabindex="-1">细调</button>
-      <button role="tab" id="phase-decor" data-tab="decor" data-step="03" aria-controls="tools-decor" aria-selected="false" tabindex="-1">装饰</button>
-      <button role="tab" id="phase-adv" data-tab="adv" data-step="04" aria-controls="tools-adv" aria-selected="false" tabindex="-1">高级</button>
-      <button role="tab" id="phase-out" data-tab="out" data-step="05" aria-controls="tools-out" aria-selected="false" tabindex="-1">导出</button>
+      <button role="tab" id="phase-parts" data-tab="parts" data-step="03" aria-controls="tools-parts" aria-selected="false" tabindex="-1">部件</button>
+      <button role="tab" id="phase-decor" data-tab="decor" data-step="04" aria-controls="tools-decor" aria-selected="false" tabindex="-1">装饰</button>
+      <button role="tab" id="phase-adv" data-tab="adv" data-step="05" aria-controls="tools-adv" aria-selected="false" tabindex="-1">高级</button>
+      <button role="tab" id="phase-out" data-tab="out" data-step="06" aria-controls="tools-out" aria-selected="false" tabindex="-1">导出</button>
       <span class="rail-note">从风格到作品</span>
     </nav>
     <section class="stage-col" aria-label="预览">
@@ -296,11 +297,12 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
     </section>
 
     <aside class="panel" aria-label="设置">
-      <div class="dock-resize" id="dockResize" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="tools-basic tools-more tools-decor tools-adv tools-out" aria-label="调整工具区高度" aria-valuemin="180" aria-valuemax="480" aria-valuenow="280" title="拖动或用上下方向键调整工具区高度；双击或 Home 恢复默认"><span aria-hidden="true"></span></div>
+      <div class="dock-resize" id="dockResize" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="tools-basic tools-more tools-parts tools-decor tools-adv tools-out" aria-label="调整工具区高度" aria-valuemin="180" aria-valuemax="480" aria-valuenow="280" title="拖动或用上下方向键调整工具区高度；双击或 Home 恢复默认"><span aria-hidden="true"></span></div>
       <div class="pbody" data-tab="basic" id="tools-basic" role="tabpanel" aria-labelledby="phase-basic">
         <div class="sec interface-profiles">
           <h3>界面风格<span class="aside">大类 → 小类 → 具体皮肤</span></h3>
           <p class="hint">材质、边缘、消息和动效一起变化；配色与背景仍可自由搭配。</p>
+          <p class="hint">选新小类会从它的配方开始，保留背景和配色；可撤销。</p>
           <div class="profile-categories" id="profileCategories" role="group" aria-label="风格大类"></div>
           <div class="profile-variants" id="profileVariants" role="group" aria-label="设计小类"></div>
           <button class="btn" id="profileOriginal">使用主题原样</button>
@@ -362,6 +364,36 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <label class="check"><input type="checkbox" id="stDetails"><span>滚动条、选中文字和光标也染上强调色</span></label>
         </div>
         <button class="btn" id="resetCand">恢复到所选候选</button>
+      </div>
+
+      <div class="pbody" data-tab="parts" id="tools-parts" role="tabpanel" aria-labelledby="phase-parts" hidden>
+        <div class="sec">
+          <h3>边缘与材质</h3>
+          <div class="field"><label for="presentationFrame">边缘纹样</label><select id="presentationFrame"><option value="none">无纹样</option><option value="filigree">卷草</option><option value="lace">蕾丝</option><option value="botanical">植物</option><option value="deco">几何</option><option value="circuit">电路</option><option value="print">印刷</option></select></div>
+          <div class="field"><label for="presentationStrength">纹样强度<output id="presentationStrengthOut"></output></label><input type="range" id="presentationStrength" min="0" max="1" step="0.01"></div>
+          <div class="field"><label for="presentationMaterial">表面材质</label><select id="presentationMaterial"><option value="plain">平面</option><option value="parchment">纸张</option><option value="linen">织物</option><option value="brushed">拉丝</option><option value="glass">玻璃</option></select></div>
+          <div class="field"><label for="presentationWorkMode">聊天背景</label><select id="presentationWorkMode"><option value="ambient">保留氛围</option><option value="full">完整背景</option><option value="off">隐藏背景</option></select></div>
+          <div class="field"><label for="presentationFocus">图片焦点</label><select id="presentationFocus"><option value="theme">跟随主题</option><option value="left">偏左</option><option value="right">偏右</option><option value="auto">自动寻找</option></select></div>
+        </div>
+        <div class="sec">
+          <h3>阅读排版</h3>
+          <div class="field"><label for="presentationFont">字体</label><select id="presentationFont"><option value="system">系统字体</option><option value="serif">衬线</option><option value="humanist">人文</option><option value="mono">等宽</option></select></div>
+          <div class="field"><label for="presentationTextSize">正文字号<output id="presentationTextSizeOut"></output></label><input type="range" id="presentationTextSize" min="13" max="20" step="1"></div>
+          <div class="field"><label for="presentationCodeSize">代码字号<output id="presentationCodeSizeOut"></output></label><input type="range" id="presentationCodeSize" min="11" max="18" step="1"></div>
+          <div class="field"><label for="presentationLineHeight">行高<output id="presentationLineHeightOut"></output></label><input type="range" id="presentationLineHeight" min="1.4" max="2" step="0.05"></div>
+          <div class="field"><label for="presentationDensity">界面密度</label><select id="presentationDensity"><option value="comfortable">舒展</option><option value="compact">紧凑</option></select></div>
+          <button class="btn" id="resetPresentation">恢复部件配方</button>
+          <p class="hint">恢复当前小类的部件设置与 CSS；可撤销。</p>
+        </div>
+        <div class="sec">
+          <h3>部件 CSS</h3>
+          <p class="hint">仅支持部件名与受控属性。检查通过后点“应用”，才会改变预览。</p>
+          <div class="field"><label for="componentCss">CSS 草稿</label><textarea id="componentCss" rows="7" maxlength="8192" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="componentCssStatus componentCssHelp" placeholder="sidebar { border-radius: 18px; }"></textarea></div>
+          <p class="hint" id="componentCssHelp">部件：sidebar、header、composer、message、code、starter、project、nav。可加 light 或 dark 前缀。</p>
+          <button class="btn" id="applyComponentCss">应用 CSS</button>
+          <p class="hint" id="componentCssStatus" role="status" aria-live="polite"></p>
+          <p class="hint">未应用的 CSS 会保存在草稿中，并暂停导出、复制和投稿。</p>
+        </div>
       </div>
 
       <div class="pbody" data-tab="decor" id="tools-decor" role="tabpanel" aria-labelledby="phase-decor" hidden>
@@ -426,6 +458,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
         <div class="sec">
           <h3>保存与分享</h3>
+          <p class="hint" id="presentationExportStatus" role="status" hidden></p>
           <button class="btn primary wide" id="dlZip"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-save"/></svg>下载主题包 .zip</button>
           <p class="hint" id="dlHint">包含浅色、深色两版颜色、背景图和装饰，可以再导入继续修改。</p>
           <button class="btn wide" id="toSubmit" hidden>投稿到主题库</button>

@@ -72,7 +72,7 @@ async function usePack(blob, label) {
   const blobUrl = f => { const u = URL.createObjectURL(new Blob([f.data], { type: f.mimeType })); decorUrls.push(u); return u }
   const stickers = (d.stickers ?? []).map((s, i) => read.stickers[i] && ({ ...s, url: blobUrl(read.stickers[i]) })).filter(Boolean)
   paintPreview(cc, tokens[d.mode], {
-    wall, radius: d.radius, order: E.TOKEN_ORDER,
+    wall, radius: d.radius, order: E.TOKEN_ORDER, presentation: d.presentation ?? null, variant: d.mode,
     style: d.style ?? null, syntax: d.style?.syntax ? E.syntaxColors(tokens[d.mode], d.mode) : null, effects: d.effects ?? null, stickers,
   })
   const extras = []

@@ -66,6 +66,9 @@ html, body { height: 100%; }
 .focus img { width: 100%; }
 .field { gap: 4px; }
 .field label, .field .lab { font-size: 12px; }
+#componentCss { font: 12px/1.6 var(--f-mono); min-height: 128px; resize: vertical; }
+#componentCssStatus[data-state="bad"], #presentationExportStatus { color: var(--bad, #b44334); }
+.btn[aria-disabled="true"] { opacity: .55; }
 .ends { font-size: 10px; }
 .app.is-focused .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .app.is-focused .ptabs, .app.is-focused .panel { display: none; }
@@ -86,7 +89,7 @@ html, body { height: 100%; }
   .tools { gap: 6px; }
   .badge { margin-left: auto; max-width: 100%; font-size: 11px; padding-inline: 8px; }
   .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; padding-top: 10px; gap: 12px; }
-  .ptabs { grid-column: 1; grid-row: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 0; }
+  .ptabs { grid-column: 1; grid-row: auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 0; }
   .ptabs button { display: flex; flex-direction: column; gap: 5px; padding: 9px 3px; font-size: 12px; text-align: center; }
   .rail-title, .rail-note { display: none; }
   .stage-col, .panel { grid-column: 1; grid-row: auto; }
