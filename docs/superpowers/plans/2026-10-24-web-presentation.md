@@ -43,6 +43,6 @@ Files: scripts/build-site.mjs, apps/api/src/checks.ts, apps/api/src/app.ts, apps
 ### Task 4 — Verify, review, deploy
 - [x] Run Node24 full tests + TypeScript; website/check-style/workbench suites as relevant.
 - [x] Read screenshots; independently review entire change and fix confirmed defects.
-- [ ] Commit, fast-forward existing website branch, update PR #10 and attach; preserve main merge authority for user.
-- [ ] Deploy through existing Cloudflare setup, confirm version and exact assets; anonymous live feature smoke and document remaining OAuth limits.
-- [ ] Update existing report with evidence, source paths/commits, failure resolutions, known limits and next step.
+- [x] Commit, fast-forward existing website branch, update PR #10 and attach; preserve main merge authority for user.
+- [x] Deploy through existing Cloudflare setup, confirm version and exact assets; anonymous live feature smoke and document remaining OAuth limits.
+- [x] Update existing report with evidence, source paths/commits, failure resolutions, known limits and next step.
