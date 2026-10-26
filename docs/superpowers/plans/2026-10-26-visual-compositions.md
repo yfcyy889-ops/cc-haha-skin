@@ -38,6 +38,16 @@
 
 ### 3. 验证与交付
 
-- [ ] 整理研究来源、设计取舍及截图，更新 README/变更日志与已有任务报告。
-- [ ] 完整 Node24 测试、类型检查、桌面和网站既有回归、新场景检查。
-- [ ] 独立审查修复；打本地更新包并校验；按授权更新网站，明确未验证的真实应用与账号功能边界。
+- [x] 整理研究来源、设计取舍及截图，更新 README/变更日志与已有任务报告。
+- [x] 完整 Node24 测试、类型检查、桌面和网站既有回归、新场景检查。
+- [x] 独立审查修复；打本地更新包并校验；按授权更新网站，明确未验证的真实应用与账号功能边界。
+
+## Delivery evidence (2026-10-26)
+
+- Product commit: `cdcf5883868d6b13d34986664a7ae79d31adc731`; existing PR #10 is updated, not merged.
+- Final full Node24 run: 227 passed, 0 failed, 1 PowerShell-dependent check skipped because PWSH was unset. The Windows group was then run with the bundled PowerShell 7: 4/4 passed, including that check. Earlier complete run with PWSH had 228/228 passed. No remaining skipped case is unverified.
+- Root/manager type checks; 179 website cases; shared preview, workbench, style/DIY and official-pack checks passed. Final desktop renderer: 72 scene combinations plus 24 large-type/nested-permission cases passed.
+- Comparison: 13/13 passed locally and on the live site, with no page errors or denied requests. Live browser checks allow only GET/HEAD; drafts and ZIP fixtures are local to the isolated browser.
+- Twelve live assets match the built bytes; health and HTML CSP passed. Worker version: `022a4dae-c801-4284-882d-5aff245862d5` at the existing workers.dev URL. Existing D1/R2/secrets reused; GitHub login remains unconfigured.
+- Local program package: `0.1.1-test.2`, 58 verified payload files; SHA-256 `3caa39e248a81f20870994bdbf753991ad82a4b3b099816fe5ed3042b2d5941c`. All payloads match the product commit; no installation or Release publication performed.
+- Evidence: `../codex-report-2026-10-22/visual-compositions/` and the existing `../codex-report-2026-10-22/report.md`. Screenshots are isolated renderer fixtures, not personal cc-haha sessions.
