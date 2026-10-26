@@ -47,6 +47,10 @@ Choose ornaments, materials and reading settings in the studio's Components tab.
 
 ## What it looks like
 
+![Homepage with Night Harbour and theme thumbnails](docs/images/site-gallery-home-en.png)
+
+Homepage updated on 2026-10-26: seven themes, light/dark appearance, three preview scenes and a style gallery. Static images and links remain available when interactive loading fails, with a retry action. This is an isolated browser screenshot with synthetic cc-haha content.
+
 | Stardust, dark | Sunset Sea, light |
 | --- | --- |
 | ![cc-haha wearing Stardust](docs/images/manager-stardust-home-en.webp) | ![cc-haha wearing Sunset Sea](docs/images/manager-sunset-home-en.webp) |

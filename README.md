@@ -63,11 +63,13 @@
 
 上面这些是**官方 cc-haha v0.7.4**（没有任何修改）通过换肤器打开、在它自己的“主题”面板里选的主题，由 [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts) 拍摄；对话是测试用的示例。每张图怎么来的见 [docs/screenshots.md](docs/screenshots.md)。
 
-![网站首页：主题展览与风格入口](docs/images/site-workbench-home-zh.png)
+![网站首页：夜港实时预览与主题缩略图](docs/images/site-gallery-home-zh.png)
+
+首页于 2026-10-26 更新：切换七套主题、深浅外观和三个场景；下方按风格浏览或同图对照。交互加载失败时，保留静态主题图与入口，并提供重试。
 
 ![主题工作台：阶段导航、实时画布与下方工具](docs/images/site-workbench-studio-zh.png)
 
-这两张是 2026-10-24 本仓库网站在隔离浏览器里的首页和工坊截图。画布里的 cc-haha 是示意预览，不是用户真实对话。首页能试三个场景；工作台工具区上沿可拖动调整高度，也可聚焦后按上下方向键调整、Home 恢复默认。“专注预览”可以扩大画布，按 Esc 回到编辑。
+首页截图为 2026-10-26，工坊截图为 2026-10-24，均来自隔离浏览器。画布里的 cc-haha 是示意预览，不是用户真实对话。工作台工具区上沿可拖动调整高度，也可聚焦后按上下方向键调整、Home 恢复默认。“专注预览”可以扩大画布，按 Esc 回到编辑。
 
 ## 装进 cc-haha（Windows）
 

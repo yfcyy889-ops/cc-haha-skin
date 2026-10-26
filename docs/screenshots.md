@@ -12,6 +12,12 @@
 
 通过 `node scripts/check-site-workbench.mjs` 访问已构建的本地网站，用独立无界面 Chromium、1440×1000 窗口拍摄，PNG 原样保存。首页展示“极光”；中文工坊在晨山基础上选择“未来科技 / 霓虹界面”；英文工坊展示深色工作台外壳和浅色主题预览。画布中的对话来自项目自带的示例预览，没有打开用户个人 cc-haha 或读取真实聊天。该检查另验证三场景、工具台鼠标/键盘调整、600px 短屏、390px 双语页面和多个中间宽度的控件实际点击目标。
 
+### 2026-10-26 首页展台（`site-gallery-home-*.png`）
+
+从当前构建的网站在独立无界面 Chromium 中拍摄，1440×1000，PNG 原样保存。中文首页来自 `scripts/check-site-workbench.mjs`；英文首页以同样窗口在隔离检查中拍摄。默认主题为「夜港」，画布是共享生产皮肤引擎绘制的示意界面，不是用户真实会话。
+
+`apps/web/assets/gallery/*.jpg` 是 `scripts/capture-home-gallery.mjs` 用同一共享预览生成的静态图：夜港首屏海报和六类风格小样，1200×760。用于首屏降级与分类卡片，不是新增主题或实机截图。启动异常覆盖见 `scripts/check-home-startup.mjs`。
+
 ## cc-haha 套上主题（`docs/images/manager-*.webp`）
 
 2026-10-20 拍摄，由 [apps/manager/test/screenshots.ts](../apps/manager/test/screenshots.ts) 自动完成。用的是 **cc-haha 官方发布的 v0.7.4**（Linux 版 `.deb`，解开即用），一个文件都没改。动效是动的，截图是其中一帧：
