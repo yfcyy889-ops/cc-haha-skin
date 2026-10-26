@@ -6,7 +6,9 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha). Pick one to use, or
 
 **[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev) · [Make a theme](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [Windows installation](#install-in-cc-haha-windows)**
 
-![cc-haha wearing Aurora](docs/images/manager-aurora-home-en.webp)
+![Coordinated Aurora surfaces, isolated production-renderer fixture](docs/images/composition-glass-dark.png)
+
+*2026-10-26 production skin engine with synthetic content; this is an isolated fixture, not a real user's conversation. See [design evidence](docs/visual-design.md) for scope and references.*
 
 > **Work in progress.** What works today: the **manager** (beta; tested on the official cc-haha 0.7.3, 0.7.4 and 0.7.5; the Windows installer still waits for a run on a real machine), seven official themes, the website and theme engine. The [live site](https://cc-haha-skin.cc-haha-skin.workers.dev) is deployed on Cloudflare for browsing, creating and downloading themes. GitHub login still needs configuration before online submissions, review and favourites can be used. Without the backend, everything in the library apart from the official themes is clearly labelled demo data.
 >
@@ -21,6 +23,7 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha). Pick one to use, or
 | Effects: snow, starlight, fireflies, petals, drizzle, bubbles, embers, leaves and sparkles, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
 | Component appearance: filigree, lace, botanical, geometric, circuit and print ornaments, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
+| Coordinated compositions: sidebar artwork, project nameplates, headings, quotations and code surfaces; compare twelve designs on the same image and continue in the studio | See [design evidence and limits](docs/visual-design.md) |
 | Component CSS: style the sidebar, composer, messages and code separately, validate before applying, and target light/dark modes; no scripts, external URLs or hidden controls | Studio editing, preview, drafts, export and reimport; see [component appearance](docs/desktop-presentation.md) |
 | Stickers: up to 4, above the title, on the composer, in a corner or at the foot of the sidebar, never over buttons or text; upload them in the studio, plain white backdrops removed in one click | Works |
 | Desktop pet: a theme can bring a pet in cc-haha's own format; installing the theme asks whether to add it to cc-haha | Works (cc-haha 0.7 and later) |
@@ -98,7 +101,7 @@ A theme changes appearance only: cc-haha's 61 colour variables (one set each for
 
 Three things are left out on purpose:
 
-- **No moving buttons or changing layout.** cc-haha works the same under any theme, and themes keep working when cc-haha updates.
+- **Keep the existing layout and controls.** Themes change the appearance; compatibility needs to be checked when cc-haha updates.
 - **No making approval prompts or high-risk warnings hard to see.** They stay clear under every theme.
 - **No arbitrary CSS, scripts or external links.** Every value in a pack is checked against a fixed pattern: an effect is one of nine, a sticker's place one of five, so installing a stranger's theme is safe.
 

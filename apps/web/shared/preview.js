@@ -16,6 +16,7 @@ import { LANG, t, translatePage } from './i18n.js'
 const { applyUiProfile, profileCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/profiles.ts' : '../engine/profiles.js')
 const { parseSkinStyle } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/style.ts' : '../engine/style.js')
 const { parsePresentation, presentationForProfile, buildPresentationCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/presentation.ts' : '../engine/presentation.js')
+const { buildCompositionCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/composition.ts' : '../engine/composition.js')
 const { compileComponentCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/component-css.ts' : '../engine/component-css.js')
 const { analyzeBackgroundFocus } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/background-focus.ts' : '../engine/background-focus.js')
 
@@ -318,6 +319,8 @@ function paintPresentation(state, profile) {
     // 13px/1.7 baseline; legacy callers without a recipe retain their old view.
     p ? `${ENGINE_ROOT} :is(${PRESENTATION_PARTS.code}), ${ENGINE_ROOT} :is(${PRESENTATION_PARTS.code}) > code { font-size: 13px !important; line-height: 1.7 !important; }` : '',
     p ? buildPresentationCss(p, PRESENTATION_PARTS, ENGINE_ROOT) : '',
+    // Compose the outer code surface once, not its nested pre or inline code.
+    p ? buildCompositionCss(profile, p, { ...PRESENTATION_PARTS, code: '.cc-code, .cc-diff' }, ENGINE_ROOT) : '',
     p ? compileComponentCss(p.css, COMPONENT_PARTS, ENGINE_ROOT) : ''].filter(Boolean).join('\n')
   const scoped = css.replaceAll(ENGINE_ROOT, state.root)
   if (state.sheet.textContent !== scoped) state.sheet.textContent = scoped

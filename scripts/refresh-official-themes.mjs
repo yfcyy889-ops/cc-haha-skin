@@ -38,7 +38,15 @@ export const LOOK = {
  * pet are drawn by scripts/art/decor.py.
  */
 const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
-const PROFILES = { dawn: 'natural', harbor: 'vivid', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft' }
+const PROFILES = { dawn: 'natural', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft' }
+// One colour direction per work, used by every surface and semantic token.
+// Existing explicit hand-picked overrides remain intact. Pictures are unchanged.
+const ART_DIRECTION = {
+  dawn: { nh: 78, nc: 0.012, ah: 69.4, acc: 0.07 },
+  harbor: { nh: 264, nc: 0.024, ah: 82, acc: 0.095 },
+  aurora: { nh: 230, nc: 0.014, ah: 184, acc: 0.075 },
+  sunset: { nh: 58, nc: 0.012, ah: 40, acc: 0.11 },
+}
 export const DECOR = {
   dawn: {
     style: { bubble: 'tint', glow: 0.5, ...FULL_STYLE },
@@ -81,7 +89,7 @@ export const NEW = {
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
-export const VERSION = '1.3.0'
+export const VERSION = '1.4.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
 
@@ -112,6 +120,8 @@ export async function refresh(dir, look, decor = null) {
   const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')))
   // The manifest's checksums describe the old files; read the theme without them.
   const { design } = await E.readThemePack(new Map([...files].filter(([n]) => n !== 'manifest.json')))
+  Object.assign(design, ART_DIRECTION[manifest.id.replace(/^official-/, '')] ?? {})
+  design.version = VERSION
   if (look && design.background) Object.assign(design.background, look)
   applyDecor(design, decor)
   const profile = PROFILES[manifest.id.replace(/^official-/, '')]

@@ -9,8 +9,8 @@
   "official-harbor": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜景", "冷色"],
-    "description": "夜里的港口：亮着灯的大桥，城市落在水里的倒影。深色为主。",
-    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "A harbour at night: a lit bridge, and the city in the water. Mostly dark."}
+    "description": "深蓝夜港，暖金雕饰与项目铭牌。浅深两版，正文采用书刊排版。",
+    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "A blue harbour with warm gold engraving and project nameplates. Light and dark variants with editorial typography."}
   },
   "official-ink": {
     "publishedAt": "2026-10-14T00:00:00Z",
@@ -27,8 +27,8 @@
   "official-aurora": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜空", "冷色"],
-    "description": "雪山和湖面上的极光，湖岸一排松树。深色为主。",
-    "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "An aurora over snowy peaks and a lake, pines along the shore. Mostly dark."}
+    "description": "青色极光与磨砂表面。侧栏、输入框和阅读区沿用同一套冷色。",
+    "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "A cyan aurora and frosted surfaces. The sidebar, composer and reading area share the same cool palette."}
   },
   "official-stardust": {
     "publishedAt": "2026-10-16T00:00:00Z",

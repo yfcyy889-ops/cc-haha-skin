@@ -3,6 +3,7 @@ import { parseEffects, parsePet, parseStickers, type SkinEffects, type Sticker, 
 import { buildStyleCss, parseSkinStyle, type SkinStyle } from './style.ts'
 import { applyUiProfile, parseUiProfile, profileCss, type UiProfile } from './profiles.ts'
 import { buildPresentationCss, parsePresentation, presentationForProfile, type Presentation, type PresentationParts } from './presentation.ts'
+import { buildCompositionCss } from './composition.ts'
 import { compileComponentCss, parseComponentCss } from './component-css.ts'
 import {
   CUSTOM_THEME_MAX_BLUR, CUSTOM_THEME_TOKENS, normalizeCustomThemeValue, parseCustomThemeJson, sanitizeCustomThemeText,
@@ -290,6 +291,7 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   const finish = () => {
     if (presentation) {
       out.push(buildPresentationCss(presentation, partMap, ROOT))
+      out.push(buildCompositionCss(theme.style.profile, presentation, partMap, ROOT))
       out.push(compileComponentCss(presentation.css, partMap, ROOT))
     }
     return out.filter(Boolean).join('\n\n') + '\n'

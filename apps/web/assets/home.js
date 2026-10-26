@@ -2,6 +2,7 @@ import { W, mountPreview, setScene } from '../shared/preview.js'
 import { putInbox } from '../shared/drafts.js'
 import { LANG, esc, getApi, loadCatalog, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
 import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
+import { initStyleCompare } from './style-compare.js'
 
 const BASE = './'
 renderChrome({ base: BASE, active: 'home' })
@@ -63,6 +64,7 @@ loadCatalog(BASE).then(catalog => {
   $('#heroDark').onclick = () => { variant = 'dark'; show(selected) }
   $('#styleShelf').innerHTML = UI_PROFILE_GROUPS.map((g, i) => `<a data-category="${g.id}" href="${BASE}themes/?category=${g.id}"><span class="style-mark style-mark-${g.id}" aria-hidden="true"><i></i><i></i><i></i></span><span><b>${esc(LANG === 'en' ? g.en : g.name)}</b><small>${g.profiles.map(p => esc(LANG === 'en' ? p.en : p.name)).join(' / ')}</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>`).join('')
   if (first) show(first)
+  initStyleCompare($('#styleCompare'), catalog, BASE)
   $('#featured').replaceChildren(...official.map(e => themeCard(e, { base: BASE, order: catalog.tokenOrder })))
   $('#allLink').textContent = t('全部主题 →')
 }).catch(() => {

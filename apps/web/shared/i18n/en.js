@@ -5,6 +5,22 @@
 // scripts/i18n-keys.mjs lists keys the scripts use that are missing here;
 // npm run check:site opens every page in English and fails on any miss.
 export default {
+  "同图对照": "STYLE COMPARISON",
+  "看看风格的区别": "Compare the details",
+  "图片与配色相同，比较排版、材质和部件。": "One image and palette. Different type, materials and components.",
+  "用这个风格制作": "Create with this style",
+  "示例主题": "Example theme",
+  "滚动到这里查看对照": "Scroll here to load the comparison",
+  "基础界面": "Base interface",
+  "所选风格界面": "Selected style preview",
+  "对照方式": "Comparison view",
+  "看基础界面": "Base only",
+  "左右对照": "Split view",
+  "看所选风格": "Style only",
+  "拖动分隔线": "Drag divider",
+  "基础界面占比": "Base interface percentage",
+  "{n}% 基础界面": "{n}% base interface",
+  "界面示意；对照时暂停动效与挂件。": "Mock preview. Motion and stickers are paused for comparison.",
   "cc-haha 主题下载与制作。支持自定义背景、配色和动效。": "Download and create cc-haha themes with custom backgrounds, colours and effects.",
   "下载主题，也可以自己做。": "Download a theme or make your own.",
   "浏览主题": "Browse themes",

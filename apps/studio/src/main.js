@@ -1403,7 +1403,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
     let opened = false;
     try {
-      if (q.get('theme')) opened = await openFromCatalog(q.get('theme'));
+      if (q.get('theme')) {
+        opened = await openFromCatalog(q.get('theme'));
+        // A profile link starts from this successfully imported new draft only.
+        // Failed imports must never apply a URL choice to a recovered old draft.
+        const profile = E.parseUiProfile(q.get('profile'));
+        if (opened && profile) { startProfile(profile); await saveDraft(); }
+      }
       else if (h.get('code')) { await startDraft(stateFromCode(h.get('code'))); opened = true; toast(t('已用链接里的配色新建一份草稿。')); }
       else if (q.get('from') === 'inbox') opened = await openFromInbox();
       else if (q.get('draft')) opened = await openDraft(q.get('draft'));
