@@ -22,7 +22,9 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const base = `http://127.0.0.1:${server.address().port}`
 await mkdir(out, { recursive: true })
 const cases = [
-  ['harbor', 'harbor', 'retro', 'dark', 'home'],
+  ['harbor', 'harbor', null, 'dark', 'home'],
+  ['astral', 'astral', null, 'dark', 'home'],
+  ['sakura', 'sakura', null, 'light', 'home'],
   ['minimal', 'ink', 'quiet', 'light', 'chat'],
   ['modern', 'aurora', 'glass', 'dark', 'chat'],
   ['classic', 'harbor', 'retro', 'dark', 'chat'],
@@ -44,8 +46,10 @@ try {
       const { presentationForProfile } = await import('/engine/presentation.js')
       const catalog = await (await fetch('/data/catalog.json')).json()
       const item = structuredClone(catalog.themes.find(e => e.id === 'official-' + theme))
-      item.style = { ...item.style, profile, customize: { effects: true, stickers: true } }
-      item.presentation = presentationForProfile(profile)
+      if (profile) {
+        item.style = { ...item.style, profile, customize: { effects: true, stickers: true } }
+        item.presentation = presentationForProfile(profile)
+      }
       item.effects = { particles: null, motion: null }
       item.stickers = []
       const cc = mountPreview(document.querySelector('#capture'), { scene })

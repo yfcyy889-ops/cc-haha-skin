@@ -71,7 +71,27 @@ function renderCatalog(catalog) {
     for (const card of cards) for (const preview of card.querySelectorAll('.cc')) destroyPreview(preview)
     throw error
   }
-  const first = official.find(e => e.id === 'official-harbor') || official[0]
+  const first = official.find(e => e.id === 'official-astral') || official.find(e => e.id === 'official-harbor') || official[0]
+  // The collection is artwork-led, but every action still resolves to a real
+  // catalog entry. New illustrated works join without changing a theme count.
+  const illustrated = official.filter(entry => entry.tags?.some(tag => /^(anime|二次元)$/i.test(tag)))
+  const illustratedHost = $('#illustratedCollection')
+  if (illustratedHost) {
+    const existing = new Map([...illustratedHost.children].map(el => [el.dataset.illustrated, el]))
+    illustratedHost.replaceChildren(...illustrated.map(entry => {
+      const card = existing.get(entry.id) || document.createElement('article')
+      card.className = 'illustrated-work'; card.dataset.illustrated = entry.id
+      const params = new URLSearchParams({ theme: entry.id })
+      if (LANG === 'en') params.set('lang', LANG)
+      const knownPoster = ['official-astral', 'official-sakura'].includes(entry.id)
+      const src = knownPoster ? `${BASE}assets/gallery/${entry.id.slice(9)}.jpg` : `${BASE}${entry.picture?.url || ''}`
+      const artworkLabel = knownPoster ? t('界面示意') : t('背景图片')
+      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${t('插画')} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${BASE}studio/?${params}">${t('以此制作')} <span aria-hidden="true">↗</span></a></div>`
+      return card
+    }))
+    $('#illustrated').hidden = !illustrated.length
+    $('.hero-collection').hidden = !illustrated.length
+  }
   const picker = $('#picker')
   let selected = first, variant = null
   const show = entry => {

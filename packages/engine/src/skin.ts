@@ -336,6 +336,11 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   const frost = glass ? `backdrop-filter: blur(${glass}px) saturate(1.15);\n  -webkit-backdrop-filter: blur(${glass}px) saturate(1.15);` : ''
   const x = (p.focusX * 100).toFixed(1) + '%'
   const y = (p.focusY * 100).toFixed(1) + '%'
+  // Profiled scenes use a broad lighting gradient instead of a small dark oval
+  // behind the title. The central backing opacity is unchanged, so the studio's
+  // contrast estimate remains valid. Old unprofiled packs retain their look.
+  const heroWidth = theme.style.profile ? 'max(var(--skin-hero-w, 0px), 70vw)' : 'var(--skin-hero-w, 0px)'
+  const heroHeight = theme.style.profile ? 'max(var(--skin-hero-h, 0px), 45vh)' : 'var(--skin-hero-h, 0px)'
 
   out.push(`/* The picture, behind everything. */
 ${LOOK},
@@ -410,7 +415,7 @@ ${LOOK} body::after {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(var(--skin-hero-w, 0px) var(--skin-hero-h, 0px) at var(--skin-hero-x, -9999px) var(--skin-hero-y, -9999px),
+  background: radial-gradient(${heroWidth} ${heroHeight} at var(--skin-hero-x, -9999px) var(--skin-hero-y, -9999px),
     rgba(var(--cc-bg-rgb), var(--skin-scrim)) 0%, rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.86)) 32%,
     rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.45)) 62%, rgba(var(--cc-bg-rgb), calc(var(--skin-scrim) * 0.12)) 84%, transparent 100%);
 }
@@ -435,6 +440,19 @@ ${LOOK} ${P.starters} {
   background-color: rgba(var(--cc-bg-rgb), calc(var(--skin-comp) * 0.9));
   ${frost}
 }`)
+
+  // Illustration-led home scenes reserve room around the input for the
+  // artwork. Only the new-session panel changes; the conversation input and
+  // small-window layout retain cc-haha's full available width.
+  if (theme.style.profile === 'vivid' || (theme.style.profile === 'retro' && presentation?.frame === 'filigree')) {
+    out.push(`@media (min-width: 1100px) {
+${LOOK} ${P.homeComposer} {
+  width: 100%;
+  max-width: min(620px, calc(100% - 48px));
+  margin-inline: auto;
+}
+}`)
+  }
 
   out.push(`/* Conversation page: the margins let the picture through, the reading column keeps a surface. */
 ${LOOK} ${P.chatSurface} {

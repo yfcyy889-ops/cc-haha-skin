@@ -180,6 +180,19 @@
     "glass": 18,
     "workBlur": 8
   },
+  "presentation": {
+    "frame": "botanical",
+    "ornamentStrength": 0.48,
+    "material": "plain",
+    "font": "humanist",
+    "textSize": 15,
+    "codeSize": 13,
+    "lineHeight": 1.9,
+    "density": "comfortable",
+    "workMode": "ambient",
+    "focus": "theme",
+    "css": ""
+  },
   "style": {
     "profile": "natural",
     "bubble": "tint",

@@ -66,4 +66,16 @@ describe('coordinated component compositions', () => {
       }
     }
   })
+
+  it('lets the chosen material determine the ornament instead of stamping the profile family everywhere', () => {
+    assert.ok(feature)
+    const p = presentationForProfile('retro')
+    const engraved = feature.buildCompositionCss('retro', p, parts)
+    const geometric = feature.buildCompositionCss('retro', { ...p, frame: 'deco' }, parts)
+    assert.notEqual(/mask-image: ([^;]+);/.exec(engraved)?.[1], /mask-image: ([^;]+);/.exec(geometric)?.[1])
+    assert.match(engraved, /mask-position: center top/)
+    assert.match(geometric, /mask-position: right center/)
+    assert.match(geometric, /outline: none/)
+    assert.doesNotMatch(feature.buildCompositionCss('line', presentationForProfile('line'), parts), /mask-image:/, 'linear design has no large ornamental watermark')
+  })
 })

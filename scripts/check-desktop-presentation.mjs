@@ -72,6 +72,35 @@ try {
    if(scene==='chat' && (common || ['retro','paper','glass','textile','neon','natural'].includes(profile))) await page.screenshot({path:join(out,`style-${profile}-${ground}.png`)})
    checks++
  }
+ const artworkCases=[]
+ if(!common) for(const folder of ['astral','sakura']) for(const width of [1440,960]) for(const scene of ['home','chat']) {
+   const raw=JSON.parse(readFileSync(join(root,'themes',folder,'theme.json'),'utf8'))
+   const parsed=parseSkinTheme(raw);assert.ok(parsed.ok)
+   const theme=parsed.theme,css=buildSkinCss(theme)
+   await page.setViewportSize({width,height:960})
+   await page.goto(`http://127.0.0.1:${server.address().port}/?scene=${scene}`)
+   await page.evaluate(ground=>{document.documentElement.dataset.theme=ground==='dark'?'dark':'white';globalThis.__ccHahaSkinSend=()=>{}},raw.defaultVariant)
+   await page.addScriptTag({content:rendererSource({id:'artwork',css,picture:null})})
+   const data=readFileSync(join(root,'themes',folder,theme.look.picture.file)).toString('base64')
+   await page.evaluate(({data,mime,css,presentation})=>{
+     const sha='b'.repeat(64)
+     globalThis.__ccHahaSkin.receive({t:'picture',sha256:sha,mimeType:mime,data})
+     globalThis.__ccHahaSkin.receive({t:'theme',id:'artwork',css,hero:null,effects:null,stickers:[],presentation,picture:{sha256:sha,mimeType:mime}})
+   },{data,mime:theme.look.picture.mimeType,css,presentation:theme.presentation})
+   await page.waitForTimeout(35)
+   const bounds=await page.evaluate(()=>{
+     const panel=document.querySelector('[data-testid="empty-session-composer-panel"], [data-testid="chat-input-panel"]')
+     const rect=panel.getBoundingClientRect(),parent=panel.parentElement.getBoundingClientRect(),button=panel.querySelector('button'),b=button.getBoundingClientRect()
+     return {width:rect.width,parentWidth:parent.width,centerOffset:Math.abs((rect.left+rect.right-parent.left-parent.right)/2),maxWidth:getComputedStyle(panel).maxWidth,overflow:document.documentElement.scrollWidth>innerWidth,hit:document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===button}
+   })
+   assert.equal(bounds.overflow,false,`${folder}/${width}/${scene}: no page overflow`)
+   assert.equal(bounds.hit,true,`${folder}/${width}/${scene}: send remains clickable`)
+   if(scene==='home'&&width>=1100){assert.ok(bounds.width<=620);assert.ok(bounds.centerOffset<=1,'artwork panel stays centered')}
+   else assert.equal(bounds.maxWidth,'none',`${folder}/${width}/${scene}: narrow window and chat inputs keep native width`)
+   if(width===1440) await page.screenshot({path:join(out,`theme-${folder}-${scene}.png`)})
+   artworkCases.push({folder,viewportWidth:width,scene,...bounds})
+ }
+ await page.setViewportSize({width:1440,height:960})
  const custom={...lastTheme,presentation:{...lastTheme.presentation,css:'composer { background-color: var(--cc-s1); } code { font-size: 17px; line-height: 1.9; background-color: var(--cc-s1); box-shadow: inset 0 1px 0 var(--cc-ac-border); }'}}
  await page.evaluate(css=>globalThis.__ccHahaSkin.receive({t:'theme',id:'custom-priority',css,presentation:null,picture:{sha256:'a'.repeat(64),mimeType:'image/webp'},effects:null,stickers:[]}),buildSkinCss(custom))
  const priority=await page.evaluate(()=>{
@@ -117,14 +146,19 @@ try {
      assert.deepEqual(after,before,`${profile}/${ground}: composition leaves nested approval/dialog/risk and inline code unchanged`)
      const read=await page.evaluate(()=>{
        const heading=document.querySelector('#long-heading'), quote=document.querySelector('#ordinary-quote'), scroll=document.querySelector('.chat-scroll-area')
-       return {pageOverflow:document.documentElement.scrollWidth>innerWidth+1,readingOverflow:scroll.scrollWidth>scroll.clientWidth+1,headingClipped:heading.scrollWidth>heading.clientWidth+1||heading.scrollHeight>heading.clientHeight+1,quoteClipped:quote.scrollWidth>quote.clientWidth+1||quote.scrollHeight>quote.clientHeight+1,inlineDisplay:getComputedStyle(document.querySelector('#inline-probe')).display,mask:getComputedStyle(document.querySelector('.sidebar-panel'),'::before').maskImage,pointer:getComputedStyle(document.querySelector('.sidebar-panel'),'::before').pointerEvents}
+       const sidebar=document.querySelector('.sidebar-panel')
+       return {pageOverflow:document.documentElement.scrollWidth>innerWidth+1,readingOverflow:scroll.scrollWidth>scroll.clientWidth+1,headingClipped:heading.scrollWidth>heading.clientWidth+1||heading.scrollHeight>heading.clientHeight+1,quoteClipped:quote.scrollWidth>quote.clientWidth+1||quote.scrollHeight>quote.clientHeight+1,inlineDisplay:getComputedStyle(document.querySelector('#inline-probe')).display,mask:getComputedStyle(sidebar,'::before').maskImage,pointer:getComputedStyle(sidebar,'::before').pointerEvents,edgeMask:getComputedStyle(sidebar,'::after').maskImage,edgePointer:getComputedStyle(sidebar,'::after').pointerEvents}
      })
      assert.equal(read.pageOverflow,false,`${profile}/${ground}: no horizontal page overflow at large type`)
      assert.equal(read.readingOverflow,false,`${profile}/${ground}: long heading/list stays inside reading scroller`)
      assert.equal(read.headingClipped,false,`${profile}/${ground}: long mixed-language heading remains complete`)
      assert.equal(read.quoteClipped,false,`${profile}/${ground}: quote remains complete`)
      assert.equal(read.inlineDisplay,'inline',`${profile}: inline code is not turned into a block`)
-     if(theme.presentation.frame!=='none'&&theme.presentation.ornamentStrength>0){assert.match(read.mask,/data:image\/svg/);assert.equal(read.pointer,'none')}
+     if(theme.presentation.frame!=='none'&&theme.presentation.ornamentStrength>0){
+       assert.match(read.edgeMask,/data:image\/svg/);assert.equal(read.edgePointer,'none')
+       if(profile==='line') assert.equal(read.mask,'none','linear design has a small edge accent, no large watermark')
+       else {assert.match(read.mask,/data:image\/svg/);assert.equal(read.pointer,'none')}
+     }
      for(const kind of ['approval','dialog','risk']) {
        const button=page.locator(`#${kind}-button`)
        await button.scrollIntoViewIfNeeded()
@@ -135,8 +169,8 @@ try {
      }
      for(const off of [{frame:'none'},{ornamentStrength:0}]) {
        await receive({...theme,presentation:{...theme.presentation,...off}})
-       const disabled=await page.evaluate(()=>({side:getComputedStyle(document.querySelector('.sidebar-panel'),'::before').maskImage,composer:getComputedStyle(document.querySelector('[data-testid="chat-input-panel"]'),'::after').maskImage}))
-       assert.deepEqual(disabled,{side:'none',composer:'none'},`${profile}/${ground}: both ornament switches remove previous masks`)
+       const disabled=await page.evaluate(()=>({side:getComputedStyle(document.querySelector('.sidebar-panel'),'::before').maskImage,edge:getComputedStyle(document.querySelector('.sidebar-panel'),'::after').maskImage,composer:getComputedStyle(document.querySelector('[data-testid="chat-input-panel"]'),'::after').maskImage}))
+       assert.deepEqual(disabled,{side:'none',edge:'none',composer:'none'},`${profile}/${ground}: both ornament switches remove previous masks`)
      }
      // Replacing a profile with a legacy theme must not leave old pseudo ink.
      const legacy={...theme,style:{...theme.style},presentation:undefined}
@@ -147,6 +181,6 @@ try {
    }
  }
  assert.deepEqual(errors,[])
- writeFileSync(join(out,'desktop-compositions-report.json'),JSON.stringify({checkedAt:new Date().toISOString(),fixture:'isolated semantic v0.7.5 constraints; no real cc-haha',combinations:checks,stress:stressResults,errors},null,2)+'\n')
+ writeFileSync(join(out,'desktop-compositions-report.json'),JSON.stringify({checkedAt:new Date().toISOString(),fixture:'isolated semantic v0.7.5 constraints; no real cc-haha',combinations:checks,artwork:artworkCases,stress:stressResults,errors},null,2)+'\n')
  console.log(`Desktop production engine/renderer: ${checks} profile/ground/scene combinations; code size, paragraph line height, checked CSS priority, approval appearance, clickability and overflow passed.${stressResults.length ? ` Additional ${stressResults.length} large-type/nested-permission cases passed, including ornament-off and legacy isolation.` : ''} Screenshots: ${out}`)
 } finally { await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r)) }

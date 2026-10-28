@@ -6,6 +6,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..'), built = join(root, 'dist/site')
+const official = JSON.parse(await readFile(join(built, 'data/catalog.json'), 'utf8')).themes.filter(entry => entry.kind === 'official')
+const defaultTheme = official.find(entry => entry.id === 'official-astral') || official.find(entry => entry.id === 'official-harbor') || official[0]
 const out = resolve(process.env.HOME_STARTUP_CHECK_OUT || join(root, '../codex-report-2026-10-22/home-startup'))
 const runtime = 'C:/Users/CFYHS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node'
 const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || join(runtime, 'node_modules/playwright'))
@@ -111,8 +113,8 @@ try {
         } else {
           assert.equal(state.preview, true, `${fault}: official preview must not wait for an optional service`)
           assert.equal(state.poster, false, `${fault}: a painted preview replaces the poster`)
-          assert.equal(state.picks, 7, `${fault}: all official themes remain available`)
-          assert.equal(state.featured, 7)
+          assert.equal(state.picks, official.length, `${fault}: all official themes remain available`)
+          assert.equal(state.featured, official.length)
           if (!fault.startsWith('compare-module-')) assert.equal(state.compare, true, `${fault}: style comparison loads`)
           else assert.equal(state.status, true, `${fault}: comparison failure is explained`)
         }
@@ -134,8 +136,8 @@ try {
       if (fault === 'healthy') {
         await record('all hero themes, variants, scenes and create link work', async () => {
           const choices = await page.locator('#picker .pick').evaluateAll(nodes => nodes.map(node => node.dataset.id))
-          assert.equal(await page.locator('#heroThemeName').textContent(), '夜港')
-          assert.equal(await page.locator('#heroIndex').textContent(), '03 / 07')
+          assert.equal(await page.locator('#heroThemeName').textContent(), defaultTheme.name)
+          assert.equal(await page.locator('#heroIndex').textContent(), `${String(official.indexOf(defaultTheme) + 1).padStart(2, '0')} / ${String(official.length).padStart(2, '0')}`)
           for (const id of choices) {
             await page.locator(`#picker [data-id="${id}"]`).click()
             assert.equal(await page.locator(`#picker [data-id="${id}"]`).getAttribute('aria-pressed'), 'true')

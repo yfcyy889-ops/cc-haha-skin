@@ -244,6 +244,7 @@ export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Obje
   style = presented.style; effects = presented.effects; stickers = presented.stickers
   const state = previewState(cc)
   state.presentation = presentation != null ? parsePresentation(presentation) : style.profile ? presentationForProfile(style.profile) : null
+  cc.dataset.frame = state.presentation?.frame || 'none'
   state.wall = wall
   state.regions = presented.look?.regions[variant === 'dark' ? 'dark' : 'light'] || rawRegions
   state.glass = presented.look?.glass ?? 0

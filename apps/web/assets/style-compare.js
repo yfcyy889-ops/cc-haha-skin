@@ -1,4 +1,4 @@
-import { W, mountPreview, setScene, destroyPreview } from '../shared/preview.js'
+import { W, H, mountPreview, setScene, destroyPreview } from '../shared/preview.js'
 import { UI_PROFILE_GROUPS, parseUiProfile } from '../engine/profiles.js'
 import { presentationForProfile } from '../engine/presentation.js'
 import { LANG, esc, paintEntry, t, themeName } from './site.js'
@@ -9,19 +9,40 @@ export function initStyleCompare(host, catalog, base = './') {
   const themes = catalog.themes.filter(entry => entry.kind === 'official')
   if (!themes.length) { host.hidden = true; return () => {} }
   let theme = themes.find(entry => entry.id === 'official-harbor') || themes[0]
-  let profile = 'retro', variant = theme.defaultVariant, scene = 'chat', split = 50
-  let before, after, sizeObserver, disposed = false
+  let profile = 'retro', variant = theme.defaultVariant, scene = 'chat', split = 50, detail = 'whole'
+  let before, after, sizeObserver, disposed = false, previewWidth = 0
   const label = item => LANG === 'en' ? item.en : item.name
   const select = (name, id, options) => `<label class="compare-select">${t(name)}<select id="${id}">${options}</select></label>`
   host.innerHTML = `<div class="compare-heading"><div><span class="compare-kicker">${t('同图对照')}</span><h2 id="compareTitle">${t('看看风格的区别')}</h2><p>${t('图片与配色相同，比较排版、材质和部件。')}</p></div><a id="compareMake" class="btn primary" href="${base}studio/">${t('用这个风格制作')} <span aria-hidden="true">↗</span></a></div>
     <div class="compare-groups" role="group" aria-label="${t('风格大类')}">${UI_PROFILE_GROUPS.map((group, i) => `<button type="button" data-compare-group="${group.id}" aria-pressed="false"><span class="compare-number" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>${esc(label(group))}</button>`).join('')}</div>
     <div class="compare-toolbar"><div id="compareProfiles" class="compare-profiles" role="group" aria-label="${t('设计小类')}"></div><div class="compare-options">${select('示例主题', 'compareTheme', themes.map(entry => `<option value="${esc(entry.id)}">${esc(themeName(entry))}</option>`).join(''))}${select('预览场景', 'compareScene', [['home', '新会话'], ['chat', '会话'], ['review', '审阅']].map(([id, text]) => `<option value="${id}">${t(text)}</option>`).join(''))}${select('明暗', 'compareVariant', [['light', '浅色'], ['dark', '深色']].map(([id, text]) => `<option value="${id}">${t(text)}</option>`).join(''))}</div></div>
-    <div class="compare-stage" id="compareStage" style="--split:50%"><div class="compare-preview compare-after" id="compareAfter"></div><div class="compare-preview compare-before" id="compareBefore"></div><div class="compare-loading">${t('滚动到这里查看对照')}</div><div class="compare-divider"><button type="button" id="compareHandle" aria-label="${t('拖动分隔线')}"><span aria-hidden="true">↔</span></button></div><div class="compare-corner compare-label-before">${t('基础界面')}</div><div class="compare-corner compare-label-after" id="compareAfterLabel"></div></div>
+    <div class="compare-detail-bar"><div class="compare-details" role="group" aria-label="${t('查看细节')}">${[['whole', '完整界面'], ['sidebar', '侧栏'], ['composer', '输入框'], ['reading', '阅读区']].map(([value, name]) => `<button type="button" data-compare-detail="${value}" aria-pressed="${value === 'whole'}">${t(name)}</button>`).join('')}</div><span class="compare-hint" id="compareHint">${t('拖动中线，查看两侧差别')}</span></div>
+    <div class="compare-stage" id="compareStage" style="--split:50%"><div class="compare-preview compare-after" id="compareAfter"></div><div class="compare-preview compare-before" id="compareBefore"></div><div class="compare-loading">${t('滚动到这里查看对照')}</div><div class="compare-divider"><button type="button" id="compareHandle" role="slider" aria-label="${t('基础界面占比')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-orientation="horizontal" aria-describedby="compareHint"><span aria-hidden="true">↔</span></button></div><div class="compare-corner compare-label-before">${t('基础界面')}</div><div class="compare-corner compare-label-after" id="compareAfterLabel"></div></div>
     <div class="compare-footer"><div class="compare-view" role="group" aria-label="${t('对照方式')}"><button type="button" data-compare-view="100" aria-pressed="false">${t('看基础界面')}</button><button type="button" data-compare-view="50" aria-pressed="true">${t('左右对照')}</button><button type="button" data-compare-view="0" aria-pressed="false">${t('看所选风格')}</button></div><label class="compare-range-label" for="compareSplit">${t('拖动分隔线')}<input id="compareSplit" type="range" min="0" max="100" value="50" step="1" aria-label="${t('基础界面占比')}" aria-valuetext="50%"></label><p>${t('界面示意；对照时暂停动效与挂件。')}</p></div>`
   const $ = selector => host.querySelector(selector)
   $('#compareTheme').value = theme.id
   $('#compareScene').value = scene
   $('#compareVariant').value = variant
+
+  function scalePreviews() {
+    if (!before || !previewWidth) return
+    // Crop both canvases identically. The divider still changes only clipping,
+    // so zoom never creates a false comparison through independent reflow.
+    const zones = {
+      whole: [1, .5, .5], sidebar: [1.8, .16, .5],
+      composer: scene === 'home' ? [1.6, .62, .58] : [1.6, .62, .9],
+      reading: scene === 'home' ? [1.45, .6, .45] : [1.45, .6, .43],
+    }
+    const [baseZoom, x, y] = zones[detail]
+    // Detail crops must be readable on phones too; "Full interface" always
+    // restores the complete canvas with one tap.
+    const zoom = baseZoom * (detail !== 'whole' && previewWidth < 600 ? 2 : 1)
+    const clamp = value => Math.max(1 - zoom, Math.min(0, value))
+    const tx = clamp(.5 - x * zoom) * previewWidth
+    const ty = clamp(.5 - y * zoom) * previewWidth * H / W
+    before.style.transform = after.style.transform = `translate(${tx}px, ${ty}px) scale(${previewWidth / W * zoom})`
+    $('#compareStage').dataset.detail = detail
+  }
 
   function paint() {
     if (!before || disposed) return
@@ -32,6 +53,7 @@ export function initStyleCompare(host, catalog, base = './') {
     paintEntry(before, { ...shared, style: baseStyle, presentation: null }, variant, base, catalog.tokenOrder)
     paintEntry(after, { ...shared, style: { ...baseStyle, profile, customize: { effects: true, stickers: true } }, presentation: presentationForProfile(profile) }, variant, base, catalog.tokenOrder)
     setScene(before, scene); setScene(after, scene)
+    scalePreviews()
   }
   function renderSelection() {
     const group = UI_PROFILE_GROUPS.find(group => group.profiles.some(item => item.id === profile))
@@ -58,6 +80,8 @@ export function initStyleCompare(host, catalog, base = './') {
     $('#compareStage').dataset.view = split === 100 ? 'before' : split === 0 ? 'after' : 'both'
     $('#compareSplit').value = String(split)
     $('#compareSplit').setAttribute('aria-valuetext', t('{n}% 基础界面', { n: split }))
+    $('#compareHandle').setAttribute('aria-valuenow', String(split))
+    $('#compareHandle').setAttribute('aria-valuetext', t('{n}% 基础界面', { n: split }))
     host.querySelectorAll('[data-compare-view]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.compareView) === split)))
   }
   host.addEventListener('click', event => {
@@ -67,6 +91,12 @@ export function initStyleCompare(host, catalog, base = './') {
     if (profileButton && parseUiProfile(profileButton.dataset.compareProfile)) { profile = profileButton.dataset.compareProfile; renderSelection() }
     const viewButton = event.target.closest('[data-compare-view]')
     if (viewButton) setSplit(viewButton.dataset.compareView)
+    const detailButton = event.target.closest('[data-compare-detail]')
+    if (detailButton) {
+      detail = detailButton.dataset.compareDetail
+      host.querySelectorAll('[data-compare-detail]').forEach(button => button.setAttribute('aria-pressed', String(button === detailButton)))
+      scalePreviews()
+    }
   })
   $('#compareTheme').onchange = event => { theme = themes.find(entry => entry.id === event.target.value) || theme; renderSelection() }
   $('#compareScene').onchange = event => { scene = event.target.value; paint() }
@@ -93,7 +123,8 @@ export function initStyleCompare(host, catalog, base = './') {
   handle.addEventListener('pointercancel', stopDragging)
   handle.addEventListener('lostpointercapture', stopDragging)
   handle.addEventListener('keydown', event => {
-    const value = { ArrowLeft: split - 1, ArrowRight: split + 1, Home: 0, End: 100 }[event.key]
+    const step = event.shiftKey ? 10 : 1
+    const value = { ArrowLeft: split - step, ArrowDown: split - step, ArrowRight: split + step, ArrowUp: split + step, PageDown: split - 10, PageUp: split + 10, Home: 0, End: 100 }[event.key]
     if (value === undefined) return
     event.preventDefault(); setSplit(value)
     // At either edge the handle hides; keep keyboard focus on the equivalent slider.
@@ -106,8 +137,8 @@ export function initStyleCompare(host, catalog, base = './') {
     after = mountPreview($('#compareAfter'), { scene, label: t('所选风格界面') })
     // Both drawings use exactly the same canvas and scale. No reflow on drag.
     sizeObserver = new ResizeObserver(([entry]) => {
-      const scale = entry.contentRect.width / W
-      before.style.transform = after.style.transform = `scale(${scale})`
+      previewWidth = entry.contentRect.width
+      scalePreviews()
     })
     sizeObserver.observe($('#compareStage'))
     $('.compare-loading').hidden = true

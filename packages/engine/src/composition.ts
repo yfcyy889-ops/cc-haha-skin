@@ -39,9 +39,26 @@ const VARIANT_MARKS: Partial<Record<UiProfile, string>> = {
   neon: '<path d="M28 340H172L220 292V228M44 324H164L204 284V242M162 156A84 84 0 0 1 222 236M162 174A66 66 0 0 1 204 236M162 192A48 48 0 0 1 186 236M95 290H146L167 269M82 312V277H39M173 340V352M190 323L198 331M208 306L216 314"/><circle cx="162" cy="236" r="10"/><path d="M162 220V252M146 236H178M24 212h5m8 0h5m8 0h5m8 0h5"/>',
 }
 
-function watermark(profile: UiProfile, family: Family): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360"><g fill="none" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${VARIANT_MARKS[profile] ?? MARKS[family]}</g></svg>`
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+type Watermark = { image: string; position: string; size: string; opacity: number }
+function watermark(profile: UiProfile, family: Family, frame: Presentation['frame']): Watermark | null {
+  // A quiet/linear UI needs no decorative stamp. The selected material also
+  // wins over a profile's family: a geometric harbour must not inherit the
+  // scrolling acanthus of every other "retro" theme.
+  if (profile === 'quiet' || profile === 'line') return null
+  const placements = {
+    filigree: { position: 'center top', size: '220px 330px', opacity: .13,
+      paths: '<path d="M120 122V232M65 177H175M81 138L159 216M81 216L159 138"/><circle cx="120" cy="177" r="45"/><circle cx="120" cy="177" r="53"/><path d="M120 132L129 167L164 177L129 186L120 222L111 186L76 177L111 167ZM72 226Q120 258 168 226M85 239L81 247M155 239L159 247M120 251V260"/><circle cx="120" cy="177" r="7"/><path d="M55 128L58 136L66 139L58 142L55 150L52 142L44 139L52 136ZM185 224L187 230L193 232L187 234L185 240L183 234L177 232L183 230Z"/>' },
+    lace: { position: 'right bottom', size: '200px 300px', opacity: .09, paths: VARIANT_MARKS.textile! },
+    botanical: { position: 'left bottom', size: '210px 315px', opacity: .16, paths: MARKS.organic },
+    print: { position: 'left center', size: '100px 150px', opacity: .10, paths: VARIANT_MARKS.paper! },
+    deco: { position: 'right center', size: '160px 240px', opacity: .12,
+      paths: '<path d="M120 126V294M36 210H204M60 150L180 270M60 270L180 150"/><circle cx="120" cy="210" r="58"/><circle cx="120" cy="210" r="65"/><path d="M120 154L131 199L176 210L131 221L120 266L109 221L64 210L109 199ZM40 298H166L195 269M40 306H170L203 273M40 314H175"/><path d="M120 133V143M187 210H197M120 277V287M43 210H53"/>' },
+    circuit: { position: 'right center', size: '180px 270px', opacity: .11, paths: VARIANT_MARKS[profile] ?? MARKS.digital },
+  }
+  const art = frame === 'none' ? null : placements[frame]
+  if (!art) return null
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360"><g fill="none" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${art.paths || MARKS[family]}</g></svg>`
+  return { ...art, image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }
 }
 
 /** Full component composition without changing native application structure. */
@@ -123,9 +140,11 @@ export function buildCompositionCss(requested: unknown, presentation: Presentati
   // Empty pseudo-element: no new focus target, accessible content or hit area.
   // Fixed-in-component, not fixed-in-viewport: native sidebar scrolling stays
   // owned by cc-haha. All ink is a translucent accent over existing surfaces.
-  add(sidebar, '  position: relative;')
-  const mark = watermark(profile, family)
-  add(sidebar + '::before', `  content: "";\n  position: absolute;\n  inset: 0;\n  pointer-events: none;\n  background-color: var(--cc-ac);\n  opacity: ${n((family === 'classic' ? .19 : .12) * strength)};\n  -webkit-mask-image: ${mark};\n  mask-image: ${mark};\n  -webkit-mask-position: right bottom;\n  mask-position: right bottom;\n  -webkit-mask-size: 240px 360px;\n  mask-size: 240px 360px;\n  -webkit-mask-repeat: no-repeat;\n  mask-repeat: no-repeat;`)
+  const mark = watermark(profile, family, p.frame)
+  if (mark) {
+    add(sidebar, '  position: relative;')
+    add(sidebar + '::before', `  content: "";\n  position: absolute;\n  inset: 0;\n  pointer-events: none;\n  background-color: var(--cc-ac);\n  opacity: ${n(mark.opacity * strength)};\n  -webkit-mask-image: ${mark.image};\n  mask-image: ${mark.image};\n  -webkit-mask-position: ${mark.position};\n  mask-position: ${mark.position};\n  -webkit-mask-size: ${mark.size};\n  mask-size: ${mark.size};\n  -webkit-mask-repeat: no-repeat;\n  mask-repeat: no-repeat;`)
+  }
 
   if (profile === 'quiet' || profile === 'line') {
     add(project, `  border-block: 1px solid ${line};\n  background-image: linear-gradient(90deg, ${faint}, transparent 70%);`)
@@ -151,6 +170,11 @@ export function buildCompositionCss(requested: unknown, presentation: Presentati
     add(code, `  border-inline: 1px solid ${line};\n  box-shadow: inset 0 0 0 3px ${mix('--cc-bg', 55)}, inset 0 0 0 4px ${mix('--cc-ac', 14 * strength)};`)
     add(starter, `  border: 1px solid ${line};\n  border-radius: 2px 10px 2px 10px;\n  box-shadow: inset 0 0 0 3px ${mix('--cc-bg', 65)};`)
     add(composer, `  border: 1px solid ${line};\n  outline: 1px solid ${mix('--cc-ac', 13 * strength)};\n  outline-offset: 3px;`)
+    if (p.frame === 'deco') {
+      add(project, `  border: 0;\n  border-block: 1px solid ${line};\n  border-radius: 0;\n  background-image: linear-gradient(90deg, ${faint}, transparent 75%);\n  box-shadow: none;\n  letter-spacing: .06em;`)
+      add(composer, `  outline: none;\n  border-radius: 6px;\n  border-top: 1px solid ${line};\n  box-shadow: inset 0 2px 0 ${mix('--cc-t1', 5 * strength)};`)
+      add(starter, '  border-radius: 3px;\n  box-shadow: none;')
+    }
   } else if (profile === 'natural') {
     add(project, `  border-inline-start: 3px solid ${line};\n  background-image: radial-gradient(ellipse at 0 100%, ${faint}, transparent 80%);`)
     add(h2, `  border-bottom: 1px solid ${line};\n  padding-bottom: .45em;\n  color: var(--cc-ac-ink);`)

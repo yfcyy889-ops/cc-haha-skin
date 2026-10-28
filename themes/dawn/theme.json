@@ -180,10 +180,26 @@
     "glass": 18,
     "workBlur": 8
   },
+  "presentation": {
+    "frame": "print",
+    "ornamentStrength": 0.36,
+    "material": "plain",
+    "font": "humanist",
+    "textSize": 15,
+    "codeSize": 13,
+    "lineHeight": 1.8,
+    "density": "comfortable",
+    "workMode": "ambient",
+    "focus": "theme",
+    "css": ""
+  },
   "style": {
-    "profile": "natural",
+    "profile": "paper",
+    "customize": {
+      "surface": true
+    },
     "bubble": "tint",
-    "glow": 0.5,
+    "glow": 0.2,
     "accentActive": true,
     "details": true
   },

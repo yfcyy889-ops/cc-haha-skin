@@ -180,6 +180,19 @@
     "glass": 18,
     "workBlur": 8
   },
+  "presentation": {
+    "frame": "deco",
+    "ornamentStrength": 0.64,
+    "material": "brushed",
+    "font": "system",
+    "textSize": 15,
+    "codeSize": 13,
+    "lineHeight": 1.75,
+    "density": "comfortable",
+    "workMode": "ambient",
+    "focus": "theme",
+    "css": ""
+  },
   "style": {
     "profile": "retro",
     "bubble": "glass",

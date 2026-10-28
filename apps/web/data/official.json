@@ -1,5 +1,17 @@
 {
   "$comment": "官方主题在网站上的说明和标签。主题本身在仓库根目录的 themes/ 里；这里只放网站展示用的文字；en 是英文页面用的名称、标签和介绍。",
+  "official-astral": {
+    "publishedAt": "2026-10-27T02:00:00Z",
+    "tags": ["二次元", "插画", "星空", "深色"],
+    "description": "月夜观星室。蓝金徽饰、玻璃输入框和安静的阅读区；人物留在画面右侧。原创 AI 插画，静态背景。",
+    "en": {"name": "Astral Study", "tags": ["anime", "illustration", "stars", "dark"], "description": "A moonlit observatory with brass ornaments, a glass composer and calm reading surfaces. The figure stays to the right. Original AI illustration; static background."}
+  },
+  "official-sakura": {
+    "publishedAt": "2026-10-27T02:00:00Z",
+    "tags": ["二次元", "插画", "花园", "浅色"],
+    "description": "樱树下的画室。暖纸色、局部织边和朱红色标记。原创 AI 插画，静态背景。",
+    "en": {"name": "Sakura Atelier", "tags": ["anime", "illustration", "garden", "light"], "description": "An artist's room above a cherry garden. Warm paper, a woven hem and vermilion accents. Original AI illustration; static background."}
+  },
   "official-dawn": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["山景", "暖色", "柔和"],
@@ -9,8 +21,8 @@
   "official-harbor": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜景", "冷色"],
-    "description": "深蓝夜港，暖金雕饰与项目铭牌。浅深两版，正文采用书刊排版。",
-    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "A blue harbour with warm gold engraving and project nameplates. Light and dark variants with editorial typography."}
+    "description": "深蓝夜港，几何金属接点与项目铭牌。浅深两版，阅读区保留清晰的层次。",
+    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "A blue harbour with geometric metal details and project nameplates. Light and dark variants with clear reading surfaces."}
   },
   "official-ink": {
     "publishedAt": "2026-10-14T00:00:00Z",
