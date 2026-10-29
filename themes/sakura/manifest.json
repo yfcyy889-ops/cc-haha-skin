@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-sakura",
+  "version": "1.5.0",
+  "name": "樱庭画室",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-10-27T00:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 7913,
+      "sha256": "de0bddec76d4505148ed4e2fc1eaa48e68708e3dbdcb51a43d5febe731efe8cb"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 455158,
+      "sha256": "e5217ab0ab947959799ab63bc353bb1899e5fe14f627e86f4799bf8341b371bb"
+    }
+  ]
+}

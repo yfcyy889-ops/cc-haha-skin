@@ -132,6 +132,7 @@ function entry(row: EntryRow) {
     pack: { url: `api/themes/${row.theme_id}/versions/${row.version}/pack`, bytes: row.pack_bytes, sha256: row.pack_sha256 },
     readability: s.readability,
     style: s.style ?? null,
+    presentation: s.presentation ?? null,
     syntax: s.syntax ?? null,
     effects: s.effects ?? null,
     stickers: (s.stickers ?? []).map(({ key, ...rest }) => ({ ...rest, url: mediaUrl(key) })),

@@ -232,6 +232,8 @@ export function paintEntry(cc, entry, variant, base, order) {
     radius: entry.radius,
     order,
     style: entry.style ?? null,
+    presentation: entry.presentation ?? null,
+    variant,
     syntax: entry.syntax?.[variant] ?? null,
     effects: entry.effects ?? null,
     stickers: (entry.stickers ?? []).map(s => ({ ...s, url: base + s.url })),

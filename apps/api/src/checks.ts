@@ -1,6 +1,6 @@
 import {
   LICENSES, PackError, ThemeFileError, check, checkSyntax, designTokens, encodeShareCode, licenseId, layoutAlphas, readThemePack, readZip, scanPicture, sha256Hex, surfaceAlphas, syntaxColors,
-  type DesignStyle, type DesignSticker, type ReadPack, type SkinEffects, type SyntaxColors, type ThemeTokens, type Variant,
+  type DesignStyle, type DesignSticker, type Presentation, type ReadPack, type SkinEffects, type SyntaxColors, type ThemeTokens, type Variant,
 } from '../../../packages/engine/src/index.ts'
 
 /**
@@ -47,6 +47,7 @@ export type Summary = {
   picture: { ext: string; w: number; h: number } | null
   /** Added with effects and stickers; absent in summaries written before. */
   style?: DesignStyle | null
+  presentation?: Presentation | null
   syntax?: Record<Variant, SyntaxColors> | null
   effects?: SkinEffects | null
   /** Each sticker as the design places it, with where its picture is kept (`media/<sha256>.<ext>`). */
@@ -188,6 +189,7 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     readability,
     picture: picture ? { ext: picture.ext, w: picture.w, h: picture.h } : null,
     style: d.style ?? null,
+    presentation: d.presentation ?? null,
     syntax: d.style?.syntax ? { light: syntaxColors(tokens.light, 'light'), dark: syntaxColors(tokens.dark, 'dark') } : null,
     effects: d.effects ?? null,
     stickers,

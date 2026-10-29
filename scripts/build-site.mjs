@@ -125,6 +125,7 @@ async function addTheme(kind, files, extra) {
     pack: { url: `packs/${info.id}.zip`, bytes: zip.length, sha256: await E.sha256Hex(zip) },
     readability,
     style: design.style ?? null,
+    presentation: design.presentation ?? null,
     syntax: design.style?.syntax ? { light: E.syntaxColors(tokens.light, 'light'), dark: E.syntaxColors(tokens.dark, 'dark') } : null,
     effects: design.effects ?? null,
     stickers: stickerEntries,

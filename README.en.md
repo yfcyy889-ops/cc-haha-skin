@@ -2,11 +2,15 @@
 
 English · [中文](README.md)
 
-Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the whole window and colours tuned to it, snow, starlight or fireflies in the air, small stickers on the interface, message bubbles and code colours that follow the theme, even a desktop pet. Readable in both light and dark mode. Open your own, unmodified cc-haha through the manager and pick a theme from the Themes button in the corner; or make your own in the theme studio with your picture, your effects and your stickers.
+Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha). Pick one to use, or adjust the background, colours, materials, ornaments and type in your browser, then import it into the desktop theme manager.
 
-![cc-haha wearing Aurora](docs/images/manager-aurora-home-en.webp)
+**[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev) · [Make a theme](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [Windows installation](#install-in-cc-haha-windows)**
 
-> **Work in progress, not released yet.** What works today: the **manager** (beta; tested on the official cc-haha 0.7.3, 0.7.4 and 0.7.5; the Windows installer still waits for a run on a real machine), seven official themes, the website running on your computer (home, theme library, theme pages, theme studio, and a backend for submissions, review and favourites) and the theme engine. The site is not online yet; without the backend, everything in the library apart from the official themes is clearly labelled demo data.
+![Astral Study: a moonlit observatory, brass ornaments and a glass composer; interface preview](apps/web/assets/gallery/astral.jpg)
+
+*Astral Study, an interface preview with an original AI-generated static background. The figure stays on the right; it is not Live2D.*
+
+> **Work in progress.** The source includes the **manager** (beta; tested on the official cc-haha 0.7.3, 0.7.4 and 0.7.5; the Windows installer still waits for a run on a real machine), nine official themes, the website and theme engine. The [live site](https://cc-haha-skin.cc-haha-skin.workers.dev) is deployed on Cloudflare for browsing, creating and downloading themes; source changes need deployment or an installed update before use. GitHub login still needs configuration before online submissions, review and favourites can be used. Without the backend, everything in the library apart from the official themes is clearly labelled demo data.
 >
 > This is a community project, not an official cc-haha project.
 
@@ -15,28 +19,43 @@ Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the
 | Feature | Status |
 | --- | --- |
 | The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs and goes back to the original look; no cc-haha file is changed | Beta: every step tested on Linux; one-click Windows install (`cc-haha-skin-setup.cmd`) awaiting a real-machine run; macOS untested |
-| Seven official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, each with an original picture and its own effect (CC0); Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Works |
+| Nine official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, Astral Study and Sakura Atelier, each with a background, palette and effects; the last two use original AI illustrations. Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and CC0 terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: snow, starlight, fireflies, petals, drizzle, bubbles, embers, leaves and sparkles, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
+| Component appearance: filigree, lace, botanical, geometric, circuit and print ornaments, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
+| Coordinated compositions: distinct placements for crests, woven hems, branches and print marks, with matching sidebar, nameplates and reading surfaces; compare twelve designs on the same image, zoom into components and continue in the studio | See [component appearance](docs/desktop-presentation.md) and [design evidence](docs/visual-design.md) |
+| Component CSS: style the sidebar, composer, messages and code separately, validate before applying, and target light/dark modes; no scripts, external URLs or hidden controls | Studio editing, preview, drafts, export and reimport; see [component appearance](docs/desktop-presentation.md) |
 | Stickers: up to 4, above the title, on the composer, in a corner or at the foot of the sidebar, never over buttons or text; upload them in the studio, plain white backdrops removed in one click | Works |
 | Desktop pet: a theme can bring a pet in cc-haha's own format; installing the theme asks whether to add it to cc-haha | Works (cc-haha 0.7 and later) |
-| Themes panel: preview on hover, live tweaks (transparency, frosted glass, effect strength), a random pick, day/night switching by the clock, Alt+Shift+T | Works |
-| Theme studio: drop in a picture, get 3 colour schemes, reframe the picture, tune transparency; the Decor tab picks effects and takes stickers and a pet, “Surprise me” picks at random | Runs locally |
+| Themes panel: Themes/Appearance/Settings tabs, search, favourites, recent use, hover preview, personal adjustments and time switching | Works; Alt+Shift+T remains available |
+| Theme studio: six categories, twelve design languages and DIY; a phase rail, live canvas, bottom tool dock and focus preview; existing framing, palettes, decor, drafts and export remain available | Online and local |
 | Site and studio in Chinese and English, picked from the browser's language, switchable at the top | Works |
 | Readability check: 14 contrast rules per variant, one-click repair | Works |
 | Text readability over the background, measured on the picture's actual pixels | Works |
 | Export a theme pack (`.zip`) and reopen it to keep editing; export → reopen → export gives the same pack | Works |
 | Several drafts, saved in your browser; opening another theme never overwrites the one you are editing | Works |
-| Theme library: filter by light/dark, colour family, with or without a picture; open one to see it on the cc-haha UI | Local preview, demo works |
-| Theme pages: licence in plain words, remix lineage, download, start a remix | Local preview |
-| Theme codes and share links: share a colour scheme as a short string | Works (links need the site to be online to share) |
-| Submissions, automatic checks, human review, new versions, favourites, reports, take-downs, account deletion | Works locally (`npm run dev`), not deployed yet |
-| GitHub login | Implemented and tested; needs a GitHub OAuth app to be registered |
-| Deploying to Cloudflare or your own server | Code and steps written; Cloudflare has a one-click script, `deploy-cloudflare.cmd`. Neither has been deployed for real yet; see [apps/api](apps/api/) |
+| Theme library: sidebar filters for category, design language, light/dark, colour and background; previews on the cc-haha UI | Online; official themes and demo data are labelled separately |
+| Theme pages: licence in plain words, remix lineage, download, start a remix | Online |
+| Theme codes and share links: share a colour scheme as a short string | Works |
+| Submissions, automatic checks, human review, new versions, favourites, reports, take-downs, account deletion | Works locally (`npm run dev`); online use requires GitHub login configuration |
+| GitHub login | Implemented and tested; production app credentials are not configured yet |
+| Deploying to Cloudflare or your own server | Cloudflare Workers + D1 + R2 deployed and basic checks passed; update using `deploy-cloudflare.cmd`. Self-hosting steps: [apps/api](apps/api/) |
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
 | Native custom themes in cc-haha | A proposal to cc-haha (prototype patch), not merged; developers can build a test copy on Windows with `try-cc-haha.cmd`, see [integrations/cc-haha](integrations/cc-haha/) |
 
+Choose ornaments, materials and reading settings in the studio's Components tab. CSS edits require Apply CSS; pending or invalid edits block export and submission with a clear message. Drafts preserve unapplied text, while packs contain checked, applied settings. Desktop and website favourites are separate; website account features still require GitHub login configuration.
+
 ## What it looks like
+
+![Sakura Atelier: warm paper, vermilion accents and a woven edge; interface preview](apps/web/assets/gallery/sakura.jpg)
+
+Sakura Atelier pairs a bright garden illustration with warm paper surfaces; Astral Study uses navy, brass and glass. Both characters are painted into static backgrounds, with no outfit switching or independent character animation. See [artwork provenance](docs/artwork-2026-10-27.md). These are website previews, not a user's conversations.
+
+Existing themes also have distinct details: print marks for Dawn Hills, geometric joints for Night Harbour and local branches for Moss. The homepage offers nine themes, light/dark appearance and three scenes. Split comparison keeps the image, colours, content and scale aligned; zoom into the sidebar, composer or reading area to inspect the selected design.
+
+![Homepage with Night Harbour and theme thumbnails](docs/images/site-gallery-home-en.png)
+
+This historical screenshot records the seven-theme homepage on 2026-10-26. The current source adds an illustrated collection and a visual guide to making themes. Static images, links and retry remain available when interactive loading fails. The screenshot uses synthetic cc-haha content in an isolated browser.
 
 | Stardust, dark | Sunset Sea, light |
 | --- | --- |
@@ -44,11 +63,11 @@ Skins for [cc-haha](https://github.com/NanmiCoder/cc-haha): a picture across the
 
 ![A conversation in Dawn Hills](docs/images/manager-dawn-chat-en.webp)
 
-These are the **official cc-haha v0.7.4**, unmodified, opened through the manager with the theme picked in its own Themes panel, taken by [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts); the conversation is a test sample. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
+These earlier desktop examples show the **official cc-haha v0.7.4**, unmodified, opened through the manager with the theme picked in its own Themes panel, taken by [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts); the conversation is a test sample. They do not show the latest ornaments. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
 
-![Theme studio: drop in a picture, pick a colour scheme, check readability](docs/images/site-studio-en.webp)
+![Theme workbench: phase rail, live canvas and bottom tools](docs/images/site-workbench-studio-en.png)
 
-This one is the theme studio of this repository's site, running locally, with the Decor tab open.
+The workbench on 2026-10-24, running in an isolated browser. The cc-haha canvas is a mock preview, not a user's conversation. Drag the dock's top edge to resize it, or focus the separator and use Up/Down; Home resets its height. Focus preview enlarges the canvas; Esc returns to editing.
 
 ## Install in cc-haha (Windows)
 
@@ -81,7 +100,7 @@ apps/web             Website: home, theme library, theme pages (local preview)
 apps/studio          Theme studio
 apps/api             Community backend: login, submissions, review, favourites, reports (runs on Node or Cloudflare)
 themes/              Official themes, one folder each, with licence
-scripts/art          The official themes' pictures (generated by code, CC0)
+scripts/art          Original seven theme backgrounds (generated by code, CC0); new illustrations: docs/artwork-2026-10-27.md
 integrations/cc-haha A proposal to cc-haha: prototype patch adding native custom themes
 docs/                Theme pack format, architecture, install, privacy
 ```
@@ -92,11 +111,13 @@ A theme changes appearance only: cc-haha's 61 colour variables (one set each for
 
 Three things are left out on purpose:
 
-- **No moving buttons or changing layout.** cc-haha works the same under any theme, and themes keep working when cc-haha updates.
+- **Keep the existing layout and controls.** Themes change the appearance; compatibility needs to be checked when cc-haha updates.
 - **No making approval prompts or high-risk warnings hard to see.** They stay clear under every theme.
 - **No arbitrary CSS, scripts or external links.** Every value in a pack is checked against a fixed pattern: an effect is one of nine, a sticker's place one of five, so installing a stranger's theme is safe.
 
 The pack format is described in [docs/theme-format.md](docs/theme-format.md).
+
+You can make a pack from your own picture, colours and component settings without starting from a preset. Arbitrary scripts, new layout runtimes, Live2D and outfit switching are not implemented; zipping an arbitrary project folder does not make it runnable. See the limits in [component appearance](docs/desktop-presentation.md).
 
 ## Contributing
 

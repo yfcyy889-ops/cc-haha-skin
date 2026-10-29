@@ -90,7 +90,9 @@
 .cc[data-bubble="glass"] .cc-user { background: rgba(var(--cc-bg-rgb), .55); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); box-shadow: inset 0 0 0 1px rgba(var(--cc-t1-rgb), .12); }
 .cc[data-bubble="outline"] .cc-user { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cc-ac-border); }
 .cc-comp { width: 760px; margin: 8px auto 14px; background: rgba(var(--cc-bg-rgb), var(--comp-a, 1)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); border: 1px solid var(--cc-bd2); border-radius: calc(16px * var(--rr)); box-shadow: var(--cc-shadow-composer); padding: 12px 14px 10px; flex: none; }
-.cc[data-glow] .cc-comp { border-color: rgba(var(--cc-ac-rgb), calc(.35 + .35 * var(--glow))); box-shadow: 0 0 0 1px rgba(var(--cc-ac-rgb), calc(.18 + .3 * var(--glow))), 0 0 calc(10px + 26px * var(--glow)) rgba(var(--cc-ac-rgb), calc(.16 + .34 * var(--glow))), var(--cc-shadow-composer); }
+/* Interactive glow wins over a material's static inset shadow. Checked author
+   CSS still has its explicit !important priority in the scoped preview sheet. */
+.cc[data-glow] .cc-comp, .cc[data-cc-preview][data-glow] .cc-comp { border-color: rgba(var(--cc-ac-rgb), calc(.35 + .35 * var(--glow))); box-shadow: 0 0 0 1px rgba(var(--cc-ac-rgb), calc(.18 + .3 * var(--glow))), 0 0 calc(10px + 26px * var(--glow)) rgba(var(--cc-ac-rgb), calc(.16 + .34 * var(--glow))), var(--cc-shadow-composer); }
 .cc-ph { color: var(--cc-t3); font-size: 14px; padding: 2px 2px 14px; }
 .cc-tool { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--cc-t1); }
 .cc-round { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--cc-bd2); display: grid; place-items: center; color: var(--cc-t2); }
@@ -106,10 +108,15 @@
 .cc-home { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; padding-bottom: 30px;
   background: radial-gradient(330px 120px at 50% 31%, rgba(var(--cc-bg-rgb), var(--scrim, 0)) 0%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .86)) 32%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .45)) 62%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .12)) 84%, transparent 100%); }
 .cc[data-wall] .cc-home :is(.cc-home-mark, h2, p) { text-shadow: 0 0 2px rgba(var(--cc-bg-rgb), .9), 0 0 10px rgba(var(--cc-bg-rgb), .75), 0 0 26px rgba(var(--cc-bg-rgb), .55); }
+.cc[data-profile]:not([data-profile=""]) .cc-home {
+  background: radial-gradient(70% 45% at 50% 31%, rgba(var(--cc-bg-rgb), var(--scrim, 0)) 0%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .86)) 32%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .45)) 62%, rgba(var(--cc-bg-rgb), calc(var(--scrim, 0) * .12)) 84%, transparent 100%);
+}
 .cc-home-mark { font-size: 30px; font-weight: 700; letter-spacing: -.02em; color: var(--cc-t1); }
 .cc-home h2 { margin: 6px 0 0; font-size: 26px; font-weight: 650; color: var(--cc-t1); }
 .cc-home p { margin: 0 0 18px; max-width: 380px; color: var(--cc-t2); font-size: 14px; }
 .cc-home .cc-comp { width: 680px; margin: 0; text-align: left; }
+.cc[data-profile="vivid"] .cc-home .cc-comp,
+.cc[data-profile="retro"][data-frame="filigree"] .cc-home .cc-comp { width: 620px; max-width: calc(100% - 48px); margin-inline: auto; }
 .cc-sugs { display: flex; gap: 8px; margin-top: 14px; }
 .cc-sugs span { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--cc-bd); border-radius: calc(8px * var(--rr)); background: rgba(var(--cc-bg-rgb), calc(var(--comp-a, 1) * .9)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); color: var(--cc-t1); font-size: 13px; white-space: nowrap; }
 .cc-sugs svg { width: 13px; height: 13px; color: var(--cc-t2); }

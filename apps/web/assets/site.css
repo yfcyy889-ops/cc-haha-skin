@@ -1,14 +1,14 @@
 /* The site shell: near-monochrome on purpose, so the themes are the only colour on screen.
    Same tokens as the studio, so moving between pages feels like one product. */
 :root {
-  --paper: #F3F5F6;
+  --paper: #F3F6F3;
   --panel: #FFFFFF;
-  --well: #E8ECEE;
-  --ink: #111518;
-  --ink-2: #48525A;
-  --ink-3: #66717A;
-  --line: #DCE1E4;
-  --line-2: #C3CBD0;
+  --well: #E7EDE8;
+  --ink: #172B25;
+  --ink-2: #465C54;
+  --ink-3: #5B7067;
+  --line: #D7E1DA;
+  --line-2: #B9CCC1;
   --accent: #1C5961;
   --accent-ink: #FFFFFF;
   --accent-soft: #E1EDEE;
@@ -135,6 +135,23 @@ main { flex: 1 0 auto; }
   .site-nav a { padding: 6px 8px; font-size: 14px; }
   body { font-size: 15px; }
 }
+
+/* Shared finish: fixed type rhythm and restrained interaction, not a new UI kit. */
+.site-top { border-bottom-color: var(--line); }
+.site-top .wrap { height: 68px; }
+.brand b { letter-spacing: -.04em; font-weight: 700; }
+.site-nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+.btn { transition: background .18s ease, border-color .18s ease, transform .18s ease; }
+.btn:active { transform: translateY(1px); }
+.card { transition: transform .2s ease, border-color .2s ease; }
+.card:hover { transform: translateY(-3px); }
+.sec-h { align-items: start; flex-direction: column; gap: 8px; margin-bottom: 25px; }
+.sec-h h2 { font-size: clamp(25px, 3vw, 34px); letter-spacing: -.035em; }
+.sec-h p { max-width: 43em; }
+.sec-h .more { margin: 5px 0 0; }
+.site-foot { margin-top: 28px; }
+@media (max-width: 720px) { .site-top .wrap { height: auto; min-height: 64px; } }
+@media (prefers-reduced-motion: reduce) { .btn, .card { transition: none; } .card:hover { transform: none; } }
 
 /* ── Account, dialogs, forms (community features) ─────────── */
 .acct { position: relative; display: flex; align-items: center; }

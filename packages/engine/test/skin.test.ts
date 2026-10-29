@@ -104,4 +104,38 @@ describe('the look the manager applies', () => {
     assert.ok(r.ok)
     assert.doesNotMatch(buildSkinCss(r.theme), /--cc-series/)
   })
+
+  it('spreads a profiled hero backing across the scene while preserving legacy geometry and contrast strength', () => {
+    const t = harbor()
+    t.style = { ...t.style, profile: 'natural' }
+    const modern = parseSkinTheme(t)
+    assert.ok(modern.ok)
+    const css = buildSkinCss(modern.theme)
+    assert.match(css, /max\(var\(--skin-hero-w, 0px\), 70vw\)/)
+    assert.match(css, /max\(var\(--skin-hero-h, 0px\), 45vh\)/)
+    assert.match(css, /rgba\(var\(--cc-bg-rgb\), var\(--skin-scrim\)\) 0%/)
+    delete t.style.profile
+    const legacy = parseSkinTheme(t)
+    assert.ok(legacy.ok)
+    assert.match(buildSkinCss(legacy.theme), /radial-gradient\(var\(--skin-hero-w, 0px\) var\(--skin-hero-h, 0px\) at/)
+  })
+
+  it('reserves artwork space only for illustration home scenes on a wide window', () => {
+    for (const [profile, frame, reserved] of [['vivid', 'lace', true], ['retro', 'filigree', true], ['retro', 'deco', false], ['natural', 'botanical', false]] as const) {
+      const t = harbor()
+      t.style = { ...t.style, profile }
+      t.presentation = { ...t.presentation, frame }
+      const parsed = parseSkinTheme(t)
+      assert.ok(parsed.ok)
+      const css = buildSkinCss(parsed.theme)
+      const rule = /@media \(min-width: 1100px\) \{([^}]+)\}/.exec(css)
+      assert.equal(Boolean(rule), reserved, `${profile}/${frame}`)
+      if (rule) {
+        assert.ok(rule[1].includes(CC_HAHA_PARTS.homeComposer))
+        assert.ok(!rule[1].includes(CC_HAHA_PARTS.composer))
+        assert.match(rule[1], /max-width: min\(620px, calc\(100% - 48px\)\)/)
+        assert.match(rule[1], /margin-inline: auto/)
+      }
+    }
+  })
 })

@@ -91,32 +91,46 @@ const FONTS: Record<Presentation['font'], string> = {
   mono: '"Cascadia Code", "SFMono-Regular", Consolas, "Noto Sans Mono CJK SC", monospace',
 }
 
-/**
- * Original linework, drawn here rather than loaded from an illustration library.
- * Each horizontal frieze occupies y=1..7 of a 128px square. Its transposed copy
- * becomes the vertical arm; reflections put the same carving at all four corners.
- * The extra ring clip below is independent protection against content overlap.
- */
-const FRIEZES: Record<Exclude<Presentation['frame'], 'none'>, string> = {
-  filigree: '<path d="M3 7C3 3 7 1 12 4C17 7 22 7 27 4C34 0 41 2 42 5C43 8 35 8 35 4C35 1 47 1 53 4C59 7 65 7 71 4C77 1 86 1 89 4C92 7 87 8 85 5C83 2 95 1 101 4C107 7 116 7 124 3M12 2C17 2 18 5 15 6M52 2C56 1 59 2 61 4M100 2C105 1 108 2 110 4"/><path d="M18 6Q22 1 26 6M63 6Q68 1 73 6M108 6Q113 1 118 6" stroke-width=".65"/>',
-  lace: '<path d="M2 2H126M2 4Q8 10 14 4Q20 10 26 4Q32 10 38 4Q44 10 50 4Q56 10 62 4Q68 10 74 4Q80 10 86 4Q92 10 98 4Q104 10 110 4Q116 10 122 4"/><path d="M2 4Q8 0 14 4Q20 0 26 4Q32 0 38 4Q44 0 50 4Q56 0 62 4Q68 0 74 4Q80 0 86 4Q92 0 98 4Q104 0 110 4Q116 0 122 4" stroke-width=".6"/><path d="M8 4h.1M20 4h.1M32 4h.1M44 4h.1M56 4h.1M68 4h.1M80 4h.1M92 4h.1M104 4h.1M116 4h.1" stroke-width="2"/>',
-  botanical: '<path d="M2 6C22 1 34 8 51 4S82 8 102 4S119 4 126 2"/><path d="M10 5Q16 0 22 2Q17 7 10 5ZM28 5Q35 9 41 6Q35 2 28 5ZM48 5Q52 0 59 1Q56 6 48 5ZM66 5Q73 9 79 6Q73 2 66 5ZM88 5Q93 0 100 1Q97 6 88 5ZM106 4Q112 8 119 6Q113 2 106 4Z" stroke-width=".75"/>',
-  deco: '<path d="M2 7V2H126M7 7V5H22L26 1H43L47 5H65L69 1H86L90 5H108L112 1H126"/><path d="M26 1L30 5L26 7L22 5ZM69 1L73 5L69 7L65 5ZM112 1L116 5L112 7L108 5Z" stroke-width=".65"/>',
-  circuit: '<path d="M2 2H21L26 7H43L48 2H73L78 7H94L99 2H126M7 7H15M53 7H65M104 7H117"/><circle cx="18" cy="2" r="1.5"/><circle cx="43" cy="7" r="1.5"/><circle cx="73" cy="2" r="1.5"/><circle cx="99" cy="2" r="1.5"/><circle cx="119" cy="7" r="1.5"/>',
-  print: '<path d="M2 2H44M84 2H126M2 6H48M80 6H126M53 4H75"/><path d="M57 4Q61 0 64 4Q67 8 71 4Q67 0 64 4Q61 8 57 4ZM52 2L50 4L52 6M76 2L78 4L76 6" stroke-width=".85"/>',
+/** Original artwork with a different composition for each material. These are
+ * deliberately not one frieze reflected around four corners. A printed page
+ * gets registration marks; a textile gets one hem; foliage grows from one end.
+ * Each accent is clipped to a narrow edge, independently protecting contents. */
+type Frame = Exclude<Presentation['frame'], 'none'>
+type EdgeArt = { image: string; position: string; size: string; clip?: string }
+function drawing(width: number, height: number, paths: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><g fill="none" stroke="white" stroke-width=".85" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+}
+const CREST = drawing(280, 16, '<path d="M2 8H72C87 8 92 2 105 3C115 4 118 10 111 12C106 13 102 10 105 7M278 8H208C193 8 188 2 175 3C165 4 162 10 169 12C174 13 178 10 175 7M118 8H128M152 8H162M124 10Q140 18 156 10M132 8Q140 1 148 8"/><path d="M140 1L142 6L148 8L142 10L140 15L138 10L132 8L138 6Z"/><circle cx="90" cy="8" r="1.3"/><circle cx="190" cy="8" r="1.3"/>')
+const LACE = drawing(160, 12, '<path d="M0 2H160M0 5H160" stroke-dasharray="1 3"/><path d="M0 5Q8 17 16 5Q24 17 32 5Q40 17 48 5Q56 17 64 5Q72 17 80 5Q88 17 96 5Q104 17 112 5Q120 17 128 5Q136 17 144 5Q152 17 160 5"/><path d="M8 5V8M24 5V8M40 5V8M56 5V8M72 5V8M88 5V8M104 5V8M120 5V8M136 5V8M152 5V8"/>')
+const BRANCH = drawing(148, 22, '<path d="M2 20C30 18 67 6 144 3M26 17Q19 3 38 4Q43 13 26 17ZM53 11Q52 0 72 1Q69 9 53 11ZM78 7Q88 17 106 10Q97 2 78 7ZM111 4Q117 13 135 8Q129 1 111 4Z"/>')
+const SPINE = drawing(10, 240, '<path d="M7 0V240M3 14V226"/><path d="M1 24H7M1 60H7M1 96H7M1 132H7M1 168H7M1 204H7" stroke-width=".6"/>')
+const REGISTER = drawing(98, 12, '<path d="M2 1V11M0 6H12M18 6H76M86 1V11M80 6H98M24 9H70"/><circle cx="86" cy="6" r="3"/>')
+const DECO = drawing(192, 12, '<path d="M1 10V2H54L60 8H132L138 2H191V10M6 10V6H49L55 12M186 10V6H143L137 12M80 4H112"/><path d="M96 1L99 4L96 7L93 4Z"/>')
+const TRACK = drawing(192, 16, '<path d="M1 13H62L73 2H122L133 13H191M1 8H58L66 0M143 7H183"/><circle cx="122" cy="2" r="1.5"/><circle cx="183" cy="7" r="2"/><path d="M153 13V16M161 13V16M169 13V16"/>')
+function edgeArt(frame: Frame, component: 'sidebar' | 'composer'): EdgeArt {
+  if (frame === 'filigree') return component === 'sidebar'
+    ? { image: CREST, position: 'center top', size: '90% 16px' }
+    : { image: CREST, position: 'center top', size: '320px 24px', clip: 'inset(0 0 calc(100% - 24px) 0)' }
+  if (frame === 'lace') return component === 'sidebar'
+    ? { image: LACE, position: 'center bottom', size: '100% 8px' }
+    : { image: LACE, position: 'left top', size: '160px 8px' }
+  if (frame === 'botanical') return component === 'sidebar'
+    ? { image: BRANCH, position: 'right bottom', size: '148px 22px' }
+    : { image: BRANCH, position: 'right bottom', size: '148px 12px', clip: 'inset(calc(100% - 12px) 0 0 0)' }
+  if (frame === 'print') return component === 'sidebar'
+    ? { image: SPINE, position: 'left center', size: '8px 240px' }
+    : { image: REGISTER, position: 'left bottom', size: '98px 8px' }
+  if (frame === 'deco') return component === 'sidebar'
+    ? { image: DECO, position: 'center bottom', size: '92% 8px' }
+    : { image: DECO, position: 'center bottom', size: '192px 8px' }
+  return component === 'sidebar'
+    ? { image: TRACK, position: 'left top', size: '192px 8px' }
+    : { image: TRACK, position: 'right bottom', size: '192px 8px' }
 }
 
 const f3 = (value: number): string => String(Math.round(value * 1000) / 1000)
 const transparent = (token: string, amount: number): string => `color-mix(in srgb, var(${token}) ${amount}%, transparent)`
-
-/** Pure, local SVG masks inherit their visible colour from the app's accent. */
-function cornerMasks(frame: Exclude<Presentation['frame'], 'none'>): string {
-  const line = FRIEZES[frame]
-  return ['', 'translate(128 0) scale(-1 1)', 'translate(0 128) scale(1 -1)', 'translate(128 128) scale(-1 -1)'].map(transform => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><g fill="none" stroke="white" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" transform="${transform}">${line}<g transform="matrix(0 1 1 0 0 0)">${line}</g></g></svg>`
-    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
-  }).join(', ')
-}
 
 function materialLayers(material: Presentation['material']): string | null {
   const grain = transparent('--cc-bd', 18)
@@ -184,9 +198,11 @@ ${scope(reading)} :is(p, li, blockquote):not([role="dialog"] *):not([data-testid
   }
 
   if (p.frame !== 'none' && p.ornamentStrength > 0) {
-    const edges = scope(parts.sidebar, parts.composer)
-    const masks = cornerMasks(p.frame)
-    out.push(`/* Original ${p.frame} edge frieze. The 8px ring keeps the centre clear. */
+    for (const component of ['sidebar', 'composer'] as const) {
+      const edges = scope(parts[component])
+      const art = edgeArt(p.frame, component)
+      const clip = art.clip ?? 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 8px 8px, 8px calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 8px, 8px 8px)'
+      out.push(`/* ${p.frame}: a ${component} accent, not a repeated four-corner frame. */
 ${edges} {
   position: relative;
 }
@@ -198,17 +214,23 @@ ${edges}::after {
   pointer-events: none;
   background-color: var(--cc-ac);
   opacity: ${f3(0.8 * p.ornamentStrength)};
-  -webkit-mask-image: ${masks};
-  mask-image: ${masks};
-  -webkit-mask-position: left top, right top, left bottom, right bottom;
-  mask-position: left top, right top, left bottom, right bottom;
-  -webkit-mask-size: 128px 128px;
-  mask-size: 128px 128px;
+  -webkit-mask-image: ${art.image};
+  mask-image: ${art.image};
+  -webkit-mask-position: ${art.position};
+  mask-position: ${art.position};
+  -webkit-mask-size: ${art.size};
+  mask-size: ${art.size};
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 8px 8px, 8px calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 8px, 8px 8px);
-}
-${scope(parts.header)} {
+  clip-path: ${clip};
+}`)
+    }
+    if (p.frame === 'filigree') {
+      // Keep the complete crest above the editable content; removing the
+      // ornament also removes this reservation instead of leaving an empty gap.
+      out.push(`${scope(parts.composer)} { padding-top: max(26px, 1.6em); }`)
+    }
+    out.push(`${scope(parts.header)} {
   border-bottom-color: ${transparent('--cc-ac', Math.round(18 + 32 * p.ornamentStrength))};
 }
 ${scope(parts.project, parts.nav)}:is([aria-selected="true"], [aria-current="page"], [data-state="active"], .sidebar-session-row--active) {

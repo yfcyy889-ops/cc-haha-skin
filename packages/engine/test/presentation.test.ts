@@ -86,6 +86,42 @@ describe('checked desktop presentation', () => {
     assert.equal(recipes.size, 12)
   })
 
+  it('places each material deliberately rather than mirroring every motif into four corners', () => {
+    assert.ok(feature)
+    const locations = new Set<string>()
+    for (const frame of ['filigree', 'lace', 'botanical', 'deco', 'circuit', 'print']) {
+      const css = feature.buildPresentationCss(feature.parsePresentation({ frame }), parts)
+      const accents = [...css.matchAll(/([^{}]+)::after\s*\{([^{}]+)\}/g)]
+      assert.equal(accents.length, 2, 'sidebar and composer have independently composed accents')
+      const locationsForFrame = accents.map(([, , body]) => /\n  mask-position: ([^;]+);/.exec(body)?.[1])
+      assert.ok(locationsForFrame.every(Boolean))
+      assert.ok(locationsForFrame.every(location => !location?.includes(',')), 'one local accent replaces four mirrored corners')
+      locations.add(locationsForFrame.join('|'))
+    }
+    assert.equal(locations.size, 6, 'all six materials have different component arrangements')
+  })
+
+  it('reserves space for the complete crest only while it is visible', () => {
+    assert.ok(feature)
+    const css = feature.buildPresentationCss(feature.parsePresentation({ frame: 'filigree' }), parts)
+    const crest = /\.p-composer\)::after\s*\{([^{}]+)\}/.exec(css)?.[1]
+    assert.ok(crest)
+    assert.match(crest, /mask-size: 320px 24px/)
+    assert.match(crest, /clip-path: inset\(0 0 calc\(100% - 24px\) 0\)/, 'the complete crest fits in the reserved top strip')
+    assert.match(css, /:is\(\.p-composer\) \{ padding-top: max\(26px, 1\.6em\); \}/, 'editable content begins below the crest')
+    for (const hidden of [{ frame: 'none' }, { frame: 'filigree', ornamentStrength: 0 }]) {
+      const disabled = feature.buildPresentationCss(feature.parsePresentation(hidden), parts)
+      assert.doesNotMatch(disabled, /::after|padding-top|mask-image/, 'turning off ornaments restores the original spacing')
+    }
+    const botanical = feature.buildPresentationCss(feature.parsePresentation({ frame: 'botanical' }), parts)
+    const twig = /\.p-composer\)::after\s*\{([^{}]+)\}/.exec(botanical)?.[1]
+    assert.ok(twig)
+    assert.match(twig, /mask-position: right bottom/)
+    assert.match(twig, /mask-size: 148px 12px/)
+    assert.match(twig, /clip-path: inset\(calc\(100% - 12px\) 0 0 0\)/)
+    assert.doesNotMatch(botanical, /padding-top/, 'a lower-edge twig does not reserve space above the editor')
+  })
+
   it('uses theme palette tokens for materials and only paints ordinary named parts', () => {
     assert.ok(feature)
     for (const material of ['parchment', 'linen', 'brushed', 'glass']) {

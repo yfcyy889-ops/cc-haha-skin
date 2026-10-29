@@ -4,6 +4,7 @@ import { mountPreview, paintPreview, setScene, wallGeom, W, H, PAD } from '../..
 import * as D from '../../shared/drafts.js';
 import { LANG, langSwitch, t, translatePage } from '../../shared/i18n.js';
 import { HSArt } from './art.js';
+import { installDockResize } from './workbench.js';
 
 /* The studio's view of the engine (packages/engine), under the names the page uses. */
 const HS = {
@@ -47,6 +48,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     name: '', nameEdited: false, author: '', license: 'remix', remixOf: null, version: '1.0.0',
     // What the manager adds on cc-haha beyond colours and a picture (engine: style.ts, decor.ts).
     style: { bubble: 'plain', glow: 0, accentActive: false, details: false, syntax: false, terminal: false },
+    // presentation is optional: absent means the selected profile's recipe.
+    // Raw CSS is saved separately, and only the explicit Apply action commits it.
+    cssDraft: '',
     effects: { particles: null, motion: { drift: 0, parallax: 0 } },
     stickers: [],   // { asset, anchor, layer, size, x, y, opacity, where, flip }; asset is a key of ASSETS
     pet: null,      // { asset, name, description }
@@ -54,7 +58,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const PLAIN_STYLE = DEFAULT_STATE.style;
 
   let S = structuredClone(DEFAULT_STATE);
-  const view = { scene: 'chat', tab: 'basic', kit: 'vscode' };
+  const view = { scene: 'chat', tab: 'basic', kit: 'vscode', focus: false };
   const IMGS = new Map();          // key -> {key,url,thumb,w,h,el,clusters,cands}
   const TPL_CANVAS = new Map();
   const hist = { stack: [], i: -1 };
@@ -143,6 +147,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const petAsset = e.pet ? await fetchAsset(`tpl:${id}:pet`, e.pet.url) : null;
       TPL_DECOR.set(id, {
         style: e.style ? { ...PLAIN_STYLE, ...e.style } : { ...PLAIN_STYLE },
+        ...(e.presentation ? { presentation: E.parsePresentation(e.presentation) } : {}),
         effects: { particles: e.effects?.particles ? { ...e.effects.particles } : null, motion: e.effects?.motion ? { ...e.effects.motion } : { drift: 0, parallax: 0 } },
         stickers,
         pet: petAsset ? { asset: petAsset.key, name: e.pet.name, description: e.pet.description || '' } : null,
@@ -162,8 +167,10 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   /** Apply a template's decorations (the official theme's own), or clear them for the plain template. */
   function applyDecor(id) {
     const d = TPL_DECOR.get(id);
+    delete S.presentation; S.cssDraft = '';
     if (!d) { S.effects = { particles: null, motion: { drift: 0, parallax: 0 } }; S.stickers = []; S.pet = null; return; }
     S.style = { ...d.style }; S.effects = structuredClone(d.effects); S.stickers = structuredClone(d.stickers); S.pet = d.pet ? { ...d.pet } : null;
+    if (d.presentation) { S.presentation = structuredClone(d.presentation); S.cssDraft = S.presentation.css; }
   }
   function templateCanvas(id) {
     if (TPL_CANVAS.has(id)) return TPL_CANVAS.get(id);
@@ -367,6 +374,17 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       if (TEMPLATE_IDS.has(id)) templateImage(id); else { st.img = null; st.useImage = false; }
     }
     st.style = { ...PLAIN_STYLE, ...(st.style && typeof st.style === 'object' ? st.style : {}) };
+    if (st.presentation && typeof st.presentation === 'object' && !Array.isArray(st.presentation)) {
+      st.presentation = E.parsePresentation(st.presentation);
+      // An interrupted or old draft may contain unchecked CSS. Keep its text,
+      // but never promote it to the committed theme during a read.
+      const appliedCss = st.presentation.css;
+      if (!E.parseComponentCss(appliedCss).ok) st.presentation.css = '';
+      st.cssDraft = typeof rec.state?.cssDraft === 'string' ? rec.state.cssDraft : appliedCss;
+    } else {
+      delete st.presentation;
+      st.cssDraft = typeof rec.state?.cssDraft === 'string' ? rec.state.cssDraft : '';
+    }
     st.effects = { particles: E.parseParticles(st.effects?.particles), motion: { drift: num01(st.effects?.motion?.drift), parallax: num01(st.effects?.motion?.parallax) } };
     // Pictures kept with the draft come back; a sticker whose picture is gone is dropped.
     for (const [key, blob] of Object.entries(rec.assets || {})) {
@@ -387,7 +405,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function resetHistory() { hist.stack = [JSON.stringify(S)]; hist.i = 0; tokCache.key = null; sample.key = null; swKey = null; }
   /** Make `state` a new draft and switch to it. The draft being edited stays saved. */
   async function startDraft(state) {
-    await saving;
+    if (draft.id) await saveDraft(); else await saving;
     S = state;
     draft = { id: D.newDraftId(), createdAt: new Date().toISOString() };
     resetHistory(); showDraftInUrl(); render();
@@ -395,7 +413,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   async function openDraft(id) {
     if (!dbOk) return false;
-    await saving;
+    if (draft.id) await saveDraft(); else await saving;
     const rec = await D.getDraft(id);
     const st = rec && await stateFromRecord(rec);
     if (!st) return false;
@@ -405,9 +423,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     return true;
   }
   function stateFromImage(img, tplId) {
-    S = structuredClone(DEFAULT_STATE);
-    useImage(img, tplId);
-    return S;
+    const previous = S;
+    try { S = structuredClone(DEFAULT_STATE); useImage(img, tplId); return S; }
+    finally { S = previous; }
   }
   /** Drafts kept by earlier versions of the studio in localStorage move to IndexedDB once. */
   async function migrateLegacyDraft() {
@@ -449,8 +467,10 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const del = li.querySelector('.del');
       del.onclick = async () => {
         if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = t('确认删除'); setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = t('删除'); } }, 4000); return; }
+        if (d.id === draft.id) await saveDraft();
         await D.deleteDraft(d.id);
         if (d.id === draft.id) {
+          draft = { id: null, createdAt: null }; clearTimeout(scheduleSave.t);
           const rest = await D.listDrafts();
           if (!(rest.length && await openDraft(rest[0].id))) await startDraft(stateFromImage(templateImage('dawn'), 'dawn'));
         }
@@ -470,7 +490,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const img = currentImg();
     paintPreview(cc, T, {
       wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.mode) } : null,
-      radius: S.radius, order: HS.TOKEN_ORDER,
+      radius: S.radius, order: HS.TOKEN_ORDER, presentation: S.presentation, variant: S.mode,
       style: S.style, syntax: S.style.syntax ? E.syntaxColors(T, S.mode) : null,
       effects: effectsNow(),
       stickers: S.stickers.filter(x => ASSETS.has(x.asset)).map(x => ({ ...x, url: ASSETS.get(x.asset).url })),
@@ -570,8 +590,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     $('#vLight').setAttribute('aria-pressed', String(S.mode === 'light'));
     $('#vDark').setAttribute('aria-pressed', String(S.mode === 'dark'));
     $$('.scenes button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.scene === view.scene)));
-    $$('.ptabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === view.tab)));
+    $$('.ptabs button').forEach(b => { const active = b.dataset.tab === view.tab; b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1; });
     $$('.pbody').forEach(p => { p.hidden = p.dataset.tab !== view.tab; });
+    $('.app').classList.toggle('is-focused', view.focus);
+    $('#focusPreview').setAttribute('aria-pressed', String(view.focus));
+    $('#focusPreviewLabel').textContent = t(view.focus ? '返回编辑' : '专注预览');
+    $('#focusPreview').title = t(view.focus ? '按 Esc 返回编辑' : '放大预览，保留当前编辑');
     $('#undo').disabled = hist.i <= 0; $('#redo').disabled = hist.i >= hist.stack.length - 1;
   }
 
@@ -625,7 +649,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       if (document.activeElement !== color) color.value = T[k].toLowerCase();
       row.querySelector('.rs').disabled = !(k in ov);
     }
-    $('#jsonView').textContent = JSON.stringify(themeJson(currentImg() ? 'background.(webp|png|jpg)' : null), null, 2);
+    $('#jsonView').textContent = hasPendingCss() ? t(PENDING_CSS) : JSON.stringify(themeJson(currentImg() ? 'background.(webp|png|jpg)' : null), null, 2);
   }
 
   function themeName() { return (S.nameEdited && S.name.trim()) || HS.nameFor(inputs(), !!currentImg(), LANG); }
@@ -637,6 +661,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       background: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, read: { ...S.read }, lift: structuredClone(S.lift) } : null,
       name: themeName(), author: S.author.trim(), license: E.licenseId(S.license) || 'remix', version: S.version || '1.0.0', remixOf: S.remixOf,
       ...(isPlainStyle(S.style) ? {} : { style: { ...S.style } }),
+      ...(S.presentation ? { presentation: structuredClone(S.presentation) } : {}),
       effects: effectsNow(),
       stickers: liveStickers().map(({ asset, ...rest }) => ({ ...rest, ext: ASSETS.get(asset).ext })),
       pet: livePet() ? { name: petName(), description: S.pet.description.trim() || null, ext: ASSETS.get(S.pet.asset).ext } : null,
@@ -673,16 +698,18 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (S.remixOf) rn.textContent = S.remixOf.author
       ? t('改自「{name}」（作者 {author}）。导出的主题包会记下这层关系。', { name: S.remixOf.name, author: S.remixOf.author })
       : t('改自「{name}」。导出的主题包会记下这层关系。', { name: S.remixOf.name });
-    const code = shareCode();
+    const pending = hasPendingCss();
+    const code = pending ? '' : shareCode();
     $('#codeOut').value = code;
-    const link = $('#linkOut'); if (document.activeElement !== link) link.value = new URL('../theme/?code=' + encodeURIComponent(code), location.href).href;
+    const link = $('#linkOut'); if (document.activeElement !== link || pending) link.value = pending ? '' : new URL('../theme/?code=' + encodeURIComponent(code), location.href).href;
     $$('#kitSeg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.kit === view.kit)));
-    $('#kitOut').textContent = kitText();
+    $('#kitOut').textContent = pending ? t(PENDING_CSS) : kitText();
   }
 
   function render() {
     paint(tokens()[S.mode]);
     syncControls(); renderTemplates(); renderFocus(); renderSwatches(); renderCands(); renderChecks();
+    renderPresentation();
     if (view.tab === 'adv') renderTokens();
     if (view.tab === 'basic' || view.tab === 'more') renderStyle();
     if (view.tab === 'decor') renderDecor();
@@ -691,6 +718,53 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   /* ── decorations: interface details, effects, stickers, pet ── */
+  const PENDING_CSS = 'CSS 尚未应用，请先应用或清空改动。';
+  const PRESENTATION_FIELDS = {
+    presentationFrame: 'frame', presentationMaterial: 'material', presentationStrength: 'ornamentStrength',
+    presentationFont: 'font', presentationTextSize: 'textSize', presentationCodeSize: 'codeSize',
+    presentationLineHeight: 'lineHeight', presentationDensity: 'density', presentationWorkMode: 'workMode', presentationFocus: 'focus',
+  };
+  const presentationNow = () => S.presentation ? E.parsePresentation(S.presentation) : E.presentationForProfile(S.style.profile);
+  const hasPendingCss = () => S.cssDraft !== presentationNow().css;
+  function canExport() {
+    if (!hasPendingCss()) return true;
+    toast(t(PENDING_CSS));
+    return false;
+  }
+  function renderPresentation() {
+    const p = presentationNow(), pending = hasPendingCss();
+    for (const [id, key] of Object.entries(PRESENTATION_FIELDS)) {
+      const el = $('#' + id); if (!el) continue;
+      if (document.activeElement !== el) el.value = p[key];
+      const out = $('#' + id + 'Out');
+      if (out) out.textContent = key === 'ornamentStrength' ? Math.round(p[key] * 100) + '%' : key === 'lineHeight' ? fmt(p[key]) : p[key] + ' px';
+    }
+    const editor = $('#componentCss');
+    if (editor && document.activeElement !== editor) editor.value = S.cssDraft;
+    const status = $('#componentCssStatus'), checked = E.parseComponentCss(S.cssDraft);
+    if (editor) editor.setAttribute('aria-invalid', String(!checked.ok));
+    if (status) {
+      status.dataset.state = checked.ok ? pending ? 'pending' : 'ok' : 'bad';
+      status.textContent = !checked.ok ? checked.reason : pending ? t(PENDING_CSS) : t(p.css ? '部件 CSS 已应用。' : '未添加部件 CSS。');
+    }
+    const note = $('#presentationExportStatus');
+    if (note) { note.hidden = !pending; note.textContent = pending ? t(PENDING_CSS) : ''; }
+    for (const id of ['dlZip', 'copyCode', 'copyLink', 'copyKit', 'copyJson', 'toSubmit']) {
+      const el = $('#' + id); if (!el) continue;
+      el.setAttribute('aria-disabled', String(pending));
+      el.title = pending ? t(PENDING_CSS) : '';
+    }
+    // Also close manual copy paths for generated tool snippets and share codes.
+    for (const id of ['codeOut', 'linkOut']) { const el = $('#' + id); if (el) { el.disabled = pending; if (pending) el.value = ''; } }
+    if (pending && $('#kitOut')) $('#kitOut').textContent = t(PENDING_CSS);
+    if (pending && $('#jsonView')) $('#jsonView').textContent = t(PENDING_CSS);
+  }
+  function startProfile(profile) {
+    S.style.profile = profile; delete S.style.customize;
+    delete S.presentation; S.cssDraft = '';
+    commit();
+  }
+
   const BUBBLES = { plain: '原样', tint: '淡彩', accent: '强调色', glass: '毛玻璃', outline: '描边' };
   const ANCHORS = { hero: '标题上方', composer: '输入框上沿', corner: '右下角', 'corner-left': '左下角', sidebar: '侧栏底部（水印）' };
   const PRESET_WORDS = { ink: '纸鹤', harbor: '灯笼', stardust: '月亮' };
@@ -777,12 +851,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const text = item => LANG === 'en' ? item.en : item.name;
     $('#profileCategories').replaceChildren(...E.UI_PROFILE_GROUPS.map(g => {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.profileGroup = g.id; b.textContent = text(g); b.setAttribute('aria-pressed', String(group.id === g.id));
-      b.onclick = () => { S.style.profile = g.profiles[0].id; delete S.style.customize; commit(); }; return b;
+      b.onclick = () => startProfile(g.profiles[0].id); return b;
     }));
     $('#profileVariants').replaceChildren(...group.profiles.map(p => {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.profile = p.id; b.setAttribute('aria-pressed', String(st.profile === p.id));
       const title = document.createElement('b'); title.textContent = text(p); const note = document.createElement('small'); note.textContent = LANG === 'en' ? p.enNote : p.note; b.append(title, note);
-      b.onclick = () => { S.style.profile = p.id; delete S.style.customize; commit(); }; return b;
+      b.onclick = () => startProfile(p.id); return b;
     }));
     $$('#bubbleSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bubble === effective.bubble)));
     const g = $('#glow'); if (document.activeElement !== g) g.value = effective.glow; $('#glowOut').textContent = effective.glow ? Math.round(effective.glow * 100) + '%' : t('关');
@@ -992,6 +1066,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     return { data: bytesFromDataURL(url), ext };
   }
   async function buildZip() {
+    if (hasPendingCss()) throw new Error(t(PENDING_CSS));
     const img = currentImg();
     const files = await E.buildThemePack(design(), img ? pictureOf(img) : null, {
       createdAt: new Date().toISOString(), lang: LANG,
@@ -1002,6 +1077,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   async function downloadZip() {
+    if (!canExport()) return;
     const btn = $('#dlZip'); btn.disabled = true;
     try {
       const blob = await buildZip();
@@ -1031,6 +1107,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         lift: { light: { ...(d.background.lift?.light || {}) }, dark: { ...(d.background.lift?.dark || {}) } } });
     }
     if (d.style) next.style = { ...PLAIN_STYLE, ...d.style };
+    if (d.presentation) { next.presentation = E.parsePresentation(d.presentation); next.cssDraft = next.presentation.css; }
     next.effects = { particles: d.effects?.particles ? { ...d.effects.particles } : null, motion: d.effects?.motion ? { ...d.effects.motion } : { drift: 0, parallax: 0 } };
     next.stickers = [];
     for (const [i, st] of (d.stickers || []).entries()) {
@@ -1122,9 +1199,38 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   bindRange('nh', 'nh'); bindRange('nc', 'nc'); bindRange('ah', 'ah'); bindRange('acc', 'acc'); bindRange('radius', 'radius');
 
   $$('.scenes button').forEach(b => b.onclick = () => { view.scene = b.dataset.scene; render(); });
-  $$('.ptabs button').forEach(b => b.onclick = () => { view.tab = b.dataset.tab; if (view.tab === 'decor') showScene('home'); render(); });
+  const choosePhase = b => { view.tab = b.dataset.tab; if (view.tab === 'decor') showScene('home'); render(); };
+  $$('.ptabs button').forEach(b => b.onclick = () => choosePhase(b));
+  $('.ptabs').addEventListener('keydown', e => {
+    const b = e.target.closest('button[data-tab]'); if (!b) return;
+    const tabs = $$('.ptabs button'), i = tabs.indexOf(b);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : ['ArrowRight', 'ArrowDown'].includes(e.key) ? (i + 1) % tabs.length : ['ArrowLeft', 'ArrowUp'].includes(e.key) ? (i + tabs.length - 1) % tabs.length : null;
+    if (next === null) return;
+    e.preventDefault(); choosePhase(tabs[next]); tabs[next].focus();
+  });
+  const compactWorkbench = matchMedia('(max-width: 820px)');
+  const orientPhases = () => $('.ptabs').setAttribute('aria-orientation', compactWorkbench.matches ? 'horizontal' : 'vertical');
+  compactWorkbench.addEventListener('change', orientPhases); orientPhases();
+  $('#focusPreview').onclick = () => { view.focus = !view.focus; render(); };
+  // Graphical parts are committed immediately; they leave the raw CSS draft alone.
+  for (const [id, key] of Object.entries(PRESENTATION_FIELDS)) {
+    const el = $('#' + id); if (!el) continue;
+    const update = () => { S.presentation = E.parsePresentation({ ...presentationNow(), [key]: el.type === 'range' ? Number(el.value) : el.value }); commit(); };
+    el.addEventListener(el.type === 'range' ? 'input' : 'change', update);
+    if (el.type === 'range') el.addEventListener('change', update);
+  }
+  $('#componentCss')?.addEventListener('input', e => { S.cssDraft = e.target.value; commit(); });
+  $('#applyComponentCss')?.addEventListener('click', () => {
+    const checked = E.parseComponentCss(S.cssDraft);
+    if (!checked.ok) { renderPresentation(); toast(checked.reason); return; }
+    S.presentation = E.parsePresentation({ ...presentationNow(), css: S.cssDraft });
+    commit(); toast(t('部件 CSS 已应用。'));
+  });
+  $('#resetPresentation')?.addEventListener('click', () => {
+    delete S.presentation; S.cssDraft = ''; commit(); toast(t('已恢复部件配方，可撤销。'));
+  });
   // interface details
-  $('#profileOriginal').onclick = () => { delete S.style.profile; commit(); };
+  $('#profileOriginal').onclick = () => { delete S.style.profile; delete S.presentation; S.cssDraft = ''; commit(); };
   $$('#bubbleSeg button').forEach(b => b.onclick = () => { S.style.customize = { ...S.style.customize, bubble: true }; S.style.bubble = b.dataset.bubble; showScene('chat'); commit(); });
   { const g = $('#glow'); g.addEventListener('input', () => { S.style.customize = { ...S.style.customize, glow: true }; S.style.glow = Number(g.value); render(); }); g.addEventListener('change', () => commit()); }
   for (const [id, key, scene] of [['stAccentActive', 'accentActive', 'chat'], ['stSyntax', 'syntax', 'chat'], ['stTerminal', 'terminal', null], ['stDetails', 'details', null]]) {
@@ -1231,6 +1337,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!h || h.api !== 1) return;
     $('#toSubmit').hidden = false;
     $('#toSubmit').onclick = async () => {
+      if (!canExport()) return;
       const left = allChecks().reduce((n, g) => n + g.list.filter(c => !c.pass).length, 0);
       if (left) { toast(t('还有 {n} 项可读性没通过，先点右上角的可读性徽章修好再投稿。', { n: left })); return; }
       try { await D.putInbox(await buildZip(), 'pack'); location.href = '../submit/?from=studio'; }
@@ -1243,10 +1350,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   $('#zipFile').onchange = e => { const f = e.target.files[0]; if (f) importZip(f); e.target.value = ''; };
 
   async function copy(text, done) {
+    if (!canExport()) return;
     try { await navigator.clipboard.writeText(text); toast(done); }
     catch { toast(t('浏览器不允许直接复制，已选中文字，请按 Ctrl+C。')); }
   }
-  $('#copyCode').onclick = () => { $('#codeOut').select(); copy($('#codeOut').value, t('主题码已复制，发给朋友就能看到同一套配色。')); };
+  $('#copyCode').onclick = () => { if (!canExport()) return; $('#codeOut').select(); copy($('#codeOut').value, t('主题码已复制，发给朋友就能看到同一套配色。')); };
   $('#copyKit').onclick = () => copy($('#kitOut').textContent, t('配置已复制。'));
   $('#copyJson').onclick = () => copy($('#jsonView').textContent, t('theme.json 已复制。'));
   $('#applyCode').onclick = async () => {
@@ -1255,13 +1363,18 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     await startDraft(next); $('#codeIn').value = '';
     toast(t('已用主题码新建一份草稿，原来的草稿还在“草稿”里。主题码不含图片，可以再放一张自己的图。'));
   };
-  $('#copyLink').onclick = () => { $('#linkOut').select(); copy($('#linkOut').value, t('链接已复制。网站上线前，它只能在你自己的电脑上打开。')); };
+  $('#copyLink').onclick = () => { if (!canExport()) return; $('#linkOut').select(); copy($('#linkOut').value, t('链接已复制。网站上线前，它只能在你自己的电脑上打开。')); };
   $('#draftsBtn').onclick = () => openDrafts($('#draftsSheet').hidden);
   $('#draftsClose').onclick = () => openDrafts(false);
   $('#newDraft').onclick = async () => { await startDraft(stateFromImage(templateImage('dawn'), 'dawn')); openDrafts(false); toast(t('已新建草稿。原来的草稿还在“草稿”里。')); };
+  $('#langSwitch a')?.addEventListener('click', async e => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); await saveDraft();
+    const url = new URL(location.href); url.searchParams.set('lang', LANG === 'en' ? 'zh' : 'en'); location.href = url.href;
+  });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { openSheet(false); openDrafts(false); }
+    if (e.key === 'Escape') { openSheet(false); openDrafts(false); if (view.focus) { view.focus = false; render(); $('#focusPreview').focus(); } }
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -1277,6 +1390,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   new ResizeObserver(fit).observe(stage);
   new ResizeObserver(() => renderFocus()).observe(focus);
+  installDockResize($('.work'), $('.panel'), $('#dockResize'));
 
   /* ── boot ────────────────────────────────────────────── */
   // Entry links: ?theme=<id> (以此制作), #code=HS1-… (theme code links), ?from=inbox
@@ -1289,7 +1403,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
     let opened = false;
     try {
-      if (q.get('theme')) opened = await openFromCatalog(q.get('theme'));
+      if (q.get('theme')) {
+        opened = await openFromCatalog(q.get('theme'));
+        // A profile link starts from this successfully imported new draft only.
+        // Failed imports must never apply a URL choice to a recovered old draft.
+        const profile = E.parseUiProfile(q.get('profile'));
+        if (opened && profile) { startProfile(profile); await saveDraft(); }
+      }
       else if (h.get('code')) { await startDraft(stateFromCode(h.get('code'))); opened = true; toast(t('已用链接里的配色新建一份草稿。')); }
       else if (q.get('from') === 'inbox') opened = await openFromInbox();
       else if (q.get('draft')) opened = await openDraft(q.get('draft'));

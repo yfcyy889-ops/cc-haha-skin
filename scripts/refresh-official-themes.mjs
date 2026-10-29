@@ -29,6 +29,8 @@ export const LOOK = {
   aurora: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 }, dark: { scrim: 0.68 } }, glass: 18, workBlur: 8, blur: 0 },
   stardust: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 }, dark: { scrim: 0.7 } }, glass: 18, workBlur: 8, blur: 0 },
   sunset: { read: { light: 0.9, dark: 0.88 }, lift: { light: { side: 0.74, scrim: 0.56 }, dark: { side: 0.74, scrim: 0.82 } }, glass: 18, workBlur: 8, blur: 0 },
+  astral: { read: { light: 0.94, dark: 0.92 }, lift: { light: { side: 0.94, scrim: 0.78 }, dark: { side: 0.92, scrim: 0.74 } }, glass: 16, workBlur: 10, blur: 0 },
+  sakura: { read: { light: 0.96, dark: 0.94 }, lift: { light: { side: 0.96, scrim: 0.65 }, dark: { side: 0.96, scrim: 0.86 } }, glass: 12, workBlur: 10, blur: 0 },
 }
 
 /**
@@ -38,10 +40,35 @@ export const LOOK = {
  * pet are drawn by scripts/art/decor.py.
  */
 const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
-const PROFILES = { dawn: 'natural', harbor: 'vivid', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft' }
+const PROFILES = { dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid' }
+// Art direction belongs to the whole work: frame placement, type and material
+// are chosen together, rather than putting the same border over every picture.
+const PRESENTATIONS = {
+  dawn: { frame: 'print', ornamentStrength: 0.36, material: 'plain', font: 'humanist', textSize: 15, lineHeight: 1.8 },
+  harbor: { frame: 'deco', ornamentStrength: 0.64, material: 'brushed', font: 'system', textSize: 15, lineHeight: 1.75 },
+  moss: { frame: 'botanical', ornamentStrength: 0.48, material: 'plain', font: 'humanist' },
+  astral: { frame: 'filigree', ornamentStrength: 0.72, material: 'glass', font: 'serif', textSize: 15, lineHeight: 1.8, focus: 'right' },
+  sakura: { frame: 'lace', ornamentStrength: 0.52, material: 'linen', font: 'humanist', textSize: 15, lineHeight: 1.85, focus: 'right' },
+}
+// One colour direction per work, used by every surface and semantic token.
+// Existing explicit hand-picked overrides remain intact. Pictures are unchanged.
+const ART_DIRECTION = {
+  dawn: { nh: 78, nc: 0.012, ah: 69.4, acc: 0.07 },
+  harbor: { nh: 264, nc: 0.024, ah: 82, acc: 0.095 },
+  aurora: { nh: 230, nc: 0.014, ah: 184, acc: 0.075 },
+  sunset: { nh: 58, nc: 0.012, ah: 40, acc: 0.11 },
+}
 export const DECOR = {
+  astral: {
+    style: { bubble: 'glass', glow: 0.3, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: { particles: { kind: 'stars', density: 0.16, speed: 0.14, size: 0.25, opacity: 0.4, color: '#E9D6A9', where: 'home' }, motion: null },
+  },
+  sakura: {
+    style: { bubble: 'tint', glow: 0.2, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: { particles: { kind: 'petals', density: 0.13, speed: 0.18, size: 0.35, opacity: 0.45, color: '#D997A5', where: 'home' }, motion: null },
+  },
   dawn: {
-    style: { bubble: 'tint', glow: 0.5, ...FULL_STYLE },
+    style: { bubble: 'tint', glow: 0.2, customize: { surface: true }, ...FULL_STYLE },
     effects: { particles: { kind: 'petals', density: 0.28, speed: 0.32, size: 0.5, opacity: 0.75, color: '#F2C2C8', where: 'home' }, motion: { drift: 0.4, parallax: 0.3 } },
   },
   harbor: {
@@ -76,12 +103,14 @@ export const DECOR = {
 
 /** Official themes added after the first five: created from these when their folder has no theme.json yet. */
 export const NEW = {
+  astral: { name: '星穹书房', mode: 'dark', nh: 268, nc: 0.022, ah: 83, acc: 0.075, createdAt: '2026-10-27T00:00:00Z' },
+  sakura: { name: '樱庭画室', mode: 'light', nh: 75, nc: 0.015, ah: 18, acc: 0.085, createdAt: '2026-10-27T00:00:00Z' },
   stardust: { name: '星河', mode: 'dark', nh: 285, nc: 0.012, ah: 52, acc: 0.09 },
   sunset: { name: '落日', mode: 'light', nh: 300, nc: 0.01, ah: 40, acc: 0.11 },
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
-export const VERSION = '1.3.0'
+export const VERSION = '1.5.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
 
@@ -92,7 +121,7 @@ export async function create(dir, id, spec) {
     background: { fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.9, dark: 0.8 } },
     name: spec.name, author: 'cc-haha-skin', license: 'cc0', version: VERSION, remixOf: null,
   }
-  const files = await E.buildThemePack(design, { data: new Uint8Array(readFileSync(join(dir, 'background.webp'))), ext: 'webp' }, { createdAt: '2026-10-16T00:00:00Z', id })
+  const files = await E.buildThemePack(design, { data: new Uint8Array(readFileSync(join(dir, 'background.webp'))), ext: 'webp' }, { createdAt: spec.createdAt ?? '2026-10-16T00:00:00Z', id })
   for (const f of files) if (f.path === 'theme.json' || f.path === 'manifest.json') writeFileSync(join(dir, f.path), f.path === 'manifest.json' ? json(JSON.parse(new TextDecoder().decode(f.data))) : new TextDecoder().decode(f.data))
   writeFileSync(join(dir, 'LICENSE.txt'), `「${spec.name}」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`)
 }
@@ -112,10 +141,14 @@ export async function refresh(dir, look, decor = null) {
   const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')))
   // The manifest's checksums describe the old files; read the theme without them.
   const { design } = await E.readThemePack(new Map([...files].filter(([n]) => n !== 'manifest.json')))
+  Object.assign(design, ART_DIRECTION[manifest.id.replace(/^official-/, '')] ?? {})
+  design.version = VERSION
   if (look && design.background) Object.assign(design.background, look)
   applyDecor(design, decor)
   const profile = PROFILES[manifest.id.replace(/^official-/, '')]
   if (profile && design.style) design.style.profile = profile
+  const presentation = PRESENTATIONS[manifest.id.replace(/^official-/, '')]
+  if (presentation) design.presentation = { ...E.presentationForProfile(profile), ...presentation }
   const bgName = design.background ? 'background.webp' : null
   const themeBytes = new TextEncoder().encode(JSON.stringify(E.buildThemeJson(design, bgName), null, 2))
   const content = [{ path: 'theme.json', data: themeBytes }]
