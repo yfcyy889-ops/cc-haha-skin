@@ -6,46 +6,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>帮助 · cc-haha-skin</title>
 <meta name="description" content="怎么做主题、怎么用别人的主题、怎么装进 cc-haha 和恢复原样，以及草稿、隐私和许可。">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="../assets/fonts.css">
 <link rel="stylesheet" href="../assets/site.css">
-<style>
-.help { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; padding-top: 36px; align-items: start; }
-.toc { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-.toc a { text-decoration: none; color: var(--ink-2); padding: 5px 10px; border-radius: 8px; }
-.toc a:hover { background: var(--well); color: var(--ink); }
-.doc { max-width: 760px; }
-.doc h1 { margin: 0 0 8px; font: 700 36px/1.1 var(--f-display); letter-spacing: -.02em; }
-.doc .lede { margin: 0 0 32px; color: var(--ink-2); font-size: 16px; }
-.doc section { padding: 28px 0; border-top: 1px solid var(--line); scroll-margin-top: 72px; }
-.doc h2 { margin: 0 0 12px; font: 700 22px/1.25 var(--f-display); }
-.doc h3 { margin: 18px 0 6px; font-size: 16px; }
-.doc p, .doc li { color: var(--ink-2); }
-.doc p { margin: 0 0 10px; }
-.doc ol, .doc ul { margin: 0 0 10px; padding-left: 22px; }
-.doc li { margin: 4px 0; }
-.doc a { color: var(--ink); text-underline-offset: 3px; }
-.doc code { font: 13px var(--f-mono); background: var(--well); padding: 1px 5px; border-radius: 5px; }
-.doc table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 12px; }
-.doc th, .doc td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.doc th { color: var(--ink-3); font-weight: 500; font-size: 13px; }
-.doc td:first-child { white-space: nowrap; color: var(--ink); }
-.st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.st::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
-.st.ok::before { background: var(--good); } .st.wip::before { background: var(--warn); }
-.tablewrap { overflow-x: auto; }
-@media (max-width: 860px) {
-  .help { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 22px; }
-  .toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; }
-  .toc a { background: var(--panel); border: 1px solid var(--line); font-size: 13px; }
-  .doc h1 { font-size: 28px; }
-}
-</style>
+<link rel="stylesheet" href="../assets/help.css">
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
 <header data-site-top></header>
 <main id="main" class="wrap help">
-  <nav class="toc" aria-label="本页目录">
+  <nav class="toc" aria-label="本页目录"><span class="toc-title mono" aria-hidden="true">Contents</span>
     <a href="#make">做一个主题</a>
     <a href="#use">用别人的主题</a>
     <a href="#submit">投稿</a>
@@ -58,8 +30,9 @@
     <a href="#faq">常见问题</a>
   </nav>
   <article class="doc">
+    <p class="kicker">Help</p>
     <h1>帮助</h1>
-    <p class="lede">网站还没有上线，这是在你电脑上运行的预览版。下面说明现在能做什么、怎么做，以及还不能做的部分。</p>
+    <p class="lede">下面说明现在能做什么、怎么做，以及还不能做的部分。</p>
 
     <section id="make">
       <h2>做一个主题</h2>
@@ -67,6 +40,7 @@
         <li>打开<a href="../studio/">主题工坊</a>，放一张图（选择、拖进来或粘贴都行），或者从模板开始。不想用图，选“纯色”。</li>
         <li>预览下方有柔和、鲜明、素雅三套配色，点一套。拖动“摆好图片”里的方框调整构图，“阅读面”越高，文字下面的底越实。</li>
         <li>想更好看：在“装饰”里选飘雪、星光、萤火这类动效，让图片缓慢漂移、跟着鼠标微动，上传挂件（白底的图能一键去底）或一只桌宠；不知道选什么就点“随便来一套”。“细调”里还能换消息气泡的样子、让输入框发光、让代码颜色跟着配色。</li>
+        <li>没有合适的图：在“基础”里点一种图案背景（光晕、大马士革、青海波、祥云……），按当前配色当场画出来；再到“部件”里挑一套边框花纹，比如巴洛克、蕾丝、星图。</li>
         <li>看右上角的可读性。有不通过的，点开后选“一键提高可读性”。</li>
         <li>在“导出”里填名字、作者，选别人可以怎么用，然后下载主题包。</li>
       </ol>
@@ -155,7 +129,7 @@
       <div class="tablewrap"><table>
         <thead><tr><th>部分</th><th>状态</th><th>说明</th></tr></thead>
         <tbody>
-          <tr><td>网站和工坊</td><td><span class="st ok">本地预览版</span></td><td>中文和英文；在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
+          <tr><td>网站和工坊</td><td><span class="st ok">已上线</span></td><td>中文和英文；在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
           <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
           <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st wip">测试版</span></td><td>在官方 cc-haha 0.7.3 上逐项测过（Linux）；Windows 安装脚本等待实测；macOS 没有测试环境</td></tr>
           <tr><td>cc-haha 原生支持</td><td><span class="st wip">提议</span></td><td>原型补丁，未合并；能不能合并由 cc-haha 的维护者决定</td></tr>
@@ -174,7 +148,7 @@
       <h3>iPhone 的照片打不开？</h3>
       <p>HEIC 格式的照片有些浏览器打不开。先在相册里存成 JPG 或 PNG 再放进来。</p>
       <h3>分享链接为什么发给别人打不开？</h3>
-      <p>网站还没有上线，链接指向你自己电脑上的本地网站。现在请发主题码或主题包。</p>
+      <p>在自己电脑上运行的网站（<code>npm run site</code>），链接只能在本机打开。请发线上网站的链接，或者直接发主题码、主题包。</p>
       <h3>换肤器会改 cc-haha 吗？</h3>
       <p>不会。它不写 cc-haha 的安装文件夹，也不改设置和会话；下次用平时的图标打开，就是原版。唯一的例外由你决定：主题带桌宠时，你点了“放进 cc-haha”，它才会在 cc-haha 的桌宠文件夹里放一只，也可以再移走。主题包里只有数值（颜色、动效和挂件的选项）和图片，不能带脚本或样式代码。</p>
       <h3>这是 cc-haha 官方的吗？</h3>

@@ -39,6 +39,16 @@ const VARIANT_MARKS: Partial<Record<UiProfile, string>> = {
   neon: '<path d="M28 340H172L220 292V228M44 324H164L204 284V242M162 156A84 84 0 0 1 222 236M162 174A66 66 0 0 1 204 236M162 192A48 48 0 0 1 186 236M95 290H146L167 269M82 312V277H39M173 340V352M190 323L198 331M208 306L216 314"/><circle cx="162" cy="236" r="10"/><path d="M162 220V252M146 236H178M24 212h5m8 0h5m8 0h5m8 0h5"/>',
 }
 
+/** Overlapping rows of concentric arcs (seigaiha), filling the lower part of the 240×360 drawing. */
+function seigaiha(): string {
+  const arcs: string[] = []
+  for (let row = 0; row < 8; row++) {
+    const y = 380 - row * 20
+    for (let x = (row % 2) * 20 - 20; x <= 260; x += 40) for (const r of [20, 13, 6]) arcs.push(`M${x - r} ${y}A${r} ${r} 0 0 1 ${x + r} ${y}`)
+  }
+  return `<path d="${arcs.join('')}"/>`
+}
+
 type Watermark = { image: string; position: string; size: string; opacity: number }
 function watermark(profile: UiProfile, family: Family, frame: Presentation['frame']): Watermark | null {
   // A quiet/linear UI needs no decorative stamp. The selected material also
@@ -54,6 +64,10 @@ function watermark(profile: UiProfile, family: Family, frame: Presentation['fram
     deco: { position: 'right center', size: '160px 240px', opacity: .12,
       paths: '<path d="M120 126V294M36 210H204M60 150L180 270M60 270L180 150"/><circle cx="120" cy="210" r="58"/><circle cx="120" cy="210" r="65"/><path d="M120 154L131 199L176 210L131 221L120 266L109 221L64 210L109 199ZM40 298H166L195 269M40 306H170L203 273M40 314H175"/><path d="M120 133V143M187 210H197M120 277V287M43 210H53"/>' },
     circuit: { position: 'right center', size: '180px 270px', opacity: .11, paths: VARIANT_MARKS[profile] ?? MARKS.digital },
+    baroque: { position: 'center top', size: '220px 330px', opacity: .12, paths: '<path d="M120 60C96 60 76 74 66 100L120 170L174 100C164 74 144 60 120 60Z"/><path d="M120 170L80 92M120 170L96 70M120 170V62M120 170L144 70M120 170L160 92"/><path d="M120 170C90 190 60 186 52 210C46 230 70 240 80 226C86 216 74 208 68 216M120 170C150 190 180 186 188 210C194 230 170 240 160 226C154 216 166 208 172 216"/><path d="M120 190V296M104 240C112 248 128 248 136 240M110 278C116 284 124 284 130 278"/><circle cx="120" cy="304" r="6"/><path d="M66 100C48 96 36 106 40 120C44 130 56 128 56 120M174 100C192 96 204 106 200 120C196 130 184 128 184 120"/>' },
+    nouveau: { position: 'left bottom', size: '200px 300px', opacity: .13, paths: '<path d="M120 352C116 300 130 250 120 200C112 160 92 140 70 130M120 200C128 160 150 142 172 136"/><path d="M70 130C60 110 70 90 88 92C98 94 100 108 90 112M172 136C184 118 176 98 158 98C148 98 144 112 154 116"/><path d="M120 200C108 170 112 140 120 120C128 140 132 170 120 200Z"/><path d="M112 300C90 290 74 270 72 250M128 300C150 290 166 270 168 250"/><path d="M72 250C66 240 72 232 80 236M168 250C174 240 168 232 160 236"/>' },
+    wave: { position: 'right bottom', size: '200px 300px', opacity: .1, paths: seigaiha() },
+    celestial: { position: 'center', size: '220px 330px', opacity: .12, paths: '<circle cx="120" cy="180" r="92"/><circle cx="120" cy="180" r="62" stroke-dasharray="2 6"/><path d="M28 180H212M120 88V272"/><path d="M66 118L102 148L150 134L178 170L160 224L118 236" stroke-dasharray="1 0"/><circle cx="66" cy="118" r="3"/><circle cx="102" cy="148" r="2"/><circle cx="150" cy="134" r="4"/><circle cx="178" cy="170" r="2.5"/><circle cx="160" cy="224" r="3"/><circle cx="118" cy="236" r="2"/><path d="M196 92A20 20 0 1 0 196 132A15 15 0 1 1 196 92Z"/>' },
   }
   const art = frame === 'none' ? null : placements[frame]
   if (!art) return null

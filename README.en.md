@@ -20,9 +20,10 @@ Themes for [cc-haha](https://github.com/NanmiCoder/cc-haha). Pick one to use, or
 | --- | --- |
 | The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs and goes back to the original look; no cc-haha file is changed | Beta: every step tested on Linux; one-click Windows install (`cc-haha-skin-setup.cmd`) awaiting a real-machine run; macOS untested |
 | Nine official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, Astral Study and Sakura Atelier, each with a background, palette and effects; the last two use original AI illustrations. Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and CC0 terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
-| Effects: snow, starlight, fireflies, petals, drizzle, bubbles, embers, leaves and sparkles, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
+| Effects: snow, petals, leaves, drizzle, starlight, a meteor shower, an aurora, sunbeams, bokeh, sparkles, fireflies, sky lanterns, bubbles, embers and butterflies, drawn in depth with soft glows, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
+| Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds or a star chart | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
-| Component appearance: filigree, lace, botanical, geometric, circuit and print ornaments, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
+| Component appearance: ten ornament families (filigree, baroque, lace, botanical, art nouveau, waves and clouds, star chart, geometric, circuit and print), each a composed set of composer crest and corners, sidebar edge border, header fleuron and greeting divider, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
 | Coordinated compositions: distinct placements for crests, woven hems, branches and print marks, with matching sidebar, nameplates and reading surfaces; compare twelve designs on the same image, zoom into components and continue in the studio | See [component appearance](docs/desktop-presentation.md) and [design evidence](docs/visual-design.md) |
 | Component CSS: style the sidebar, composer, messages and code separately, validate before applying, and target light/dark modes; no scripts, external URLs or hidden controls | Studio editing, preview, drafts, export and reimport; see [component appearance](docs/desktop-presentation.md) |
 | Stickers: up to 4, above the title, on the composer, in a corner or at the foot of the sidebar, never over buttons or text; upload them in the studio, plain white backdrops removed in one click | Works |
@@ -53,9 +54,9 @@ Sakura Atelier pairs a bright garden illustration with warm paper surfaces; Astr
 
 Existing themes also have distinct details: print marks for Dawn Hills, geometric joints for Night Harbour and local branches for Moss. The homepage offers nine themes, light/dark appearance and three scenes. Split comparison keeps the image, colours, content and scale aligned; zoom into the sidebar, composer or reading area to inspect the selected design.
 
-![Homepage with Night Harbour and theme thumbnails](docs/images/site-gallery-home-en.png)
+![Homepage: the first screen borrows Astral Study's painting and colours, with a mock cc-haha window wearing the theme](docs/images/site-home-2026-10-28-en.webp)
 
-This historical screenshot records the seven-theme homepage on 2026-10-26. The current source adds an illustrated collection and a visual guide to making themes. Static images, links and retry remain available when interactive loading fails. The screenshot uses synthetic cc-haha content in an isolated browser.
+The first screen of the homepage is a showroom: the backdrop is the painting of the theme on show, and the title and buttons take that theme's ground and accent colours. Pick another thumbnail below and the whole screen changes with it. Static images, links and retry remain available when interactive loading fails. Taken on 2026-10-28 in an isolated browser, with synthetic cc-haha content.
 
 | Stardust, dark | Sunset Sea, light |
 | --- | --- |
@@ -65,9 +66,9 @@ This historical screenshot records the seven-theme homepage on 2026-10-26. The c
 
 These earlier desktop examples show the **official cc-haha v0.7.4**, unmodified, opened through the manager with the theme picked in its own Themes panel, taken by [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts); the conversation is a test sample. They do not show the latest ornaments. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
 
-![Theme workbench: phase rail, live canvas and bottom tools](docs/images/site-workbench-studio-en.png)
+![Theme studio: phase rail, palette candidates above a live canvas, tools below](docs/images/site-studio-2026-10-28-en.webp)
 
-The workbench on 2026-10-24, running in an isolated browser. The cc-haha canvas is a mock preview, not a user's conversation. Drag the dock's top edge to resize it, or focus the separator and use Up/Down; Home resets its height. Focus preview enlarges the canvas; Esc returns to editing.
+The studio on 2026-10-28, running in an isolated browser. The cc-haha canvas is a mock preview, not a user's conversation. Drag the dock's top edge to resize it, or focus the separator and use Up/Down; Home resets its height. Focus preview enlarges the canvas; Esc returns to editing.
 
 ## Install in cc-haha (Windows)
 
@@ -113,7 +114,7 @@ Three things are left out on purpose:
 
 - **Keep the existing layout and controls.** Themes change the appearance; compatibility needs to be checked when cc-haha updates.
 - **No making approval prompts or high-risk warnings hard to see.** They stay clear under every theme.
-- **No arbitrary CSS, scripts or external links.** Every value in a pack is checked against a fixed pattern: an effect is one of nine, a sticker's place one of five, so installing a stranger's theme is safe.
+- **No arbitrary CSS, scripts or external links.** Every value in a pack is checked against a fixed pattern: an effect is one of fifteen, a sticker's place one of five, so installing a stranger's theme is safe.
 
 The pack format is described in [docs/theme-format.md](docs/theme-format.md).
 

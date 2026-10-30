@@ -4,7 +4,7 @@ import { scanPicture, type ImageKind } from './image.ts'
 
 /**
  * What a theme can add on top of colours and a picture: something moving in
- * the air (snow, fireflies, petals…), the picture itself drifting or following
+ * the air (snow, fireflies, petals, an aurora, sky lanterns…), the picture itself drifting or following
  * the pointer a little, stickers in a few fixed places, and a desktop pet for
  * cc-haha's own pet window.
  *
@@ -17,7 +17,18 @@ import { scanPicture, type ImageKind } from './image.ts'
 
 /* ── Things in the air ─────────────────────────────────────────────── */
 
-export const PARTICLE_KINDS = ['snow', 'stars', 'fireflies', 'petals', 'rain', 'bubbles', 'embers', 'leaves', 'sparkles'] as const
+export const PARTICLE_KINDS = [
+  // falling
+  'snow', 'petals', 'leaves', 'rain',
+  // in the night sky
+  'stars', 'meteors', 'aurora',
+  // light
+  'sunbeams', 'bokeh', 'sparkles', 'fireflies',
+  // rising
+  'lanterns', 'bubbles', 'embers',
+  // alive
+  'butterflies',
+] as const
 export type ParticleKind = (typeof PARTICLE_KINDS)[number]
 
 export type Particles = {
@@ -54,6 +65,12 @@ export const PARTICLE_DEFAULTS: Readonly<Record<ParticleKind, Omit<Particles, 'k
   embers: { label: '余烬', density: 0.4, speed: 0.4, size: 0.4, opacity: 0.85, color: '#FFB068' },
   leaves: { label: '落叶', density: 0.3, speed: 0.4, size: 0.6, opacity: 0.9, color: '#E2A04E' },
   sparkles: { label: '闪光', density: 0.4, speed: 0.35, size: 0.5, opacity: 0.85, color: '#FFE7A3' },
+  meteors: { label: '流星雨', density: 0.45, speed: 0.5, size: 0.5, opacity: 0.85, color: '#DCE8FF' },
+  aurora: { label: '极光', density: 0.5, speed: 0.3, size: 0.55, opacity: 0.75, color: '#6FF2C2' },
+  sunbeams: { label: '光柱', density: 0.4, speed: 0.25, size: 0.5, opacity: 0.7, color: '#FFF0C8' },
+  bokeh: { label: '光斑', density: 0.45, speed: 0.25, size: 0.55, opacity: 0.6, color: '#FFD9A0' },
+  lanterns: { label: '孔明灯', density: 0.4, speed: 0.3, size: 0.5, opacity: 0.9, color: '#FFB45E' },
+  butterflies: { label: '蝴蝶', density: 0.4, speed: 0.4, size: 0.5, opacity: 0.9, color: '#9FC8FF' },
 }
 
 const HEX = /^#[0-9A-Fa-f]{6}$/

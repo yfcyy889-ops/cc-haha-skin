@@ -18,6 +18,10 @@
 
 `apps/web/assets/gallery/*.jpg` 是 `scripts/capture-home-gallery.mjs` 用同一共享预览生成的静态图：夜港首屏海报和六类风格小样，1200×760。用于首屏降级与分类卡片，不是新增主题或实机截图。启动异常覆盖见 `scripts/check-home-startup.mjs`。
 
+### 2026-10-28 展厅改版（`site-home-2026-10-28-*.webp`、`site-studio-2026-10-28-*.webp`）
+
+`npm run dev` 启动本地网站后，用 Playwright 驱动无界面 Chromium 在 1440×900 窗口里拍摄：首页是默认的「星穹书房」首屏；工坊从 `studio/?theme=official-astral` 打开，等提示消失后拍。缩到 1200×750，存成 WebP（质量 86）。`-zh`、`-en` 分别加了 `?lang=zh`、`?lang=en`。画布里的 cc-haha 是共享预览画的示意界面，不是用户真实会话。
+
 ## cc-haha 套上主题（`docs/images/manager-*.webp`）
 
 2026-10-20 拍摄，由 [apps/manager/test/screenshots.ts](../apps/manager/test/screenshots.ts) 自动完成。用的是 **cc-haha 官方发布的 v0.7.4**（Linux 版 `.deb`，解开即用），一个文件都没改。动效是动的，截图是其中一帧：

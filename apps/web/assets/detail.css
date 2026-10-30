@@ -1,0 +1,78 @@
+/* A theme page is a wall label beside the work: the preview hangs on the left,
+   the facts sit on a card to the right. */
+.crumbs { display: flex; gap: 10px; align-items: baseline; padding-block: 28px 22px; font-size: 13.5px; color: var(--ink-3); }
+.crumbs a { color: var(--ink-2); }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 48px; align-items: start; }
+.d-stage { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.d-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.d-frame { position: relative; aspect-ratio: 1200 / 760; border-radius: 4px; overflow: hidden; background: var(--well);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 12px var(--panel), 0 0 0 13px var(--line), var(--shadow-lift); margin: 13px; }
+.d-frame .cc { position: absolute; left: 0; top: 0; border-radius: 0; box-shadow: none; }
+.d-cap { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-3); }
+.d-info, .d-main, .d-more { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.d-title .kicker { margin-bottom: 12px; }
+.d-title h1 { margin: 0 0 8px; font: 600 clamp(34px, 3.4vw, 46px)/1.2 var(--f-display); letter-spacing: .03em; overflow-wrap: anywhere; }
+.d-by { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+.d-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.d-desc { margin: 0; color: var(--ink-2); font-size: 15.5px; line-height: 1.9; padding-left: 16px; border-left: 2px solid color-mix(in srgb, var(--brass) 55%, var(--line)); }
+.d-actions { display: grid; gap: 10px; }
+.d-actions > .btn.primary { border-radius: 999px; }
+.d-actions .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.d-why { margin: 0; font-size: 13px; color: var(--ink-3); }
+.d-box { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 16px 18px; font-size: 14px; }
+.d-box h2 { margin: 0 0 8px; font: 600 16px/1.4 var(--f-display); letter-spacing: .04em; }
+.d-box p { margin: 0; color: var(--ink-2); line-height: 1.8; }
+.d-box p + p { margin-top: 6px; }
+.d-box a { color: var(--ink); }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 18px; margin: 0; font-size: 14px; }
+.facts dt { color: var(--ink-3); white-space: nowrap; }
+.facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.facts .ok { color: var(--good); }
+.lineage { display: flex; flex-direction: column; gap: 6px; }
+.lineage a { display: inline-flex; gap: 6px; align-items: center; }
+.d-pal { margin-top: 88px; padding-top: 56px; border-top: 1px solid var(--line); }
+.pal { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 14px; }
+.pal div { display: grid; gap: 2px; padding: 6px 6px 10px; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); font-size: 13px; color: var(--ink-2); }
+.pal i { height: 64px; border-radius: 8px; margin-bottom: 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.pal span { padding-inline: 4px; }
+.pal code { padding-inline: 4px; font: 11.5px var(--f-mono); color: var(--ink-3); text-transform: uppercase; }
+.missing { padding: 96px 0; text-align: center; }
+.missing h1 { font: 600 34px/1.25 var(--f-display); margin: 0 0 10px; }
+.missing p { color: var(--ink-3); margin: 0 0 22px; }
+.loading { color: var(--ink-3); padding: 40px 0; }
+.vlist { list-style: none; margin: 0 0 8px; padding: 0; }
+.vlist li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.vlist li:first-child { border-top: 0; }
+.vlist b { font-family: var(--f-mono); font-weight: 500; }
+.vlist span { color: var(--ink-3); }
+.vlist a { margin-left: auto; }
+#fav[aria-pressed="true"] { border-color: var(--brass); color: var(--brass-ink); }
+.d-related { margin-top: 88px; padding-top: 56px; border-top: 1px solid var(--line); }
+.d-related .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 32px; }
+@media (max-width: 1060px) {
+  .detail { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .d-stage { position: static; }
+  /* The label goes in two columns under the work: what it is on the left, the fine print on the right. */
+  .d-info { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+  .d-related .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .d-related .card:nth-child(3) { display: none; }
+}
+@media (max-width: 720px) {
+  .d-info { display: flex; gap: 22px; }
+  .d-related .cards { grid-template-columns: minmax(0, 1fr); }
+  .d-related .card:nth-child(3) { display: flex; }
+}
+@media (max-width: 560px) {
+  .d-frame { margin: 8px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 7px var(--panel), 0 0 0 8px var(--line), var(--shadow); }
+  .d-title h1 { font-size: 32px; }
+  .d-actions .row { grid-template-columns: 1fr; }
+  .pal { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+  .pal i { height: 48px; }
+  .d-bar .seg button { padding-inline: 10px; }
+  .d-pal, .d-related { margin-top: 56px; padding-top: 40px; }
+}
+
+/* The effect and the ornament family, drawn small beside their names. */
+.fx-badge { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 8px; border-radius: 50%; vertical-align: -7px; background: radial-gradient(circle at 35% 30%, #2C3550, #141826); box-shadow: 0 0 0 1px var(--line); }
+.fx-badge svg { width: 15px; height: 15px; overflow: visible; }
+.frame-badge { display: inline-block; width: 84px; height: 18px; margin-right: 10px; vertical-align: -3px; background: var(--brass); -webkit-mask: var(--art) left center / contain no-repeat; mask: var(--art) left center / contain no-repeat; }

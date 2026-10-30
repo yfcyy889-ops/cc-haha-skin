@@ -180,6 +180,19 @@
     "glass": 18,
     "workBlur": 8
   },
+  "presentation": {
+    "frame": "nouveau",
+    "ornamentStrength": 0.5,
+    "material": "plain",
+    "font": "humanist",
+    "textSize": 15,
+    "codeSize": 13,
+    "lineHeight": 1.85,
+    "density": "comfortable",
+    "workMode": "ambient",
+    "focus": "theme",
+    "css": ""
+  },
   "style": {
     "profile": "soft",
     "bubble": "accent",
@@ -257,12 +270,12 @@
   },
   "effects": {
     "particles": {
-      "kind": "sparkles",
-      "density": 0.3,
-      "speed": 0.3,
-      "size": 0.45,
-      "opacity": 0.8,
-      "color": "#FFD08A",
+      "kind": "sunbeams",
+      "density": 0.45,
+      "speed": 0.25,
+      "size": 0.55,
+      "opacity": 0.7,
+      "color": "#FFE0B0",
       "where": "home"
     },
     "motion": {

@@ -7,7 +7,8 @@ export { LANG, pick, t }
 
 export const REPO = 'https://github.com/yfcyy889-ops/cc-haha-skin'
 
-const IS_LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+/** Served from this computer (npm run site / npm run dev) rather than from the public site. */
+export const IS_LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
 /** Paths are relative so the site works from any folder, e.g. a GitHub Pages sub-path. */
 export function renderChrome({ base, active }) {
@@ -17,7 +18,7 @@ export function renderChrome({ base, active }) {
     const link = (key, href, label) => `<a href="${base}${href}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
-      <a class="brand" href="${base}"><b>cc-haha-skin</b></a>
+      <a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a>
       <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('studio', 'studio/', t('制作主题'))}${link('help', 'help/', t('帮助'))}<a class="ext" href="${REPO}" rel="noopener">GitHub</a>${langSwitch('lang')}</nav>
       ${IS_LOCAL ? `<span class="tag" title="${t('在你电脑上运行的版本')}">${t('本地运行')}</span>` : ''}
       <span class="acct" id="acct"></span>
@@ -30,14 +31,21 @@ export function renderChrome({ base, active }) {
   if (foot) {
     foot.className = 'site-foot'
     foot.innerHTML = `<div class="wrap">
-      <p>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</p>
+      <div class="foot-brand">
+        <a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a>
+        <p>${t('给 cc-haha 做主题、找主题的地方。浏览、下载和制作都不用登录，图片只在你的浏览器里处理。')}</p>
+      </div>
       <nav aria-label="${t('说明文档')}">
+        <a href="${base}themes/">${t('发现主题')}</a>
         <a href="${base}help/">${t('帮助')}</a>
+        <a href="${base}studio/">${t('制作主题')}</a>
         <a href="${base}help/#install">${t('安装与恢复')}</a>
         <a href="${REPO}/blob/main/docs/theme-format.md" rel="noopener">${t('主题包格式')}</a>
         <a href="${REPO}/blob/main/docs/privacy.md" rel="noopener">${t('隐私')}</a>
+        <a href="${REPO}" rel="noopener">GitHub</a>
         <a href="${REPO}/blob/main/ASSETS-LICENSE.md" rel="noopener">${t('素材许可')}</a>
       </nav>
+      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</span><span class="mono">cc-haha 0.7.3 – 0.7.5</span></div>
     </div>`
   }
 }
@@ -250,7 +258,7 @@ export function extrasOf(entry) {
   return out
 }
 
-const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光' }
+const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光', meteors: '流星雨', aurora: '极光', sunbeams: '光柱', bokeh: '光斑', lanterns: '孔明灯', butterflies: '蝴蝶' }
 
 /* ── cards ─────────────────────────────────────────────────── */
 const sizer = new ResizeObserver(items => {
@@ -283,13 +291,16 @@ export function themeCard(entry, { base, order }) {
   const v = entry.defaultVariant, T = entry.tokens[v]
   const group = profileGroup(entry.style?.profile)
   const language = group?.profiles.find(p => p.id === entry.style?.profile)
+  // One line of who/what, then small tags: the picture is the card; the words only label it.
+  const style = group ? `${LANG === 'en' ? group.en : group.name} · ${LANG === 'en' ? language.en : language.name}` : (entry.picture ? t('有背景图') : t('纯配色'))
+  const who = entry.kind === 'official' ? '' : `${authorName(entry)} · `
+  const tags = [v === 'dark' ? t('深色') : t('浅色'), ...extrasOf(entry)]
   a.innerHTML = `<div class="card-shot"></div>
     <div class="card-meta">
       <b>${esc(themeName(entry))}</b>
       <span class="badges">${kindBadge(entry)}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.s1}"></i><i style="background:${T.ac}"></i></span></span>
-      <span class="by">${esc(authorName(entry))} · ${entry.picture ? t('有背景图') : t('纯配色')} · ${v === 'dark' ? t('默认深色') : t('默认浅色')}${popularity(entry) ? ' · ' + popularity(entry) : ''}</span>
-        ${group ? `<span class="by">${esc(LANG === 'en' ? group.en : group.name)} / ${esc(LANG === 'en' ? language.en : language.name)}</span>` : ''}
-        ${extrasOf(entry).length ? `<span class="extras">${extrasOf(entry).map(w => `<i>${esc(w)}</i>`).join('')}</span>` : ''}
+      <span class="by">${esc(who + style)}${popularity(entry) ? ' · ' + popularity(entry) : ''}</span>
+      <span class="extras">${tags.map(w => `<i>${esc(w)}</i>`).join('')}</span>
     </div>`
   a.setAttribute('aria-label', `${themeName(entry)}${t('，')}${authorName(entry)}${entry.kind === 'demo' ? t('，演示数据') : entry.kind === 'official' ? t('，官方主题') : ''}`)
   const shot = a.querySelector('.card-shot')

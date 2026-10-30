@@ -1,6 +1,8 @@
 import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, setScene } from '../shared/preview.js'
-import { LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeDescription, themeName, themeTags, toast } from './site.js'
+import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast } from './site.js'
+import { profileGroup } from '../engine/profiles.js'
+import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
@@ -47,6 +49,7 @@ function show(entry, catalog, extra = null) {
   document.title = `${name} · cc-haha-skin`
   $('#crumb').textContent = name
   $('#name').textContent = name
+  $('#kick').textContent = { official: 'Official theme', demo: 'Demo work', community: 'Community', code: 'Theme code' }[entry.kind] || 'Theme'
   const authorHtml = entry.kind === 'community' ? `<a href="${BASE}author/?login=${encodeURIComponent(entry.author)}">${esc(entry.author)}</a>${entry.authorDev ? t('（开发模式账号）') : ''}` : esc(authorName(entry))
   $('#by').innerHTML = entry.kind === 'code' ? t('来自主题码 · 只含配色') : `${authorHtml}${entry.publishedAt ? ' · ' + fmtDate(entry.publishedAt) : ''}`
   $('#badges').innerHTML = [
@@ -104,7 +107,7 @@ function show(entry, catalog, extra = null) {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
     toast(t('主题包已开始下载。'))
   }
-  $('#copyLink').onclick = () => copy(location.href, t('链接已复制。网站上线前，这个链接只能在你自己的电脑上打开。'))
+  $('#copyLink').onclick = () => copy(location.href, IS_LOCAL ? t('链接已复制。这是你电脑上的本地网站，链接只能在本机打开。') : t('链接已复制，发给别人就能打开这个主题页。'))
   $('#copyCode').onclick = () => copy(entry.code, entry.picture ? t('主题码已复制：只含配色，不含背景图。') : t('主题码已复制，发给朋友就能看到同一套配色。'))
 
   // licence, lineage, facts
@@ -127,18 +130,60 @@ function show(entry, catalog, extra = null) {
     entry.publishedAt && [t('发布'), fmtDate(entry.publishedAt)],
     entry.pack && [t('大小'), fmtBytes(entry.pack.bytes)],
     [t('背景图'), entry.picture ? (entry.picture.w ? t('有（{w}×{h}）', { w: entry.picture.w, h: entry.picture.h }) : t('有')) : t('没有，纯配色')],
+    effectFact(entry),
+    frameFact(entry),
     decorFact(entry),
     [t('可读性'), `<span class="${allPass ? 'ok' : ''}">${t('浅色 {lp}/{lt} · 深色 {dp}/{dt}', { lp: r.light.pass, lt: r.light.total, dp: r.dark.pass, dt: r.dark.total })}</span><br><small style="color:var(--ink-3)">${entry.picture ? t('按 cc-haha 的规则：小字 4.5:1，控件边框 3:1；背景上的文字在工坊里按图片像素另测') : t('按 cc-haha 的规则：小字 4.5:1，控件边框 3:1')}</small>`],
     [t('适用于'), t('cc-haha 0.7 起的 61 个颜色变量')],
     entry.pack && ['SHA-256', `<span class="mono" title="${entry.pack.sha256}">${entry.pack.sha256.slice(0, 16)}…</span>`],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
   if (extra) community(entry, extra)
+  related(entry, catalog)
 
   $('#loading').hidden = true
   $('#view').hidden = false
 }
 
+/** Three more works to walk on to: the same style first, then the same kind of work. */
+function related(entry, catalog) {
+  const box = $('#relatedCards')
+  if (!catalog || !box) return
+  const group = profileGroup(entry.style?.profile)?.id
+  const score = e => (group && profileGroup(e.style?.profile)?.id === group ? 2 : 0) + (e.kind === entry.kind ? 1 : 0) + (e.defaultVariant === entry.defaultVariant ? 0.5 : 0)
+  const picks = catalog.themes
+    .filter(e => e.id && e.id !== entry.id && e.tokens?.light && e.tokens?.dark)
+    .map((e, i) => ({ e, i, s: score(e) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .slice(0, 3)
+    .map(x => x.e)
+  if (!picks.length) return
+  try {
+    box.replaceChildren(...picks.map(e => themeCard(e, { base: BASE, order: catalog.tokenOrder })))
+  } catch { return }
+  $('#relatedNote').textContent = t('同一种风格的作品排在前面。')
+  $('#related').hidden = false
+}
+
 const BUBBLE_WORDS = { tint: '淡强调色', accent: '强调色', glass: '毛玻璃', outline: '描边' }
+const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷' }
+
+/** The effect in the air, with its little drawing. */
+function effectFact(entry) {
+  const p = entry.effects?.particles
+  const d = p && E.PARTICLE_DEFAULTS[p.kind]
+  if (!d) return null
+  const glyph = FX_GLYPHS[p.kind] ? `<span class="fx-badge" style="color:${esc(p.color || d.color)}" aria-hidden="true"><svg viewBox="0 0 24 24">${FX_GLYPHS[p.kind]}</svg></span>` : ''
+  const where = p.where === 'always' ? t('新会话和对话页都有') : t('只在新会话页')
+  return [t('动效'), `${glyph}${t(d.label)} · ${where}${entry.effects.motion ? ' · ' + t('画面微动') : ''}`]
+}
+
+/** The ornament family, drawn: the divider it puts under the greeting. */
+function frameFact(entry) {
+  const frame = entry.presentation?.frame
+  const kit = frame && frame !== 'none' ? E.ornamentKit(frame) : null
+  if (!kit) return null
+  return [t('边框花纹'), `<span class="frame-badge" style="--art:${kit.divider.image.replace(/"/g, '&quot;')}" aria-hidden="true"></span>${t(FRAME_WORDS[frame] || frame)}`]
+}
 
 /** What the theme adds beyond colours and a picture, in words (and the pet's picture). */
 function decorFact(entry) {
@@ -148,8 +193,8 @@ function decorFact(entry) {
   if (s?.glow) parts.push(t('输入框发光'))
   if (entry.syntax) parts.push(t('代码高亮跟着配色'))
   const fx = extrasOf(entry)
+  if (entry.effects?.particles) fx.shift() // shown on its own row, with its drawing
   parts.push(...fx.filter(w => w !== t('桌宠')))
-  if (entry.effects?.particles) parts.push(entry.effects.particles.where === 'always' ? t('新会话和对话页都有') : t('只在新会话页'))
   if (entry.pet) parts.push(`${t('桌宠「{name}」', { name: esc(entry.pet.name) })}<img class="pet-thumb" src="${BASE + entry.pet.url}" alt="" width="40" height="40">`)
   if (!parts.length) return null
   return [t('装饰'), `${parts.join(' · ')}<br><small style="color:var(--ink-3)">${t('动效、挂件和桌宠由 cc-haha-skin 换肤器加上去；系统设置了“减少动态效果”时，动效会停下。')}</small>`]

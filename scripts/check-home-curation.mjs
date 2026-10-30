@@ -1,14 +1,13 @@
 // Read-only fixture server and isolated browser; never opens the installed app.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
+import { launchOptions, loadPlaywright } from './lib/playwright.mjs'
 
 const root = resolve(import.meta.dirname, '..'), built = join(root, 'dist/site')
-const out = resolve(process.env.HOME_CURATION_CHECK_OUT || join(root, '../codex-report-2026-10-22/skin-curation/home'))
-const runtime = 'C:/Users/CFYHS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node'
-const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || join(runtime, 'node_modules/playwright'))
+const out = resolve(process.env.HOME_CURATION_CHECK_OUT || join(root, 'dist/check-home-curation'))
+const { chromium } = loadPlaywright(root)
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' }
 const denied = [], errors = [], checks = []
 const server = createServer(async (req, res) => {
@@ -43,7 +42,7 @@ async function mountCompare(page) {
   await page.waitForSelector('#styleCompare[data-compare-ready="true"]')
 }
 try {
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || 'C:/Users/CFYHS/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe' })
+  browser = await chromium.launch(launchOptions())
   for (const mode of ['desktop-zh', 'mobile-en', 'dark', 'forced-colors']) {
     const context = await browser.newContext({ viewport: mode === 'mobile-en' ? { width: 390, height: 844 } : { width: 1440, height: 1000 }, reducedMotion: 'reduce', colorScheme: mode === 'dark' ? 'dark' : 'light', forcedColors: mode === 'forced-colors' ? 'active' : 'none' })
     await context.route('**/*', route => {

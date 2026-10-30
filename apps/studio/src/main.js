@@ -4,7 +4,12 @@ import { mountPreview, paintPreview, setScene, wallGeom, W, H, PAD } from '../..
 import * as D from '../../shared/drafts.js';
 import { LANG, langSwitch, t, translatePage } from '../../shared/i18n.js';
 import { HSArt } from './art.js';
+import { PATTERNS, PATTERN_W, PATTERN_H, paintPattern, patternColors } from './patterns.js';
+import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
+
+/** The site is running on this computer, so its links only open here. */
+const LOCAL_SITE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 /* The studio's view of the engine (packages/engine), under the names the page uses. */
 const HS = {
@@ -507,6 +512,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const b = document.createElement('button');
       b.className = 'cand'; b.setAttribute('aria-pressed', String(S.cand === c.id));
       const nm = HS.nameFor({ ...c, mode: S.mode }, !!img, LANG);
+      b.title = nm;
       b.innerHTML = `<span class="sw"><i style="background:${T.bg}"></i><i style="background:${T.s1}"></i><i style="background:${T.ac}"></i><i style="background:${T.t1}"></i></span><span><b>${t(c.label)}${S.cand === c.id && tuned ? t('（已调整）') : ''}</b><small>${nm}</small></span>`;
       b.onclick = () => { applyCandidate({ ...c, mode: S.mode }); commit(); };
       box.appendChild(b);
@@ -530,6 +536,40 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       }
     }
     $$('#tpls .tpl').forEach(b => b.setAttribute('aria-pressed', String(S.tpl === b.dataset.tpl)));
+  }
+
+  /* ── pattern backgrounds (patterns.js), drawn from the current colours ── */
+  let patKey = null, patSeed = 1;
+  function renderPatterns() {
+    const box = $('#pats'); if (!box) return;
+    const T = tokens()[S.mode];
+    if (!box.childElementCount) {
+      box.innerHTML = PATTERNS.map(p => `<button type="button" class="pat" data-pat="${p.id}"><canvas width="192" height="120"></canvas><small>${t(p.label)}</small></button>`).join('');
+      box.onclick = e => { const b = e.target.closest('[data-pat]'); if (b) usePattern(b.dataset.pat); };
+    }
+    const key = [T.bg, T.ac, T.s1, T.t1].join('|');
+    if (patKey !== key) {
+      patKey = key;
+      const colors = patternColors(T);
+      box.querySelectorAll('.pat').forEach((b, i) => paintPattern(b.dataset.pat, b.querySelector('canvas'), colors, 7 + i, 2.6));
+    }
+    box.querySelectorAll('.pat').forEach(b => b.setAttribute('aria-pressed', String(S.tpl === 'pattern:' + b.dataset.pat)));
+  }
+  /** Make the chosen pattern the picture, keeping the colours (it was drawn from them). */
+  async function usePattern(id) {
+    const box = $('#pats'); box.setAttribute('aria-busy', 'true');
+    try {
+      const c = document.createElement('canvas'); c.width = PATTERN_W; c.height = PATTERN_H;
+      paintPattern(id, c, patternColors(tokens()[S.mode]), (patSeed = (patSeed * 7919 + 13) % 100003));
+      const blob = await new Promise(res => c.toBlob(res, 'image/webp', 0.9));
+      if (!blob) throw new Error(t('这张图没能处理，请换一张试试。'));
+      const img = await imageFromBlob(blob);
+      Object.assign(S, { img: img.key, useImage: true, tpl: 'pattern:' + id, fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.7, dark: 0.7 }, lift: { light: {}, dark: {} } });
+      for (const v of ['light', 'dark']) fitRegions(v);
+      commit();
+      toast(t('已生成「{name}」图案背景，配色保持不变。再点一次换一种排列。', { name: t(PATTERNS.find(p => p.id === id)?.label || id) }));
+    } catch (e) { toast(e.message); }
+    box.removeAttribute('aria-busy');
   }
 
   function renderFocus() {
@@ -712,6 +752,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     renderPresentation();
     if (view.tab === 'adv') renderTokens();
     if (view.tab === 'basic' || view.tab === 'more') renderStyle();
+    if (view.tab === 'basic') renderPatterns();
     if (view.tab === 'decor') renderDecor();
     document.title = themeName() + ' · ' + t('主题工坊') + ' · cc-haha-skin';
     if (view.tab === 'out') renderExport();
@@ -731,8 +772,26 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     toast(t(PENDING_CSS));
     return false;
   }
+  /** The ornament families as small drawings: each tile shows the family's own divider. */
+  function renderFrameTiles(p) {
+    const box = $('#frameTiles'), sel = $('#presentationFrame');
+    if (!box || !sel) return;
+    if (!box.childElementCount) {
+      box.innerHTML = [...sel.options].map(o => {
+        const kit = E.ornamentKit(o.value);
+        const art = kit ? `<i class="frame-art" style="-webkit-mask-image:${kit.divider.image.replace(/"/g, '&quot;')};mask-image:${kit.divider.image.replace(/"/g, '&quot;')}"></i>` : '<i class="frame-art none"></i>';
+        return `<button type="button" class="frame-tile" data-frame="${o.value}">${art}<span>${o.textContent}</span></button>`;
+      }).join('');
+      box.onclick = e => {
+        const b = e.target.closest('button[data-frame]'); if (!b) return;
+        sel.value = b.dataset.frame; sel.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+    }
+    box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.frame === p.frame)));
+  }
   function renderPresentation() {
     const p = presentationNow(), pending = hasPendingCss();
+    renderFrameTiles(p);
     for (const [id, key] of Object.entries(PRESENTATION_FIELDS)) {
       const el = $('#' + id); if (!el) continue;
       if (document.activeElement !== el) el.value = p[key];
@@ -869,7 +928,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     // the kinds
     const kinds = $('#fxKinds');
     if (!kinds.childElementCount) {
-      kinds.innerHTML = [`<button data-kind="">${t('不要')}</button>`, ...E.PARTICLE_KINDS.map(k => `<button data-kind="${k}"><i style="width:8px;height:8px;border-radius:50%;background:${E.PARTICLE_DEFAULTS[k].color};box-shadow:0 0 0 1px rgba(0,0,0,.15)"></i>${t(E.PARTICLE_DEFAULTS[k].label)}</button>`)].join('');
+      const tile = (k, label, glyph, color) => `<button type="button" class="fx-tile" data-kind="${k}"><span class="fx-glyph" aria-hidden="true" style="color:${color}"><svg viewBox="0 0 24 24">${glyph}</svg></span><span class="fx-name">${label}</span></button>`;
+      kinds.innerHTML = [tile('', t('不要'), '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>', 'rgba(255,255,255,.55)'),
+        ...E.PARTICLE_KINDS.map(k => tile(k, t(E.PARTICLE_DEFAULTS[k].label), FX_GLYPHS[k] || '<circle cx="12" cy="12" r="4" fill="currentColor"/>', E.PARTICLE_DEFAULTS[k].color))].join('');
       kinds.onclick = e => {
         const b = e.target.closest('button'); if (!b) return;
         const k = b.dataset.kind;
@@ -1363,7 +1424,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     await startDraft(next); $('#codeIn').value = '';
     toast(t('已用主题码新建一份草稿，原来的草稿还在“草稿”里。主题码不含图片，可以再放一张自己的图。'));
   };
-  $('#copyLink').onclick = () => { if (!canExport()) return; $('#linkOut').select(); copy($('#linkOut').value, t('链接已复制。网站上线前，它只能在你自己的电脑上打开。')); };
+  $('#copyLink').onclick = () => { if (!canExport()) return; $('#linkOut').select(); copy($('#linkOut').value, LOCAL_SITE ? t('链接已复制。这是你电脑上的本地网站，链接只能在本机打开。') : t('链接已复制，发给别人就能打开这套配色的主题页。')); };
   $('#draftsBtn').onclick = () => openDrafts($('#draftsSheet').hidden);
   $('#draftsClose').onclick = () => openDrafts(false);
   $('#newDraft').onclick = async () => { await startDraft(stateFromImage(templateImage('dawn'), 'dawn')); openDrafts(false); toast(t('已新建草稿。原来的草稿还在“草稿”里。')); };

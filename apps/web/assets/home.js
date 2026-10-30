@@ -5,6 +5,8 @@ import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
 
 const BASE = './'
 renderChrome({ base: BASE, active: 'home' })
+// The header floats over the showroom painting until the page scrolls (home.css).
+document.querySelector('[data-site-top]')?.classList.add('floating')
 const $ = s => document.querySelector(s)
 
 const frame = $('#frame')
@@ -98,6 +100,8 @@ function renderCatalog(catalog) {
     selected = entry
     const mode = variant || entry.defaultVariant
     paintEntry(cc, entry, mode, BASE, catalog.tokenOrder)
+    dressShowroom(entry, mode)
+    heroAir(entry)
     cc.style.visibility = ''
     if ($('#heroPoster')) $('#heroPoster').hidden = true
     frame.dataset.ready = 'true'
@@ -133,6 +137,62 @@ function renderCatalog(catalog) {
   }).finally(() => clearTimeout(timer))
   $('#featured').replaceChildren(...cards)
   $('#allLink').textContent = t('全部主题 →')
+  // The Craft room loads its engine pieces only as it comes near the screen.
+  const craft = $('#craft')
+  if (craft && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      io.disconnect()
+      import('./craft.js').then(m => m.initCraft(craft, catalog)).catch(error => console.warn('Craft room unavailable:', error))
+    }, { rootMargin: '600px 0px' })
+    io.observe(craft)
+  }
+}
+
+/* The first screen borrows the painting and the colours of the theme on show.
+   Text sits on the theme's own ground (t1/t2 on bg), the button on its accent
+   (on-ac on ac): pairs the theme already passed cc-haha's readability rules with. */
+const showroom = $('#showroom'), wall = $('#heroWall')
+function rgbOf(hex) {
+  const n = Number.parseInt(String(hex).slice(1), 16)
+  return Number.isFinite(n) ? `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}` : null
+}
+function dressShowroom(entry, mode) {
+  const T = entry.tokens[mode]
+  if (!showroom || !T) return
+  // On <body>, so the header floating over the painting reads in the same colours.
+  const set = (name, value) => { if (value) document.body.style.setProperty(name, value) }
+  set('--show-bg', T.bg); set('--show-bg-rgb', rgbOf(T.bg)); set('--show-t1', T.t1); set('--show-t2', T.t2)
+  set('--show-ac', T.ac); set('--show-on-ac', T['on-ac'])
+  showroom.dataset.tone = mode
+  const src = entry.picture?.url ? BASE + entry.picture.url : ''
+  if (!wall) return
+  if (!src) { wall.classList.remove('ready'); return }
+  if (wall.getAttribute('src') === src && wall.complete && wall.naturalWidth) { wall.classList.add('ready'); return }
+  wall.classList.remove('ready')
+  wall.onload = () => { if (wall.getAttribute('src') === src) wall.classList.add('ready') }
+  wall.src = src
+}
+/* The theme's own effect drifts over the whole painting, softly, behind the words. */
+let air = null, airLoad = null
+function heroAir(entry) {
+  const canvas = $('#heroFx')
+  const p = entry.effects?.particles
+  if (!canvas) return
+  const spec = { particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null } : null, parallax: 0, intensity: 0.75 }
+  canvas.hidden = !p
+  if (air) { air.update(spec); return }
+  if (!p) return
+  airLoad ||= import('../engine/ambient.js').then(m => {
+    air = m.startAmbient(canvas, spec, {})
+    new IntersectionObserver(([e]) => air.setActive(e.isIntersecting && !document.hidden)).observe(showroom)
+    new ResizeObserver(() => air.resize()).observe(canvas)
+  }).catch(() => {})
+}
+if (wall) {
+  showroom.classList.add('wall-live')
+  const ready = () => wall.classList.add('ready')
+  if (wall.complete && wall.naturalWidth) ready(); else wall.addEventListener('load', ready, { once: true })
 }
 
 async function loadHomepage() {

@@ -49,6 +49,8 @@ const PRESENTATIONS = {
   moss: { frame: 'botanical', ornamentStrength: 0.48, material: 'plain', font: 'humanist' },
   astral: { frame: 'filigree', ornamentStrength: 0.72, material: 'glass', font: 'serif', textSize: 15, lineHeight: 1.8, focus: 'right' },
   sakura: { frame: 'lace', ornamentStrength: 0.52, material: 'linen', font: 'humanist', textSize: 15, lineHeight: 1.85, focus: 'right' },
+  stardust: { frame: 'celestial', ornamentStrength: 0.62 },
+  sunset: { frame: 'nouveau', ornamentStrength: 0.5 },
 }
 // One colour direction per work, used by every surface and semantic token.
 // Existing explicit hand-picked overrides remain intact. Pictures are unchanged.
@@ -88,16 +90,16 @@ export const DECOR = {
   },
   aurora: {
     style: { bubble: 'glass', glow: 0.7, ...FULL_STYLE },
-    effects: { particles: { kind: 'snow', density: 0.4, speed: 0.3, size: 0.45, opacity: 0.8, color: null, where: 'home' }, motion: { drift: 0.35, parallax: 0.35 } },
+    effects: { particles: { kind: 'aurora', density: 0.45, speed: 0.25, size: 0.6, opacity: 0.6, color: null, where: 'home' }, motion: { drift: 0.35, parallax: 0.35 } },
   },
   stardust: {
     style: { bubble: 'glass', glow: 0.6, ...FULL_STYLE },
-    effects: { particles: { kind: 'stars', density: 0.45, speed: 0.4, size: 0.4, opacity: 0.85, color: null, where: 'home' }, motion: { drift: 0.3, parallax: 0.4 } },
+    effects: { particles: { kind: 'meteors', density: 0.4, speed: 0.45, size: 0.5, opacity: 0.8, color: null, where: 'home' }, motion: { drift: 0.3, parallax: 0.4 } },
     stickers: [{ file: 'sticker-1.png', anchor: 'hero', layer: 'front', size: 104, x: 0, y: 0, opacity: 1, where: 'home', flip: false }],
   },
   sunset: {
     style: { bubble: 'accent', glow: 0.5, ...FULL_STYLE },
-    effects: { particles: { kind: 'sparkles', density: 0.3, speed: 0.3, size: 0.45, opacity: 0.8, color: '#FFD08A', where: 'home' }, motion: { drift: 0.4, parallax: 0.25 } },
+    effects: { particles: { kind: 'sunbeams', density: 0.45, speed: 0.25, size: 0.55, opacity: 0.7, color: '#FFE0B0', where: 'home' }, motion: { drift: 0.4, parallax: 0.25 } },
   },
 }
 
@@ -110,7 +112,7 @@ export const NEW = {
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
-export const VERSION = '1.5.0'
+export const VERSION = '1.6.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
 

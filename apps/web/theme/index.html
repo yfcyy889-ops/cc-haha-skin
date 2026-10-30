@@ -6,63 +6,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>主题 · cc-haha-skin</title>
 <meta name="description" content="一个 cc-haha 主题：套在 cc-haha 界面上的效果、作者、许可，下载主题包或以此制作。">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="../assets/fonts.css">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="../shared/preview.css">
-<style>
-.crumbs { display: flex; gap: 8px; align-items: baseline; padding-block: 22px 14px; font-size: 13.5px; color: var(--ink-3); }
-.crumbs a { color: var(--ink-2); text-underline-offset: 3px; }
-.detail { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
-.d-stage { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.d-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-.d-frame { position: relative; aspect-ratio: 1200 / 760; border-radius: 14px; overflow: hidden; background: var(--well); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
-.d-frame .cc { position: absolute; left: 0; top: 0; border-radius: 0; box-shadow: none; }
-.d-cap { margin: 0; font-size: 12.5px; color: var(--ink-3); }
-.d-info { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.d-title h1 { margin: 0 0 4px; font: 700 32px/1.15 var(--f-display); letter-spacing: -.02em; overflow-wrap: anywhere; }
-.d-by { margin: 0; color: var(--ink-2); font-size: 14px; }
-.d-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.d-desc { margin: 0; color: var(--ink-2); }
-.d-actions { display: grid; gap: 8px; }
-.d-actions .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.d-why { margin: 0; font-size: 13px; color: var(--ink-3); }
-.d-box { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px 14px; font-size: 13.5px; }
-.d-box h2 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; }
-.d-box p { margin: 0; color: var(--ink-2); }
-.d-box p + p { margin-top: 6px; }
-.d-box a { color: var(--ink); text-underline-offset: 3px; }
-.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; margin: 0; font-size: 13.5px; }
-.facts dt { color: var(--ink-3); white-space: nowrap; }
-.facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
-.facts .ok { color: var(--good); }
-.lineage { display: flex; flex-direction: column; gap: 6px; }
-.lineage a { display: inline-flex; gap: 6px; align-items: center; }
-.pal { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 10px; }
-.pal div { display: grid; gap: 4px; font-size: 12px; color: var(--ink-3); }
-.pal i { height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
-.pal code { font: 11.5px var(--f-mono); color: var(--ink-2); }
-.d-pal { margin-top: 36px; }
-.missing { padding: 64px 0; text-align: center; }
-.missing h1 { font: 700 28px/1.2 var(--f-display); margin: 0 0 8px; }
-.missing p { color: var(--ink-3); margin: 0 0 18px; }
-.vlist { list-style: none; margin: 0 0 8px; padding: 0; }
-.vlist li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
-.vlist li:first-child { border-top: 0; }
-.vlist b { font-family: var(--f-mono); font-weight: 500; }
-.vlist span { color: var(--ink-3); }
-.vlist a { margin-left: auto; }
-#fav[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-@media (max-width: 1000px) {
-  .detail { grid-template-columns: minmax(0, 1fr); }
-  .d-stage { position: static; }
-}
-@media (max-width: 520px) {
-  .d-title h1 { font-size: 26px; }
-  .d-actions .row { grid-template-columns: 1fr; }
-  .pal { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .d-bar .seg button { padding-inline: 9px; }
-}
-</style>
+<link rel="stylesheet" href="../assets/detail.css">
 </head>
 <body>
 <a class="skip" href="#main">跳到主题内容</a>
@@ -83,7 +33,9 @@
       </section>
 
       <aside class="d-info">
+        <div class="d-main">
         <div class="d-title">
+          <p class="kicker" id="kick">Theme</p>
           <h1 id="name"></h1>
           <p class="d-by" id="by"></p>
           <div class="d-badges" id="badges"></div>
@@ -105,7 +57,9 @@
           </div>
           <p class="d-why" id="stats" hidden></p>
         </div>
+        </div>
 
+        <div class="d-more">
         <div class="d-box" id="licBox"><h2>别人可以怎么用</h2><p id="lic"></p></div>
         <div class="d-box lineage" id="lineage" hidden><h2>改作关系</h2></div>
         <div class="d-box" id="versionsBox" hidden><h2>版本记录</h2><ul class="vlist" id="versions"></ul><p class="hint">发布过的版本不会被改动；作者每次修改都是新版本，重新审核。</p></div>
@@ -118,12 +72,18 @@
           <p>用换肤器打开 cc-haha 后，点左下角“主题”。官方主题已经在里面；其他主题先下载主题包，再选“导入主题包…”。</p>
           <p>还没装换肤器？见<a href="../help/#install">安装说明</a>。</p>
         </div>
+        </div>
       </aside>
     </div>
 
     <section class="d-pal" aria-labelledby="palH">
       <div class="sec-h"><h2 id="palH">主要颜色</h2><p id="palNote"></p></div>
       <div class="pal" id="pal"></div>
+    </section>
+
+    <section class="d-related" id="related" aria-labelledby="relatedH" hidden>
+      <div class="sec-h"><h2 id="relatedH">再看看这些</h2><p id="relatedNote"></p><a class="more" href="../themes/">全部主题 →</a></div>
+      <div class="cards" id="relatedCards"></div>
     </section>
   </div>
 
@@ -132,7 +92,7 @@
     <p id="missingWhy">链接可能不完整，或者这个主题已经不在主题库里了。</p>
     <a class="btn" href="../themes/">去主题库看看</a>
   </div>
-  <p id="loading" style="color:var(--ink-3)">正在读取主题…</p>
+  <p id="loading" class="loading">正在读取主题…</p>
 </main>
 <footer data-site-foot></footer>
 <script type="module" src="../assets/detail.js"></script>

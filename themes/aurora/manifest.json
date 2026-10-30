@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-aurora",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "name": "极光",
   "author": "cc-haha-skin",
   "license": {
@@ -23,8 +23,8 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 7577,
-      "sha256": "c86aeba72065f4bf46c3e521bf5f1ced115e48afbcc8eabb98236a5b9313f87c"
+      "bytes": 7580,
+      "sha256": "cec0b9c4e5d17fec6e15880018cb4a778fe577ddffafff83ba932efb295a56df"
     },
     {
       "path": "background.webp",

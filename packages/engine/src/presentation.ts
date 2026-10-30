@@ -1,8 +1,10 @@
 import type { UiProfile } from './profiles.ts'
+import { FRAMES, bandClip, ornamentKit, type Frame, type OrnamentLayer } from './ornaments.ts'
 
 /** Checked values only; DOM selectors belong to the version adapter, never a pack. */
 export type Presentation = {
-  frame: 'none' | 'filigree' | 'lace' | 'botanical' | 'deco' | 'circuit' | 'print'
+  /** An ornament family (ornaments.ts). */
+  frame: Frame
   ornamentStrength: number
   material: 'plain' | 'parchment' | 'linen' | 'brushed' | 'glass'
   font: 'system' | 'serif' | 'humanist' | 'mono'
@@ -32,6 +34,10 @@ export type PresentationParts = {
   nav: string
   reading?: string
   input?: string
+  /** The session header alone (not tab bars): a fleuron sits on its lower edge. */
+  banner?: string
+  /** The new-session subtitle: a divider sits under it. */
+  greeting?: string
 }
 
 export const DEFAULT_PRESENTATION: Readonly<Presentation> = Object.freeze({
@@ -49,7 +55,7 @@ export function parsePresentation(raw: unknown): Presentation {
   const value = isRecord(raw) ? raw : {}
   const d = DEFAULT_PRESENTATION
   return {
-    frame: choice(value.frame, ['none', 'filigree', 'lace', 'botanical', 'deco', 'circuit', 'print'], d.frame),
+    frame: choice(value.frame, FRAMES, d.frame),
     ornamentStrength: number(value.ornamentStrength, 0, 1, d.ornamentStrength),
     material: choice(value.material, ['plain', 'parchment', 'linen', 'brushed', 'glass'], d.material),
     font: choice(value.font, ['system', 'serif', 'humanist', 'mono'], d.font),
@@ -89,44 +95,6 @@ const FONTS: Record<Presentation['font'], string> = {
   serif: '"Iowan Old Style", "Palatino Linotype", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, serif',
   humanist: '"Segoe UI", "Trebuchet MS", "Noto Sans CJK SC", "Microsoft YaHei UI", sans-serif',
   mono: '"Cascadia Code", "SFMono-Regular", Consolas, "Noto Sans Mono CJK SC", monospace',
-}
-
-/** Original artwork with a different composition for each material. These are
- * deliberately not one frieze reflected around four corners. A printed page
- * gets registration marks; a textile gets one hem; foliage grows from one end.
- * Each accent is clipped to a narrow edge, independently protecting contents. */
-type Frame = Exclude<Presentation['frame'], 'none'>
-type EdgeArt = { image: string; position: string; size: string; clip?: string }
-function drawing(width: number, height: number, paths: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><g fill="none" stroke="white" stroke-width=".85" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
-}
-const CREST = drawing(280, 16, '<path d="M2 8H72C87 8 92 2 105 3C115 4 118 10 111 12C106 13 102 10 105 7M278 8H208C193 8 188 2 175 3C165 4 162 10 169 12C174 13 178 10 175 7M118 8H128M152 8H162M124 10Q140 18 156 10M132 8Q140 1 148 8"/><path d="M140 1L142 6L148 8L142 10L140 15L138 10L132 8L138 6Z"/><circle cx="90" cy="8" r="1.3"/><circle cx="190" cy="8" r="1.3"/>')
-const LACE = drawing(160, 12, '<path d="M0 2H160M0 5H160" stroke-dasharray="1 3"/><path d="M0 5Q8 17 16 5Q24 17 32 5Q40 17 48 5Q56 17 64 5Q72 17 80 5Q88 17 96 5Q104 17 112 5Q120 17 128 5Q136 17 144 5Q152 17 160 5"/><path d="M8 5V8M24 5V8M40 5V8M56 5V8M72 5V8M88 5V8M104 5V8M120 5V8M136 5V8M152 5V8"/>')
-const BRANCH = drawing(148, 22, '<path d="M2 20C30 18 67 6 144 3M26 17Q19 3 38 4Q43 13 26 17ZM53 11Q52 0 72 1Q69 9 53 11ZM78 7Q88 17 106 10Q97 2 78 7ZM111 4Q117 13 135 8Q129 1 111 4Z"/>')
-const SPINE = drawing(10, 240, '<path d="M7 0V240M3 14V226"/><path d="M1 24H7M1 60H7M1 96H7M1 132H7M1 168H7M1 204H7" stroke-width=".6"/>')
-const REGISTER = drawing(98, 12, '<path d="M2 1V11M0 6H12M18 6H76M86 1V11M80 6H98M24 9H70"/><circle cx="86" cy="6" r="3"/>')
-const DECO = drawing(192, 12, '<path d="M1 10V2H54L60 8H132L138 2H191V10M6 10V6H49L55 12M186 10V6H143L137 12M80 4H112"/><path d="M96 1L99 4L96 7L93 4Z"/>')
-const TRACK = drawing(192, 16, '<path d="M1 13H62L73 2H122L133 13H191M1 8H58L66 0M143 7H183"/><circle cx="122" cy="2" r="1.5"/><circle cx="183" cy="7" r="2"/><path d="M153 13V16M161 13V16M169 13V16"/>')
-function edgeArt(frame: Frame, component: 'sidebar' | 'composer'): EdgeArt {
-  if (frame === 'filigree') return component === 'sidebar'
-    ? { image: CREST, position: 'center top', size: '90% 16px' }
-    : { image: CREST, position: 'center top', size: '320px 24px', clip: 'inset(0 0 calc(100% - 24px) 0)' }
-  if (frame === 'lace') return component === 'sidebar'
-    ? { image: LACE, position: 'center bottom', size: '100% 8px' }
-    : { image: LACE, position: 'left top', size: '160px 8px' }
-  if (frame === 'botanical') return component === 'sidebar'
-    ? { image: BRANCH, position: 'right bottom', size: '148px 22px' }
-    : { image: BRANCH, position: 'right bottom', size: '148px 12px', clip: 'inset(calc(100% - 12px) 0 0 0)' }
-  if (frame === 'print') return component === 'sidebar'
-    ? { image: SPINE, position: 'left center', size: '8px 240px' }
-    : { image: REGISTER, position: 'left bottom', size: '98px 8px' }
-  if (frame === 'deco') return component === 'sidebar'
-    ? { image: DECO, position: 'center bottom', size: '92% 8px' }
-    : { image: DECO, position: 'center bottom', size: '192px 8px' }
-  return component === 'sidebar'
-    ? { image: TRACK, position: 'left top', size: '192px 8px' }
-    : { image: TRACK, position: 'right bottom', size: '192px 8px' }
 }
 
 const f3 = (value: number): string => String(Math.round(value * 1000) / 1000)
@@ -197,16 +165,28 @@ ${scope(reading)} :is(p, li, blockquote):not([role="dialog"] *):not([data-testid
     }
   }
 
-  if (p.frame !== 'none' && p.ornamentStrength > 0) {
-    for (const component of ['sidebar', 'composer'] as const) {
-      const edges = scope(parts[component])
-      const art = edgeArt(p.frame, component)
-      const clip = art.clip ?? 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 8px 8px, 8px calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 8px, 8px 8px)'
-      out.push(`/* ${p.frame}: a ${component} accent, not a repeated four-corner frame. */
-${edges} {
+  const kit = p.frame !== 'none' && p.ornamentStrength > 0 ? ornamentKit(p.frame) : null
+  if (kit) {
+    // Each part gets its family's composed set of drawings, painted in the accent and
+    // clipped to thin bands along its edges, so nothing is ever drawn over its content.
+    const masks = (layers: OrnamentLayer[]) => {
+      const list = (pick: (l: OrnamentLayer) => string) => layers.map(pick).join(', ')
+      return `  -webkit-mask-image: ${list(l => l.image)};
+  mask-image: ${list(l => l.image)};
+  -webkit-mask-position: ${list(l => l.position)};
+  mask-position: ${list(l => l.position)};
+  -webkit-mask-size: ${list(l => l.size)};
+  mask-size: ${list(l => l.size)};
+  -webkit-mask-repeat: ${list(l => l.repeat ?? 'no-repeat')};
+  mask-repeat: ${list(l => l.repeat ?? 'no-repeat')};`
+    }
+    for (const [component, layers, edges] of [['sidebar', kit.sidebar, kit.sidebarBand], ['composer', kit.composer, kit.composerBand]] as const) {
+      const sel = scope(parts[component])
+      out.push(`/* ${p.frame}: the ${component}'s ornaments, along its edges only. */
+${sel} {
   position: relative;
 }
-${edges}::after {
+${sel}::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -214,22 +194,36 @@ ${edges}::after {
   pointer-events: none;
   background-color: var(--cc-ac);
   opacity: ${f3(0.8 * p.ornamentStrength)};
-  -webkit-mask-image: ${art.image};
-  mask-image: ${art.image};
-  -webkit-mask-position: ${art.position};
-  mask-position: ${art.position};
-  -webkit-mask-size: ${art.size};
-  mask-size: ${art.size};
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  clip-path: ${clip};
+${masks(layers)}
+  clip-path: ${bandClip(edges)};
 }`)
     }
-    if (p.frame === 'filigree') {
+    if (kit.reserveTop) {
       // Keep the complete crest above the editable content; removing the
       // ornament also removes this reservation instead of leaving an empty gap.
-      out.push(`${scope(parts.composer)} { padding-top: max(26px, 1.6em); }`)
+      out.push(`${scope(parts.composer)} { padding-top: max(${kit.reserveTop}px, 1.6em); }`)
     }
+    const centred = (sel: string, pseudo: '::after' | '::before', art: typeof kit.header, place: string) => `${sel} {
+  position: relative;
+}
+${sel}${pseudo} {
+  content: "";
+  position: absolute;
+  left: 50%;
+  ${place}
+  width: ${art.width}px;
+  height: ${art.height}px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background-color: var(--cc-ac);
+  opacity: ${f3(0.75 * p.ornamentStrength)};
+${masks([art])}
+  clip-path: inset(0);
+}`
+    if (parts.banner) out.push(`/* ${p.frame}: a fleuron on the header's lower edge. */
+${centred(scope(parts.banner), '::after', kit.header, 'bottom: 0;')}`)
+    if (parts.greeting) out.push(`/* ${p.frame}: a divider under the greeting, outside its text. */
+${centred(scope(parts.greeting), '::before', kit.divider, 'top: calc(100% + 4px);')}`)
     out.push(`${scope(parts.header)} {
   border-bottom-color: ${transparent('--cc-ac', Math.round(18 + 32 * p.ornamentStrength))};
 }
@@ -242,10 +236,10 @@ ${scope(parts.project, parts.nav)}:is([aria-selected="true"], [aria-current="pag
     const label = scope(parts.project)
     const rail = scope(parts.nav)
     const accent = transparent('--cc-ac', 28)
-    if (p.frame === 'filigree' || p.frame === 'lace') {
+    if (p.frame === 'filigree' || p.frame === 'lace' || p.frame === 'baroque') {
       out.push(`${label} {
   border: 1px solid ${accent};
-  border-radius: ${p.frame === 'lace' ? '12px 4px 12px 4px' : '4px 12px 4px 12px'};
+  border-radius: ${p.frame === 'lace' ? '12px 4px 12px 4px' : p.frame === 'baroque' ? '14px 3px 14px 3px' : '4px 12px 4px 12px'};
   background-image: linear-gradient(110deg, ${transparent('--cc-ac', 13)}, transparent 44%, ${transparent('--cc-ac', 7)}), linear-gradient(0deg, ${transparent('--cc-bg', 18)}, transparent);
   box-shadow: inset 0 0 0 3px ${transparent('--cc-bg', 45)}, inset 0 -4px 8px ${transparent('--cc-ac', 5)};
   letter-spacing: .035em;
@@ -255,9 +249,9 @@ ${rail}.sidebar-session-row--active {
   border-radius: 3px 10px 10px 3px;
   box-shadow: inset 0 1px 0 ${transparent('--cc-ac', 16)}, inset 0 -1px 0 ${transparent('--cc-ac', 12)};
 }`)
-    } else if (p.frame === 'botanical') {
+    } else if (p.frame === 'botanical' || p.frame === 'nouveau') {
       out.push(`${label} {
-  border-radius: 3px 16px 4px 12px;
+  border-radius: ${p.frame === 'nouveau' ? '16px 4px 16px 4px' : '3px 16px 4px 12px'};
   border-inline-start: 2px solid ${accent};
   background-image: radial-gradient(ellipse at 0 100%, ${transparent('--cc-ac', 14)}, transparent 75%);
 }
@@ -275,11 +269,26 @@ ${rail}.sidebar-session-row--active { border-radius: 2px; box-shadow: inset 3px 
       out.push(`${label} { border-block: 1px solid var(--cc-bd); border-radius: 0; letter-spacing: .06em; }
 ${scope(parts.message)} { border-radius: 3px; border-inline-start: 3px double var(--cc-ac-border); }
 ${scope(reading)} :is(h1, h2, h3) { font-weight: 600; letter-spacing: .035em; }`)
+    } else if (p.frame === 'wave') {
+      out.push(`${label} {
+  border-radius: 12px 3px 12px 3px;
+  border-inline-start: 2px solid ${accent};
+  background-image: linear-gradient(100deg, ${transparent('--cc-ac', 11)}, transparent 60%);
+}
+${rail}.sidebar-session-row--active { border-radius: 3px 12px 3px 12px; }`)
+    } else if (p.frame === 'celestial') {
+      out.push(`${label} {
+  border: 1px solid ${accent};
+  border-radius: 999px;
+  background-image: radial-gradient(circle at 12% 50%, ${transparent('--cc-ac', 16)}, transparent 62%);
+  letter-spacing: .04em;
+}
+${rail}.sidebar-session-row--active { border-radius: 10px; box-shadow: inset 2px 0 0 var(--cc-ac), 0 0 14px ${transparent('--cc-ac', 16)}; }`)
     } else if (p.frame === 'deco') {
       out.push(`${label} { border-block: 2px double ${accent}; border-radius: 0; background-image: linear-gradient(90deg, transparent, ${transparent('--cc-ac', 7)}, transparent); letter-spacing: .065em; }
 ${rail}.sidebar-session-row--active { border-radius: 0; box-shadow: inset 2px 0 0 var(--cc-ac), inset -2px 0 0 ${accent}; }`)
     }
-    if (p.frame === 'print' || p.frame === 'filigree') {
+    if (p.frame === 'print' || p.frame === 'filigree' || p.frame === 'baroque') {
       out.push(`${scope(parts.code)} {
   border-top: 1px solid var(--cc-bd);
   border-bottom: 3px double var(--cc-bd);

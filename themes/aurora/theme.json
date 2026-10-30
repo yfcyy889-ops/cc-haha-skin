@@ -257,11 +257,11 @@
   },
   "effects": {
     "particles": {
-      "kind": "snow",
-      "density": 0.4,
-      "speed": 0.3,
-      "size": 0.45,
-      "opacity": 0.8,
+      "kind": "aurora",
+      "density": 0.45,
+      "speed": 0.25,
+      "size": 0.6,
+      "opacity": 0.6,
       "color": null,
       "where": "home"
     },

@@ -180,6 +180,19 @@
     "glass": 18,
     "workBlur": 8
   },
+  "presentation": {
+    "frame": "celestial",
+    "ornamentStrength": 0.62,
+    "material": "glass",
+    "font": "mono",
+    "textSize": 15,
+    "codeSize": 14,
+    "lineHeight": 1.75,
+    "density": "comfortable",
+    "workMode": "ambient",
+    "focus": "theme",
+    "css": ""
+  },
   "style": {
     "profile": "neon",
     "bubble": "glass",
@@ -257,11 +270,11 @@
   },
   "effects": {
     "particles": {
-      "kind": "stars",
-      "density": 0.45,
-      "speed": 0.4,
-      "size": 0.4,
-      "opacity": 0.85,
+      "kind": "meteors",
+      "density": 0.4,
+      "speed": 0.45,
+      "size": 0.5,
+      "opacity": 0.8,
       "color": null,
       "where": "home"
     },

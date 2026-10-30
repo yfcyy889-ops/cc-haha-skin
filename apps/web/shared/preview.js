@@ -271,6 +271,7 @@ const PRESENTATION_PARTS = {
   message: '.cc-md, .cc-user', code: '.cc-code, .cc-code pre, .cc-md code, .cc-diff',
   starter: '.cc-sugs span', project: '.cc-proj', nav: '.cc-nav a, .cc-sess li',
   reading: '.cc-md, .cc-user', input: '.cc-ph',
+  banner: '.cc-head', greeting: '.cc-home > p',
 }
 const COMPONENT_PARTS = { ...PRESENTATION_PARTS,
   message: '.cc-md, .cc-user, .cc-md :is(p, li, blockquote):not([role="dialog"] *):not([data-testid*="approval"] *)',
