@@ -1,24 +1,99 @@
+<div align="center">
+
+<img src="docs/images/readme/banner.webp" alt="cc-haha-skin：给 cc-haha 换一身好看的。星穹书房、樱庭画室、夜港三套主题的界面示意" width="100%">
+
 # cc-haha-skin
 
-[English](README.en.md) · 中文
+给 [cc-haha](https://github.com/NanmiCoder/cc-haha) 换一身好看的：背景画、配色、动效和边框花纹，一套主题全包。<br>
+挑一套现成的，或者用自己的图在浏览器里做一套，再一键装进桌面版。
 
-给 [cc-haha](https://github.com/NanmiCoder/cc-haha) 换皮肤。选一套直接用，或者在浏览器里调整背景、配色、材质、花边和字体，再导入桌面主题版。
+**[在线主题库](https://cc-haha-skin.cc-haha-skin.workers.dev) · [主题工坊](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [下载安装程序](https://github.com/yfcyy889-ops/cc-haha-skin/releases) · [English](README.en.md)**
 
-**[在线主题库](https://cc-haha-skin.cc-haha-skin.workers.dev) · [制作主题](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [Windows 安装](#装进-cc-hahawindows)**
+![许可 MIT](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
+![cc-haha 0.7.3–0.7.5](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5-20233A?style=flat-square)
+![Windows](https://img.shields.io/badge/Windows-%E6%B5%8B%E8%AF%95%E7%89%88-A07B3E?style=flat-square)
+![主题素材 CC0](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-CC0-7A5A26?style=flat-square)
 
-![星穹书房：月夜观星室、蓝金徽饰和玻璃输入框，界面示意](apps/web/assets/gallery/astral.jpg)
+</div>
 
-星穹书房，界面示意。背景为原创 AI 静态插画，人物留在右侧；不是 Live2D。
+> [!NOTE]
+> 社区项目，不是 cc-haha 官方出品。换肤器**不修改** cc-haha 的任何文件，平时的 cc-haha 图标照旧是原版。
 
-> **开发中。** 当前源码包含**换肤器**（测试版，在官方 cc-haha 0.7.3、0.7.4 和 0.7.5 上测过；Windows 安装脚本等待真机实测）、九个官方主题、网站和主题引擎。[在线网站](https://cc-haha-skin.cc-haha-skin.workers.dev)已部署到 Cloudflare，支持浏览、制作和下载；源码中的新功能需部署或安装更新后使用。GitHub 登录尚待配置，线上投稿、审核与收藏还不能使用。不带后端运行时，主题库里除官方主题外都是标明了的演示数据。
->
-> 本项目是社区项目，不是 cc-haha 官方出品。
+## 三步装好（Windows）
 
-## 现在能做什么
+1. 在 [Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) 下载 **`cc-haha-skin-Setup-v<版本>.exe`**。
+2. 先完全退出 cc-haha（包括托盘图标），双击安装程序按提示装好。只装在你自己的用户目录，不需要管理员权限，不联网。
+3. 点桌面上的 **“cc-haha（主题版）”**，在左下角 **“主题”** 里选一套（也可以按 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>）。
+
+> [!TIP]
+> 安装程序还没有代码签名，Windows 可能显示“Windows 已保护你的电脑”：点 **更多信息 → 仍要运行**。不想用安装程序的话，同一页有 `cc-haha-skin-windows-v<版本>.zip`，解压后双击 `cc-haha-skin-setup.cmd`，结果相同。想回到原版：在“主题”里选“原版 cc-haha”，或者用平时的 cc-haha 图标打开。卸载在开始菜单的 cc-haha-skin 文件夹里。更多见 [换肤器说明](apps/manager/)。
+
+## 看起来什么样
+
+<table>
+<tr>
+<td width="50%"><img src="apps/web/assets/gallery/astral.jpg" alt="星穹书房：月夜观星室、蓝金徽饰和玻璃输入框"></td>
+<td width="50%"><img src="apps/web/assets/gallery/sakura.jpg" alt="樱庭画室：暖纸色、朱红标记和织边"></td>
+</tr>
+<tr>
+<td align="center"><b>星穹书房</b> · 深色 · 蓝金徽饰与玻璃</td>
+<td align="center"><b>樱庭画室</b> · 浅色 · 暖纸与织边</td>
+</tr>
+</table>
+
+两套插画主题的背景是原创 AI 静态插画，人物留在画面右侧，不挡对话；不是 Live2D。来源见[素材记录](docs/artwork-2026-10-27.md)。以上是网站上的界面示意，不是真实对话。
+
+### 15 种动效
+
+<img src="docs/images/readme/effects.webp" alt="动效演示：极光、樱花花瓣、孔明灯" width="100%">
+
+飘雪、花瓣、落叶、细雨、星光、流星雨、极光、光柱、光斑、闪光、萤火、孔明灯、气泡、余烬、蝴蝶。远近分层，近处的花瓣、叶子和蝴蝶会轻微失焦；数量、速度、大小、颜色都能调，可以只在新会话页出现。系统“减少动态效果”时停下，cc-haha 在后台时暂停。
+
+### 12 种界面风格
+
+<img src="docs/images/readme/styles.webp" alt="六大类界面风格：极简、现代、复古、自然、艺术、科技" width="100%">
+
+“大类 → 设计小类 → 具体皮肤 → 个人微调”。材质、边缘、消息气泡、输入框和动效一起变化，和背景、明暗分开选。见 [风格与 DIY](docs/interface-styles.md)。
+
+### 边框花纹与图案背景
+
+<img src="docs/images/readme/craft.webp" alt="十套边框花纹和八种按配色生成的图案背景" width="100%">
+
+十套边框花纹（卷草、巴洛克、蕾丝、植物、新艺术、青海波、星图、几何、电路、印刷）只画在部件边缘的细带里，不压文字。没有合适的图时，工坊按你的配色当场画一张图案背景。
+
+### 在浏览器里做一套
+
+<img src="docs/images/readme/studio.webp" alt="主题工坊：左侧阶段导航，中间实时画布，右侧工具" width="100%">
+
+从四种方式开始：**自己的图**、**官方主题**、**AI 生图**（工坊按 cc-haha 的构图写好提示词，复制到常用的 AI 绘图工具里生成）、**图案背景**。放一张图会自动给出三套配色、按图片像素检查可读性并一键修复；导出主题包 `.zip`，重新打开还能接着改。图片只在你的浏览器里处理，不上传。
+
+<details>
+<summary><b>实机截图</b>（官方 cc-haha v0.7.4，通过换肤器打开）</summary>
+
+| 纸本，浅色 | “主题”面板 |
+| --- | --- |
+| ![纸本主题下的 cc-haha](docs/images/manager-ink-home-zh.webp) | ![左下角的“主题”面板](docs/images/manager-panel-zh.webp) |
+
+![夜港主题下的对话页](docs/images/manager-harbor-chat-zh.webp)
+
+这些是**官方 cc-haha v0.7.4**（没有任何修改）通过换肤器打开、在它自己的“主题”面板里选的主题，由 [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts) 拍摄；对话是测试用的示例，不代表最新花纹。每张图怎么来的见 [docs/screenshots.md](docs/screenshots.md)。
+
+</details>
+
+## 能做什么
+
+- **外观**：cc-haha 的 61 个颜色变量（浅色、深色各一套）、铺满窗口的背景图与毛玻璃、消息气泡五种样式、输入框发光、代码和终端配色、字体与字号、边框花纹、动效、最多 4 个挂件和一只桌宠。
+- **可读性**：每套配色浅色、深色各 14 条对比度规则，背景上的文字按图片实际像素测量，不过的一键修复。
+- **制作**：网站工坊中英文，多份草稿自动保存在本机，主题码和分享链接，“以此制作”自动署名原作者。
+- **安全**：主题包里只有经过校验的值和图片，不允许任意 CSS、脚本和外部链接；换肤器和 cc-haha 之间用管道通信，不开网络端口。
+- **社区**：投稿、自动检查、人工审核、收藏、举报（后端已上线，GitHub 登录配置好后开放）。
+
+<details>
+<summary><b>完整功能与状态</b></summary>
 
 | 能力 | 状态 |
 | --- | --- |
-| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、回到原版；不改 cc-haha 的任何文件 | 测试版：Linux 上逐项测过，Windows 一键安装（`cc-haha-skin-setup.cmd`）等待实测，macOS 未测 |
+| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、回到原版；不改 cc-haha 的任何文件 | 测试版：Linux 上逐项测过；Windows 安装程序（`Setup.exe`，Release 发布时自动构建）和 `cc-haha-skin-setup.cmd` 等待真机实测；macOS 未测 |
 | 九个官方主题：晨山、夜港、纸本、苔原、极光、星河、落日、星穹书房、樱庭画室，各有背景、配色和动效；后两套为原创 AI 插画。夜港、纸本、星河带挂件，纸本带一只桌宠 | 素材来源与 CC0 说明见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | 动效：飘雪、花瓣、落叶、细雨、星光、流星雨、极光、光柱、光斑、闪光、萤火、孔明灯、气泡、余烬、蝴蝶十五种，远近分层、柔光绘制，可调数量、速度、大小、颜色，可选只在新会话页；背景缓慢漂移、跟着鼠标轻微视差。系统“减少动态效果”时停下，cc-haha 在后台时暂停 | 可用 |
 | 界面细节：消息气泡五种样式、输入框发光、侧栏选中项用强调色、代码高亮和终端颜色跟着配色（每种颜色都过可读性）、滚动条和选中文字染色、圆角 | 可用 |
@@ -29,7 +104,7 @@
 | 挂件：最多 4 个，贴在标题上方、输入框上沿、角落或侧栏底部，不挡按钮和文字；工坊里上传，白底图一键去底 | 可用 |
 | 桌宠：主题可以带一只 cc-haha 原生格式的桌宠，装主题时问你要不要放进 cc-haha | 可用（cc-haha 0.7 起） |
 | 主题面板：主题/外观/设置三页签、搜索、收藏、最近使用、悬停预览、个人微调和按时间切换 | 可用；保留 Alt+Shift+T 快捷键 |
-| 主题工坊：六大类、十二种设计小类及 DIY；阶段导航、实时画布和下方工具台，支持专注预览；原有构图、配色、装饰、草稿和导出保持 | 在线与本地可用 |
+| 主题工坊：四种开始方式（自己的图、官方主题、AI 生图提示词、图案背景）；阶段导航、实时画布，宽屏时工具在右侧、窄屏在下方，每一步有“下一步”；六大类、十二种设计小类及 DIY；专注预览 | 在线与本地可用 |
 | 网站和工坊中英文：按浏览器语言自动选，右上角可以切换 | 可用 |
 | 可读性检查：每套配色浅色、深色各 14 条对比度规则，不过的一键修复 | 可用 |
 | 背景上的文字可读性：按图片实际像素测阅读区的对比度 | 可用 |
@@ -46,51 +121,7 @@
 
 在工坊的「部件」中选择装饰、材质和阅读参数。CSS 修改后需要点「应用 CSS」；未应用或有错误时，导出与投稿会提示先处理。草稿保留未应用文本，下载包只包含已经应用并通过检查的设置。桌面和网站的收藏分别保存，网站账号功能仍需配置 GitHub 登录。
 
-## 看起来什么样
-
-![樱庭画室：暖纸色、朱红标记和局部织边，界面示意](apps/web/assets/gallery/sakura.jpg)
-
-樱庭画室采用明亮的花园插画和暖纸色表面，与星穹书房的蓝金玻璃搭配不同。两套人物都画在静态背景中，没有换装或独立人物动画。来源见[素材记录](docs/artwork-2026-10-27.md)。以上为网站预览，不是用户的真实对话。
-
-原有主题也有各自的处理：晨山用印刷标记，夜港用几何接点，苔原用局部枝叶。首页可切换九套主题、明暗与三个场景；同图对照保持两侧图片、配色、内容和缩放一致，只比较所选风格。可单独放大侧栏、输入框或阅读区。
-
-以下是 2026-10-26 的历史构图样例，保留作对照，不代表最新花纹：下图使用生产皮肤引擎和合成内容，是隔离样例。
-
-| 夜港 · 经典装饰 | 极光 · 玻璃质感 |
-| --- | --- |
-| ![深蓝与暖金的侧栏、铭牌和阅读区](docs/images/composition-retro-dark.png) | ![青色磨砂表面和统一阅读层次](docs/images/composition-glass-dark.png) |
-
-![纸本的印刷标记与阅读层级](docs/images/composition-paper-light.png)
-
-以下保留此前版本的实机样例，方便区分真实应用与模拟预览：
-
-| 纸本，浅色 | “主题”面板 |
-| --- | --- |
-| ![纸本主题下的 cc-haha](docs/images/manager-ink-home-zh.webp) | ![左下角的“主题”面板](docs/images/manager-panel-zh.webp) |
-
-![夜港主题下的对话页](docs/images/manager-harbor-chat-zh.webp)
-
-上面这些是**官方 cc-haha v0.7.4**（没有任何修改）通过换肤器打开、在它自己的“主题”面板里选的主题，由 [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts) 拍摄；对话是测试用的示例。每张图怎么来的见 [docs/screenshots.md](docs/screenshots.md)。
-
-![网站首页：首屏借用「星穹书房」的画和配色，右边是套上主题的 cc-haha 示意窗口](docs/images/site-home-2026-10-28-zh.webp)
-
-首页首屏是一间“展厅”：背景是当前展示主题自己的画，标题和按钮用这套主题的底色与强调色；下面一排小图点哪个，整屏一起换。交互加载失败时，仍保留静态主题图、入口与重试。
-
-![主题工坊：左侧阶段导航，上方候选配色，中间实时画布，下方工具区](docs/images/site-studio-2026-10-28-zh.webp)
-
-两张截图都是 2026-10-28 在隔离浏览器里拍的本地网站（1440×900，缩到 1200 宽）。画布里的 cc-haha 是示意预览，不是用户真实对话。工作台工具区上沿可拖动调整高度，也可聚焦后按上下方向键调整、Home 恢复默认。“专注预览”可以扩大画布，按 Esc 回到编辑。
-
-## 装进 cc-haha（Windows）
-
-1. 下载本项目（GitHub 上 **Code → Download ZIP**），解压。
-2. 双击 `cc-haha-skin-setup.cmd`。它会找到你装的 cc-haha，在桌面和开始菜单放一个 **“cc-haha（主题版）”**。不联网、不需要管理员权限。
-3. 先完全退出正在运行的 cc-haha（包括托盘图标），再点“cc-haha（主题版）”，在左下角“主题”里选一个。
-
-想回到原版：在“主题”里选“原版 cc-haha”，或者用平时的 cc-haha 图标打开。卸载、出问题怎么办、macOS 和 Linux 的用法，以及它是怎么做到不改 cc-haha 的，见 [换肤器说明](apps/manager/)。
-
-“主题 → 版本与更新”支持检查正式 GitHub Release、下载后下次启动安装，以及默认关闭的自动更新。旧版需先手动运行一次新版 setup；现在也可以用本地程序包反复测试更新。见 [更新与测试说明](docs/manager-updates.md)。
-
-界面风格采用“大类 → 设计小类 → 具体皮肤 → 个人微调”：六个大类、十二种配方可在工坊 DIY、导出再修改，在桌面也能按皮肤选个人风格。材质、消息、输入框、圆角和动态一起变化，分类与背景题材、明暗分开。见 [风格与 DIY](docs/interface-styles.md)。
+</details>
 
 ## 做主题、跑网站
 

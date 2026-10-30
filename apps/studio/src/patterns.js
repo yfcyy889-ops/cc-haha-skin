@@ -65,13 +65,13 @@ function ground(x, w, h, c, angle = 0) {
   x.fillStyle = g; x.fillRect(0, 0, w, h);
 }
 /** Light from one side, a soft vignette and a little grain: what makes a flat pattern feel printed. */
-function finish(x, w, h, c, r, { light = 0.6, grain = 0.05 } = {}) {
+function finish(x, w, h, c, r, { light = 0.6, grain = 0.05, vignette = 1 } = {}) {
   const lx = w * (0.15 + r() * 0.7), ly = -h * 0.1;
   const g = x.createRadialGradient(lx, ly, 0, lx, ly, h * 1.3);
   g.addColorStop(0, css(c.light, 0.35 * light)); g.addColorStop(0.5, css(c.light, 0.08 * light)); g.addColorStop(1, css(c.light, 0));
   x.fillStyle = g; x.fillRect(0, 0, w, h);
   const v = x.createRadialGradient(w / 2, h * 0.45, h * 0.35, w / 2, h * 0.5, h * 1.05);
-  v.addColorStop(0, css(c.shade, 0)); v.addColorStop(1, css(c.shade, c.dark ? 0.55 : 0.28));
+  v.addColorStop(0, css(c.shade, 0)); v.addColorStop(1, css(c.shade, (c.dark ? 0.55 : 0.28) * vignette));
   x.fillStyle = v; x.fillRect(0, 0, w, h);
   if (grain > 0 && typeof document !== 'undefined') {
     const n = document.createElement('canvas'); n.width = n.height = 128;
@@ -95,24 +95,42 @@ function rosette(x, cx, cy, R, petals, c, alpha) {
 
 /* ── the patterns ── */
 const DRAW = {
-  /** Soft pools of the accent and its neighbours, out of focus: a calm modern ground. */
+  /** Pools of the accent and its neighbouring hues, out of focus, with drifting discs of light: a calm modern ground. */
   glow(x, w, h, c, r) {
     ground(x, w, h, c, 0.4);
     const small = document.createElement('canvas'); small.width = w / 8; small.height = h / 8;
     const s = small.getContext('2d');
-    const tones = [c.ac, hue(c.ac, 38), hue(c.ac, -46), mix(c.ac, c.dark ? [255, 255, 255] : c.bg, 0.4), hue(c.ac, 160)];
-    for (let i = 0; i < 7; i++) {
-      const px = r() * small.width, py = r() * small.height, rad = (0.25 + r() * 0.4) * small.width, tone = tones[i % tones.length];
+    // Neighbouring hues only: opposite hues mixed together turn muddy.
+    const lift = t => mix(t, [255, 255, 255], c.dark ? 0.18 : 0.12);
+    const tones = [lift(c.ac), lift(hue(c.ac, 22)), lift(hue(c.ac, -18)), mix(c.ac, [255, 255, 255], 0.5), lift(hue(c.ac, 44)), mix(hue(c.ac, -36), c.bg, 0.35)];
+    s.globalCompositeOperation = c.dark ? 'lighter' : 'source-over';
+    for (let i = 0; i < 8; i++) {
+      // Larger pools towards the edges keep the middle, where text sits, calmer.
+      const edge = i % 2 ? r() * 0.3 : 0.7 + r() * 0.3;
+      const px = (i % 4 < 2 ? edge : 1 - edge) * small.width, py = r() * small.height, rad = (0.3 + r() * 0.35) * small.width, tone = tones[i % tones.length];
       const g = s.createRadialGradient(px, py, 0, px, py, rad);
-      const a = (c.dark ? 0.42 : 0.3) * (i === 4 ? 0.4 : 1);
-      g.addColorStop(0, css(tone, a)); g.addColorStop(1, css(tone, 0));
+      const a = c.dark ? 0.3 : 0.42;
+      g.addColorStop(0, css(tone, a)); g.addColorStop(0.55, css(tone, a * 0.35)); g.addColorStop(1, css(tone, 0));
       s.fillStyle = g; s.fillRect(0, 0, small.width, small.height);
     }
-    x.save(); x.filter = `blur(${(40 * x.getTransform().a).toFixed(2)}px)`; x.drawImage(small, -60, -60, w + 120, h + 120); x.restore();
+    x.save(); x.filter = `blur(${(48 * x.getTransform().a).toFixed(2)}px)`; x.drawImage(small, -80, -80, w + 160, h + 160); x.restore();
+    // A soft diagonal shaft of light.
+    x.save(); x.translate(w * (0.25 + r() * 0.2), 0); x.rotate(0.38);
+    const shaft = x.createLinearGradient(-220, 0, 220, 0);
+    shaft.addColorStop(0, css(c.light, 0)); shaft.addColorStop(0.5, css(c.light, c.dark ? 0.1 : 0.32)); shaft.addColorStop(1, css(c.light, 0));
+    x.fillStyle = shaft; x.fillRect(-220, -200, 440, h * 1.6); x.restore();
+    // Discs of out-of-focus light (bokeh), each with a slightly brighter rim.
+    const disc = c.dark ? mix(c.light, c.ac, 0.25) : [255, 255, 255];
+    for (let i = 0; i < 34; i++) {
+      const px = r() * w, py = r() * h, rad = 14 + r() * r() * 90, a = (c.dark ? 0.08 : 0.16) + r() * (c.dark ? 0.14 : 0.22);
+      const g = x.createRadialGradient(px, py, 0, px, py, rad);
+      g.addColorStop(0, css(disc, a * 0.55)); g.addColorStop(0.82, css(disc, a * 0.75)); g.addColorStop(0.94, css(disc, a)); g.addColorStop(1, css(disc, 0));
+      x.fillStyle = g; x.beginPath(); x.arc(px, py, rad, 0, Math.PI * 2); x.fill();
+    }
     // A few fine arcs, like light caught on glass.
-    x.strokeStyle = css(c.light, c.dark ? 0.12 : 0.35); x.lineWidth = 1.4;
+    x.strokeStyle = css(c.light, c.dark ? 0.14 : 0.45); x.lineWidth = 1.4;
     for (let i = 0; i < 3; i++) { x.beginPath(); x.ellipse(w * (0.3 + r() * 0.4), h * (0.4 + r() * 0.3), w * (0.35 + i * 0.12), h * (0.22 + i * 0.08), -0.25, 0, Math.PI * 2); x.stroke(); }
-    finish(x, w, h, c, r, { light: 0.4, grain: 0.06 });
+    finish(x, w, h, c, r, { light: 0.35, grain: 0.05, vignette: 0.7 });
   },
 
   /** An ogee lattice of onion-shaped cells, each holding a rosette: the classic damask wallpaper. */
@@ -164,16 +182,18 @@ const DRAW = {
     finish(x, w, h, c, r);
   },
 
-  /** A cracked-ice window lattice (冰裂纹): random straight cuts, each pane its own tint of paper. */
+  /** A cracked-ice window lattice (冰裂纹): straight cuts across the long side of each pane, wooden bars with a bevel, paper lit from behind. */
   lattice(x, w, h, c, r) {
     ground(x, w, h, c);
     const polys = [];
+    const areaOf = poly => Math.abs(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
     const split = (poly, depth) => {
-      const area = Math.abs(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
-      if (depth > 9 || area < 26000 + r() * 30000) { polys.push(poly); return; }
-      // A cut through a point inside, at a random slant.
-      const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length + (r() - 0.5) * 60, cy = poly.reduce((s, p) => s + p[1], 0) / poly.length + (r() - 0.5) * 60;
-      const ang = r() * Math.PI, nx = Math.cos(ang), ny = Math.sin(ang);
+      if (depth > 12 || areaOf(poly) < 34000 + r() * 42000) { polys.push(poly); return; }
+      // Cut across the pane's longer side, near its middle, so panes stay chunky like real ice-crack joinery.
+      const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
+      const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+      const cx = (Math.max(...xs) + Math.min(...xs)) / 2 + (r() - 0.5) * bw * 0.3, cy = (Math.max(...ys) + Math.min(...ys)) / 2 + (r() - 0.5) * bh * 0.3;
+      const ang = (bw > bh ? Math.PI / 2 : 0) + (r() - 0.5) * 1.15, nx = Math.cos(ang), ny = Math.sin(ang);
       const side = p => (p[0] - cx) * ny - (p[1] - cy) * nx;
       const a = [], b = [];
       for (let i = 0; i < poly.length; i++) {
@@ -185,23 +205,26 @@ const DRAW = {
       split(a, depth + 1); split(b, depth + 1);
     };
     split([[-40, -40], [w + 40, -40], [w + 40, h + 40], [-40, h + 40]], 0);
+    const path = (poly, dx = 0, dy = 0) => { x.beginPath(); poly.forEach(([px, py], i) => (i ? x.lineTo(px + dx, py + dy) : x.moveTo(px + dx, py + dy))); x.closePath(); };
+    // Paper panes, lit from behind: brighter towards one upper corner.
+    const lx = w * (0.2 + r() * 0.6), ly = h * 0.15;
+    const paper = c.dark ? mix(c.light, c.ac, 0.2) : mix(c.panel, [255, 255, 255], 0.5);
     for (const poly of polys) {
       const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length, cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
-      const inset = poly.map(([px, py]) => { const dx = cx - px, dy = cy - py, d = Math.hypot(dx, dy) || 1; return [px + dx / d * 7, py + dy / d * 7]; });
-      x.beginPath(); inset.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py))); x.closePath();
-      const tint = mix(c.panel, c.light, r() * 0.35);
-      const g = x.createLinearGradient(cx - 120, cy - 120, cx + 120, cy + 120);
-      g.addColorStop(0, css(tint, c.dark ? 0.16 : 0.55)); g.addColorStop(1, css(tint, c.dark ? 0.04 : 0.2));
+      const near = 1 - Math.min(1, Math.hypot(cx - lx, cy - ly) / (w * 0.75));
+      const a = c.dark ? 0.07 + near * 0.3 + r() * 0.05 : 0.25 + near * 0.4 + r() * 0.12;
+      path(poly);
+      const g = x.createLinearGradient(cx - 140, cy - 140, cx + 140, cy + 140);
+      g.addColorStop(0, css(paper, a)); g.addColorStop(1, css(paper, a * 0.55));
       x.fillStyle = g; x.fill();
-      x.strokeStyle = css(c.ink, 0.22); x.lineWidth = 1.2; x.stroke();
     }
-    // The wooden bars between the panes.
-    x.lineJoin = 'round';
-    for (const poly of polys) {
-      x.beginPath(); poly.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py))); x.closePath();
-      x.strokeStyle = css(c.ink2, c.dark ? 0.55 : 0.5); x.lineWidth = 9; x.stroke();
-      x.strokeStyle = css(c.ink, 0.35); x.lineWidth = 1.4; x.stroke();
-    }
+    // The wooden bars: a dark body, a shadow below and a highlight above, so they read as joinery rather than lines.
+    const wood = c.dark ? mix(c.bg, [0, 0, 0], 0.45) : mix(c.bg, mix(c.ink, [52, 38, 30], 0.55), 0.6);
+    x.lineJoin = 'round'; x.lineCap = 'round';
+    for (const poly of polys) { path(poly, 2.5, 3); x.strokeStyle = css(c.shade, c.dark ? 0.6 : 0.3); x.lineWidth = 15; x.stroke(); }
+    for (const poly of polys) { path(poly); x.strokeStyle = css(wood, c.dark ? 0.95 : 0.74); x.lineWidth = 13; x.stroke(); }
+    for (const poly of polys) { path(poly, -1.6, -1.6); x.strokeStyle = css(c.dark ? mix(c.light, c.ac, 0.3) : [255, 255, 255], c.dark ? 0.16 : 0.5); x.lineWidth = 1.6; x.stroke(); }
+    for (const poly of polys) { path(poly); x.strokeStyle = css(c.ink, c.dark ? 0.28 : 0.22); x.lineWidth = 1.2; x.stroke(); }
     finish(x, w, h, c, r, { light: 0.8 });
   },
 
@@ -281,33 +304,64 @@ const DRAW = {
     finish(x, w, h, c, r);
   },
 
-  /** An antique star chart: rings and meridians, the ecliptic, constellations and a field of stars. */
+  /** An antique star chart: a milky way, rings and meridians, the zodiac band and ecliptic, constellations with glowing stars. */
   starchart(x, w, h, c, r) {
     ground(x, w, h, c);
-    const cx = w * (0.55 + (r() - 0.5) * 0.2), cy = h * 0.52, R = h * 0.62;
-    for (let i = 0; i < 900; i++) {
-      const px = r() * w, py = r() * h, s = r();
-      x.beginPath(); x.arc(px, py, s < 0.97 ? 0.6 + s * 0.9 : 2 + s, 0, Math.PI * 2); x.fillStyle = css(c.dark ? c.light : c.ink, 0.15 + 0.5 * s * s); x.fill();
+    const cx = w * (0.58 + (r() - 0.5) * 0.16), cy = h * 0.52, R = h * 0.62;
+    const starTone = c.dark ? mix(c.ac, [255, 255, 255], 0.7) : mix(c.ac, [0, 0, 0], 0.15);
+    const lineTone = c.dark ? mix(c.ac, [255, 255, 255], 0.3) : c.ac;
+    // The milky way: a soft band of light across the page, thick with small stars.
+    const band = (t, spread) => { const bx = t * w, by = h * 0.92 - t * h * 0.84; return [bx + (r() - 0.5) * spread * 0.4, by + (r() - 0.5) * spread]; };
+    const small = document.createElement('canvas'); small.width = w / 8; small.height = h / 8;
+    const s = small.getContext('2d');
+    for (let i = 0; i < 16; i++) {
+      const [bx, by] = band(i / 15, 160), rad = (60 + r() * 70) / 8;
+      const g = s.createRadialGradient(bx / 8, by / 8, 0, bx / 8, by / 8, rad);
+      g.addColorStop(0, css(c.dark ? mix(c.light, c.ac, 0.4) : c.light, c.dark ? 0.2 : 0.55)); g.addColorStop(1, css(c.light, 0));
+      s.fillStyle = g; s.fillRect(0, 0, small.width, small.height);
     }
-    x.strokeStyle = css(c.ink, 0.56); x.lineWidth = 1.8;
-    for (const k of [1, 0.985, 0.72, 0.44]) { x.beginPath(); x.arc(cx, cy, R * k, 0, Math.PI * 2); x.stroke(); }
-    x.lineWidth = 1; x.strokeStyle = css(c.ink, 0.32);
-    for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; x.beginPath(); x.moveTo(cx + Math.cos(a) * R * 0.44, cy + Math.sin(a) * R * 0.44); x.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); x.stroke(); }
+    x.save(); x.filter = `blur(${(30 * x.getTransform().a).toFixed(2)}px)`; x.drawImage(small, 0, 0, w, h); x.restore();
+    const dot = (px, py, rad, a) => { x.beginPath(); x.arc(px, py, rad, 0, Math.PI * 2); x.fillStyle = css(starTone, a); x.fill(); };
+    for (let i = 0; i < 1300; i++) { const [px, py] = band(r(), 300); dot(px, py, 0.5 + r() * 1.1, (c.dark ? 0.25 : 0.18) + r() * 0.35); }
+    for (let i = 0; i < 1100; i++) { const sz = r(); dot(r() * w, r() * h, sz < 0.96 ? 0.6 + sz * 1.1 : 2 + sz * 1.5, (c.dark ? 0.2 : 0.14) + 0.6 * sz * sz); }
+    // A faint glow behind the chart.
+    const halo = x.createRadialGradient(cx, cy, 0, cx, cy, R * 1.05);
+    halo.addColorStop(0, css(c.ac, c.dark ? 0.12 : 0.06)); halo.addColorStop(1, css(c.ac, 0));
+    x.fillStyle = halo; x.fillRect(0, 0, w, h);
+    // Rings, the zodiac band with its twelve houses, meridians and degree ticks.
+    x.strokeStyle = css(lineTone, c.dark ? 0.42 : 0.42); x.lineWidth = 2;
+    for (const k of [1, 0.975, 0.86, 0.835, 0.44]) { x.beginPath(); x.arc(cx, cy, R * k, 0, Math.PI * 2); x.stroke(); }
+    x.lineWidth = 1.2; x.strokeStyle = css(lineTone, c.dark ? 0.26 : 0.26);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      x.beginPath(); x.moveTo(cx + Math.cos(a) * R * 0.835, cy + Math.sin(a) * R * 0.835); x.lineTo(cx + Math.cos(a) * R * 0.975, cy + Math.sin(a) * R * 0.975); x.stroke();
+      const m = a + Math.PI / 12, gx = cx + Math.cos(m) * R * 0.905, gy = cy + Math.sin(m) * R * 0.905;
+      x.save(); x.translate(gx, gy); x.rotate(m + Math.PI / 2);
+      x.beginPath(); x.moveTo(0, -9); x.lineTo(6, 0); x.lineTo(0, 9); x.lineTo(-6, 0); x.closePath(); x.fillStyle = css(lineTone, c.dark ? 0.5 : 0.45); x.fill();
+      x.beginPath(); x.arc(0, 0, 15, 0, Math.PI * 2); x.stroke();
+      x.restore();
+    }
+    x.setLineDash([2, 9]);
+    for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; x.beginPath(); x.moveTo(cx + Math.cos(a) * R * 0.44, cy + Math.sin(a) * R * 0.44); x.lineTo(cx + Math.cos(a) * R * 0.835, cy + Math.sin(a) * R * 0.835); x.stroke(); }
+    x.setLineDash([]);
     for (let i = 0; i < 180; i++) { const a = (i * Math.PI) / 90, l = i % 5 ? 10 : 22; x.beginPath(); x.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); x.lineTo(cx + Math.cos(a) * (R - l), cy + Math.sin(a) * (R - l)); x.stroke(); }
-    x.setLineDash([6, 10]); x.strokeStyle = css(c.ink, 0.5); x.lineWidth = 1.5;
-    x.beginPath(); x.ellipse(cx, cy, R * 0.86, R * 0.36, -0.42, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
-    // Constellations: a few chains of stars with their lines.
-    for (let k = 0; k < 7; k++) {
+    x.setLineDash([10, 12]); x.strokeStyle = css(c.dark ? mix(c.ac, [255, 255, 255], 0.25) : c.ac, c.dark ? 0.55 : 0.5); x.lineWidth = 2;
+    x.beginPath(); x.ellipse(cx, cy, R * 0.8, R * 0.34, -0.42, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
+    // Constellations: chains of stars with their lines; the stars glow.
+    const sparkle = (a, b, sz, alpha) => {
+      const g = x.createRadialGradient(a, b, 0, a, b, sz * 3.2);
+      g.addColorStop(0, css(starTone, alpha * 0.45)); g.addColorStop(1, css(starTone, 0));
+      x.fillStyle = g; x.beginPath(); x.arc(a, b, sz * 3.2, 0, Math.PI * 2); x.fill();
+      x.beginPath(); x.moveTo(a, b - sz * 1.6); x.lineTo(a + sz * 0.22, b - sz * 0.22); x.lineTo(a + sz * 1.6, b); x.lineTo(a + sz * 0.22, b + sz * 0.22); x.lineTo(a, b + sz * 1.6); x.lineTo(a - sz * 0.22, b + sz * 0.22); x.lineTo(a - sz * 1.6, b); x.lineTo(a - sz * 0.22, b - sz * 0.22); x.closePath();
+      x.fillStyle = css(starTone, alpha); x.fill();
+    };
+    for (let k = 0; k < 8; k++) {
       let px = r() * w, py = r() * h; const pts = [[px, py]];
-      for (let i = 0; i < 3 + Math.floor(r() * 4); i++) { px += (r() - 0.4) * 160; py += (r() - 0.5) * 140; pts.push([px, py]); }
-      x.strokeStyle = css(c.ink, 0.55); x.lineWidth = 1.3; x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke();
-      for (const [a, b] of pts) {
-        const s = 3 + r() * 5;
-        x.beginPath(); x.moveTo(a, b - s); x.lineTo(a + s * 0.25, b - s * 0.25); x.lineTo(a + s, b); x.lineTo(a + s * 0.25, b + s * 0.25); x.lineTo(a, b + s); x.lineTo(a - s * 0.25, b + s * 0.25); x.lineTo(a - s, b); x.lineTo(a - s * 0.25, b - s * 0.25); x.closePath();
-        x.fillStyle = css(c.ink, 0.9); x.fill();
-      }
+      for (let i = 0; i < 3 + Math.floor(r() * 4); i++) { px += (r() - 0.4) * 170; py += (r() - 0.5) * 150; pts.push([px, py]); }
+      x.strokeStyle = css(lineTone, c.dark ? 0.42 : 0.45); x.lineWidth = 1.4; x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke();
+      for (const [a, b] of pts) sparkle(a, b, 3 + r() * 4, c.dark ? 0.95 : 0.75);
     }
-    finish(x, w, h, c, r, { light: 0.5 });
+    finish(x, w, h, c, r, { light: 0.4, vignette: 0.5 });
   },
 };
 

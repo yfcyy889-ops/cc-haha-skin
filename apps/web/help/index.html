@@ -73,8 +73,8 @@
       <h2>装进 cc-haha</h2>
       <p>主题由 cc-haha-skin 换肤器装进 cc-haha。它借 cc-haha 自己的运行环境打开 cc-haha，把主题的颜色、背景、动效和挂件放进窗口，并在左下角加一个“主题”按钮（也可以按 Alt+Shift+T）：鼠标停在主题上能预览，“我的微调”按自己的口味调，“按时间切换”白天夜晚各用一个。cc-haha 的程序文件、设置和会话都不动。</p>
       <ol>
-        <li>下载本项目（GitHub 上 Code → Download ZIP），解压。</li>
-        <li>双击 <code>cc-haha-skin-setup.cmd</code>。它会找到你装的 cc-haha，在桌面和开始菜单放一个“cc-haha（主题版）”。不联网，不下载任何东西。</li>
+        <li>在 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/releases" rel="noopener">GitHub Releases</a> 下载 <code>cc-haha-skin-Setup.exe</code>，双击运行。它会找到你装的 cc-haha，在桌面和开始菜单放一个“cc-haha（主题版）”。只装在你自己的用户目录，不需要管理员权限，不联网。</li>
+        <li>Windows 可能提示“Windows 已保护你的电脑”：这是因为安装程序还没有代码签名。点“更多信息”→“仍要运行”即可；不放心的话，可以用同一页上的 <code>cc-haha-skin-windows.zip</code>，解压后双击 <code>cc-haha-skin-setup.cmd</code>，效果相同。</li>
         <li>以后点“cc-haha（主题版）”打开 cc-haha，在左下角“主题”里选一个主题，或者“导入主题包…”。</li>
       </ol>
       <p>点“cc-haha（主题版）”之前，先完全退出正在运行的 cc-haha（包括托盘里的图标）。目前只有 Windows 的安装脚本；macOS 和 Linux 上可以从命令行运行，macOS 还没有测过。</p>
@@ -133,8 +133,8 @@
           <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
           <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st wip">测试版</span></td><td>在官方 cc-haha 0.7.3 上逐项测过（Linux）；Windows 安装脚本等待实测；macOS 没有测试环境</td></tr>
           <tr><td>cc-haha 原生支持</td><td><span class="st wip">提议</span></td><td>原型补丁，未合并；能不能合并由 cc-haha 的维护者决定</td></tr>
-          <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">本地可用</span></td><td>后端已完成，在自己电脑上用 <code>npm run dev</code> 能走完整个流程；还没部署上线</td></tr>
-          <tr><td>一键从网站装进 cc-haha</td><td><span class="st">之后</span></td><td>网站上线后，由换肤器接收</td></tr>
+          <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">待开通</span></td><td>后端已部署上线，配置好 GitHub 登录后开放；在自己电脑上用 <code>npm run dev</code> 可以先走完整个流程</td></tr>
+          <tr><td>一键从网站装进 cc-haha</td><td><span class="st wip">开发中</span></td><td>网站上点“装进 cc-haha”，由换肤器接收并核对后安装</td></tr>
         </tbody>
       </table></div>
     </section>

@@ -173,11 +173,12 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     s.width = s.height = 96
     const g = s.getContext('2d')
     if (!g) return null
+    // Mostly even, a faint brighter rim, and an edge that dissolves rather than stops.
     const gr = g.createRadialGradient(48, 48, 0, 48, 48, 48)
-    gr.addColorStop(0, rgba(c, 0.42))
-    gr.addColorStop(0.72, rgba(c, 0.5))
-    gr.addColorStop(0.88, rgba(mixRgb(c, WHITE, 0.25), 0.78))
-    gr.addColorStop(0.96, rgba(c, 0.25))
+    gr.addColorStop(0, rgba(c, 0.26))
+    gr.addColorStop(0.62, rgba(c, 0.3))
+    gr.addColorStop(0.84, rgba(mixRgb(c, WHITE, 0.18), 0.42))
+    gr.addColorStop(0.93, rgba(c, 0.16))
     gr.addColorStop(1, rgba(c, 0))
     g.fillStyle = gr
     g.fillRect(0, 0, 96, 96)
@@ -217,6 +218,39 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     ctx.globalAlpha = Math.min(1, a)
     ctx.drawImage(img, x - r, y - r, r * 2, r * 2)
   }
+  /**
+   * Petals, leaves and wings are painted once into a padded sprite — soft-edged, shaded, and for
+   * the nearest and farthest a little out of focus — then stamped at any size, angle and flip.
+   * Cheaper than building a gradient per particle per frame, and it is what keeps them from
+   * looking like flat cut-outs.
+   */
+  const UNIT = 32, PAD = 48
+  const BLUR = [0, 1.1, 3.2]
+  const focus = (z: number) => (z > 0.86 ? 2 : z < 0.18 ? 1 : 0)
+  function shape(key: string, blur: number, paint: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement | null {
+    const id = `s${key}|${blur}`
+    let sp = sprites.get(id)
+    if (sp) return sp
+    if (typeof document === 'undefined') return null
+    sp = document.createElement('canvas')
+    sp.width = sp.height = PAD * 2
+    const g = sp.getContext('2d')
+    if (!g) return null
+    g.translate(PAD, PAD)
+    if (blur > 0) g.filter = `blur(${blur}px)`
+    paint(g)
+    sprites.set(id, sp)
+    return sp
+  }
+  /** Draw sprite `img` centred at (x, y), `r` the particle's radius, turned by `rot` and squashed by (sx, sy). */
+  function stamp(img: HTMLCanvasElement | null, x: number, y: number, r: number, rot: number, sx: number, sy: number, a: number) {
+    if (!img || !ctx || a <= 0.003 || r <= 0) return
+    const co = Math.cos(rot), si = Math.sin(rot), kx = (sx * r) / UNIT, ky = (sy * r) / UNIT
+    ctx.globalAlpha = Math.min(1, a)
+    ctx.setTransform(ratio * co * kx, ratio * si * kx, -ratio * si * ky, ratio * co * ky, ratio * x, ratio * y)
+    ctx.drawImage(img, -PAD, -PAD)
+  }
+  const plain = () => ctx?.setTransform(ratio, 0, 0, ratio, 0, 0)
 
   /* ── Where particles start ── */
 
@@ -543,47 +577,62 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         break
       }
       case 'petals': {
-        const light = mixRgb(c, WHITE, 0.62), deep = hueShift(mixRgb(c, [120, 40, 80], 0.12), -6)
-        for (const p of particles) {
-          const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r
-          const flip = Math.cos(t * 1.3 + p.phase)
-          ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot); ctx.scale(0.35 + 0.65 * Math.abs(flip), 1)
-          // A cherry petal: rounded, with the little notch at its tip; pale at the base.
-          const g = ctx.createLinearGradient(0, r, 0, -r)
-          g.addColorStop(0, rgba(light, 1)); g.addColorStop(0.55, rgba(c, 1)); g.addColorStop(1, rgba(flip > 0 ? c : deep, 1))
-          ctx.globalAlpha = alpha * p.a * p.tone
-          ctx.fillStyle = g
-          ctx.beginPath()
-          ctx.moveTo(0, r * 0.95)
-          ctx.bezierCurveTo(r * 0.95, r * 0.35, r * 0.85, -r * 0.7, r * 0.2, -r)
-          ctx.lineTo(0, -r * 0.74)
-          ctx.lineTo(-r * 0.2, -r)
-          ctx.bezierCurveTo(-r * 0.85, -r * 0.7, -r * 0.95, r * 0.35, 0, r * 0.95)
-          ctx.fill()
-          ctx.restore()
+        const light = mixRgb(c, WHITE, 0.62), deep = hueShift(mixRgb(c, [120, 40, 80], 0.14), -6)
+        // A cherry petal: rounded, the little notch at its tip, pale at the base, a faint crease.
+        const petal = (tip: RGB) => (g: CanvasRenderingContext2D) => {
+          const r = UNIT
+          const grd = g.createLinearGradient(0, r, 0, -r)
+          grd.addColorStop(0, rgba(light, 0.95)); grd.addColorStop(0.5, rgba(c, 0.9)); grd.addColorStop(1, rgba(tip, 0.92))
+          g.fillStyle = grd
+          g.beginPath()
+          g.moveTo(0, r * 0.95)
+          g.bezierCurveTo(r * 0.95, r * 0.35, r * 0.85, -r * 0.7, r * 0.2, -r)
+          g.lineTo(0, -r * 0.74)
+          g.lineTo(-r * 0.2, -r)
+          g.bezierCurveTo(-r * 0.85, -r * 0.7, -r * 0.95, r * 0.35, 0, r * 0.95)
+          g.fill()
+          // Light through the thin middle, darker towards the edges.
+          const sheen = g.createRadialGradient(-r * 0.15, -r * 0.1, 0, 0, 0, r)
+          sheen.addColorStop(0, rgba(WHITE, 0.28)); sheen.addColorStop(0.6, rgba(WHITE, 0)); sheen.addColorStop(1, rgba(deep, 0.18))
+          g.globalCompositeOperation = 'source-atop'; g.fillStyle = sheen; g.fillRect(-r, -r, r * 2, r * 2)
+          g.strokeStyle = rgba(WHITE, 0.22); g.lineWidth = 1
+          g.beginPath(); g.moveTo(0, r * 0.8); g.quadraticCurveTo(r * 0.06, 0, 0, -r * 0.6); g.stroke()
         }
+        const front = BLUR.map((b, i) => shape(`pf${i}`, b, petal(c)))
+        const back = BLUR.map((b, i) => shape(`pb${i}`, b, petal(deep)))
+        for (const p of particles) {
+          const flip = Math.cos(t * 1.3 + p.phase)
+          const f = focus(p.z)
+          stamp((flip > 0 ? front : back)[f], p.x + ox(p.z), p.y + oy(p.z), p.r, p.rot, 0.3 + 0.7 * Math.abs(flip), 1, alpha * p.a * p.tone * (f === 2 ? 0.75 : 0.88))
+        }
+        plain()
         break
       }
       case 'leaves': {
         const tones: RGB[] = [c, hueShift(mixRgb(c, [90, 40, 10], 0.18), -14), hueShift(mixRgb(c, WHITE, 0.12), 16)]
-        for (const p of particles) {
-          const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r, tone = tones[p.k]
-          const turn = Math.cos(t * 0.9 + p.phase)
-          ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot); ctx.scale(1, 0.25 + 0.75 * Math.abs(turn))
-          ctx.globalAlpha = alpha * p.a
-          ctx.fillStyle = rgba(turn > 0 ? tone : mixRgb(tone, [40, 20, 10], 0.22), 1)
-          // A pointed leaf with a short stem and a midrib.
-          ctx.beginPath(); ctx.moveTo(-r, 0)
-          ctx.bezierCurveTo(-r * 0.4, -r * 0.62, r * 0.45, -r * 0.55, r, 0)
-          ctx.bezierCurveTo(r * 0.45, r * 0.55, -r * 0.4, r * 0.62, -r, 0)
-          ctx.fill()
-          ctx.strokeStyle = rgba(mixRgb(tone, [60, 30, 10], 0.4), 0.55); ctx.lineWidth = 0.7
-          ctx.beginPath(); ctx.moveTo(-r * 1.3, 0); ctx.lineTo(r * 0.85, 0)
-          ctx.moveTo(-r * 0.2, 0); ctx.lineTo(r * 0.15, -r * 0.3); ctx.moveTo(-r * 0.2, 0); ctx.lineTo(r * 0.15, r * 0.3)
-          ctx.moveTo(r * 0.25, 0); ctx.lineTo(r * 0.55, -r * 0.2); ctx.moveTo(r * 0.25, 0); ctx.lineTo(r * 0.55, r * 0.2)
-          ctx.stroke()
-          ctx.restore()
+        // A pointed leaf: darker at the stem, catching light towards the tip, with a midrib and veins.
+        const leaf = (tone: RGB, underside: boolean) => (g: CanvasRenderingContext2D) => {
+          const r = UNIT, base = underside ? mixRgb(tone, [40, 20, 10], 0.25) : tone
+          const grd = g.createLinearGradient(-r, 0, r, 0)
+          grd.addColorStop(0, rgba(mixRgb(base, [50, 25, 10], 0.25), 0.95)); grd.addColorStop(0.55, rgba(base, 0.92)); grd.addColorStop(1, rgba(mixRgb(base, WHITE, underside ? 0.04 : 0.16), 0.9))
+          g.fillStyle = grd
+          g.beginPath(); g.moveTo(-r, 0)
+          g.bezierCurveTo(-r * 0.4, -r * 0.62, r * 0.45, -r * 0.55, r, 0)
+          g.bezierCurveTo(r * 0.45, r * 0.55, -r * 0.4, r * 0.62, -r, 0)
+          g.fill()
+          g.strokeStyle = rgba(mixRgb(base, [60, 30, 10], 0.45), 0.5); g.lineWidth = 1.3; g.lineCap = 'round'
+          g.beginPath(); g.moveTo(-r * 1.3, 0); g.lineTo(r * 0.85, 0); g.stroke()
+          g.lineWidth = 0.8; g.strokeStyle = rgba(mixRgb(base, [60, 30, 10], 0.4), 0.32)
+          g.beginPath()
+          for (const v of [-0.45, -0.1, 0.25, 0.55]) { g.moveTo(r * v, 0); g.quadraticCurveTo(r * (v + 0.18), -r * 0.12, r * (v + 0.3), -r * 0.34); g.moveTo(r * v, 0); g.quadraticCurveTo(r * (v + 0.18), r * 0.12, r * (v + 0.3), r * 0.34) }
+          g.stroke()
         }
+        const sets = tones.map((tone, k) => [false, true].map(under => BLUR.map((b, i) => shape(`l${k}${under ? 'u' : 'f'}${i}`, b, leaf(tone, under)))))
+        for (const p of particles) {
+          const turn = Math.cos(t * 0.9 + p.phase)
+          stamp(sets[p.k][turn > 0 ? 0 : 1][focus(p.z)], p.x + ox(p.z), p.y + oy(p.z), p.r, p.rot, 1, 0.22 + 0.78 * Math.abs(turn), alpha * p.a * 0.92)
+        }
+        plain()
         break
       }
       case 'rain': {
@@ -610,19 +659,24 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         break
       }
       case 'bubbles': {
-        const other = hueShift(c, 55), third = hueShift(c, -60)
+        const other = hueShift(c, 34), third = hueShift(c, -30)
         ctx.globalAlpha = 1
         for (const p of particles) {
           const wob = 1 + Math.sin(t * 2.2 + p.phase) * 0.06
           const x = p.x + ox(p.z), y = p.y + oy(p.z), rx = p.r * wob, ry = p.r / wob
           // A thin film: its rim shifts colour round the bubble, its middle is nearly clear.
           const g = ctx.createLinearGradient(x - rx, y - ry, x + rx, y + ry)
-          g.addColorStop(0, rgba(other, alpha * 0.85)); g.addColorStop(0.5, rgba(c, alpha * 0.65)); g.addColorStop(1, rgba(third, alpha * 0.85))
-          ctx.fillStyle = rgba(c, alpha * 0.08)
+          g.addColorStop(0, rgba(other, alpha * 0.5)); g.addColorStop(0.5, rgba(c, alpha * 0.32)); g.addColorStop(1, rgba(third, alpha * 0.5))
+          // Clear in the middle, a little denser towards the rim, the way a film thickens at the edge.
+          const film = ctx.createRadialGradient(x, y, 0, x, y, rx)
+          film.addColorStop(0, rgba(c, alpha * 0.015)); film.addColorStop(0.75, rgba(c, alpha * 0.05)); film.addColorStop(1, rgba(c, alpha * 0.16))
+          ctx.fillStyle = film
           ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill()
-          ctx.strokeStyle = g; ctx.lineWidth = 1 + p.z * 0.6; ctx.stroke()
-          ctx.fillStyle = rgba(WHITE, alpha * 0.7)
-          ctx.beginPath(); ctx.ellipse(x - rx * 0.38, y - ry * 0.4, rx * 0.22, ry * 0.12, -0.7, 0, Math.PI * 2); ctx.fill()
+          ctx.strokeStyle = g; ctx.lineWidth = 0.7 + p.z * 0.5; ctx.stroke()
+          ctx.fillStyle = rgba(WHITE, alpha * 0.5)
+          ctx.beginPath(); ctx.ellipse(x - rx * 0.38, y - ry * 0.42, rx * 0.2, ry * 0.1, -0.7, 0, Math.PI * 2); ctx.fill()
+          ctx.fillStyle = rgba(WHITE, alpha * 0.18)
+          ctx.beginPath(); ctx.ellipse(x + rx * 0.42, y + ry * 0.45, rx * 0.12, ry * 0.06, -0.7, 0, Math.PI * 2); ctx.fill()
         }
         break
       }
@@ -677,7 +731,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         for (const p of particles) {
           const lower = hueShift(c, p.tone), upper = hueShift(c, p.tone + 70)
           const g = hz.createLinearGradient(0, 0, 0, 1)
-          g.addColorStop(0, rgba(upper, 0)); g.addColorStop(0.45, rgba(upper, 0.28)); g.addColorStop(0.86, rgba(lower, 0.9)); g.addColorStop(0.94, rgba(mixRgb(lower, WHITE, 0.3), 1)); g.addColorStop(1, rgba(lower, 0))
+          g.addColorStop(0, rgba(upper, 0)); g.addColorStop(0.4, rgba(upper, 0.22)); g.addColorStop(0.78, rgba(lower, 0.72)); g.addColorStop(0.88, rgba(mixRgb(lower, WHITE, 0.25), 0.82)); g.addColorStop(1, rgba(lower, 0))
           hz.fillStyle = g
           const tt = p.age + p.phase
           for (let x = -step; x <= w + step; x += step) {
@@ -708,12 +762,12 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
             hz.save()
             hz.translate(p.x + ox(p.z * 0.3), p.y); hz.rotate(tilt(p))
             const g = hz.createLinearGradient(0, 0, 0, len)
-            g.addColorStop(0, rgba(warm, 0.6)); g.addColorStop(0.3, rgba(c, 0.34)); g.addColorStop(1, rgba(c, 0))
-            // A soft core inside a wider, fainter shaft.
-            for (const [wide, a] of [[1.7, 0.45], [1, 0.7]]) {
-              hz.globalAlpha = Math.min(1, alpha * p.a * breathe * 0.75 * a)
+            g.addColorStop(0, rgba(warm, 0.5)); g.addColorStop(0.12, rgba(warm, 0.42)); g.addColorStop(0.45, rgba(c, 0.2)); g.addColorStop(0.8, rgba(c, 0.06)); g.addColorStop(1, rgba(c, 0))
+            // Five nested shafts, widest faintest: the light falls off across the beam instead of stopping at an edge.
+            for (const [wide, a] of [[2.6, 0.1], [1.9, 0.14], [1.4, 0.18], [1, 0.22], [0.6, 0.26]]) {
+              hz.globalAlpha = Math.min(1, alpha * p.a * breathe * a)
               hz.fillStyle = g
-              hz.beginPath(); hz.moveTo(-half * 0.5 * wide, 0); hz.lineTo(half * 0.5 * wide, 0); hz.lineTo(half * 1.45 * wide, len); hz.lineTo(-half * 1.45 * wide, len); hz.closePath(); hz.fill()
+              hz.beginPath(); hz.moveTo(-half * 0.45 * wide, 0); hz.lineTo(half * 0.45 * wide, 0); hz.lineTo(half * 1.5 * wide, len); hz.lineTo(-half * 1.5 * wide, len); hz.closePath(); hz.fill()
             }
             hz.restore()
           }
@@ -737,67 +791,95 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
       }
       case 'lanterns': {
         const halo = glow(c, 0.5)
-        const body = mixRgb(c, [120, 40, 10], 0.25), flame = mixRgb(c, [255, 240, 190], 0.6)
+        const body = mixRgb(c, [120, 40, 10], 0.28), flame = mixRgb(c, [255, 240, 190], 0.6)
+        // A paper sky lantern: wider at the crown, open at the bottom, lit from inside — brightest low
+        // in the middle, the paper darker at its sides and crown, thin ribs showing through.
+        const lantern = (g: CanvasRenderingContext2D) => {
+          const r = UNIT
+          const outline = () => { g.beginPath(); g.moveTo(-r * 0.62, -r * 1.05); g.quadraticCurveTo(0, -r * 1.3, r * 0.62, -r * 1.05); g.lineTo(r * 0.44, r * 0.85); g.quadraticCurveTo(0, r * 0.98, -r * 0.44, r * 0.85); g.closePath() }
+          const grd = g.createLinearGradient(0, -r * 1.15, 0, r * 0.95)
+          grd.addColorStop(0, rgba(body, 0.95)); grd.addColorStop(0.5, rgba(c, 0.92)); grd.addColorStop(1, rgba(flame, 0.95))
+          outline(); g.fillStyle = grd; g.fill()
+          g.globalCompositeOperation = 'source-atop'
+          const inside = g.createRadialGradient(0, r * 0.55, 0, 0, r * 0.4, r * 1.2)
+          inside.addColorStop(0, rgba(flame, 0.55)); inside.addColorStop(1, rgba(flame, 0))
+          g.fillStyle = inside; g.fillRect(-r, -r * 1.4, r * 2, r * 2.6)
+          const sides = g.createLinearGradient(-r * 0.65, 0, r * 0.65, 0)
+          sides.addColorStop(0, rgba(body, 0.5)); sides.addColorStop(0.3, rgba(body, 0)); sides.addColorStop(0.7, rgba(body, 0)); sides.addColorStop(1, rgba(body, 0.5))
+          g.fillStyle = sides; g.fillRect(-r, -r * 1.4, r * 2, r * 2.6)
+          g.strokeStyle = rgba(body, 0.28); g.lineWidth = 0.9
+          g.beginPath()
+          for (const u of [-0.5, -0.17, 0.17, 0.5]) { g.moveTo(u * r * 1.1, -r * 1.12); g.lineTo(u * r * 0.82, r * 0.88) }
+          for (const v of [-0.4, 0.25]) { g.moveTo(-r * 0.7, v * r); g.lineTo(r * 0.7, v * r) }
+          g.stroke()
+          g.globalCompositeOperation = 'source-over'
+          g.fillStyle = rgba(flame, 0.9)
+          g.beginPath(); g.ellipse(0, r * 0.68, r * 0.13, r * 0.2, 0, 0, Math.PI * 2); g.fill()
+        }
+        const imgs = BLUR.map((b, i) => shape(`ln${i}`, b, lantern))
         for (const p of particles) {
           const flick = 0.82 + 0.18 * Math.sin(t * 7 + p.phase) * Math.sin(t * 3.1 + p.phase * 2)
           const a = alpha * p.a * flick
           const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r
-          blit(halo, x, y + r * 0.3, r * 5, a * 0.7)
-          ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 0.6 + p.phase) * 0.05)
-          // A paper sky lantern: wider at the crown, open and glowing at the bottom.
-          const g = ctx.createLinearGradient(0, -r * 1.1, 0, r * 0.9)
-          g.addColorStop(0, rgba(body, 1)); g.addColorStop(0.6, rgba(c, 1)); g.addColorStop(1, rgba(flame, 1))
-          ctx.globalAlpha = a
-          ctx.fillStyle = g
-          ctx.beginPath()
-          ctx.moveTo(-r * 0.62, -r * 1.05)
-          ctx.quadraticCurveTo(0, -r * 1.3, r * 0.62, -r * 1.05)
-          ctx.lineTo(r * 0.44, r * 0.85)
-          ctx.quadraticCurveTo(0, r * 0.98, -r * 0.44, r * 0.85)
-          ctx.closePath(); ctx.fill()
-          ctx.fillStyle = rgba(flame, 0.9)
-          ctx.beginPath(); ctx.ellipse(0, r * 0.62, r * 0.16, r * 0.22, 0, 0, Math.PI * 2); ctx.fill()
-          ctx.restore()
+          blit(halo, x, y + r * 0.3, r * 5, a * 0.6)
+          stamp(imgs[focus(p.z)], x, y, r, Math.sin(t * 0.6 + p.phase) * 0.05, 1, 1, a)
+          plain()
         }
         break
       }
       case 'butterflies': {
-        const inner = mixRgb(c, WHITE, 0.45), edge = mixRgb(hueShift(c, 18), [20, 20, 40], 0.25), body = mixRgb(c, [30, 25, 35], 0.75)
-        for (const p of particles) {
-          const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r
-          const flap = 0.18 + 0.82 * Math.abs(Math.sin(t * (9 + p.tone * 5) + p.phase))
-          ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot + Math.PI / 2)
-          ctx.globalAlpha = alpha * p.a
-          for (const side of [-1, 1]) {
-            ctx.save(); ctx.scale(side * flap, 1)
-            const g = ctx.createLinearGradient(0, 0, r * 1.2, 0)
-            g.addColorStop(0, rgba(inner, 1)); g.addColorStop(0.65, rgba(c, 1)); g.addColorStop(1, rgba(edge, 1))
-            ctx.fillStyle = g
-            ctx.beginPath() // fore wing
-            ctx.moveTo(0, -r * 0.1)
-            ctx.bezierCurveTo(r * 0.3, -r * 1.15, r * 1.3, -r * 1.05, r * 1.15, -r * 0.3)
-            ctx.quadraticCurveTo(r * 0.8, r * 0.05, 0, r * 0.05)
-            ctx.fill()
-            ctx.beginPath() // hind wing
-            ctx.moveTo(0, r * 0.05)
-            ctx.bezierCurveTo(r * 0.85, r * 0.05, r * 0.95, r * 0.75, r * 0.45, r * 0.85)
-            ctx.quadraticCurveTo(r * 0.12, r * 0.85, 0, r * 0.3)
-            ctx.fill()
-            ctx.fillStyle = rgba(WHITE, 0.55)
-            ctx.beginPath(); ctx.arc(r * 0.82, -r * 0.55, r * 0.09, 0, Math.PI * 2); ctx.fill()
-            ctx.restore()
+        // Wings with a pale root, the colour in the middle, a dark border with small white spots and fine
+        // veins — and a little translucent, so the picture shows through them.
+        const wingBase = mixRgb(c, [120, 120, 130], 0.18)
+        const inner = mixRgb(wingBase, WHITE, 0.4), rim = mixRgb(hueShift(wingBase, 12), [22, 18, 30], 0.62), body = mixRgb(c, [28, 22, 30], 0.82)
+        const wing = (g: CanvasRenderingContext2D) => {
+          const r = UNIT
+          // A forewing that comes to a point at its apex, a rounder hindwing with a scalloped edge and a short tail.
+          const fore = () => { g.beginPath(); g.moveTo(0, -r * 0.08); g.bezierCurveTo(r * 0.25, -r * 0.75, r * 0.85, -r * 1.12, r * 1.3, -r * 1.02); g.bezierCurveTo(r * 1.22, -r * 0.6, r * 1.08, -r * 0.22, r * 0.86, -r * 0.02); g.quadraticCurveTo(r * 0.45, r * 0.06, 0, r * 0.06) }
+          const hind = () => {
+            g.beginPath(); g.moveTo(0, r * 0.06); g.bezierCurveTo(r * 0.55, r * 0.0, r * 0.98, r * 0.18, r * 0.92, r * 0.48)
+            g.quadraticCurveTo(r * 0.88, r * 0.6, r * 0.76, r * 0.64); g.quadraticCurveTo(r * 0.7, r * 0.78, r * 0.56, r * 0.8)
+            g.quadraticCurveTo(r * 0.46, r * 1.04, r * 0.36, r * 1.08); g.quadraticCurveTo(r * 0.34, r * 0.9, r * 0.26, r * 0.78)
+            g.quadraticCurveTo(r * 0.08, r * 0.62, 0, r * 0.3)
           }
+          const grd = g.createRadialGradient(0, 0, r * 0.05, 0, 0, r * 1.25)
+          grd.addColorStop(0, rgba(inner, 0.9)); grd.addColorStop(0.55, rgba(wingBase, 0.82)); grd.addColorStop(0.8, rgba(wingBase, 0.8)); grd.addColorStop(0.9, rgba(rim, 0.9)); grd.addColorStop(1, rgba(rim, 0.95))
+          g.fillStyle = grd
+          hind(); g.fill(); fore(); g.fill()
+          g.globalCompositeOperation = 'source-atop'
+          g.strokeStyle = rgba(rim, 0.35); g.lineWidth = 0.9
+          g.beginPath()
+          for (const [ex, ey] of [[1.2, -0.95], [1.22, -0.6], [1.0, -0.2], [0.86, 0.45], [0.62, 0.74], [0.32, 0.9]]) { g.moveTo(0, 0); g.quadraticCurveTo(r * ex * 0.45, r * ey * 0.2, r * ex, r * ey) }
+          g.stroke()
+          g.fillStyle = rgba(WHITE, 0.7)
+          for (const [sx2, sy2, sr] of [[1.16, -0.86, 0.05], [1.12, -0.62, 0.045], [1.02, -0.38, 0.04], [0.78, 0.56, 0.04]]) { g.beginPath(); g.arc(r * sx2, r * sy2, r * sr, 0, Math.PI * 2); g.fill() }
+        }
+        const wings = BLUR.map((b, i) => shape(`bw${i}`, b, wing))
+        for (const p of particles) {
+          const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r, a = alpha * p.a * 0.9
+          // A flap is quick going down and slower coming up; the wings never quite close.
+          const ph = (t * (1.5 + p.tone) + p.phase / (Math.PI * 2)) % 1
+          const flap = 0.16 + 0.84 * (ph < 0.4 ? 1 - ph / 0.4 : (ph - 0.4) / 0.6)
+          const img = wings[focus(p.z)], rot = p.rot + Math.PI / 2
+          stamp(img, x, y, r, rot, flap, 1, a)
+          stamp(img, x, y, r, rot, -flap, 1, a)
+          plain()
+          ctx.save(); ctx.translate(x, y); ctx.rotate(rot)
+          ctx.globalAlpha = a
           ctx.fillStyle = rgba(body, 1)
-          ctx.beginPath(); ctx.ellipse(0, r * 0.1, r * 0.08, r * 0.5, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 0.07, r * 0.48, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.strokeStyle = rgba(body, 0.8); ctx.lineWidth = Math.max(0.5, r * 0.035)
+          ctx.beginPath(); ctx.moveTo(0, -r * 0.3); ctx.quadraticCurveTo(-r * 0.12, -r * 0.62, -r * 0.24, -r * 0.72); ctx.moveTo(0, -r * 0.3); ctx.quadraticCurveTo(r * 0.12, -r * 0.62, r * 0.24, -r * 0.72); ctx.stroke()
           ctx.restore()
         }
         break
       }
       case 'bokeh': {
-        const tones = [disc(c), disc(hueShift(c, 24)), disc(hueShift(mixRgb(c, WHITE, 0.2), -28))]
+        // Close neighbours of the colour only: a lens never makes green discs out of warm light.
+        const tones = [disc(c), disc(mixRgb(c, [255, 238, 214], 0.4)), disc(hueShift(c, 10))]
         for (const p of particles) {
-          const breathe = 0.6 + 0.4 * Math.sin(t * 0.5 * p.tone + p.phase)
-          blit(tones[p.k], p.x + ox(p.z), p.y + oy(p.z), p.r, alpha * p.a * breathe * 0.9)
+          const breathe = 0.65 + 0.35 * Math.sin(t * 0.5 * p.tone + p.phase)
+          blit(tones[p.k], p.x + ox(p.z), p.y + oy(p.z), p.r, alpha * p.a * breathe * (0.45 + 0.35 * (1 - p.z)))
         }
         break
       }

@@ -10,7 +10,11 @@
 
 ## 在 Windows 上安装
 
-1. 下载本项目（GitHub 上 **Code → Download ZIP**），解压到任意位置。
+**安装程序（推荐）**：在 [GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) 下载 `cc-haha-skin-Setup-v<版本>.exe`，双击按提示装好。它只是把下面第 2 步用到的同一批文件解到临时文件夹，再运行同一个 `install.ps1`，所以结果完全相同；装在你自己的用户目录，不需要管理员权限，不联网。安装程序还没有代码签名，Windows 可能显示“Windows 已保护你的电脑”：点“更多信息” → “仍要运行”。
+
+**不用安装程序**：同一页上的 `cc-haha-skin-windows-v<版本>.zip`（或 GitHub 上 **Code → Download ZIP**）：
+
+1. 解压到任意位置。
 2. 双击里面的 `cc-haha-skin-setup.cmd`。
    - Windows 可能弹出“是否运行此文件”或“Windows 已保护你的电脑”：前者点“运行”；后者点“更多信息” → “仍要运行”。
    - 一个窗口会显示每一步。它会：
@@ -113,6 +117,12 @@ src/renderer.js     cc-haha 窗口里的部分：样式、动效画布、挂件�
 windows/            安装、卸载脚本和启动程序（C#，由 Windows 自带的编译器编译）
 test/               单元测试、真 cc-haha 上的端到端测试、截图
 ```
+
+## 打包安装程序
+
+`npm run pack:windows -- --version 0.1.0` 在 `dist/windows/` 生成 `cc-haha-skin-Setup-v0.1.0.exe`（需要 NSIS：`apt install nsis` 或 `choco install nsis`）和 `cc-haha-skin-windows-v0.1.0.zip`，各带 `.sha256`。两者装的都是 `install.ps1` 复制的那批文件（清单在 `scripts/pack-windows.mjs` 的 `PAYLOAD`，有测试对照 `install.ps1`）。安装程序的脚本是 `windows/installer/setup.nsi`，图标由 `icon.svg` 生成（`node scripts/pack-windows.mjs --icon`）。
+
+在 GitHub 上发布一个 Release 时，`.github/workflows/windows-installer.yml` 会自动构建这两个文件并附加到这个 Release；也可以在 Actions 里手动运行，只生成可下载的构建产物。
 
 ## 测试
 

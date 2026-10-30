@@ -315,13 +315,14 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
     <aside class="panel" aria-label="设置">
       <div class="dock-resize" id="dockResize" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="tools-basic tools-more tools-parts tools-decor tools-adv tools-out" aria-label="调整工具区高度" aria-valuemin="180" aria-valuemax="480" aria-valuenow="280" title="拖动或用上下方向键调整工具区高度；双击或 Home 恢复默认"><span aria-hidden="true"></span></div>
       <div class="pbody" data-tab="basic" id="tools-basic" role="tabpanel" aria-labelledby="phase-basic">
-        <div class="sec interface-profiles">
-          <h3>界面风格<span class="aside">大类 → 小类 → 具体皮肤</span></h3>
-          <p class="hint">材质、边缘、消息和动效一起变化；配色与背景仍可自由搭配。</p>
-          <p class="hint">选新小类会从它的配方开始，保留背景和配色；可撤销。</p>
-          <div class="profile-categories" id="profileCategories" role="group" aria-label="风格大类"></div>
-          <div class="profile-variants" id="profileVariants" role="group" aria-label="设计小类"></div>
-          <button class="btn" id="profileOriginal">使用主题原样</button>
+        <div class="sec start-row" id="startRow">
+          <h3>从哪里开始<span class="aside">随时可以换</span></h3>
+          <div class="start-grid">
+            <button type="button" class="start" data-start="pick"><b>用我的图片</b><small>选一张，或拖进画布</small></button>
+            <button type="button" class="start" data-start="tpl"><b>从官方主题改</b><small>九套现成的起点</small></button>
+            <button type="button" class="start" data-start="ai"><b>用 AI 生一张</b><small>复制写好构图的提示词</small></button>
+            <button type="button" class="start" data-start="pattern"><b>图案背景</b><small>按配色当场画一张</small></button>
+          </div>
         </div>
         <div class="sec">
           <h3><span class="n">1</span>放一张图<span class="aside">或从模板开始</span></h3>
@@ -345,8 +346,17 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <div class="sec">
           <h3><span class="n" id="accentN">3</span>强调色<span class="aside">按钮、发送键、选中</span></h3>
           <div class="swatches" id="swatches"></div>
-          <p class="hint">候选配色在预览下方。主题同时包含浅色和深色两版，跟随系统时会自动切换。</p>
+          <p class="hint">候选配色在画布上方。主题同时包含浅色和深色两版，跟随系统时会自动切换。</p>
         </div>
+        <div class="sec interface-profiles">
+          <h3>界面风格<span class="aside">大类 → 小类 → 具体皮肤</span></h3>
+          <p class="hint">材质、边缘、消息和动效一起变化；配色与背景仍可自由搭配。</p>
+          <p class="hint">选新小类会从它的配方开始，保留背景和配色；可撤销。</p>
+          <div class="profile-categories" id="profileCategories" role="group" aria-label="风格大类"></div>
+          <div class="profile-variants" id="profileVariants" role="group" aria-label="设计小类"></div>
+          <button class="btn" id="profileOriginal">使用主题原样</button>
+        </div>
+        <button type="button" class="btn next-phase" data-next="more">下一步：细调 →</button>
       </div>
 
       <div class="pbody" data-tab="more" id="tools-more" role="tabpanel" aria-labelledby="phase-more" hidden>
@@ -383,6 +393,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <label class="check"><input type="checkbox" id="stDetails"><span>滚动条、选中文字和光标也染上强调色</span></label>
         </div>
         <button class="btn" id="resetCand">恢复到所选候选</button>
+        <button type="button" class="btn next-phase" data-next="parts">下一步：部件 →</button>
       </div>
 
       <div class="pbody" data-tab="parts" id="tools-parts" role="tabpanel" aria-labelledby="phase-parts" hidden>
@@ -414,6 +425,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <p class="hint" id="componentCssStatus" role="status" aria-live="polite"></p>
           <p class="hint">未应用的 CSS 会保存在草稿中，并暂停导出、复制和投稿。</p>
         </div>
+        <button type="button" class="btn next-phase" data-next="decor">下一步：装饰 →</button>
       </div>
 
       <div class="pbody" data-tab="decor" id="tools-decor" role="tabpanel" aria-labelledby="phase-decor" hidden>
@@ -448,6 +460,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <input type="file" id="petFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden>
           <p class="hint">装主题时，换肤器会问你要不要把它放进 cc-haha 的桌宠列表，cc-haha 会让它自己动起来。不想要可以随时移走。</p>
         </div>
+        <button type="button" class="btn next-phase" data-next="out">下一步：导出 →</button>
       </div>
 
       <div class="pbody" data-tab="adv" id="tools-adv" role="tabpanel" aria-labelledby="phase-adv" hidden>
@@ -463,6 +476,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <div class="codebox"><pre id="jsonView"></pre></div>
           <button class="btn" id="copyJson"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制 JSON</button>
         </div>
+        <button type="button" class="btn next-phase" data-next="out">下一步：导出 →</button>
       </div>
 
       <div class="pbody" data-tab="out" id="tools-out" role="tabpanel" aria-labelledby="phase-out" hidden>
@@ -523,6 +537,17 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   <p class="hint">草稿只保存在这台设备的这个浏览器里，不会上传。从主题库“以此制作”、打开主题包或主题码，都会新建一份，不会覆盖手上的。</p>
   <button class="btn" id="newDraft"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-plus"/></svg>新建草稿</button>
   <ul class="dlist" id="draftList"></ul>
+</div>
+<div class="sheet prompt-sheet" id="promptSheet" role="dialog" aria-labelledby="promptTitle" hidden>
+  <h3 id="promptTitle">AI 生图提示词<button class="iconbtn" id="promptClose" aria-label="关闭"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-x"/></svg></button></h3>
+  <p class="hint">没有合适的图，就把提示词复制到常用的 AI 绘图工具里生成一张，再拖进画布。构图已经按 cc-haha 写好：左边和中间留给侧栏和对话，细节放在右侧和底部。</p>
+  <label class="field"><span class="lab">画什么</span><input type="text" id="promptSubject" maxlength="80" placeholder="例如：月夜里的天文台书房" autocomplete="off"></label>
+  <div class="field"><span class="lab">画风</span><div class="seg" id="promptStyle" role="group" aria-label="画风"><button type="button" data-v="anime" aria-pressed="true">二次元插画</button><button type="button" data-v="watercolor" aria-pressed="false">水彩绘本</button><button type="button" data-v="ink" aria-pressed="false">国风水墨</button><button type="button" data-v="photo" aria-pressed="false">写实摄影</button><button type="button" data-v="pixel" aria-pressed="false">像素风</button></div></div>
+  <div class="field"><span class="lab">明暗</span><div class="seg" id="promptMood" role="group" aria-label="明暗"><button type="button" data-v="light" aria-pressed="true">明亮</button><button type="button" data-v="dark" aria-pressed="false">夜色</button></div></div>
+  <div class="field"><span class="lab">人物</span><div class="seg" id="promptPerson" role="group" aria-label="人物"><button type="button" data-v="none" aria-pressed="true">不要人物</button><button type="button" data-v="right" aria-pressed="false">右侧一位原创角色</button></div></div>
+  <label class="field"><span class="lab">提示词</span><textarea id="promptOut" rows="9" readonly></textarea></label>
+  <div class="row"><button type="button" class="btn primary" id="promptCopy"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制提示词</button><button type="button" class="btn" id="promptLang">换成英文</button></div>
+  <p class="hint">建议横幅 16:10、至少 2560×1600。生成后拖进画布，工坊会按图片配好颜色并检查可读性。请不要用别人的角色或作品当素材。</p>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="./src/main.js"></script>

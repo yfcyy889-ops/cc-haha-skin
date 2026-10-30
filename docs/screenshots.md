@@ -22,6 +22,16 @@
 
 `npm run dev` 启动本地网站后，用 Playwright 驱动无界面 Chromium 在 1440×900 窗口里拍摄：首页是默认的「星穹书房」首屏；工坊从 `studio/?theme=official-astral` 打开，等提示消失后拍。缩到 1200×750，存成 WebP（质量 86）。`-zh`、`-en` 分别加了 `?lang=zh`、`?lang=en`。画布里的 cc-haha 是共享预览画的示意界面，不是用户真实会话。
 
+### 2026-10-30 README 配图（`docs/images/readme/`）
+
+- `banner.webp`、`banner-en.webp`：1600×720 的排版图，用网站自带字体和首页海报 `apps/web/assets/gallery/{harbor,sakura,astral}.jpg` 在浏览器里排好后截图。是界面示意，不是用户的真实对话。
+- `effects.webp`：动图，引擎的动效（极光、花瓣、孔明灯）直接画在星河、樱庭画室、夜港的背景图上，每 90 毫秒截一帧，720×450。
+- `styles.webp`：首页风格卡片的六张特写（`style-*.jpg`，由 `scripts/capture-home-gallery.mjs` 生成）排在一起。
+- `craft.webp`：首页“细节”一节（边框花纹与图案背景）的截图，1440 宽缩到 1200。
+- `studio.webp`：工坊在 1440×900、放入星穹书房背景图后的新会话场景，缩到 1200 宽。
+
+以上都在隔离的浏览器里、用本地网站拍摄。真实 Windows 上的 cc-haha 截图还待补拍。
+
 ## cc-haha 套上主题（`docs/images/manager-*.webp`）
 
 2026-10-20 拍摄，由 [apps/manager/test/screenshots.ts](../apps/manager/test/screenshots.ts) 自动完成。用的是 **cc-haha 官方发布的 v0.7.4**（Linux 版 `.deb`，解开即用），一个文件都没改。动效是动的，截图是其中一帧：

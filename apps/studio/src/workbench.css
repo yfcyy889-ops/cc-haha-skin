@@ -1,4 +1,5 @@
-/* A canvas with a phase rail and a context dock, not a second app sidebar. */
+/* A phase rail, a canvas and the tools for the current phase: beside the canvas on wide screens
+ * (the preview is landscape, so width is what it can spare), beneath it on narrower ones. */
 html, body { height: 100%; }
 .app { height: 100dvh; padding-inline: max(18px, env(safe-area-inset-left, 0px)); }
 .top { min-height: 64px; padding-block: 12px; gap: 16px; border-bottom: 1px solid var(--line); }
@@ -83,6 +84,44 @@ html, body { height: 100%; }
 .app.is-focused .ptabs, .app.is-focused .panel { display: none; }
 .app.is-focused .stage-col { grid-column: 1; grid-row: 1; }
 .app.is-focused .cands, .app.is-focused .stage-note { display: none; }
+/* Start and next steps. */
+.start-row { grid-column: 1 / -1; }
+.start-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.start { display: grid; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.start b { font-size: 13px; font-weight: 600; }
+.start small { font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+.start:hover { border-color: color-mix(in srgb, var(--brass) 60%, var(--line)); background: var(--panel); transform: translateY(-1px); }
+.start .ic { width: 16px; height: 16px; color: var(--brass-ink); margin-bottom: 2px; }
+.next-phase { grid-column: 1 / -1; justify-self: end; margin-top: 4px; border-color: var(--line); }
+.next-phase:hover { border-color: var(--ink-2); }
+.flash { animation: flash 1.2s ease; border-radius: 10px; }
+@keyframes flash { 0%, 60% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brass) 55%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } .start:hover { transform: none; } }
+.prompt-sheet { width: min(460px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; }
+.prompt-sheet textarea { width: 100%; font: 12.5px/1.65 var(--f-body); resize: vertical; min-height: 170px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--paper); color: var(--ink); }
+.prompt-sheet input[type="text"] { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; }
+.prompt-sheet .seg { flex-wrap: wrap; }
+.prompt-sheet .seg button[aria-pressed="true"] { background: var(--panel); box-shadow: 0 0 0 1px var(--ink-2); color: var(--ink); font-weight: 600; }
+
+@media (min-width: 1180px) {
+  .work { grid-template-columns: 104px minmax(0, 1fr) var(--side-size, clamp(340px, 27vw, 420px)); grid-template-rows: minmax(0, 1fr); gap: 0 18px; }
+  .ptabs, .stage-col, .panel { grid-row: 1; }
+  .panel { grid-column: 3; position: relative; }
+  .dock-resize { position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 12px; height: auto; cursor: ew-resize; border-bottom: 0; background: transparent; }
+  .dock-resize span { width: 3px; height: 40px; transition: height .18s ease, background .18s ease; }
+  .dock-resize:hover span, .dock-resize:focus-visible span { width: 3px; height: 64px; }
+  .pbody { display: flex; flex-direction: column; gap: 22px; padding: 18px 20px 20px 24px; }
+  .pbody > .sec { padding: 0 0 22px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .pbody > .sec:nth-child(n) { padding-right: 0; border-right: 0; }
+  .pbody > .sec:last-of-type { border-bottom: 0; padding-bottom: 0; }
+  .start-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .next-phase { align-self: flex-end; }
+  .tpls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .focus { max-width: none; }
+  .canvas-toolbar .cands { margin-left: 0; padding-left: 0; border-left: 0; }
+  .canvas-title { display: none; }
+}
+
 @media (max-width: 1200px) and (min-width: 821px) {
   .pbody { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pbody > .sec:nth-child(n) { border-right: 1px solid var(--line); padding-right: 18px; }

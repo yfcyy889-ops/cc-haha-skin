@@ -113,6 +113,8 @@ async function initAccount(base, active) {
   const box = document.getElementById('acct')
   const health = await getApi(base)
   if (!box || !health) return
+  // No way to sign in on this site yet: no button that only leads to a dead end.
+  if (!health.github && !health.devLogin) return
   const user = await getMe(base)
   if (!user) {
     box.innerHTML = `<button type="button" class="btn" id="loginBtn">${t('登录')}</button>`
@@ -323,8 +325,16 @@ export async function gate(base, { needLogin = false, why = '' } = {}) {
   const user = await getMe(base)
   if (needLogin && !user) {
     show('needLogin')
-    const w = document.getElementById('needLoginWhy'); if (w && why) w.textContent = why
-    const b = document.getElementById('gateLogin'); if (b) b.onclick = () => openLogin(base, why)
+    const w = document.getElementById('needLoginWhy'), b = document.getElementById('gateLogin')
+    if (!health.github && !health.devLogin) {
+      // The backend is up but sign-in isn't configured yet: say so plainly and point at what works today.
+      const h = document.querySelector('#needLogin h2'); if (h) h.textContent = t('投稿和收藏还没开放')
+      if (w) w.textContent = t('网站的登录还在配置，开通后就能投稿和收藏。现在可以先在工坊做好主题、导出 .zip 留着，开放后直接投。')
+      if (b) { const a = document.createElement('a'); a.className = 'btn primary'; a.href = base + 'studio/'; a.textContent = t('去工坊做主题'); b.replaceWith(a) }
+      return null
+    }
+    if (w && why) w.textContent = why
+    if (b) b.onclick = () => openLogin(base, why)
     return null
   }
   return { health, user }
