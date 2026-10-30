@@ -44,7 +44,7 @@ frame.addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#drop').
 
 /* ── showcase and featured themes ──────────────────────────── */
 // Categories are local data, so neither account nor catalog requests gate them.
-$('#styleShelf').innerHTML = UI_PROFILE_GROUPS.map(g => `<a data-category="${g.id}" href="${BASE}themes/?category=${g.id}"><span class="style-mark style-mark-${g.id}" aria-hidden="true"><img src="${BASE}assets/gallery/${g.id}.jpg" width="720" height="456" loading="lazy" alt=""></span><span class="style-copy"><b>${esc(LANG === 'en' ? g.en : g.name)}</b><small>${g.profiles.map(p => esc(LANG === 'en' ? p.en : p.name)).join(' / ')}</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>`).join('')
+$('#styleShelf').innerHTML = UI_PROFILE_GROUPS.map(g => `<a data-category="${g.id}" href="${BASE}themes/?category=${g.id}"><span class="style-mark style-mark-${g.id}" aria-hidden="true"><img src="${BASE}assets/gallery/style-${g.id}.jpg" width="1140" height="760" loading="lazy" alt=""></span><span class="style-copy"><b>${esc(LANG === 'en' ? g.en : g.name)}</b><small>${g.profiles.map(p => esc(LANG === 'en' ? p.en : p.name)).join(' / ')}</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>`).join('')
 
 function homeStatus(stage, text, retry) {
   const status = $('#homeStatus'), button = $('#homeRetry')

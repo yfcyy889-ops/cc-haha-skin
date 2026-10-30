@@ -7,6 +7,7 @@ import { HSArt } from './art.js';
 import { PATTERNS, PATTERN_W, PATTERN_H, paintPattern, patternColors } from './patterns.js';
 import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
+import { buildPrompt } from './prompt.js';
 
 /** The site is running on this computer, so its links only open here. */
 const LOCAL_SITE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -1262,6 +1263,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   $$('.scenes button').forEach(b => b.onclick = () => { view.scene = b.dataset.scene; render(); });
   const choosePhase = b => { view.tab = b.dataset.tab; if (view.tab === 'decor') showScene('home'); render(); };
   $$('.ptabs button').forEach(b => b.onclick = () => choosePhase(b));
+  // "Next" at the foot of each phase: the same as choosing it on the rail.
+  $$('.next-phase').forEach(b => b.onclick = () => {
+    const tab = $(`.ptabs [data-tab="${b.dataset.next}"]`); if (!tab) return;
+    choosePhase(tab); const body = $(`#tools-${b.dataset.next}`); if (body) body.scrollTop = 0; tab.focus();
+  });
   $('.ptabs').addEventListener('keydown', e => {
     const b = e.target.closest('button[data-tab]'); if (!b) return;
     const tabs = $$('.ptabs button'), i = tabs.indexOf(b);
@@ -1350,6 +1356,34 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const openSheet = open => { $('#sheet').hidden = !open; $('#readBadge').setAttribute('aria-expanded', String(open)); if (open) { openDrafts(false); renderChecks(); } };
   $('#readBadge').onclick = () => openSheet($('#sheet').hidden);
   $('#sheetClose').onclick = () => openSheet(false);
+
+  /* ── where to start, and a prompt for an AI picture ─────── */
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const flash = el => { if (!el) return; el.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
+  const prompt = { style: 'anime', mood: null, person: 'none', lang: LANG === 'en' ? 'en' : 'zh' };
+  function renderPrompt() {
+    const mood = prompt.mood ?? (S.mode === 'dark' ? 'dark' : 'light');
+    for (const [id, v] of [['#promptStyle', prompt.style], ['#promptMood', mood], ['#promptPerson', prompt.person]]) $$(`${id} button`).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === v)));
+    $('#promptOut').value = buildPrompt({ ...prompt, mood, subject: $('#promptSubject').value.trim(), hex: String(tokens()[S.mode].ac || '').toUpperCase() });
+    $('#promptLang').textContent = prompt.lang === 'en' ? t('换成中文') : t('换成英文');
+  }
+  const openPrompt = open => { $('#promptSheet').hidden = !open; if (open) { openSheet(false); openDrafts(false); renderPrompt(); $('#promptSubject').focus(); } };
+  $('#promptClose').onclick = () => openPrompt(false);
+  $('#promptSubject').addEventListener('input', renderPrompt);
+  for (const [id, key] of [['#promptStyle', 'style'], ['#promptMood', 'mood'], ['#promptPerson', 'person']]) $(id).addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) { prompt[key] = b.dataset.v; renderPrompt(); } });
+  $('#promptLang').onclick = () => { prompt.lang = prompt.lang === 'en' ? 'zh' : 'en'; renderPrompt(); };
+  $('#promptCopy').onclick = async () => {
+    const out = $('#promptOut');
+    try { await navigator.clipboard.writeText(out.value); } catch { out.select(); document.execCommand?.('copy'); }
+    toast(t('已复制提示词。生成好图后拖进画布就行。'));
+  };
+  $$('#startRow .start').forEach(b => b.onclick = () => {
+    const k = b.dataset.start;
+    if (k === 'pick') $('#pick').click();
+    else if (k === 'tpl') flash($('#tpls'));
+    else if (k === 'pattern') flash($('#pats'));
+    else openPrompt(true);
+  });
   $('#fixAll').onclick = () => { fixAll(); renderChecks(); };
 
   $('#pick').onclick = () => $('#file').click();
@@ -1435,7 +1469,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { openSheet(false); openDrafts(false); if (view.focus) { view.focus = false; render(); $('#focusPreview').focus(); } }
+    if (e.key === 'Escape') { openSheet(false); openDrafts(false); openPrompt(false); if (view.focus) { view.focus = false; render(); $('#focusPreview').focus(); } }
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -1451,7 +1485,10 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   new ResizeObserver(fit).observe(stage);
   new ResizeObserver(() => renderFocus()).observe(focus);
-  installDockResize($('.work'), $('.panel'), $('#dockResize'));
+  installDockResize($('.work'), $('.panel'), $('#dockResize'), {
+    side: { name: t('调整工具区宽度'), hint: t('拖动或用左右方向键调整工具区宽度；双击或 Home 恢复默认') },
+    dock: { name: t('调整工具区高度'), hint: t('拖动或用上下方向键调整工具区高度；双击或 Home 恢复默认') },
+  });
 
   /* ── boot ────────────────────────────────────────────── */
   // Entry links: ?theme=<id> (以此制作), #code=HS1-… (theme code links), ?from=inbox

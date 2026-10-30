@@ -32,13 +32,27 @@ const cases = [
   ['expressive', 'sunset', 'pop', 'light', 'chat'],
   ['digital', 'stardust', 'neon', 'dark', 'chat'],
 ]
+// The homepage style cards: a close crop of the new-session title and input,
+// where materials, ornaments, glow and shadows differ most between styles.
+const details = [
+  ['style-minimal', 'ink', 'quiet', 'light'],
+  ['style-modern', 'aurora', 'glass', 'dark'],
+  ['style-classic', 'harbor', 'retro', 'dark'],
+  ['style-organic', 'moss', 'textile', 'light'],
+  ['style-expressive', 'sunset', 'pop', 'light'],
+  ['style-digital', 'stardust', 'neon', 'dark'],
+]
+const DETAIL_W = 760, DETAIL_H = Math.round(DETAIL_W / 1.5)
 let browser
 try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE })
-  const page = await browser.newPage({ viewport: { width: 1200, height: 760 }, reducedMotion: 'reduce', locale: 'zh-CN' })
   const errors = []
-  page.on('pageerror', e => errors.push(e.message))
-  for (const [name, theme, profile, variant, scene] of cases) {
+  const open = async scale => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: scale, reducedMotion: 'reduce', locale: 'zh-CN' })
+    page.on('pageerror', e => errors.push(e.message))
+    return page
+  }
+  const paint = async (page, { theme, profile, variant, scene }) => {
     await page.goto(base + '/capture')
     await page.evaluate(async ({ theme, profile, variant, scene }) => {
       const { mountPreview } = await import('/shared/preview.js')
@@ -59,9 +73,25 @@ try {
       // Allow the background focus analyser and style calculation to settle.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     }, { theme, profile, variant, scene })
+  }
+  const page = await open(1)
+  for (const [name, theme, profile, variant, scene] of cases) {
+    await paint(page, { theme, profile, variant, scene })
     await page.locator('#capture').screenshot({ path: join(out, name + '.jpg'), type: 'jpeg', quality: 86, animations: 'disabled' })
   }
+  const sharp = await open(1.5)
+  for (const [name, theme, profile, variant] of details) {
+    await paint(sharp, { theme, profile, variant, scene: 'home' })
+    const box = await sharp.evaluate(() => {
+      const comp = document.querySelector('.cc-scene[data-scene=home] .cc-comp').getBoundingClientRect()
+      const mark = document.querySelector('.cc-scene[data-scene=home] .cc-home-mark').getBoundingClientRect()
+      return { cx: comp.left + comp.width / 2, top: mark.top }
+    })
+    const x = Math.max(0, Math.min(1200 - DETAIL_W, Math.round(box.cx - DETAIL_W / 2)))
+    const y = Math.max(0, Math.min(760 - DETAIL_H, Math.round(box.top - 36)))
+    await sharp.screenshot({ clip: { x, y, width: DETAIL_W, height: DETAIL_H }, path: join(out, name + '.jpg'), type: 'jpeg', quality: 84, animations: 'disabled' })
+  }
   if (errors.length) throw new Error(errors.join('\n'))
-  await writeFile(join(out, 'README.md'), '# Homepage preview images\n\nRendered by scripts/capture-home-gallery.mjs from the shared preview and official CC0 themes. Static mock previews; decorative motion/stickers are paused. Regenerate after changing the renderer or these themes.\n')
-  console.log(`Rendered ${cases.length} static previews → ${out}`)
+  await writeFile(join(out, 'README.md'), '# Homepage preview images\n\nRendered by scripts/capture-home-gallery.mjs from the shared preview and official CC0 themes. Static mock previews; decorative motion/stickers are paused. style-*.jpg are close crops of the new-session input for the homepage style cards. Regenerate after changing the renderer or these themes.\n')
+  console.log(`Rendered ${cases.length + details.length} static previews → ${out}`)
 } finally { await browser?.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) }

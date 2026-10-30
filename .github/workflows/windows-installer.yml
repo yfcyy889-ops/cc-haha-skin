@@ -1,0 +1,55 @@
+# Builds the Windows downloads (cc-haha-skin-Setup-v*.exe and cc-haha-skin-windows-v*.zip)
+# with scripts/pack-windows.mjs and attaches them to the GitHub release that was just
+# published. Run it by hand (Actions → Windows installer → Run workflow) to get the files
+# as a downloadable artifact without touching any release.
+name: Windows installer
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to stamp, e.g. 0.1.0-test.1'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install NSIS
+        run: sudo apt-get update -q && sudo apt-get install -y -q nsis
+      - name: Version
+        id: v
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          INPUT: ${{ github.event.inputs.version }}
+        run: |
+          v="${INPUT:-${TAG#v}}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Test the packaging
+        run: node --test scripts/test/pack-windows.test.mjs
+      - name: Build
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: node scripts/pack-windows.mjs --version "$VERSION" --out dist/windows --require-exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc-haha-skin-windows-${{ steps.v.outputs.version }}
+          path: |
+            dist/windows/*.exe
+            dist/windows/*.zip
+            dist/windows/*.sha256
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/windows/*.exe dist/windows/*.zip dist/windows/*.sha256 --clobber

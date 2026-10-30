@@ -26,9 +26,9 @@
 
 ### Windows
 
-1. 下载本项目（GitHub 上 **Code → Download ZIP**），解压到任意位置。
-2. 双击 `cc-haha-skin-setup.cmd`。Windows 可能问“是否运行此文件”（点“运行”），或显示“Windows 已保护你的电脑”（点“更多信息” → “仍要运行”）。
-3. 安装窗口会找到你装的 cc-haha（找不到时让你自己选 `Claude Code Haha.exe`），然后在桌面和开始菜单放一个 **“cc-haha（主题版）”**。不联网、不下载、不需要管理员权限。装好后解压出来的文件夹可以删掉。
+1. 在 [GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) 下载 `cc-haha-skin-Setup-v<版本>.exe` 并双击运行（或者下载同一页的 `cc-haha-skin-windows-v<版本>.zip`，解压后双击 `cc-haha-skin-setup.cmd`）。
+2. Windows 可能显示“Windows 已保护你的电脑”：安装程序还没有代码签名，点“更多信息” → “仍要运行”。
+3. 安装会找到你装的 cc-haha（找不到时让你自己选 `Claude Code Haha.exe`），然后在桌面和开始菜单放一个 **“cc-haha（主题版）”**。不联网、不下载、不需要管理员权限。装好后解压出来的文件夹可以删掉。
 4. 先完全退出正在运行的 cc-haha（包括任务栏右下角托盘里的图标），再点“cc-haha（主题版）”。
 5. 点左下角“主题”：选一个官方主题，或者“导入主题包…”选一个下载的 `.zip`。下次打开还是这个主题。
 
