@@ -1,10 +1,20 @@
 /* Typefaces served from this site, so pages never wait on (or tell) a third
    party, and load the same in mainland China as anywhere else.
-   Latin subsets only; Chinese text uses the system fonts named in site.css.
-   Both are SIL Open Font License 1.1, see fonts/OFL-*.txt and ASSETS-LICENSE.md.
+   All SIL Open Font License 1.1, see fonts/OFL-*.txt and ASSETS-LICENSE.md.
    Bricolage Grotesque: variable (opsz 12–96, wght 500–700), from
-   github.com/ateliertriay/bricolage. JetBrains Mono 2.304 Regular and Medium,
-   from github.com/JetBrains/JetBrainsMono. Subset with fontTools. */
+   github.com/ateliertriay/bricolage — the wordmark and Latin labels.
+   JetBrains Mono 2.304 Regular and Medium, from github.com/JetBrains/JetBrainsMono.
+   Noto Serif SC SemiBold, from github.com/google/fonts — headings only, cut
+   down to the characters the site writes (scripts/fonts/subset-serif.py);
+   anything else falls back to the system serif named in site.css.
+   Body text uses the system's own sans-serif. Subset with fontTools. */
+@font-face {
+  font-family: "Site Serif";
+  src: url("fonts/NotoSerifSC-SemiBold-site.woff2") format("woff2");
+  font-weight: 500 700;
+  font-style: normal;
+  font-display: swap;
+}
 @font-face {
   font-family: "Bricolage Grotesque";
   src: url("fonts/BricolageGrotesque-latin.woff") format("woff");

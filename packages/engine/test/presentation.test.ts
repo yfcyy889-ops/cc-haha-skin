@@ -3,6 +3,8 @@ import { describe, it } from 'node:test'
 import { UI_PROFILES } from '../src/profiles.ts'
 
 const feature = await import('../src/presentation.ts').catch(() => null)
+const { FRAMES } = await import('../src/ornaments.ts')
+const FAMILIES = FRAMES.filter(f => f !== 'none')
 const parts = {
   sidebar: '.p-sidebar', header: '.p-header', composer: '.p-composer', message: '.p-message',
   code: '.p-code', starter: '.p-starter', project: '.p-project', nav: '.p-nav',
@@ -40,7 +42,7 @@ describe('checked desktop presentation', () => {
   it('generates original, distinct vector edge decorations without an interactive layer', () => {
     assert.ok(feature)
     const generated = new Set<string>()
-    for (const frame of ['filigree', 'lace', 'botanical', 'deco', 'circuit', 'print']) {
+    for (const frame of FAMILIES) {
       const css = feature.buildPresentationCss(feature.parsePresentation({ frame }), parts)
       assert.match(css, /data:image\/svg\+xml/, `${frame} has vector geometry`)
       assert.match(css, /mask-image:/)
@@ -57,7 +59,7 @@ describe('checked desktop presentation', () => {
       }
       generated.add(css.replace(new RegExp(frame, 'g'), 'FRAME'))
     }
-    assert.equal(generated.size, 6, 'changing the frame changes its geometry, not only its label')
+    assert.equal(generated.size, FAMILIES.length, 'changing the frame changes its geometry, not only its label')
     const off = feature.buildPresentationCss(feature.parsePresentation({ frame: 'lace', ornamentStrength: 0 }), parts)
     assert.doesNotMatch(off, /::after|mask-image:/)
   })
@@ -86,19 +88,50 @@ describe('checked desktop presentation', () => {
     assert.equal(recipes.size, 12)
   })
 
-  it('places each material deliberately rather than mirroring every motif into four corners', () => {
+  it('composes each family deliberately: classical ones answer every corner, natural ones grow from one side', () => {
     assert.ok(feature)
-    const locations = new Set<string>()
-    for (const frame of ['filigree', 'lace', 'botanical', 'deco', 'circuit', 'print']) {
+    const arrangements = new Set<string>()
+    for (const frame of FAMILIES) {
       const css = feature.buildPresentationCss(feature.parsePresentation({ frame }), parts)
       const accents = [...css.matchAll(/([^{}]+)::after\s*\{([^{}]+)\}/g)]
       assert.equal(accents.length, 2, 'sidebar and composer have independently composed accents')
-      const locationsForFrame = accents.map(([, , body]) => /\n  mask-position: ([^;]+);/.exec(body)?.[1])
-      assert.ok(locationsForFrame.every(Boolean))
-      assert.ok(locationsForFrame.every(location => !location?.includes(',')), 'one local accent replaces four mirrored corners')
-      locations.add(locationsForFrame.join('|'))
+      const at = accents.map(([, , body]) => /\n  mask-position: ([^;]+);/.exec(body)?.[1] ?? '')
+      const layers = accents.map(([, , body]) => (/\n  mask-image: ([^;]+);/.exec(body)?.[1] ?? '').split('url(').length - 1)
+      const repeats = accents.map(([, , body]) => /\n  mask-repeat: ([^;]+);/.exec(body)?.[1] ?? '')
+      assert.ok(layers.every(n => n >= 2), `${frame}: every part gets more than one piece`)
+      for (const [i, list] of at.entries()) assert.equal(list.split(',').length, layers[i], 'one position per piece')
+      for (const [i, list] of repeats.entries()) assert.equal(list.split(',').length, layers[i], 'one repeat per piece')
+      const composer = at[1]
+      const corners = ['left top', 'right top', 'left bottom', 'right bottom'].filter(c => composer.includes(c)).length
+      if (['filigree', 'baroque', 'nouveau', 'deco'].includes(frame)) assert.equal(corners, 4, `${frame} frames all four corners`)
+      if (['botanical', 'celestial'].includes(frame)) assert.ok(corners < 4, `${frame} grows from one side`)
+      const sizes = accents.map(([, , body]) => /\n  mask-size: ([^;]+);/.exec(body)?.[1] ?? '')
+      arrangements.add([...at, ...repeats, ...sizes].join('|'))
     }
-    assert.equal(locations.size, 6, 'all six materials have different component arrangements')
+    assert.equal(arrangements.size, FAMILIES.length, 'every family has its own arrangement of pieces')
+  })
+
+  it('adds a fleuron under the session header and a divider under the greeting only where the adapter names them', () => {
+    assert.ok(feature)
+    const named = { ...parts, banner: '.p-banner', greeting: '.p-greeting' }
+    for (const frame of FAMILIES) {
+      const css = feature.buildPresentationCss(feature.parsePresentation({ frame }), named)
+      const fleuron = /:is\(\.p-banner\)::after\s*\{([^{}]+)\}/.exec(css)?.[1]
+      const divider = /:is\(\.p-greeting\)::before\s*\{([^{}]+)\}/.exec(css)?.[1]
+      assert.ok(fleuron && divider, frame)
+      for (const body of [fleuron, divider]) {
+        assert.match(body, /pointer-events: none/)
+        assert.match(body, /mask-image: url\("data:image\/svg\+xml/)
+        assert.match(body, /width: \d+px;\n  height: \d+px;/)
+        assert.doesNotMatch(body, /margin|padding|z-index/)
+      }
+      assert.match(fleuron, /bottom: 0;/, 'the fleuron stays inside the header')
+      assert.match(divider, /top: calc\(100% \+ 4px\);/, 'the divider sits under the greeting, not over its words')
+    }
+    for (const hidden of [{ frame: 'none' }, { frame: 'wave', ornamentStrength: 0 }]) {
+      const css = feature.buildPresentationCss(feature.parsePresentation(hidden), named)
+      assert.doesNotMatch(css, /p-banner|p-greeting/)
+    }
   })
 
   it('reserves space for the complete crest only while it is visible', () => {
@@ -106,9 +139,11 @@ describe('checked desktop presentation', () => {
     const css = feature.buildPresentationCss(feature.parsePresentation({ frame: 'filigree' }), parts)
     const crest = /\.p-composer\)::after\s*\{([^{}]+)\}/.exec(css)?.[1]
     assert.ok(crest)
-    assert.match(crest, /mask-size: 320px 24px/)
-    assert.match(crest, /clip-path: inset\(0 0 calc\(100% - 24px\) 0\)/, 'the complete crest fits in the reserved top strip')
+    assert.match(crest, /mask-size: 300px 24px, 40px 26px/)
+    assert.match(crest, /clip-path: polygon\(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 10px 26px,/, 'the complete crest fits in the reserved top band')
     assert.match(css, /:is\(\.p-composer\) \{ padding-top: max\(26px, 1\.6em\); \}/, 'editable content begins below the crest')
+    const baroque = feature.buildPresentationCss(feature.parsePresentation({ frame: 'baroque' }), parts)
+    assert.match(baroque, /:is\(\.p-composer\) \{ padding-top: max\(28px, 1\.6em\); \}/)
     for (const hidden of [{ frame: 'none' }, { frame: 'filigree', ornamentStrength: 0 }]) {
       const disabled = feature.buildPresentationCss(feature.parsePresentation(hidden), parts)
       assert.doesNotMatch(disabled, /::after|padding-top|mask-image/, 'turning off ornaments restores the original spacing')
@@ -116,9 +151,9 @@ describe('checked desktop presentation', () => {
     const botanical = feature.buildPresentationCss(feature.parsePresentation({ frame: 'botanical' }), parts)
     const twig = /\.p-composer\)::after\s*\{([^{}]+)\}/.exec(botanical)?.[1]
     assert.ok(twig)
-    assert.match(twig, /mask-position: right bottom/)
-    assert.match(twig, /mask-size: 148px 12px/)
-    assert.match(twig, /clip-path: inset\(calc\(100% - 12px\) 0 0 0\)/)
+    assert.match(twig, /mask-position: right bottom, left top;/)
+    assert.match(twig, /mask-size: 180px 12px, 70px 10px;/)
+    assert.match(twig, /calc\(100% - 12px\)/, 'the lower band is as tall as the branch')
     assert.doesNotMatch(botanical, /padding-top/, 'a lower-edge twig does not reserve space above the editor')
   })
 

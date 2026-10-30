@@ -1,14 +1,15 @@
 /* A quiet frame around two identical canvases; the skins supply the character. */
 .style-compare { margin-block: 10px 64px; padding-top: 28px; border-top: 1px solid var(--line-2); scroll-margin-top: 110px; }
 .compare-heading { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 26px; }
-.compare-kicker { font: 500 11px/1.4 var(--f-mono); color: var(--accent); letter-spacing: .08em; }
-.compare-heading h2 { font: 600 clamp(25px, 3vw, 36px)/1.3 var(--f-display); letter-spacing: -.025em; margin: 8px 0 10px; }
+.compare-kicker { display: flex; align-items: center; gap: 12px; font: 500 11.5px/1.4 var(--f-mono); color: var(--brass-ink); letter-spacing: .2em; text-transform: uppercase; }
+.compare-kicker::before { content: ""; width: 28px; height: 1px; background: currentColor; opacity: .8; }
+.compare-heading h2 { font: 600 clamp(28px, 3vw, 40px)/1.25 var(--f-display); letter-spacing: .01em; margin: 12px 0 10px; }
 .compare-heading p { color: var(--ink-2); font-size: 14px; margin: 0; }
-.compare-heading .btn { min-height: 44px; gap: 16px; border-radius: 7px; }
+.compare-heading .btn { min-height: 46px; gap: 14px; border-radius: 999px; padding-inline: 22px; }
 .compare-groups { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border-bottom: 1px solid var(--line-2); }
 .compare-groups button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; padding: 10px 8px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-2); font-size: 14px; transition: background .18s, color .18s; }
 .compare-groups button:hover { background: var(--well); color: var(--ink); }
-.compare-groups button[aria-pressed="true"] { background: var(--accent-soft); border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
+.compare-groups button[aria-pressed="true"] { background: var(--panel); border-bottom-color: var(--brass); color: var(--ink); font-weight: 600; }
 .compare-number { font: 400 10px/1 var(--f-mono); color: var(--ink-3); }
 .compare-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 0; }
 .compare-profiles { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -24,7 +25,7 @@
 .compare-details button:hover { background: var(--well); }
 .compare-details button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--line-2); color: var(--ink); }
 .compare-hint { font-size: 11px; color: var(--ink-3); }
-.compare-stage { position: relative; width: 100%; aspect-ratio: 1200/760; background: var(--well); border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 8%, transparent); isolation: isolate; }
+.compare-stage { position: relative; width: 100%; aspect-ratio: 1200/760; background: var(--well); border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-lift); isolation: isolate; }
 .compare-detail-bar + .compare-stage { border-top-left-radius: 0; border-top-right-radius: 0; }
 .compare-preview { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .compare-preview > .cc { transform-origin: top left; }

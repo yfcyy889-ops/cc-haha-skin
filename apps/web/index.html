@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title data-fallback-en="cc-haha-skin · themes for cc-haha">cc-haha-skin · 给 cc-haha 做主题</title>
 <meta name="description" content="cc-haha 主题下载与制作。支持自定义背景、配色和动效。">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="shared/preview.css">
@@ -14,85 +17,143 @@
 </head>
 <body class="home-page">
 <a class="skip" href="#main" data-fallback-en="Skip to content">跳到正文</a>
-<header data-site-top class="site-top"><div class="wrap"><a class="brand" href="./"><b>cc-haha-skin</b></a><nav class="site-nav" aria-label="主导航" data-fallback-aria-en="Main navigation"><a href="themes/" data-fallback-en="Browse themes">发现主题</a><a href="studio/" data-fallback-en="Make a theme">制作主题</a><a href="help/" data-fallback-en="Help">帮助</a></nav></div></header>
+<header data-site-top class="site-top"><div class="wrap"><a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a><nav class="site-nav" aria-label="主导航" data-fallback-aria-en="Main navigation"><a href="themes/" data-fallback-en="Browse themes">发现主题</a><a href="studio/" data-fallback-en="Make a theme">制作主题</a><a href="help/" data-fallback-en="Help">帮助</a></nav></div></header>
 <main id="main">
-  <section class="wrap hero" aria-labelledby="homeTitle">
-    <div class="hero-copy">
-      <p class="eyebrow" data-fallback-en="Theme library · Online studio">主题下载 · 在线制作</p>
-      <h1 id="homeTitle"><span>cc-haha</span><span data-fallback-en="Library">主题库</span></h1>
-      <p class="lede" data-fallback-en="Download a theme or make your own.">下载主题，也可以自己做。</p>
-      <div class="ctas">
-        <a class="btn primary big" href="studio/" data-fallback-en="Make a theme">制作主题</a>
-        <a class="btn big" href="themes/" data-fallback-en="Browse themes">浏览主题</a>
+  <section class="showroom" id="showroom" data-tone="dark" aria-labelledby="homeTitle">
+    <div class="showroom-wall" aria-hidden="true"><img id="heroWall" src="media/official-astral/background.webp" width="1586" height="992" alt="" decoding="async"><canvas id="heroFx" class="showroom-fx" hidden></canvas></div>
+    <div class="wrap hero">
+      <div class="hero-copy">
+        <p class="kicker" data-fallback-en="Themes for cc-haha · Online studio">cc-haha 主题 · 在线工坊</p>
+        <h1 id="homeTitle"><span data-fallback-en="Dress up cc-haha">给 cc-haha</span><span class="h1-em" data-fallback-en="in something lovely">换一身好看的</span></h1>
+        <p class="lede" data-fallback-en="Painting, colours, motion and ornament in one theme pack. Download a finished work, or make one from your own picture right here in the browser.">背景画、配色、动效和装饰，一套主题全包。下载现成的作品，或者用自己的图，在浏览器里做一套。</p>
+        <div class="ctas">
+          <a class="btn primary big" href="studio/" data-fallback-en="Make a theme">制作主题</a>
+          <a class="btn big" href="themes/" data-fallback-en="Browse themes">浏览主题</a>
+        </div>
+        <p class="try"><button type="button" id="pickImg" disabled data-fallback-en="Choose a picture">选择图片</button><span data-fallback-en="or drop it on the preview. Images are processed locally.">或拖入预览区。图片仅在本地处理。</span></p>
+        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/gallery/astral.jpg" width="1200" height="760" alt=""><img src="assets/gallery/sakura.jpg" width="1200" height="760" alt=""></span><span><b data-fallback-en="Illustrated themes">二次元主题</b><small data-fallback-en="Night study / Sakura studio">星穹书房 / 樱庭画室</small></span><span class="go" aria-hidden="true">↘</span></a>
+        <input type="file" id="file" accept="image/*" hidden>
       </div>
-      <p class="try"><button type="button" id="pickImg" disabled data-fallback-en="Choose a picture">选择图片</button><span data-fallback-en="or drop it on the preview. Images are processed locally.">或拖入预览区。图片仅在本地处理。</span></p>
-      <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/gallery/astral.jpg" width="1200" height="760" alt=""><img src="assets/gallery/sakura.jpg" width="1200" height="760" alt=""></span><span><b data-fallback-en="Illustrated themes">二次元主题</b><small data-fallback-en="Night study / Sakura studio">星穹书房 / 樱庭画室</small></span><span aria-hidden="true">↘</span></a>
-      <input type="file" id="file" accept="image/*" hidden>
-    </div>
-    <div class="show" aria-label="主题预览" data-fallback-aria-en="Theme preview">
-      <div class="preview-top"><span id="heroIndex" class="mono" data-fallback-en="PREVIEW">主题预览</span><span id="heroThemeName" data-fallback-en="Astral Study">星穹书房</span><div class="seg" role="group" aria-label="明暗"><button type="button" id="heroLight" disabled aria-pressed="false" data-fallback-en="Light">浅色</button><button type="button" id="heroDark" disabled aria-pressed="true" data-fallback-en="Dark">深色</button></div></div>
-      <div class="frame" id="frame">
-        <img id="heroPoster" class="hero-poster" data-fallback-alt-en="Static preview of the Astral Study theme" src="assets/gallery/astral.jpg" width="1200" height="760" fetchpriority="high" alt="星穹书房主题静态界面示意">
-        <div class="drop" id="drop" hidden data-fallback-en="Let go to make a theme from this picture">松开，在工坊里用这张图做主题</div>
+      <div class="show" aria-label="主题预览" data-fallback-aria-en="Theme preview">
+        <div class="preview-top"><span id="heroIndex" class="mono" data-fallback-en="PREVIEW">主题预览</span><span id="heroThemeName" data-fallback-en="Astral Study">星穹书房</span><div class="seg" role="group" aria-label="明暗"><button type="button" id="heroLight" disabled aria-pressed="false" data-fallback-en="Light">浅色</button><button type="button" id="heroDark" disabled aria-pressed="true" data-fallback-en="Dark">深色</button></div></div>
+        <div class="frame" id="frame">
+          <img id="heroPoster" class="hero-poster" data-fallback-alt-en="Static preview of the Astral Study theme" src="assets/gallery/astral.jpg" width="1200" height="760" fetchpriority="high" alt="星穹书房主题静态界面示意">
+          <div class="drop" id="drop" hidden data-fallback-en="Let go to make a theme from this picture">松开，在工坊里用这张图做主题</div>
+        </div>
+        <div class="hero-preview-tools"><span class="tools-label" data-fallback-en="Preview scene">预览场景</span><div class="seg" id="heroScenes" role="group" aria-label="预览场景"><button type="button" disabled data-scene="home" aria-pressed="true" data-fallback-en="New session">新会话</button><button type="button" disabled data-scene="chat" aria-pressed="false" data-fallback-en="Conversation">会话</button><button type="button" disabled data-scene="review" aria-pressed="false" data-fallback-en="Review">审阅</button></div><a class="hero-make" id="heroMake" data-fallback-en="Create from this theme ↗" href="studio/?theme=official-astral">以此制作<span aria-hidden="true"> ↗</span></a></div>
+        <div class="preview-caption"><p class="cap" id="cap" data-fallback-en="Mock preview (cc-haha v0.7.3)">界面示意（cc-haha v0.7.3）</p></div>
+        <div id="homeStatus" class="home-status" role="status" hidden><span id="homeStatusText"></span><button id="homeRetry" type="button" data-fallback-en="Retry">重试</button></div>
+        <noscript translate="no"><p class="home-status">当前显示静态示意。启用 JavaScript 后可切换预览和制作主题。<br>Static preview. Enable JavaScript to switch previews and make themes.</p></noscript>
       </div>
-      <div class="hero-preview-tools"><span data-fallback-en="Preview scene">预览场景</span><div class="seg" id="heroScenes" role="group" aria-label="预览场景"><button type="button" disabled data-scene="home" aria-pressed="true" data-fallback-en="New session">新会话</button><button type="button" disabled data-scene="chat" aria-pressed="false" data-fallback-en="Conversation">会话</button><button type="button" disabled data-scene="review" aria-pressed="false" data-fallback-en="Review">审阅</button></div></div>
-      <div class="picker" role="group" aria-label="官方主题" id="picker"></div>
-      <div class="preview-caption"><p class="cap" id="cap" data-fallback-en="Mock preview (cc-haha v0.7.3)">界面示意（cc-haha v0.7.3）</p><a class="hero-make" id="heroMake" data-fallback-en="Create from this theme ↗" href="studio/?theme=official-astral">以此制作<span aria-hidden="true"> ↗</span></a></div>
-      <div id="homeStatus" class="home-status" role="status" hidden><span id="homeStatusText"></span><button id="homeRetry" type="button" data-fallback-en="Retry">重试</button></div>
-      <noscript translate="no"><p class="home-status">当前显示静态示意。启用 JavaScript 后可切换预览和制作主题。<br>Static preview. Enable JavaScript to switch previews and make themes.</p></noscript>
+    </div>
+    <div class="wrap picker-row"><span class="picker-label mono" aria-hidden="true">Collection</span><div class="picker" role="group" aria-label="官方主题" id="picker"></div></div>
+  </section>
+
+  <section class="home-sec illustrated-section" id="illustrated" aria-labelledby="illustratedTitle">
+    <div class="wrap">
+      <div class="style-intro"><div><p class="kicker"><span class="section-number" aria-hidden="true">N°01</span> Illustrated</p><h2 id="illustratedTitle" data-fallback-en="Illustrated themes">二次元主题</h2></div><p data-fallback-en="Illustration, colours and interface details, together.">插画、配色与界面细节一起搭配。</p></div>
+      <div class="illustrated-collection" id="illustratedCollection">
+        <article class="illustrated-work" data-illustrated="official-astral"><a class="illustrated-shot" href="theme/?id=official-astral"><img src="assets/gallery/astral.jpg" width="1200" height="760" loading="lazy" alt="星穹书房主题界面示意" data-fallback-alt-en="Astral Study theme mock preview"></a><div class="illustrated-meta"><div><span class="work-type" data-fallback-en="Illustration · Dark">插画 · 深色</span><h3 data-fallback-en="Astral Study">星穹书房</h3></div><a class="work-create" href="studio/?theme=official-astral" data-fallback-en="Create from this ↗">以此制作 ↗</a></div></article>
+        <article class="illustrated-work" data-illustrated="official-sakura"><a class="illustrated-shot" href="theme/?id=official-sakura"><img src="assets/gallery/sakura.jpg" width="1200" height="760" loading="lazy" alt="樱庭画室主题界面示意" data-fallback-alt-en="Sakura Studio theme mock preview"></a><div class="illustrated-meta"><div><span class="work-type" data-fallback-en="Illustration · Light">插画 · 浅色</span><h3 data-fallback-en="Sakura Studio">樱庭画室</h3></div><a class="work-create" href="studio/?theme=official-sakura" data-fallback-en="Create from this ↗">以此制作 ↗</a></div></article>
+      </div>
     </div>
   </section>
 
-  <section class="wrap illustrated-section" id="illustrated" aria-labelledby="illustratedTitle">
-    <div class="style-intro"><div><span class="section-number mono" aria-hidden="true">01 /</span><h2 id="illustratedTitle" data-fallback-en="Illustrated themes">二次元主题</h2></div><p data-fallback-en="Illustration, colours and interface details, together.">插画、配色与界面细节一起搭配。</p></div>
-    <div class="illustrated-collection" id="illustratedCollection">
-      <article class="illustrated-work" data-illustrated="official-astral"><a class="illustrated-shot" href="theme/?id=official-astral"><img src="assets/gallery/astral.jpg" width="1200" height="760" loading="lazy" alt="星穹书房主题界面示意" data-fallback-alt-en="Astral Study theme mock preview"></a><div class="illustrated-meta"><div><span class="work-type" data-fallback-en="Illustration · Dark">插画 · 深色</span><h3 data-fallback-en="Astral Study">星穹书房</h3></div><a class="work-create" href="studio/?theme=official-astral" data-fallback-en="Create from this ↗">以此制作 ↗</a></div></article>
-      <article class="illustrated-work" data-illustrated="official-sakura"><a class="illustrated-shot" href="theme/?id=official-sakura"><img src="assets/gallery/sakura.jpg" width="1200" height="760" loading="lazy" alt="樱庭画室主题界面示意" data-fallback-alt-en="Sakura Studio theme mock preview"></a><div class="illustrated-meta"><div><span class="work-type" data-fallback-en="Illustration · Light">插画 · 浅色</span><h3 data-fallback-en="Sakura Studio">樱庭画室</h3></div><a class="work-create" href="studio/?theme=official-sakura" data-fallback-en="Create from this ↗">以此制作 ↗</a></div></article>
+  <section class="home-sec style-section" aria-labelledby="styleH">
+    <div class="wrap">
+      <div class="style-intro"><div><p class="kicker"><span class="section-number" aria-hidden="true">N°02</span> Styles</p><h2 id="styleH" data-fallback-en="Theme styles">主题风格</h2></div><p data-fallback-en="Choose a style, then pair it with your image and colours.">先选风格，再搭配背景与配色。</p></div>
+      <div id="styleShelf" class="style-shelf">
+        <a data-category="minimal" href="themes/?category=minimal"><span class="style-mark style-mark-minimal"><img src="assets/gallery/minimal.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Minimalism">极简主义</b><small data-fallback-en="Essential / Linear">纯粹极简 / 线性设计</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
+        <a data-category="modern" href="themes/?category=modern"><span class="style-mark style-mark-modern"><img src="assets/gallery/modern.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Contemporary">现代设计</b><small data-fallback-en="Frosted glass / Soft surfaces">玻璃质感 / 柔和界面</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
+        <a data-category="classic" href="themes/?category=classic"><span class="style-mark style-mark-classic"><img src="assets/gallery/classic.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Classic &amp; retro">复古经典</b><small data-fallback-en="Paper &amp; print / Classic ornament">纸张印刷 / 经典装饰</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
+        <a data-category="organic" href="themes/?category=organic"><span class="style-mark style-mark-organic"><img src="assets/gallery/organic.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Organic design">自然有机</b><small data-fallback-en="Natural / Textile">自然留白 / 织物肌理</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
+        <a data-category="expressive" href="themes/?category=expressive"><span class="style-mark style-mark-expressive"><img src="assets/gallery/expressive.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Expressive design">艺术表现</b><small data-fallback-en="Illustrative / Pop graphics">叙事插画 / 波普图形</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
+        <a data-category="digital" href="themes/?category=digital"><span class="style-mark style-mark-digital"><img src="assets/gallery/digital.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Digital futures">未来科技</b><small data-fallback-en="Terminal / Neon">终端界面 / 霓虹界面</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
+      </div>
     </div>
   </section>
 
-  <section class="wrap style-section" aria-labelledby="styleH">
-    <div class="style-intro"><div><span class="section-number mono" aria-hidden="true">02 /</span><h2 id="styleH" data-fallback-en="Theme styles">主题风格</h2></div><p data-fallback-en="Choose a style, then pair it with your image and colours.">先选风格，再搭配背景与配色。</p></div>
-    <div id="styleShelf" class="style-shelf">
-      <a data-category="minimal" href="themes/?category=minimal"><span class="style-mark style-mark-minimal"><img src="assets/gallery/minimal.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Minimalism">极简主义</b><small data-fallback-en="Essential / Linear">纯粹极简 / 线性设计</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
-      <a data-category="modern" href="themes/?category=modern"><span class="style-mark style-mark-modern"><img src="assets/gallery/modern.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Contemporary">现代设计</b><small data-fallback-en="Frosted glass / Soft surfaces">玻璃质感 / 柔和界面</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
-      <a data-category="classic" href="themes/?category=classic"><span class="style-mark style-mark-classic"><img src="assets/gallery/classic.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Classic &amp; retro">复古经典</b><small data-fallback-en="Paper &amp; print / Classic ornament">纸张印刷 / 经典装饰</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
-      <a data-category="organic" href="themes/?category=organic"><span class="style-mark style-mark-organic"><img src="assets/gallery/organic.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Organic design">自然有机</b><small data-fallback-en="Natural / Textile">自然留白 / 织物肌理</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
-      <a data-category="expressive" href="themes/?category=expressive"><span class="style-mark style-mark-expressive"><img src="assets/gallery/expressive.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Expressive design">艺术表现</b><small data-fallback-en="Illustrative / Pop graphics">叙事插画 / 波普图形</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
-      <a data-category="digital" href="themes/?category=digital"><span class="style-mark style-mark-digital"><img src="assets/gallery/digital.jpg" width="1200" height="760" loading="lazy" alt=""></span><span class="style-copy"><b data-fallback-en="Digital futures">未来科技</b><small data-fallback-en="Terminal / Neon">终端界面 / 霓虹界面</small></span><span class="style-arrow" aria-hidden="true">↗</span></a>
+  <div class="home-band compare-band"><section class="wrap style-compare" id="styleCompare" aria-labelledby="compareTitle"><div class="compare-placeholder"><h2 id="compareTitle" data-fallback-en="STYLE COMPARISON">同图对照</h2><p data-fallback-en="Compare styles on the same background.">在相同背景下比较风格。</p><a href="studio/?theme=official-harbor&amp;profile=retro" data-fallback-en="Open the studio">进入工坊</a></div></section></div>
+
+  <section class="craft-section" id="craft" aria-labelledby="craftTitle">
+    <div class="wrap">
+      <div class="style-intro"><div><p class="kicker"><span class="section-number" aria-hidden="true">N°03</span> Craft</p><h2 id="craftTitle" data-fallback-en="Every detail, ready to use">细节，都是现成的</h2></div><p data-fallback-en="Ornaments, motion and pattern backgrounds: pick them in the studio, and cc-haha shows them just the same.">边框花纹、动效和图案背景，在工坊里点选；装进 cc-haha，看到的一模一样。</p></div>
+
+      <div class="craft-row">
+        <figure class="craft-stage fx-stage" id="fxStage">
+          <img src="media/official-harbor/background.webp" alt="" width="2560" height="1600" loading="lazy" decoding="async">
+          <canvas id="fxCanvas" aria-hidden="true"></canvas>
+          <figcaption class="craft-now"><span class="mono" id="fxIndex">01 / 15</span><b id="fxNow" data-fallback-en="Aurora">极光</b></figcaption>
+        </figure>
+        <div class="craft-copy">
+          <h3><span class="craft-count">15</span><span data-fallback-en="kinds of motion">种动效</span></h3>
+          <p data-fallback-en="Drawn in depth with soft light: far things small and slow, near ones larger. With “reduce motion” they hold still, and they rest while cc-haha is in the background.">远近分层、柔光绘制：远处小而慢，近处大而快。系统要求减少动态效果时只画一帧；cc-haha 在后台时暂停。</p>
+          <div class="craft-chips" id="fxChips" role="group" aria-label="动效" data-fallback-aria-en="Motion"></div>
+        </div>
+      </div>
+
+      <div class="craft-row flip">
+        <figure class="craft-stage orn-stage" id="ornStage" data-skin>
+          <div class="orn-window" aria-hidden="true">
+            <div class="orn-side"><b class="orn-brand">cc-<em>haha</em></b><span class="orn-nav"><span class="ic">+</span>新建会话</span><span class="orn-nav"><span class="ic">◷</span>定时任务</span><span class="orn-proj"><span class="ic">▱</span>主题设计</span><span class="orn-nav act" data-state="active">新的部件装饰</span><span class="orn-nav">整理配色与字体</span><span class="orn-nav">检查小窗口效果</span></div>
+            <div class="orn-main">
+              <div class="orn-head"><b>新的部件装饰</b><small>主题设计 · 本地示例</small></div>
+              <div class="orn-home"><b class="orn-title">今天想做点什么？</b><p class="orn-greet">阅读、写作，或继续手上的项目。</p><div class="orn-comp"><span>随便问点什么…</span><i class="orn-send"></i></div></div>
+            </div>
+          </div>
+          <figcaption class="craft-now"><span class="mono" id="ornIndex">01 / 10</span><b id="ornNow" data-fallback-en="Filigree">卷草</b></figcaption>
+        </figure>
+        <div class="craft-copy">
+          <h3><span class="craft-count">10</span><span data-fallback-en="ornament families">套边框花纹</span></h3>
+          <p data-fallback-en="Each is a set: a crest and corners on the composer, a border down the sidebar, a fleuron under the header and a divider under the greeting. Drawn only in a thin band along each edge, never over text.">每套是一整组：输入框的饰冠与四角、侧栏内侧的花边、标题下的小花饰、标语下的分隔花。只画在边缘细带里，不压文字。</p>
+          <div class="craft-chips" id="ornChips" role="group" aria-label="边框花纹" data-fallback-aria-en="Ornaments"></div>
+        </div>
+      </div>
+
+      <div class="craft-pats">
+        <div class="craft-pats-head"><h3><span class="craft-count">8</span><span data-fallback-en="pattern backgrounds">种图案背景</span></h3><p data-fallback-en="No picture to hand? The studio draws one in your theme's colours, right in the browser.">没有合适的图？工坊按你的配色，在浏览器里当场画一张。</p><a class="btn" href="studio/" data-fallback-en="Try it in the studio ↗">到工坊试试 ↗</a></div>
+        <div class="pat-grid" id="patGrid"></div>
+      </div>
     </div>
   </section>
 
-  <section class="wrap style-compare" id="styleCompare" aria-labelledby="compareTitle"><div class="compare-placeholder"><h2 id="compareTitle" data-fallback-en="STYLE COMPARISON">同图对照</h2><p data-fallback-en="Compare styles on the same background.">在相同背景下比较风格。</p><a href="studio/?theme=official-harbor&amp;profile=retro" data-fallback-en="Open the studio">进入工坊</a></div></section>
-
-  <section class="band" aria-labelledby="stepsH">
+  <section class="home-sec" aria-labelledby="stepsH">
     <div class="wrap studio-tour">
       <a class="studio-tour-preview" href="studio/?theme=official-aurora&amp;profile=glass"><div class="tour-tabs" aria-hidden="true"><span data-fallback-en="Background">背景</span><span data-fallback-en="Interface">界面</span><span data-fallback-en="Decor">装饰</span></div><img src="assets/gallery/modern.jpg" width="1200" height="760" loading="lazy" alt="玻璃质感主题界面示意" data-fallback-alt-en="Frosted glass theme mock preview"><div class="tour-palette" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><span data-fallback-en="Try in the studio ↗">到工坊试试 ↗</span></div></a>
       <div class="studio-tour-copy">
-      <div class="sec-h"><h2 id="stepsH" data-fallback-en="Make a theme">制作流程</h2><p data-fallback-en="No coding required.">无需写代码。</p></div>
-      <ol class="steps">
-        <li><h3 data-fallback-en="Choose a picture">选择图片</h3><p data-fallback-en="Use an image or a solid colour. Photo metadata, such as time and location, is removed.">可用图片或纯色背景。自动移除拍摄时间、地点等图片信息。</p></li>
-        <li><h3 data-fallback-en="Adjust colours">调整配色</h3><p data-fallback-en="Choose from three palettes. Preview light and dark modes and check readability.">提供三套配色，支持浅色、深色预览和可读性检查。</p></li>
-        <li><h3 data-fallback-en="Export your theme">导出主题</h3><p data-fallback-en="Download a theme pack or share colours with a theme code. Reopen packs to keep editing.">下载主题包，或用主题码分享配色。主题包可重新导入编辑。</p></li>
-      </ol>
-      <a class="tour-start" href="studio/" data-fallback-en="Start a new theme →">新建主题 →</a>
+        <p class="kicker"><span class="section-number" aria-hidden="true">N°04</span> Studio</p>
+        <div class="sec-h"><h2 id="stepsH" data-fallback-en="Make a theme">制作流程</h2><p data-fallback-en="No coding required.">无需写代码。</p></div>
+        <ol class="steps">
+          <li><h3 data-fallback-en="Choose a picture">选择图片</h3><p data-fallback-en="Use an image or a solid colour. Photo metadata, such as time and location, is removed.">可用图片或纯色背景。自动移除拍摄时间、地点等图片信息。</p></li>
+          <li><h3 data-fallback-en="Adjust colours">调整配色</h3><p data-fallback-en="Choose from three palettes. Preview light and dark modes and check readability.">提供三套配色，支持浅色、深色预览和可读性检查。</p></li>
+          <li><h3 data-fallback-en="Export your theme">导出主题</h3><p data-fallback-en="Download a theme pack or share colours with a theme code. Reopen packs to keep editing.">下载主题包，或用主题码分享配色。主题包可重新导入编辑。</p></li>
+        </ol>
+        <a class="btn tour-start" href="studio/" data-fallback-en="Start a new theme →">新建主题 →</a>
       </div>
     </div>
   </section>
 
-  <section class="band" aria-labelledby="featH">
+  <div class="home-band">
+  <section class="home-sec featured-section" aria-labelledby="featH">
     <div class="wrap">
+      <p class="kicker"><span class="section-number" aria-hidden="true">N°05</span> Collection</p>
       <div class="sec-h"><h2 id="featH" data-fallback-en="Official themes">官方主题</h2><p data-fallback-en="CC0 licensed. Download, edit and share.">CC0 许可，可下载、修改和分享。</p><a class="more" href="themes/" id="allLink" data-fallback-en="All themes →">全部主题 →</a></div>
       <div class="cards featured-collection" id="featured"></div>
     </div>
   </section>
+  </div>
 
-  <section class="band" aria-labelledby="statusH">
+  <section class="home-sec" aria-labelledby="statusH">
     <div class="wrap install">
-      <div>
-        <div class="sec-h"><h2 id="statusH" data-fallback-en="Installation">安装与使用</h2></div>
-        <p data-fallback-en="Launch cc-haha through the manager. Switch or import themes from the Themes panel in the bottom-left corner. Original cc-haha files stay unchanged.">用换肤器启动 cc-haha，再从左下角“主题”面板切换或导入。cc-haha 原文件保持不变。</p>
-        <p>Windows：下载项目，双击 <code>cc-haha-skin-setup.cmd</code>，生成“cc-haha（主题版）”快捷方式。<a href="help/#install">安装和恢复</a></p>
+      <div class="install-copy">
+        <p class="kicker"><span class="section-number" aria-hidden="true">N°06</span> Install</p>
+        <div class="sec-h"><h2 id="statusH" data-fallback-en="Installation">安装与使用</h2><p data-fallback-en="Open cc-haha through the theme manager. cc-haha's own files stay unchanged.">用换肤器启动 cc-haha，原文件保持不变。</p></div>
+        <ol class="install-steps">
+          <li><b data-fallback-en="Download the project">下载项目</b><span data-fallback-en="On GitHub, choose Code → Download ZIP and unzip it.">在 GitHub 上点 Code → Download ZIP，解压。</span></li>
+          <li><b>双击 <code>cc-haha-skin-setup.cmd</code></b><span data-fallback-en="A “cc-haha (themes)” shortcut appears on the desktop. No administrator rights needed.">桌面会多一个“cc-haha（主题版）”快捷方式，不需要管理员权限。</span></li>
+          <li><b data-fallback-en="Open cc-haha with the themes shortcut">用“主题版”打开 cc-haha</b><span data-fallback-en="Click “Themes” in the bottom-left corner, or press Alt+Shift+T, to switch or import a theme pack.">点左下角“主题”或按 Alt+Shift+T，切换或导入主题包。</span></li>
+        </ol>
+        <a class="install-more" href="help/#install" data-fallback-en="Install and restore →">安装和恢复 →</a>
       </div>
       <ul class="rows">
         <li><span data-fallback-en="Make, preview, check readability and export in the studio">在工坊里制作、预览、检查可读性、导出</span><span class="st ok" data-fallback-en="Works">可以用</span></li>

@@ -7,7 +7,7 @@ import { extname, join, resolve, sep } from 'node:path'
 const root = resolve(import.meta.dirname, '..'), site = join(root, 'dist/site')
 const out = resolve(process.env.WORKBENCH_CHECK_OUT || join(root, 'dist/check-workbench'))
 const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' }
 const server = createServer((req, res) => {
   let file = resolve(site, '.' + decodeURIComponent(new URL(req.url, 'http://local').pathname))
   if (file !== site && !file.startsWith(site + sep)) { res.writeHead(403).end(); return }

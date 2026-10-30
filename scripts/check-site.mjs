@@ -35,7 +35,7 @@ async function loadPlaywright() {
 const { chromium } = await loadPlaywright()
 
 /* a throwaway server on a free port, same rules as scripts/serve.mjs */
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.zip': 'application/zip' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.jpg': 'image/jpeg' }
 const server = createServer((req, res) => {
   let file = normalize(join(site, decodeURIComponent(new URL(req.url, 'http://x').pathname)))
   if (!file.startsWith(site)) { res.writeHead(403).end(); return }

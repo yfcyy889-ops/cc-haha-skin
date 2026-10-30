@@ -168,7 +168,7 @@ bg-rgb s1-rgb t1-rgb t2-rgb bd2-rgb ac-rgb er-rgb scrim-rgb
 
 | 字段 | 规则 |
 | --- | --- |
-| `particles.kind` | `snow` 飘雪、`stars` 星光、`fireflies` 萤火、`petals` 花瓣、`rain` 细雨、`bubbles` 气泡、`embers` 余烬、`leaves` 落叶、`sparkles` 闪光 |
+| `particles.kind` | `snow` 飘雪、`petals` 花瓣、`leaves` 落叶、`rain` 细雨、`stars` 星光、`meteors` 流星雨、`aurora` 极光、`sunbeams` 光柱、`bokeh` 光斑、`sparkles` 闪光、`fireflies` 萤火、`lanterns` 孔明灯、`bubbles` 气泡、`embers` 余烬、`butterflies` 蝴蝶。旧的换肤器不认识的种类会被当成没有动效 |
 | `density` / `speed` / `size` | 0–1；最密时也足够稀，能透过它看字 |
 | `opacity` | 0.1–1 |
 | `color` | `#RRGGBB`，或 `null` 用这种动效自己的颜色 |

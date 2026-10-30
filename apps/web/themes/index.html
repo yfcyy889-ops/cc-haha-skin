@@ -6,40 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>发现主题 · cc-haha-skin</title>
 <meta name="description" content="浏览 cc-haha 主题：按明暗、色系、有没有背景图筛选，点开就能看到套在 cc-haha 界面上的效果。">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="../assets/fonts.css">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="../shared/preview.css">
-<style>
-.lib-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 20px; padding-block: 36px 18px; }
-.lib-head h1 { margin: 0; font: 700 36px/1.1 var(--f-display); letter-spacing: -.02em; }
-.lib-head p { margin: 0; color: var(--ink-3); }
-.lib-head .btn { margin-left: auto; }
-.filters { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; padding: 14px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
-.search { position: relative; flex: 1 1 220px; max-width: 280px; }
-.search input { width: 100%; height: 38px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); padding: 0 12px 0 36px; font-size: 14.5px; }
-.search svg { position: absolute; left: 11px; top: 11px; width: 16px; height: 16px; color: var(--ink-3); }
-.fgroup { display: flex; align-items: center; gap: 8px; }
-.fgroup > span { font-size: 13px; color: var(--ink-3); white-space: nowrap; }
-.hues { display: flex; gap: 6px; flex-wrap: wrap; }
-.hue { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 8px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--ink-2); }
-.hue[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-.sort { margin-left: auto; }
-.sort select { height: 34px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel); padding: 0 8px; font-size: 13.5px; }
-.lib-count { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: -8px 0 16px; font-size: 13px; color: var(--ink-3); }
-.lib-count button { border: 0; background: none; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; padding: 0; font-size: 13px; }
-.empty { text-align: center; padding: 56px 16px; border: 1px dashed var(--line-2); border-radius: 16px; color: var(--ink-2); }
-.empty h2 { margin: 0 0 6px; font-size: 18px; }
-.empty p { margin: 0 0 16px; color: var(--ink-3); }
-.loading { padding: 40px 0; color: var(--ink-3); }
-@media (max-width: 720px) {
-  .lib-head { padding-top: 22px; }
-  .lib-head h1 { font-size: 28px; }
-  .lib-head .btn { margin-left: 0; }
-  .search { max-width: none; flex-basis: 100%; }
-  .fgroup { flex-wrap: wrap; }
-  .sort { margin-left: 0; }
-}
-</style>
 <link rel="stylesheet" href="../assets/gallery.css">
 </head>
 <body>
@@ -48,10 +20,11 @@
 <main id="main" class="wrap">
   <div class="lib-head">
     <div>
+      <p class="kicker">Library</p>
       <h1>发现主题</h1>
       <p id="libSummary">正在读取主题…</p>
     </div>
-    <a class="btn" href="../studio/">制作自己的主题</a>
+    <a class="btn primary" href="../studio/">制作自己的主题</a>
   </div>
   <p class="notice" id="demoNotice" hidden><b>演示数据</b><span>标着“演示”的作品是用来测试主题库的示例，作者是虚构的，不是真实投稿。投稿功能上线后会换成真实作品；官方主题是真实的。</span></p>
 

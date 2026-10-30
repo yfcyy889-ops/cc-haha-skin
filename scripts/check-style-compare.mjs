@@ -1,17 +1,16 @@
 // Isolated browser checks against an already built site. No accounts or real app data.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { launchOptions, loadPlaywright } from './lib/playwright.mjs'
 
 const root = resolve(import.meta.dirname, '..'), site = join(root, 'dist/site')
-const out = resolve(process.env.STYLE_COMPARE_CHECK_OUT || join(root, '../codex-report-2026-10-22/visual-compositions/compare'))
-const runtime = 'C:/Users/CFYHS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node'
-const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || join(runtime, 'node_modules/playwright'))
+const out = resolve(process.env.STYLE_COMPARE_CHECK_OUT || join(root, 'dist/check-style-compare'))
+const { chromium } = loadPlaywright(root)
 const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts')).href)
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.zip': 'application/zip' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.woff': 'font/woff', '.jpg': 'image/jpeg' }
 const denied = [], errors = [], checks = []
 const server = createServer(async (req, res) => {
   try {
@@ -54,7 +53,7 @@ const waitDraft = async (page, profile) => {
   throw new Error(`draft did not persist ${profile}`)
 }
 try {
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || 'C:/Users/CFYHS/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe', ...(process.env.STYLE_COMPARE_PROXY ? { proxy: { server: process.env.STYLE_COMPARE_PROXY, bypass: 'localhost,127.0.0.1' } } : {}) })
+  browser = await chromium.launch(launchOptions(process.env.STYLE_COMPARE_PROXY ? { proxy: { server: process.env.STYLE_COMPARE_PROXY, bypass: 'localhost,127.0.0.1' } } : {}))
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', acceptDownloads: true })
   await context.route('**/*', route => {
     const url = new URL(route.request().url())

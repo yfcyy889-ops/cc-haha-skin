@@ -9,16 +9,15 @@
  */
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { launchOptions, loadPlaywright } from './lib/playwright.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const site = join(root, 'dist/site')
-const out = resolve(process.env.WEB_PRESENTATION_CHECK_OUT || join(root, '../codex-report-2026-10-22/web-presentation'))
-const runtime = 'C:/Users/CFYHS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node'
-const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || join(runtime, 'node_modules/playwright'))
+const out = resolve(process.env.WEB_PRESENTATION_CHECK_OUT || join(root, 'dist/check-web-presentation'))
+const { chromium } = loadPlaywright(root)
 const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts')).href)
 const catalog = JSON.parse(await readFile(join(site, 'data/catalog.json'), 'utf8'))
 const fixtureId = 'hs-webparts-fixture'
@@ -32,7 +31,7 @@ const legacyZip = E.writeZip(await E.buildThemePack(legacyDesign, null, { id: 'h
 const fixtureEntry = { ...structuredClone(catalog.themes[0]), id: fixtureId, name: design.name, author: design.author, en: { name: design.name, tags: [], description: '' }, tags: [], description: '', defaultVariant: 'light', radius: 1, license: { id: 'cc0', label: 'CC0', short: 'CC0', remix: true }, picture: null, layout: null, alphas: null, style: null, effects: null, stickers: [], pet: null, presentation, tokens: E.designTokens(design), pack: { url: '__webparts__/fixture.zip', bytes: fixtureZip.length, sha256: await E.sha256Hex(fixtureZip) }, inputs: { nh: design.nh, nc: design.nc, ah: design.ah, acc: design.acc } }
 const testCatalog = { ...catalog, themes: [...catalog.themes, fixtureEntry] }
 const fixtureHtml = '<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/shared/preview.css"><style>.fixture-grid{display:flex;gap:16px}.fixture-slot{position:relative;width:660px;height:418px;overflow:hidden}.fixture-slot>.cc{transform:scale(.55);transform-origin:top left}</style></head><body><button id="site-control">Site control</button><div class="fixture-grid"><div class="fixture-slot" id="a"></div><div class="fixture-slot" id="b"></div></div><script type="module">window.preview = await import("/shared/preview.js"); window.ready = true;</script></body></html>'
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.zip': 'application/zip' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' }
 const forbiddenWrites = []
 const server = createServer(async (req, res) => {
   try {
@@ -160,7 +159,7 @@ async function scenario(name, fn) {
 }
 
 try {
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || 'C:/Users/CFYHS/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe' })
+  browser = await chromium.launch(launchOptions())
 
   await scenario('01-parts-navigation', async page => {
     await studio(page)

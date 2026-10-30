@@ -4,11 +4,11 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { launchOptions, loadPlaywright } from './lib/playwright.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const runtime = process.env.CODEX_PREVIEW_RUNTIME || 'C:/Users/CFYHS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node'
-const { chromium } = await import(pathToFileURL(join(runtime, 'node_modules/playwright/index.mjs')).href)
+const { chromium } = loadPlaywright(root)
 const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname
@@ -28,7 +28,7 @@ const server = createServer(async (req, res) => {
   } catch (error) { res.writeHead(500); res.end(String(error)) }
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || 'C:/Users/CFYHS/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe' })
+const browser = await chromium.launch(launchOptions())
 try {
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   const errors = []

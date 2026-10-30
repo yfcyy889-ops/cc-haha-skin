@@ -1,18 +1,17 @@
 // Isolated homepage startup checks; only fixture data and a read-only local server.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
+import { launchOptions, loadPlaywright } from './lib/playwright.mjs'
 
 const root = resolve(import.meta.dirname, '..'), built = join(root, 'dist/site')
 const official = JSON.parse(await readFile(join(built, 'data/catalog.json'), 'utf8')).themes.filter(entry => entry.kind === 'official')
 const defaultTheme = official.find(entry => entry.id === 'official-astral') || official.find(entry => entry.id === 'official-harbor') || official[0]
-const out = resolve(process.env.HOME_STARTUP_CHECK_OUT || join(root, '../codex-report-2026-10-22/home-startup'))
-const runtime = 'C:/Users/CFYHS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node'
-const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || join(runtime, 'node_modules/playwright'))
+const out = resolve(process.env.HOME_STARTUP_CHECK_OUT || join(root, 'dist/check-home-startup'))
+const { chromium } = loadPlaywright(root)
 const observe = process.argv.includes('--observe'), snapshots = [], denied = [], checks = []
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const server = createServer(async (req, res) => {
   try {
     if (!['GET', 'HEAD'].includes(req.method)) { denied.push(req.url); res.writeHead(405).end(); return }
@@ -42,7 +41,7 @@ const ready = async page => {
 }
 async function record(name, run) { await run(); checks.push(name); console.log(`PASS ${name}`) }
 try {
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE || 'C:/Users/CFYHS/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe' })
+  browser = await chromium.launch(launchOptions())
   const cases = ['healthy', 'health-stalled', 'community-stalled', 'catalog-http-error', 'catalog-invalid', 'catalog-empty', 'catalog-partial', 'catalog-render-error', 'catalog-stalled', 'compare-module-error', 'compare-module-stalled', 'home-module-error', 'home-module-stalled', 'engine-module-error', 'javascript-disabled', 'english-module-error', 'english-mobile']
   for (const fault of process.env.HOME_STARTUP_CASES?.split(',') || cases) {
     const context = await browser.newContext({ viewport: fault.startsWith('english-') ? { width: 390, height: 844 } : { width: 1440, height: 1000 }, reducedMotion: 'reduce', javaScriptEnabled: fault !== 'javascript-disabled' })

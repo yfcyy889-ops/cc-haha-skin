@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-sunset",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "name": "落日",
   "author": "cc-haha-skin",
   "license": {
@@ -24,8 +24,8 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 7585,
-      "sha256": "fb2487a92f01e5c817b295e748739ea472ffc29a1b4f7bd252df53fcf41b27dd"
+      "bytes": 7871,
+      "sha256": "159cf9151de9224e64a6df59f4436e136b037be49b64d3568719fa94d4f05680"
     },
     {
       "path": "background.webp",

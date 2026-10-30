@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { homedir } from 'node:os'
 import { join, posix, resolve, win32 } from 'node:path'
 import {
-  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks, presentationForProfile,
+  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAMES, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks, presentationForProfile,
   parseSkinTheme, parseSkinTweaks, parsePresentation, parseComponentCss, petFolderName, petManifest, readThemePack, readZip,
   type CcHahaParts, type Presentation, type SkinTheme, type SkinTweaks,
 } from '../../../packages/engine/src/index.ts'
@@ -74,7 +74,7 @@ export function checkedPresentation(raw: unknown): { ok: true; presentation: Pre
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, reason: 'invalid-presentation' }
   const r = raw as Record<string, unknown>
   const enums: Record<string, readonly string[]> = {
-    frame: ['none', 'filigree', 'lace', 'botanical', 'deco', 'circuit', 'print'],
+    frame: FRAMES,
     material: ['plain', 'parchment', 'linen', 'brushed', 'glass'], font: ['system', 'serif', 'humanist', 'mono'],
     density: ['comfortable', 'compact'], workMode: ['ambient', 'full', 'off'], focus: ['theme', 'left', 'right', 'auto'],
   }

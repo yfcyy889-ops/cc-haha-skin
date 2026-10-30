@@ -241,6 +241,8 @@ export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationP
     starter: p.starters,
     project: `${p.sidebar} [data-testid^="sidebar-project-group-"] > div > button[aria-expanded]`,
     nav: `${p.sidebar} [data-sidebar-session-id] > button, ${p.sidebar} button[class~="group/nav"]`,
+    banner: p.sessionHeader,
+    greeting: p.heroSubtitle,
   }
 }
 

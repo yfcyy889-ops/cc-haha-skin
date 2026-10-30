@@ -11,7 +11,7 @@ import { readThemePack } from '../packages/engine/src/theme-file.ts'
 const root = resolve(import.meta.dirname, '..'), site = join(root, 'dist/site')
 const out = resolve(process.env.STYLE_CHECK_OUT || join(root, 'dist/check-styles'))
 const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.zip': 'application/zip' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.woff': 'font/woff', '.jpg': 'image/jpeg' }
 const server = createServer((req, res) => {
   const path = resolve(site, '.' + decodeURIComponent(new URL(req.url, 'http://local').pathname))
   if (path !== site && !path.startsWith(site + sep)) { res.writeHead(403).end(); return }
