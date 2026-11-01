@@ -8,7 +8,7 @@
  * Setup: apps/api/README.md and wrangler.example.toml.
  */
 import { createApp } from '../src/app.ts'
-import type { Blobs, Db, SqlValue, Statement } from '../src/types.ts'
+import type { Blobs, Config, Db, SqlValue, Statement } from '../src/types.ts'
 
 /* The parts of the Workers runtime this file uses (declared here so no type package is needed). */
 export interface D1PreparedStatement {
@@ -36,8 +36,45 @@ export type WorkerEnv = {
   SECRET: string
   GITHUB_CLIENT_ID?: string
   GITHUB_CLIENT_SECRET?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  X_CLIENT_ID?: string
+  X_CLIENT_SECRET?: string
+  FIREBASE_API_KEY?: string
+  FIREBASE_PROJECT_ID?: string
   ADMIN_LOGINS?: string
   PUBLIC_ORIGIN?: string
+}
+
+/** Workers are public hosts: reject half-configured OAuth and unsafe callback origins. */
+export function workerConfig(env: WorkerEnv): Config {
+  if (typeof env.SECRET !== 'string' || !env.SECRET.trim()) throw new Error('SECRET configuration is required.')
+  const values = [env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET, env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.X_CLIENT_ID, env.X_CLIENT_SECRET]
+  if (values.some(value => value !== undefined && typeof value !== 'string')) throw new Error('OAuth configuration must use strings.')
+  let configured = false
+  for (let i = 0; i < values.length; i += 2) {
+    const id = !!values[i]?.trim(), secret = !!values[i + 1]?.trim()
+    if (id !== secret) throw new Error('OAuth client ID and secret must be configured together.')
+    configured ||= id
+  }
+  let origin: URL | undefined
+  if (env.PUBLIC_ORIGIN !== undefined) {
+    try { origin = new URL(env.PUBLIC_ORIGIN) } catch { throw new Error('PUBLIC_ORIGIN configuration is invalid.') }
+    if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('PUBLIC_ORIGIN must be an HTTPS origin.')
+  }
+  if (configured && !origin) throw new Error('PUBLIC_ORIGIN is required when OAuth is configured.')
+  const emailKey = !!env.FIREBASE_API_KEY?.trim(), emailProject = !!env.FIREBASE_PROJECT_ID?.trim()
+  if (emailKey !== emailProject) throw new Error('Firebase API key and project ID must be configured together.')
+  if (emailProject && !/^[a-z][a-z0-9-]{4,62}$/.test(env.FIREBASE_PROJECT_ID!)) throw new Error('Firebase project ID configuration is invalid.')
+  if (emailKey && !origin) throw new Error('PUBLIC_ORIGIN is required when email authentication is configured.')
+  return {
+    githubClientId: env.GITHUB_CLIENT_ID, githubClientSecret: env.GITHUB_CLIENT_SECRET,
+    googleClientId: env.GOOGLE_CLIENT_ID, googleClientSecret: env.GOOGLE_CLIENT_SECRET,
+    xClientId: env.X_CLIENT_ID, xClientSecret: env.X_CLIENT_SECRET,
+    firebaseApiKey: env.FIREBASE_API_KEY, firebaseProjectId: env.FIREBASE_PROJECT_ID,
+    adminLogins: (env.ADMIN_LOGINS ?? '').split(/[,\s]+/).filter(Boolean),
+    devLogin: false, secret: env.SECRET, publicOrigin: origin?.origin,
+  }
 }
 
 export function d1(db: D1Database): Db {
@@ -69,20 +106,16 @@ export default {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     if (!cached || cached.env !== env) {
-      if (!env.SECRET) return new Response('SECRET is not set. Run: npx wrangler secret put SECRET', { status: 500 })
+      let config: Config
+      try { config = workerConfig(env) } catch (error) {
+        return new Response(error instanceof Error ? error.message : 'Worker configuration is invalid.', { status: 500 })
+      }
       cached = {
         env,
         app: createApp({
           db: d1(env.DB),
           blobs: r2(env.PACKS),
-          config: {
-            githubClientId: env.GITHUB_CLIENT_ID,
-            githubClientSecret: env.GITHUB_CLIENT_SECRET,
-            adminLogins: (env.ADMIN_LOGINS ?? '').split(/[,\s]+/).filter(Boolean),
-            devLogin: false,
-            secret: env.SECRET,
-            publicOrigin: env.PUBLIC_ORIGIN,
-          },
+          config,
         }),
       }
     }

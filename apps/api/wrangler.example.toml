@@ -32,7 +32,16 @@ ADMIN_LOGINS = "填你的GitHub用户名"
 # 网站的正式地址，例如 https://cc-haha-skin.你的子域.workers.dev（没有自己的域名就用这个）
 PUBLIC_ORIGIN = "https://填这里"
 
-# 下面三个是密码类的值，不写在这个文件里，用命令单独设置：
+# 登录应用需成对配置 Client ID 和 Secret；未配置的提供商不会出现在可用登录方式中。
+# 密码类的值不写在这个文件里，用命令单独设置（只配置准备启用的提供商）：
 #   npx wrangler secret put GITHUB_CLIENT_ID
 #   npx wrangler secret put GITHUB_CLIENT_SECRET
+#   npx wrangler secret put GOOGLE_CLIENT_ID
+#   npx wrangler secret put GOOGLE_CLIENT_SECRET
+#   npx wrangler secret put X_CLIENT_ID
+#   npx wrangler secret put X_CLIENT_SECRET
 #   npx wrangler secret put SECRET        （随便一长串字母数字，比如 64 位）
+# 邮箱密码登录：在 Firebase 启用 Email/Password 后，成对填写 Web API key 和 Project ID。
+# 未填写时邮箱入口关闭；无需服务账号私钥。密码和令牌不存入 D1。
+FIREBASE_API_KEY = ""
+FIREBASE_PROJECT_ID = ""

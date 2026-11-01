@@ -2,6 +2,8 @@
 import { mountPreview, paintPreview, W } from '../shared/preview.js'
 import { profileGroup } from '../engine/profiles.js'
 import { LANG, fmtDate as fmtDateIn, langSwitch, pick, t, translatePage } from '../shared/i18n.js'
+import { c } from './community-i18n.js'
+import { clearEmailAuth, emailAuthHeaders, saveEmailAuth } from './firebase-client.js'
 
 export { LANG, pick, t }
 
@@ -19,7 +21,7 @@ export function renderChrome({ base, active }) {
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
       <a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a>
-      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('studio', 'studio/', t('制作主题'))}${link('help', 'help/', t('帮助'))}<a class="ext" href="${REPO}" rel="noopener">GitHub</a>${langSwitch('lang')}</nav>
+      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}${link('help', 'help/', t('帮助'))}<a class="ext" href="${REPO}" rel="noopener">GitHub</a>${langSwitch('lang')}</nav>
       ${IS_LOCAL ? `<span class="tag" title="${t('在你电脑上运行的版本')}">${t('本地运行')}</span>` : ''}
       <span class="acct" id="acct"></span>
     </div>`
@@ -85,7 +87,7 @@ export class ApiError extends Error {
 let healthPromise = null
 /** The API's /health, or null when the site is served without a backend (npm run site, static hosting). */
 export function getApi(base) {
-  healthPromise ??= fetch(base + 'api/health', { cache: 'no-store', credentials: 'same-origin' })
+  healthPromise ??= fetch(base + 'api/health', { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(base + 'api/health') })
     .then(async r => (r.ok && (r.headers.get('content-type') || '').includes('json') ? (await r.json()) : null))
     .then(h => (h && h.api === 1 ? h : null))
     .catch(() => null)
@@ -93,18 +95,29 @@ export function getApi(base) {
 }
 
 export async function api(base, path, { method = 'GET', json, form } = {}) {
-  const init = { method, credentials: 'same-origin', headers: {} }
+  const init = { method, credentials: 'same-origin', headers: emailAuthHeaders(base + path) }
   if (json !== undefined) { init.body = JSON.stringify(json); init.headers['content-type'] = 'application/json' }
   if (form) init.body = form
   const r = await fetch(base + path, init)
   const body = (r.headers.get('content-type') || '').includes('json') ? await r.json() : null
-  if (!r.ok) throw new ApiError(r.status, body)
+  if (!r.ok) {
+    // A failed deletion can mean a wrong reauthentication password. Keep the
+    // current session so the person can correct it without losing their place.
+    if (r.status === 401 && !path.startsWith('api/auth/') && !(path === 'api/me' && method === 'DELETE')) {
+      clearEmailAuth(); mePromise = null
+    }
+    throw new ApiError(r.status, body)
+  }
+  if (path === 'api/auth/logout' || (path === 'api/me' && method === 'DELETE')) { clearEmailAuth(); mePromise = null }
   return body
 }
 
 let mePromise = null
 export function getMe(base) {
-  mePromise ??= getApi(base).then(h => (h ? api(base, 'api/me').then(b => b.user).catch(() => null) : null))
+  mePromise ??= getApi(base).then(h => (h ? api(base, 'api/me').then(b => {
+    if (!b.user?.providers?.includes('firebase')) clearEmailAuth()
+    return b.user
+  }).catch(() => null) : null))
   return mePromise
 }
 
@@ -114,7 +127,7 @@ async function initAccount(base, active) {
   const health = await getApi(base)
   if (!box || !health) return
   // No way to sign in on this site yet: no button that only leads to a dead end.
-  if (!health.github && !health.devLogin) return
+  if (!canLogin(health)) return
   const user = await getMe(base)
   if (!user) {
     box.innerHTML = `<button type="button" class="btn" id="loginBtn">${t('登录')}</button>`
@@ -125,10 +138,12 @@ async function initAccount(base, active) {
   box.innerHTML = `<button type="button" class="acct-btn" id="acctBtn" aria-haspopup="menu" aria-expanded="false">${face}<span class="nm">${esc(user.login)}</span></button>
     <div class="acct-menu" id="acctMenu" role="menu" hidden>
       <div class="who">${esc(displayName(user))}${user.dev ? ' · ' + t('开发模式账号') : ''}${user.admin ? ' · ' + t('审核员') : ''}</div>
+      ${user.emailVerified === false ? `<a role="menuitem" href="${base}me/#account">${t('邮箱尚未验证')}</a>` : ''}
       <a role="menuitem" href="${base}me/"${active === 'me' ? ' aria-current="page"' : ''}>${t('我的作品和收藏')}</a>
       <a role="menuitem" href="${base}submit/">${t('投稿')}</a>
       ${user.admin ? `<a role="menuitem" href="${base}review/">${t('审核')}</a>` : ''}
-      <a role="menuitem" href="${base}author/?login=${encodeURIComponent(user.login)}">${t('我的作者页')}</a>
+      <a role="menuitem" href="${base}author/?id=${encodeURIComponent(user.id)}">${t('我的作者页')}</a>
+      <a role="menuitem" href="${base}collections/">${c('我的合集', 'My collections')}</a>
       <button type="button" role="menuitem" id="logoutBtn">${t('退出登录')}</button>
     </div>`
   const btn = box.querySelector('#acctBtn'), menu = box.querySelector('#acctMenu')
@@ -137,13 +152,13 @@ async function initAccount(base, active) {
   document.addEventListener('click', e => { if (!box.contains(e.target)) set(false) })
   document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false) })
   box.querySelector('#logoutBtn').onclick = async () => {
-    try { await api(base, 'api/auth/logout', { method: 'POST' }) } catch { /* the cookie is cleared either way */ }
-    location.reload()
+    try { await api(base, 'api/auth/logout', { method: 'POST' }); location.reload() }
+    catch (error) { toast(error.message) }
   }
 }
 
 /** Ask the person to sign in. `why` explains what for (favouriting, submitting…). */
-export async function openLogin(base, why = '') {
+export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
   const health = await getApi(base)
   let dlg = document.getElementById('loginDialog')
   if (!dlg) {
@@ -152,23 +167,76 @@ export async function openLogin(base, why = '') {
     document.body.appendChild(dlg)
   }
   const back = location.pathname + location.search
-  dlg.innerHTML = `<form method="dialog" class="modal-box">
+  dlg.innerHTML = `<div class="modal-box">
     <h2 id="loginTitle">${t('登录')}</h2>
     <p class="hint">${esc(why || t('浏览、下载、制作都不用登录。登录后可以投稿和收藏。'))}</p>
-    ${health?.github ? `<a class="btn primary big" href="${base}api/auth/github?return=${encodeURIComponent(back)}">${t('用 GitHub 登录')}</a>
-      <p class="hint">${t('只读取你在 GitHub 上公开的用户名、昵称和头像，不会要求别的权限。')}</p>` : ''}
+    ${['google', 'github', 'x'].filter(provider => health?.providers?.[provider] ?? (provider === 'github' && health?.github)).map(provider => `<a class="btn primary big" href="${base}api/auth/${provider}?return=${encodeURIComponent(back)}">${c('用 {provider} 登录', 'Continue with {provider}', { provider: { google: 'Google', github: 'GitHub', x: 'X' }[provider] })}</a>`).join('')}
+    ${health?.providers?.email ? `<form id="emailForm" class="email-form">
+      <h3>${t('邮箱登录')}</h3>
+      <p class="hint" id="emailHint"></p>
+      <label class="field"><span>${t('邮箱地址')}</span><input type="email" id="emailAddress" autocomplete="username" maxlength="254" required></label>
+      <label class="field" id="emailPasswordField"><span>${t('密码')}</span><input type="password" id="emailPassword" autocomplete="current-password" maxlength="128" required></label>
+      <p class="hint" id="emailMessage" role="status" aria-live="polite" hidden></p>
+      <button type="submit" class="btn primary" id="emailSubmit"></button>
+      <div class="email-modes">${[['login', t('邮箱登录')], ['register', t('注册邮箱账号')], ['resend', t('重发验证邮件')], ['reset', t('忘记密码')]].map(([mode, label]) => `<button type="button" class="btn ghost" data-email-mode="${mode}">${label}</button>`).join('')}</div>
+    </form>` : ''}
     ${health?.devLogin ? `<h3>${t('开发模式登录')} <span class="badge demo">${t('只在本机')}</span></h3>
       <p class="hint">${t('在自己电脑上试流程用，换到别的网址就不能用了。名字填 <b>admin</b> 就是审核员。')}</p>
       <label class="field"><span>${t('名字（字母、数字或 -）')}</span><input type="text" id="devName" autocomplete="off" maxlength="30" value="me"></label>
       <p class="err" id="devErr" hidden></p>
       <button type="button" class="btn" id="devGo">${t('用开发模式登录')}</button>` : ''}
-    ${!health?.github && !health?.devLogin ? `<p>${t('这个站点还没有配置登录。')}</p>` : ''}
-    <div class="row"><button class="btn ghost" value="cancel">${t('取消')}</button></div>
-  </form>`
+    ${!canLogin(health) ? `<p>${t('这个站点还没有配置登录。')}</p>` : ''}
+    <div class="row"><button type="button" class="btn ghost" id="loginCancel">${t('取消')}</button></div>
+  </div>`
+  dlg.querySelector('#loginCancel').onclick = () => dlg.close()
+  dlg.querySelectorAll('a[href*="api/auth/"]').forEach(link => link.addEventListener('click', () => clearEmailAuth()))
+  const emailForm = dlg.querySelector('#emailForm')
+  if (emailForm) {
+    const password = dlg.querySelector('#emailPassword'), message = dlg.querySelector('#emailMessage'), submit = dlg.querySelector('#emailSubmit')
+    const labels = { login: t('用邮箱登录'), register: t('注册并发送验证邮件'), resend: t('发送验证邮件'), reset: t('发送密码重置邮件') }
+    let mode = 'login', busy = false
+    const choose = next => {
+      mode = next in labels ? next : 'login'
+      password.value = ''; password.disabled = mode === 'reset'; password.required = mode !== 'reset'
+      password.minLength = mode === 'register' ? 8 : 1
+      password.autocomplete = mode === 'register' ? 'new-password' : 'current-password'
+      dlg.querySelector('#emailPasswordField').hidden = mode === 'reset'
+      dlg.querySelector('#emailHint').textContent = mode === 'login' ? t('邮箱登录最多保持一小时，过期后需要重新登录。') : mode === 'reset' ? t('输入邮箱，我们会发送密码重置邮件。') : t('请检查收件箱和垃圾邮件。完成邮箱验证后，请重新登录。')
+      submit.textContent = labels[mode]; message.hidden = true; message.textContent = ''
+      emailForm.querySelectorAll('[data-email-mode]').forEach(button => { button.hidden = button.dataset.emailMode === mode })
+    }
+    choose(emailMode)
+    emailForm.querySelectorAll('[data-email-mode]').forEach(button => { button.onclick = () => { if (!busy) choose(button.dataset.emailMode) } })
+    dlg.addEventListener('close', () => { password.value = '' }, { once: true })
+    emailForm.onsubmit = async event => {
+      event.preventDefault()
+      if (busy || !emailForm.reportValidity()) return
+      busy = true; message.hidden = true
+      emailForm.querySelectorAll('button').forEach(button => { button.disabled = true })
+      const json = { email: dlg.querySelector('#emailAddress').value.trim(), ...(mode !== 'reset' ? { password: password.value } : {}) }
+      password.value = ''
+      try {
+        const result = await api(base, 'api/auth/email/' + mode, { method: 'POST', json })
+        if (mode === 'login') {
+          try { saveEmailAuth(result.emailAuth) }
+          catch {
+            clearEmailAuth(); mePromise = null
+            let cleanup = ''
+            try { await api(base, 'api/auth/logout', { method: 'POST' }) }
+            catch (error) { cleanup = ' ' + error.message }
+            throw new Error(c('请允许本站使用浏览器会话存储，再重新登录。', 'Please allow session storage for this site, then sign in again.') + cleanup)
+          }
+          mePromise = null; location.reload(); return
+        }
+        message.textContent = t(result.message); message.hidden = false
+      } catch (error) { message.textContent = error.message; message.hidden = false }
+      finally { password.value = ''; busy = false; emailForm.querySelectorAll('button').forEach(button => { button.disabled = false }) }
+    }
+  }
   const go = dlg.querySelector('#devGo')
   if (go) {
     const run = async () => {
-      try { await api(base, 'api/auth/dev', { method: 'POST', json: { login: dlg.querySelector('#devName').value } }); location.reload() }
+      try { await api(base, 'api/auth/dev', { method: 'POST', json: { login: dlg.querySelector('#devName').value } }); clearEmailAuth(); location.reload() }
       catch (e) { const er = dlg.querySelector('#devErr'); er.textContent = e.message; er.hidden = false }
     }
     go.onclick = run
@@ -177,32 +245,42 @@ export async function openLogin(base, why = '') {
   dlg.showModal()
 }
 
-/** A login error handed back by the GitHub round trip (?login_error=…). */
+export const canLogin = health => Boolean(health && (health.devLogin || health.github || ['google', 'github', 'x', 'email'].some(provider => health.providers?.[provider])))
+
+/** A login error handed back by a provider round trip (?login_error=…). */
 export function loginErrorNote() {
   const code = new URLSearchParams(location.search).get('login_error')
   if (!code) return
-  const text = { state: '登录过程被打断了（可能是页面开得太久），请再试一次。', denied: '你在 GitHub 上取消了授权。', token: 'GitHub 没有确认这次登录，请再试一次。', profile: '没能读到你的 GitHub 资料。', network: '连不上 GitHub，请稍后再试。', 'not-configured': '这个站点还没有配置 GitHub 登录。' }[code] || '登录没有成功，请再试一次。'
-  toast(t(text))
+  const messages = {
+    state: c('登录过程已过期或被打断，请重新登录。', 'Sign-in expired or was interrupted. Please try again.'),
+    denied: c('你取消了本次登录授权。', 'You cancelled sign-in.'),
+    'not-configured': c('这个登录方式还没有开通。', 'This sign-in method is not configured yet.'),
+  }
+  toast(messages[code] || c('登录没有成功，请重新尝试。', 'Sign-in failed. Please try again.'))
 }
 
 /* ── catalog ───────────────────────────────────────────────── */
 let catalogPromise = null
+let communityCatalogPromise = null
 /**
- * Every theme the library shows. Without a backend: the static catalog
- * (official themes and labelled demo works). With one: the official themes
- * plus the community's approved themes; the demo works step aside.
+ * Static previews, optionally with one page of recent community works for
+ * related suggestions. Discovery uses its own server search and pagination.
  */
-export function loadCatalog(base) {
+export function loadCatalog(base, { community = true } = {}) {
   catalogPromise ??= (async () => {
     const r = await fetch(base + 'data/catalog.json', { cache: 'no-store' })
     if (!r.ok) throw new Error(t('主题目录读取失败（{status}）', { status: r.status }))
     const c = await r.json()
-    if (!(await getApi(base))) return { ...c, mode: 'static' }
-    let community = []
-    try { community = (await api(base, 'api/themes?limit=100')).themes } catch { /* show the official themes at least */ }
-    return { ...c, mode: 'community', themes: [...c.themes.filter(t => t.kind === 'official'), ...community] }
+    return { ...c, mode: 'static' }
   })()
-  return catalogPromise
+  if (!community) return catalogPromise
+  communityCatalogPromise ??= catalogPromise.then(async catalog => {
+    if (!(await getApi(base))) return catalog
+    let entries = []
+    try { entries = (await api(base, 'api/themes?limit=60&offset=0')).themes } catch { /* official works remain usable */ }
+    return { ...catalog, mode: 'community', themes: [...catalog.themes.filter(entry => entry.kind === 'official'), ...entries] }
+  })
+  return communityCatalogPromise
 }
 
 /** Popularity only once there is enough of it to mean something. */
@@ -210,8 +288,8 @@ export function popularity(entry) {
   const s = entry.stats
   if (!s) return ''
   const parts = []
-  if (s.favorites >= 10) parts.push(t('{n} 人收藏', { n: s.favorites }))
-  if (s.downloads >= 10) parts.push(t('{n} 次下载', { n: s.downloads }))
+  if (s.likes > 0) parts.push(c('{n} 赞', '{n} likes', { n: s.likes }))
+  if (s.downloads > 0) parts.push(t('{n} 次下载', { n: s.downloads }))
   return parts.join(' · ')
 }
 
@@ -236,9 +314,12 @@ export function wallFor(entry, variant, base) {
   return { url: base + entry.picture.url, w: entry.picture.w || 1600, h: entry.picture.h || 1000, fx: entry.layout.fx, fy: entry.layout.fy, zoom: entry.layout.zoom, blur: entry.layout.blur, glass: entry.layout.glass, workBlur: entry.layout.workBlur, alphas: entry.alphas[variant] }
 }
 
-export function paintEntry(cc, entry, variant, base, order) {
+export function paintEntry(cc, entry, variant, base, order, mediaUrls = null) {
+  const resolve = url => mediaUrls?.has(url) ? mediaUrls.get(url) : url
+  const wall = wallFor(entry, variant, base)
+  if (wall) wall.url = resolve(wall.url)
   paintPreview(cc, entry.tokens[variant], {
-    wall: wallFor(entry, variant, base),
+    wall: wall?.url ? wall : null,
     radius: entry.radius,
     order,
     style: entry.style ?? null,
@@ -246,7 +327,7 @@ export function paintEntry(cc, entry, variant, base, order) {
     variant,
     syntax: entry.syntax?.[variant] ?? null,
     effects: entry.effects ?? null,
-    stickers: (entry.stickers ?? []).map(s => ({ ...s, url: base + s.url })),
+    stickers: (entry.stickers ?? []).map(s => ({ ...s, url: resolve(base + s.url) })).filter(s => s.url),
   })
 }
 
@@ -326,7 +407,7 @@ export async function gate(base, { needLogin = false, why = '' } = {}) {
   if (needLogin && !user) {
     show('needLogin')
     const w = document.getElementById('needLoginWhy'), b = document.getElementById('gateLogin')
-    if (!health.github && !health.devLogin) {
+    if (!canLogin(health)) {
       // The backend is up but sign-in isn't configured yet: say so plainly and point at what works today.
       const h = document.querySelector('#needLogin h2'); if (h) h.textContent = t('投稿和收藏还没开放')
       if (w) w.textContent = t('网站的登录还在配置，开通后就能投稿和收藏。现在可以先在工坊做好主题、导出 .zip 留着，开放后直接投。')
@@ -340,11 +421,47 @@ export async function gate(base, { needLogin = false, why = '' } = {}) {
   return { health, user }
 }
 
+const privatePreviewMedia = new Map()
+let privatePreviewObserver = null
+function clearPreviewMedia(box) {
+  const state = privatePreviewMedia.get(box)
+  if (!state) return
+  privatePreviewMedia.delete(box); state.controller.abort()
+  for (const url of state.urls.values()) if (url) URL.revokeObjectURL(url)
+}
+
 /** A small live preview of an entry inside `box` (any element with class mini-shot). */
 export function miniPreview(box, entry, variant, base, order) {
+  clearPreviewMedia(box)
   box.querySelector('.cc')?.remove()
   const cc = mountPreview(box, { scene: 'home', mini: true })
-  paintEntry(cc, entry, variant, base, order)
+  const media = [entry.picture?.url, ...(entry.stickers ?? []).map(s => s.url)].filter(Boolean)
+    .map(url => base + url).filter(url => {
+      const target = new URL(url, location.href)
+      return target.origin === location.origin && target.pathname.startsWith('/api/media/') && emailAuthHeaders(url).Authorization
+    })
+  if (!media.length) paintEntry(cc, entry, variant, base, order)
+  else {
+    const state = { controller: new AbortController(), urls: new Map(media.map(url => [url, null])) }
+    privatePreviewMedia.set(box, state)
+    paintEntry(cc, entry, variant, base, order, state.urls)
+    privatePreviewObserver ??= new MutationObserver(() => {
+      for (const element of privatePreviewMedia.keys()) if (!element.isConnected) clearPreviewMedia(element)
+    })
+    privatePreviewObserver.observe(document.body, { childList: true, subtree: true })
+    Promise.all([...state.urls.keys()].map(async url => {
+      try {
+        const response = await fetch(url, { credentials: 'same-origin', headers: emailAuthHeaders(url), redirect: 'error', signal: state.controller.signal })
+        if (!response.ok) return
+        const image = await response.blob()
+        if (privatePreviewMedia.get(box) !== state || state.controller.signal.aborted) return
+        state.urls.set(url, URL.createObjectURL(image))
+      } catch { /* An unavailable private image stays hidden. */ }
+    })).then(() => {
+      if (privatePreviewMedia.get(box) === state && box.isConnected) paintEntry(cc, entry, variant, base, order, state.urls)
+      else if (privatePreviewMedia.get(box) === state) clearPreviewMedia(box)
+    })
+  }
   sizer.observe(box)
   return cc
 }

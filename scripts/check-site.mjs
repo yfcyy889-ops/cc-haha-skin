@@ -56,12 +56,16 @@ const ok = (cond, label) => { if (cond) { passes++; console.log('  ✓ ' + label
 const browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {})
 // Chinese first: the browser's language picks the page language (shared/lang.js).
 const context = await browser.newContext({ acceptDownloads: true, locale: 'zh-CN' })
-// Pages must not reach other sites (fonts are self-hosted). GitHub avatars are the
-// one allowed exception; record anything else and refuse it.
+// Only HTTPS images on trusted provider avatar hosts may be requested outside
+// the local site. They are still intercepted, so this check never contacts them.
 const thirdParty = []
 const refuseOtherSites = route => {
   const url = route.request().url()
-  if (!url.startsWith('https://avatars.githubusercontent.com/')) thirdParty.push(url)
+  const parsed = new URL(url)
+  const host = parsed.hostname
+  const trustedHost = host === 'avatars.githubusercontent.com' || host === 'pbs.twimg.com' || host === 'googleusercontent.com' || host.endsWith('.googleusercontent.com')
+  const avatar = route.request().resourceType() === 'image' && parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port && trustedHost
+  if (!avatar) thirdParty.push(url)
   return route.abort()
 }
 await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)

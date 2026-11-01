@@ -111,7 +111,7 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 - **Readability**: 14 base rules per light/dark variant, plus 4 pixel checks when a background picture is present and 9 code checks when syntax colours are enabled. With both enabled, that is 27 per variant, 54 in total; the count follows your settings. One-click fixes are available.
 - **Making**: a bilingual studio, several drafts saved on your device, theme codes and share links, "Create from this" with credit to the original author.
 - **Component customisation**: validated component CSS with restricted components, properties and values, applied before export with the pack; arbitrary CSS is not supported.
-- **Community**: submissions, automatic checks, human review, favourites and reports are implemented. Production GitHub sign-in still needs configuration, so account features are not open yet.
+- **Community**: submissions, automatic checks, human review, likes, favourites, view and download statistics, daily/weekly/monthly/all-time rankings, comments, follows and collections. Email/password, Google, GitHub and X sign-in are implemented; each needs its own configuration, and enabled methods appear in the sign-in dialog. Email users must verify their address before submitting work or interacting.
 
 <details>
 <summary><b>Everything, with status</b></summary>
@@ -137,13 +137,13 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 | Theme library: sidebar filters for category, design language, light/dark, colour and background; previews on the cc-haha UI | Online; official themes and demo data are labelled separately |
 | Theme pages: licence in plain words, remix lineage, download, start a remix | Online |
 | Theme codes and share links: share a colour scheme as a short string | Works |
-| Submissions, automatic checks, human review, new versions, favourites, reports, take-downs, account deletion | Works locally (`npm run dev`); online use requires GitHub login configuration |
-| GitHub login | Implemented and tested; production app credentials are not configured yet |
+| Submissions, review, likes, favourites, comments, collections, period rankings, reports, take-downs, account deletion | Implemented; use an enabled sign-in method online, and verify email accounts first |
+| Email/password, Google, GitHub and X sign-in | Implemented and tested; configure each method separately. The online sign-in dialog shows enabled methods |
 | Deploying to Cloudflare or your own server | Cloudflare Workers + D1 + R2 deployed and basic checks passed; update using `deploy-cloudflare.cmd`. Self-hosting steps: [apps/api](apps/api/) |
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
 | Native custom themes in cc-haha | A proposal to cc-haha (prototype patch), not merged; developers can build a test copy on Windows with `try-cc-haha.cmd`, see [integrations/cc-haha](integrations/cc-haha/) |
 
-Choose ornaments, materials and reading settings in the studio's Components tab. CSS edits require Apply CSS; pending or invalid edits block export and submission with a clear message. Drafts preserve unapplied text, while packs contain checked, applied settings. Desktop and website favourites are separate; website account features still require GitHub login configuration.
+Choose ornaments, materials and reading settings in the studio's Components tab. CSS edits require Apply CSS; pending or invalid edits block export and submission with a clear message. Drafts preserve unapplied text, while packs contain checked, applied settings. Desktop and website favourites are separate; website favourites belong to the signed-in account.
 
 </details>
 
@@ -185,7 +185,7 @@ Run the studio's readability checks and repair, then adjust the picture position
 <details>
 <summary>Why can't I export or submit?</summary>
 
-After editing component CSS, choose "Apply CSS" and fix any errors. Drafts preserve unapplied text, but packs do not include it. Online submissions also need GitHub sign-in, which still awaits configuration; local editing and export remain available.
+After editing component CSS, choose "Apply CSS" and fix any errors. Drafts preserve unapplied text, but packs do not include it. Online submissions require sign-in, and email accounts must be verified first; local editing and export need no sign-in.
 
 </details>
 

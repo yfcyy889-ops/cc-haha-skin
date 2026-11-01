@@ -385,8 +385,10 @@ describe('GitHub login', () => {
   const ghFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     if (url.startsWith('https://github.com/login/oauth/access_token')) {
-      const body = JSON.parse(String(init?.body))
-      return Response.json(body.code === 'good' ? { access_token: 'gho_test' } : { error: 'bad_verification_code' })
+      const body = new URLSearchParams(String(init?.body))
+      assert.match(body.get('code_verifier')!, /^[A-Za-z0-9_-]{43}$/)
+      assert.equal(body.get('redirect_uri'), `${ORIGIN}/api/auth/github/callback`)
+      return Response.json(body.get('code') === 'good' ? { access_token: 'gho_test', token_type: 'bearer' } : { error: 'bad_verification_code' })
     }
     if (url === 'https://api.github.com/user') return Response.json({ id: 42, login: 'octo-cat', name: 'Octo', avatar_url: 'https://avatars.githubusercontent.com/u/42' })
     throw new Error('unexpected ' + url)
@@ -401,7 +403,8 @@ describe('GitHub login', () => {
     const loc = new URL(start.headers.get('location')!)
     assert.equal(loc.origin + loc.pathname, 'https://github.com/login/oauth/authorize')
     assert.equal(loc.searchParams.get('redirect_uri'), `${ORIGIN}/api/auth/github/callback`)
-    assert.equal(loc.searchParams.get('scope'), null, 'no extra permissions asked')
+    assert.equal(loc.searchParams.get('scope'), '', 'no extra permissions asked')
+    assert.equal(loc.searchParams.get('code_challenge_method'), 'S256')
     const state = loc.searchParams.get('state')!
 
     const bad = await c.call('GET', `/api/auth/github/callback?code=good&state=forged`)

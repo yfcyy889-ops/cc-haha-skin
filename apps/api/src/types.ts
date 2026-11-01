@@ -26,13 +26,20 @@ export type Config = {
   /** GitHub OAuth app. Without both, GitHub login is simply not offered. */
   githubClientId?: string
   githubClientSecret?: string
-  /** GitHub logins (or dev-… logins) that may review. */
+  googleClientId?: string
+  googleClientSecret?: string
+  xClientId?: string
+  xClientSecret?: string
+  /** Firebase Web API key + project ID; both are required to offer email/password. */
+  firebaseApiKey?: string
+  firebaseProjectId?: string
+  /** Trusted GitHub identity logins (or explicitly enabled local dev-… logins) that may review. */
   adminLogins: string[]
   /** Offer the development login. It still only works for requests to localhost. */
   devLogin: boolean
   /** Random secret; salts the daily download de-duplication hashes. */
   secret: string
-  /** The site's public origin, e.g. https://skins.example.com. Defaults to the request's own origin. */
+  /** The site's public origin. OAuth requires an HTTPS origin outside localhost. */
   publicOrigin?: string
 }
 
@@ -40,7 +47,7 @@ export type Env = {
   db: Db
   blobs: Blobs
   config: Config
-  /** For calls to GitHub; tests hand in a stand-in. */
+  /** For OAuth provider requests; tests hand in a stand-in. */
   fetch?: typeof fetch
   now?: () => Date
 }
@@ -59,4 +66,11 @@ export type User = {
   dev: number
   role: string
   created_at: string
+  /** Server-derived identity metadata; never accepted from profile updates. */
+  auth_github_login?: string | null
+  auth_providers?: string | null
+  /** Request-only state from a verified Firebase ID token and live lookup; never persisted on users. */
+  auth_email_uid?: string
+  auth_email?: string
+  auth_email_verified?: boolean
 }

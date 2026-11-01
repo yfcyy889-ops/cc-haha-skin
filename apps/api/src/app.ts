@@ -1,21 +1,26 @@
-import { LICENSES, licenseId, sanitizeCustomThemeText, sha256Hex } from '../../../packages/engine/src/index.ts'
+import { LICENSES, licenseId, sha256Hex } from '../../../packages/engine/src/index.ts'
 import { compareVersions, inspectPack, withDetail, type CheckItem, type Summary } from './checks.ts'
 import {
-  HttpError, assertSameOrigin, attachment, bytes, errorResponse, isLocalHost, json, parseCookies, randomToken, readJson,
-  redirect, setCookie, sha256Text, siteOrigin, withCookies,
+  HttpError, assertSameOrigin, attachment, bytes, errorResponse, isLocalHost, json, randomToken, readJson,
+  setCookie, sha256Text, withCookies,
 } from './http.ts'
 import { migrate } from './schema.ts'
+import { createAuthService } from './auth-service.ts'
+import { newUserStatements } from './user-ids.ts'
+import { createCommunityMetrics, type RankingMetric, type RankingPeriod } from './community-metrics.ts'
+import { createCommunityContent, type ContentActor } from './community-content.ts'
+import { createAiReviewService } from './ai-review.ts'
+import { OFFICIAL_WORK_IDS } from './official-registry.ts'
 import type { Env, RequestInfo, SqlValue, Statement, User } from './types.ts'
 
 /**
- * The community API: GitHub login, submissions with automatic checks, human
+ * The community API: provider login, submissions with automatic checks, human
  * review, immutable versions, favourites, reports and take-downs. Written
  * against web-standard Request/Response and two small storage interfaces
  * (types.ts), so it runs unchanged on Node and on Cloudflare Workers.
  */
 
 export const MAX_UPLOAD_BYTES = 16 * 1024 * 1024
-const SESSION_DAYS = 30
 const LIMITS = { submissionsPerDay: 10, reportsPerDay: 20 }
 const REPORT_REASONS: Record<string, string> = {
   copyright: '侵犯版权（用了别人的图或作品）',
@@ -31,7 +36,7 @@ type Ctx = {
   params: Record<string, string>
   env: Env
   info: RequestInfo
-  cookies: Record<string, string>
+  auth: ReturnType<typeof createAuthService>
   user: User | null
   now: Date
   secure: boolean
@@ -45,8 +50,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10)
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 function isAdmin(ctx: Ctx, user = ctx.user): boolean {
-  if (!user) return false
-  return user.role === 'admin' || ctx.env.config.adminLogins.some(l => l.toLowerCase() === user.login.toLowerCase())
+  return ctx.auth.isAdmin(user)
 }
 
 function needUser(ctx: Ctx): User {
@@ -60,10 +64,6 @@ function needAdmin(ctx: Ctx): User {
   return u
 }
 
-function userJson(ctx: Ctx, u: User | null) {
-  return u ? { login: u.login, name: u.name, avatarUrl: u.avatar_url, dev: !!u.dev, admin: isAdmin(ctx, u) } : null
-}
-
 function stmt(sql: string, ...params: SqlValue[]): Statement {
   return { sql, params }
 }
@@ -71,6 +71,28 @@ function stmt(sql: string, ...params: SqlValue[]): Statement {
 function auditStmt(ctx: Ctx, action: string, target: string, detail = ''): Statement {
   return stmt('INSERT INTO audit (at, actor_id, actor_login, action, target, detail) VALUES (?, ?, ?, ?, ?, ?)',
     iso(ctx.now), ctx.user?.id ?? null, ctx.user?.login ?? null, action, target, detail.slice(0, 500))
+}
+
+const metrics = (ctx: Ctx) => createCommunityMetrics({ db: ctx.env.db, secret: ctx.env.config.secret, now: () => ctx.now, officialIds: OFFICIAL_WORK_IDS })
+const content = (ctx: Ctx) => createCommunityContent({ db: ctx.env.db, now: () => ctx.now, officialIds: OFFICIAL_WORK_IDS })
+const actor = (ctx: Ctx): ContentActor => ({ id: needUser(ctx).id, admin: isAdmin(ctx) })
+const viewer = (ctx: Ctx): ContentActor | undefined => ctx.user ? actor(ctx) : undefined
+
+function paging(ctx: Ctx, defaultLimit = 20) {
+  const limit = Number(ctx.url.searchParams.get('limit') ?? defaultLimit)
+  const offset = Number(ctx.url.searchParams.get('offset') ?? 0)
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 || !Number.isSafeInteger(offset) || offset < 0) {
+    throw new HttpError(400, 'bad-page', '分页参数有误。')
+  }
+  return { limit, offset }
+}
+
+/** The host supplies this address; request bodies and forwarded headers cannot choose it. */
+const visitorKey = (ctx: Ctx) => ctx.info.clientIp?.trim() || 'unknown-visitor'
+
+async function metricLimit(ctx: Ctx) {
+  const key = await sha256Text(`${ctx.env.config.secret}|metric-rate|${visitorKey(ctx)}`)
+  await limit(ctx, `metric:${key}`, 5000, '访问过于频繁，请稍后再试。')
 }
 
 /** A per-day counter; throws once `max` is passed. */
@@ -88,7 +110,10 @@ const ENTRY_SELECT = `
     v.pack_sha256, v.pack_bytes, v.picture_key, v.summary, v.submitted_at, v.reviewed_at,
     u.login AS owner_login, u.name AS owner_name, u.dev AS owner_dev,
     (SELECT COUNT(*) FROM favorites f WHERE f.theme_id = t.id) AS favorites,
-    (SELECT COALESCE(SUM(d.count), 0) FROM downloads d WHERE d.theme_id = t.id) AS downloads
+    COALESCE((SELECT d.downloads FROM metric_download_baseline d WHERE d.work_id = t.id), 0)
+      + COALESCE((SELECT SUM(d.downloads) FROM metric_daily d WHERE d.work_id = t.id), 0) AS downloads,
+    (SELECT COUNT(*) FROM metric_likes l WHERE l.work_id = t.id AND l.active = 1) AS likes,
+    (SELECT COALESCE(SUM(d.views), 0) FROM metric_daily d WHERE d.work_id = t.id) AS views
   FROM themes t JOIN versions v ON %JOIN% JOIN users u ON u.id = t.owner_id`
 
 type EntryRow = {
@@ -96,7 +121,7 @@ type EntryRow = {
   version_id: number; version: string; version_status: string; name: string; description: string; tags: string; license: string
   remix_of: string | null; pack_sha256: string; pack_bytes: number; picture_key: string | null; summary: string
   submitted_at: string; reviewed_at: string | null; owner_login: string; owner_name: string | null; owner_dev: number
-  favorites: number; downloads: number
+  favorites: number; downloads: number; likes: number; views: number
 }
 
 /** Theme rows joined to one version each: the listed one by default. */
@@ -112,6 +137,7 @@ function entry(row: EntryRow) {
     kind: 'community',
     name: row.name,
     author: row.owner_login,
+    ownerId: row.owner_id,
     authorName: row.owner_name,
     authorDev: !!row.owner_dev,
     license: { id: lic, ...LICENSES[lic] },
@@ -137,36 +163,27 @@ function entry(row: EntryRow) {
     effects: s.effects ?? null,
     stickers: (s.stickers ?? []).map(({ key, ...rest }) => ({ ...rest, url: mediaUrl(key) })),
     pet: s.pet ? { name: s.pet.name, description: s.pet.description, url: mediaUrl(s.pet.key), w: s.pet.w, h: s.pet.h } : null,
-    stats: { downloads: Number(row.downloads), favorites: Number(row.favorites) },
+    stats: { downloads: Number(row.downloads), favorites: Number(row.favorites), likes: Number(row.likes), views: Number(row.views) },
   }
 }
 const mediaUrl = (key: string) => `api/media/${key.slice('media/'.length)}`
 /** Every picture a version keeps: its background, and the stickers and pet its summary names. */
-const MEDIA_KEY = /media\/[0-9a-f]{64}\.(?:webp|png|jpg)/g
+const MEDIA_KEY = /"(media\/[0-9a-f]{64}\.(?:webp|png|jpg))"/g
 const mediaKeys = (row: { picture_key: string | null; summary: string | null }): string[] =>
-  [...new Set([row.picture_key, ...((row.summary ?? '').match(MEDIA_KEY) ?? [])].filter((k): k is string => !!k))]
+  [...new Set([row.picture_key, ...Array.from((row.summary ?? '').matchAll(MEDIA_KEY), match => match[1])].filter((k): k is string => !!k))]
 
 /* ── handlers: session ─────────────────────────────────────────────── */
-
-async function startSession(ctx: Ctx, userId: number): Promise<string> {
-  const token = randomToken()
-  const expires = new Date(ctx.now.getTime() + SESSION_DAYS * 86400e3)
-  await ctx.env.db.batch([
-    stmt('DELETE FROM sessions WHERE expires_at < ?', iso(ctx.now)),
-    stmt('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', await sha256Text(token), userId, iso(ctx.now), iso(expires)),
-  ])
-  return setCookie('hs_session', token, { maxAge: SESSION_DAYS * 86400, secure: ctx.secure })
-}
 
 const health: Handler = async ctx => json({
   ok: true,
   api: 1,
-  github: !!(ctx.env.config.githubClientId && ctx.env.config.githubClientSecret),
+  github: ctx.auth.providers().github,
+  providers: ctx.auth.providers(),
   devLogin: ctx.env.config.devLogin && isLocalHost(ctx.request),
   limits: { uploadBytes: MAX_UPLOAD_BYTES },
 })
 
-const me: Handler = async ctx => json({ user: userJson(ctx, ctx.user) })
+const me: Handler = async ctx => json({ user: ctx.auth.userJson(ctx.user) })
 
 /** Development login: an account named dev-…, only when enabled and only for requests to this machine. */
 const devLogin: Handler = async ctx => {
@@ -175,87 +192,50 @@ const devLogin: Handler = async ctx => {
   const name = text(body.login, 30).toLowerCase().replace(/[^a-z0-9-]/g, '')
   if (!name) throw new HttpError(400, 'bad-login', '请输入一个名字（字母、数字或 -）。')
   const login = `dev-${name}`
-  await ctx.env.db.run('INSERT INTO users (login, name, dev, created_at) VALUES (?, ?, 1, ?) ON CONFLICT(login) DO NOTHING', login, `${name}（开发模式）`, iso(ctx.now))
+  await ctx.env.db.batch(newUserStatements({ login, name: `${name}（开发模式）`, dev: true, createdAt: iso(ctx.now) }, true))
   const user = await ctx.env.db.get<User>('SELECT * FROM users WHERE login = ?', login)
   if (!user || !user.dev) throw new HttpError(409, 'taken', '这个名字已被占用。')
-  const cookie = await startSession(ctx, user.id)
+  const cookie = await ctx.auth.createSession(ctx.request, user.id)
   ctx.user = user
-  return withCookies(json({ user: userJson(ctx, user) }), [cookie])
+  return withCookies(json({ user: ctx.auth.userJson(user) }), [cookie])
 }
 
-function safeReturn(v: string | null): string {
-  return v && v.startsWith('/') && !v.startsWith('//') && !v.includes('\\') && v.length < 300 ? v : '/me/'
-}
-
-const githubStart: Handler = async ctx => {
-  const { githubClientId: id, githubClientSecret: secret } = ctx.env.config
-  if (!id || !secret) throw new HttpError(404, 'github-not-configured', '这个站点还没有配置 GitHub 登录。')
-  const state = randomToken(18)
-  const back = safeReturn(ctx.url.searchParams.get('return'))
-  const origin = siteOrigin(ctx.request, ctx.env.config.publicOrigin)
-  const target = new URL('https://github.com/login/oauth/authorize')
-  target.searchParams.set('client_id', id)
-  target.searchParams.set('redirect_uri', `${origin}/api/auth/github/callback`)
-  target.searchParams.set('state', state)
-  target.searchParams.set('allow_signup', 'true')
-  return redirect(target.href, [setCookie('hs_oauth', `${state}|${back}`, { maxAge: 600, secure: ctx.secure })])
-}
-
-const githubCallback: Handler = async ctx => {
-  const { githubClientId: id, githubClientSecret: secret } = ctx.env.config
-  const [state, back = '/me/'] = (ctx.cookies.hs_oauth ?? '').split('|')
-  const clear = setCookie('hs_oauth', '', { maxAge: 0, secure: ctx.secure })
-  const fail = (code: string) => redirect(`${safeReturn(back)}${back.includes('?') ? '&' : '?'}login_error=${code}`, [clear])
-  if (!id || !secret) return fail('not-configured')
-  if (!state || state !== ctx.url.searchParams.get('state')) return fail('state')
-  const code = ctx.url.searchParams.get('code')
-  if (!code) return fail('denied')
-  const f = ctx.env.fetch ?? fetch
-  const origin = siteOrigin(ctx.request, ctx.env.config.publicOrigin)
-  let gh: { id?: number; login?: string; name?: string | null; avatar_url?: string }
-  try {
-    const tokenRes = await f('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'cc-haha-skin' },
-      body: JSON.stringify({ client_id: id, client_secret: secret, code, redirect_uri: `${origin}/api/auth/github/callback` }),
-    })
-    const token = (await tokenRes.json() as { access_token?: string }).access_token
-    if (!token) return fail('token')
-    // Only the public profile is read; the token is not stored.
-    const userRes = await f('https://api.github.com/user', { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'cc-haha-skin' } })
-    if (!userRes.ok) return fail('profile')
-    gh = await userRes.json() as typeof gh
-  } catch {
-    return fail('network')
-  }
-  if (typeof gh.id !== 'number' || typeof gh.login !== 'string' || !/^[A-Za-z0-9-]{1,39}$/.test(gh.login)) return fail('profile')
-  const name = sanitizeCustomThemeText(gh.name ?? '', 80)
-  const avatar = typeof gh.avatar_url === 'string' && gh.avatar_url.startsWith('https://avatars.githubusercontent.com/') ? gh.avatar_url : null
-  // GitHub logins can be renamed and reused; the numeric id is what identifies a person.
-  await ctx.env.db.batch([
-    stmt("UPDATE users SET login = 'renamed-' || id WHERE login = ? AND (github_id IS NULL OR github_id != ?)", gh.login, gh.id),
-    stmt(`INSERT INTO users (github_id, login, name, avatar_url, created_at) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(github_id) DO UPDATE SET login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url`, gh.id, gh.login, name, avatar, iso(ctx.now)),
-  ])
-  const user = await ctx.env.db.get<User>('SELECT * FROM users WHERE github_id = ?', gh.id)
-  if (!user) return fail('profile')
-  const cookie = await startSession(ctx, user.id)
-  return redirect(safeReturn(back), [clear, cookie])
-}
-
-const logout: Handler = async ctx => {
-  const token = ctx.cookies.hs_session
-  if (token) await ctx.env.db.run('DELETE FROM sessions WHERE token_hash = ?', await sha256Text(token))
-  return withCookies(json({ ok: true }), [setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })])
-}
+const oauthStart: Handler = async ctx => ctx.auth.start(ctx.request, ctx.params.provider)
+const oauthCallback: Handler = async ctx => ctx.auth.callback(ctx.request, ctx.params.provider)
+const logout: Handler = async ctx => ctx.auth.logout(ctx.request)
+const emailAuth: Handler = async ctx => ctx.auth.emailAction(ctx.request, ctx.params.action, ctx.info.clientIp)
 
 /* ── handlers: public ──────────────────────────────────────────────── */
 
 const listThemes: Handler = async ctx => {
-  const lim = Math.min(100, Math.max(1, Number(ctx.url.searchParams.get('limit')) || 60))
-  const offset = Math.max(0, Number(ctx.url.searchParams.get('offset')) || 0)
-  const rows = await ctx.env.db.all<EntryRow>(entrySql("WHERE t.status = 'listed' ORDER BY v.reviewed_at DESC LIMIT ? OFFSET ?"), lim + 1, offset)
-  return json({ themes: rows.slice(0, lim).map(entry), more: rows.length > lim })
+  const { limit, offset } = paging(ctx, 60)
+  const q = (ctx.url.searchParams.get('q') ?? '').trim()
+  const words = q ? q.split(/\s+/) : []
+  const tag = (ctx.url.searchParams.get('tag') ?? '').trim()
+  const owner = ctx.url.searchParams.get('ownerId')
+  const ownerId = owner === null ? null : Number(owner)
+  const sort = ctx.url.searchParams.get('sort') ?? 'newest'
+  const orders: Record<string, string> = { newest: 'v.reviewed_at DESC', likes: 'likes DESC', downloads: 'downloads DESC', views: 'views DESC', name: 'v.name COLLATE NOCASE ASC' }
+  if (!Object.hasOwn(orders, sort) || q.length > 200 || words.length > 20 || tag.length > 80) throw new HttpError(400, 'bad-search', '搜索或排序参数有误。')
+  if (owner !== null && (!/^[0-9]+$/.test(owner) || !Number.isSafeInteger(ownerId) || ownerId! <= 0)) {
+    throw new HttpError(400, 'bad-owner', '作者编号有误。')
+  }
+  const tags = "json_each(CASE WHEN json_valid(v.tags) THEN v.tags ELSE '[]' END)"
+  let where = "WHERE t.status = 'listed'"
+  const params: SqlValue[] = []
+  if (ownerId !== null) { where += ' AND t.owner_id = ?'; params.push(ownerId) }
+  for (const word of words) {
+    // D1 caps LIKE patterns at 50 bytes; instr keeps the 200-character literal search contract.
+    // https://developers.cloudflare.com/d1/platform/limits/
+    where += ` AND (instr(lower(v.name),lower(?)) > 0 OR instr(lower(v.description),lower(?)) > 0 OR instr(lower(u.login),lower(?)) > 0
+      OR EXISTS (SELECT 1 FROM ${tags} search_tag WHERE instr(lower(CAST(search_tag.value AS TEXT)),lower(?)) > 0))`
+    params.push(...Array(4).fill(word))
+  }
+  if (tag) { where += ` AND EXISTS (SELECT 1 FROM ${tags} exact_tag WHERE exact_tag.value = ? COLLATE NOCASE)`; params.push(tag) }
+  const count = await ctx.env.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM themes t JOIN versions v ON v.id = t.current_version_id JOIN users u ON u.id = t.owner_id ' + where, ...params)
+  const rows = await ctx.env.db.all<EntryRow>(entrySql(`${where} ORDER BY ${orders[sort]},t.id ASC LIMIT ? OFFSET ?`), ...params, limit, offset)
+  const total = Number(count?.n ?? 0)
+  return json({ themes: rows.map(entry), total, limit, offset, more: offset + rows.length < total })
 }
 
 const getTheme: Handler = async ctx => {
@@ -267,6 +247,7 @@ const getTheme: Handler = async ctx => {
   if (t.status === 'removed') {
     return json({ removed: { reason: t.removed_reason, at: t.removed_at }, name: row.name, author: row.owner_login }, 410)
   }
+  if (t.status !== 'listed') throw new HttpError(404, 'not-found', '找不到这个主题。')
   const versions = await ctx.env.db.all<{ version: string; reviewed_at: string; pack_bytes: number }>(
     "SELECT version, reviewed_at, pack_bytes FROM versions WHERE theme_id = ? AND status = 'approved' ORDER BY id DESC", id)
   const favorited = ctx.user ? !!(await ctx.env.db.get('SELECT 1 AS x FROM favorites WHERE user_id = ? AND theme_id = ?', ctx.user.id, id)) : false
@@ -278,6 +259,7 @@ const getTheme: Handler = async ctx => {
     remixes: derived,
     favorited,
     mine: ctx.user?.id === t.owner_id,
+    liked: (await metrics(ctx).stats(id, ctx.user?.id)).liked,
   })
 }
 
@@ -298,13 +280,10 @@ const downloadPack: Handler = async ctx => {
   const blob = await ctx.env.blobs.get(v.pack_key)
   if (!blob) throw new HttpError(500, 'missing-file', '主题包文件丢失了，请联系管理员。')
   if (isPublic) {
-    // Counted once per address, theme and day. The address is never stored: only a hash salted with the secret and the date.
-    const today = day(ctx.now)
-    const seen = await sha256Text(`${ctx.env.config.secret}|${today}|${ctx.info.clientIp ?? ''}|${id}`)
-    const fresh = await ctx.env.db.run('INSERT INTO download_seen (hash, day) VALUES (?, ?) ON CONFLICT(hash) DO NOTHING', seen, today)
-    const writes = [stmt('DELETE FROM download_seen WHERE day < ?', today)]
-    if (fresh.changes) writes.push(stmt('INSERT INTO downloads (theme_id, day, count) VALUES (?, ?, 1) ON CONFLICT(theme_id, day) DO UPDATE SET count = count + 1', id, today))
-    await ctx.env.db.batch(writes)
+    if (ctx.request.method !== 'HEAD') {
+      await metricLimit(ctx)
+      await metrics(ctx).recordDownload(id, visitorKey(ctx))
+    }
   }
   return bytes(blob.data, 'application/zip', { 'content-disposition': attachment(`${v.name}-${version}.zip`), 'cache-control': 'no-store' })
 }
@@ -313,7 +292,7 @@ const media: Handler = async ctx => {
   const key = ctx.params.key
   if (!/^[0-9a-f]{64}\.(webp|png|jpg)$/.test(key)) throw new HttpError(404, 'not-found', '没有这张图。')
   const refs = await ctx.env.db.all<{ status: string; theme_status: string; owner_id: number }>(
-    'SELECT v.status, t.status AS theme_status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.picture_key = ? OR v.summary LIKE ?', `media/${key}`, `%"media/${key}"%`)
+    'SELECT v.status, t.status AS theme_status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.picture_key = ? OR instr(v.summary, ?) > 0', `media/${key}`, `"media/${key}"`)
   const isPublic = refs.some(r => r.status === 'approved' && r.theme_status === 'listed')
   if (!refs.length || (!isPublic && !(await canSeeUnpublished(ctx, refs.map(r => r.owner_id))))) throw new HttpError(404, 'not-found', '没有这张图。')
   const blob = await ctx.env.blobs.get(`media/${key}`)
@@ -325,13 +304,13 @@ const getUser: Handler = async ctx => {
   const u = await ctx.env.db.get<User>('SELECT * FROM users WHERE login = ?', ctx.params.login)
   if (!u) throw new HttpError(404, 'not-found', '没有这个作者。')
   const rows = await ctx.env.db.all<EntryRow>(entrySql("WHERE t.status = 'listed' AND t.owner_id = ? ORDER BY v.reviewed_at DESC"), u.id)
-  return json({ user: { login: u.login, name: u.name, avatarUrl: u.avatar_url, dev: !!u.dev, since: u.created_at }, themes: rows.map(entry) })
+  return json({ user: { id: u.id, login: u.login, name: u.name, avatarUrl: u.avatar_url, dev: !!u.dev, since: u.created_at }, profile: await content(ctx).getProfile(u.id, viewer(ctx)), themes: rows.map(entry) })
 }
 
 async function listedTheme(ctx: Ctx, id: string) {
   const t = await ctx.env.db.get<{ id: string; status: string }>('SELECT id, status FROM themes WHERE id = ?', id)
-  if (!t || t.status !== 'listed') throw new HttpError(404, 'not-found', '找不到这个主题。')
-  return t
+  if (t ? t.status !== 'listed' : !OFFICIAL_WORK_IDS.includes(id)) throw new HttpError(404, 'not-found', '找不到这个主题。')
+  return t ?? { id, status: 'listed' }
 }
 
 const favorite = (on: boolean): Handler => async ctx => {
@@ -360,6 +339,100 @@ const report: Handler = async ctx => {
 }
 
 /* ── handlers: submitting ──────────────────────────────────────────── */
+
+const workStats: Handler = async ctx => {
+  const stats = await metrics(ctx).stats(ctx.params.id, ctx.user?.id)
+  const favorites = await ctx.env.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM favorites WHERE theme_id = ?', ctx.params.id)
+  const favorited = !!ctx.user && !!await ctx.env.db.get('SELECT 1 FROM favorites WHERE theme_id = ? AND user_id = ?', ctx.params.id, ctx.user.id)
+  return json({ stats, favorites: Number(favorites?.n ?? 0), favorited })
+}
+
+const like = (on: boolean): Handler => async ctx => {
+  const user = needUser(ctx)
+  await limit(ctx, `like:${user.id}`, 1000, '操作过于频繁，请稍后再试。')
+  return json({ stats: await metrics(ctx).setLike(ctx.params.id, user.id, on) })
+}
+
+const recordView: Handler = async ctx => {
+  await metricLimit(ctx)
+  return json(await metrics(ctx).recordView(ctx.params.id, visitorKey(ctx)))
+}
+
+/** Official ZIPs are static assets. Community ZIPs count only when the server serves the file. */
+const recordOfficialDownload: Handler = async ctx => {
+  await listedTheme(ctx, ctx.params.id)
+  if (!OFFICIAL_WORK_IDS.includes(ctx.params.id) || await ctx.env.db.get('SELECT id FROM themes WHERE id = ?', ctx.params.id)) {
+    throw new HttpError(400, 'use-pack-download', '请通过作品的主题包下载地址下载。')
+  }
+  await metricLimit(ctx)
+  return json(await metrics(ctx).recordDownload(ctx.params.id, visitorKey(ctx)))
+}
+
+const rankings: Handler = async ctx => json(await metrics(ctx).rankings({
+  period: (ctx.url.searchParams.get('period') ?? 'week') as RankingPeriod,
+  metric: (ctx.url.searchParams.get('metric') ?? 'combined') as RankingMetric,
+  ...paging(ctx),
+}))
+
+const listComments: Handler = async ctx => json(await content(ctx).listComments(ctx.params.id, paging(ctx)))
+const createComment: Handler = async ctx => {
+  const user = actor(ctx), body = await readJson(ctx.request)
+  return json({ comment: await content(ctx).createComment(ctx.params.id, user, body.body as string) }, 201)
+}
+const deleteComment: Handler = async ctx => {
+  await content(ctx).deleteComment(ctx.params.id, actor(ctx))
+  return json({ ok: true })
+}
+const reportComment: Handler = async ctx => {
+  const user = actor(ctx)
+  await limit(ctx, `comment-report:${user.id}`, 20, '今天举报次数太多了，明天再试。')
+  const body = await readJson(ctx.request) as { reason: string; detail?: string }
+  return json({ report: await content(ctx).reportComment(ctx.params.id, user, body) }, 201)
+}
+const commentReports: Handler = async ctx => {
+  needAdmin(ctx)
+  return json(await content(ctx).listCommentReports(actor(ctx), paging(ctx)))
+}
+const resolveCommentReport: Handler = async ctx => {
+  needAdmin(ctx)
+  const body = await readJson(ctx.request) as { action: 'hide' | 'dismiss'; detail?: string }
+  return json({ report: await content(ctx).resolveCommentReport(ctx.params.id, actor(ctx), body) })
+}
+
+const getProfile: Handler = async ctx => json({ profile: await content(ctx).getProfile(Number(ctx.params.id), viewer(ctx)) })
+const updateProfile: Handler = async ctx => {
+  const user = actor(ctx), body = await readJson(ctx.request) as { nickname?: string; bio?: string }
+  return json({ profile: await content(ctx).updateProfile(user, body) })
+}
+const follow = (on: boolean): Handler => async ctx => json({ profile: await content(ctx).setFollow(Number(ctx.params.id), actor(ctx), on) })
+const follows = (direction: 'followers' | 'following'): Handler => async ctx =>
+  json(await (direction === 'followers' ? content(ctx).listFollowers : content(ctx).listFollowing)(Number(ctx.params.id), paging(ctx)))
+
+const listCollections: Handler = async ctx => json(await content(ctx).listCollections({
+  ...paging(ctx), actor: viewer(ctx),
+  ...(ctx.url.searchParams.has('ownerId') ? { ownerId: Number(ctx.url.searchParams.get('ownerId')) } : {}),
+}))
+const getCollection: Handler = async ctx => json({ collection: await content(ctx).getCollection(ctx.params.id, viewer(ctx)) })
+const createCollection: Handler = async ctx => {
+  const user = actor(ctx)
+  await limit(ctx, `collection-create:${user.id}`, 20, '今天创建合集太多了，明天再试。')
+  const body = await readJson(ctx.request) as { title: string; description?: string; visibility?: 'public' | 'private' }
+  return json({ collection: await content(ctx).createCollection(user, body) }, 201)
+}
+const updateCollection: Handler = async ctx => {
+  const user = actor(ctx), body = await readJson(ctx.request) as { title?: string; description?: string; visibility?: 'public' | 'private' }
+  return json({ collection: await content(ctx).updateCollection(ctx.params.id, user, body) })
+}
+const deleteCollection: Handler = async ctx => {
+  await content(ctx).deleteCollection(ctx.params.id, actor(ctx))
+  return json({ ok: true })
+}
+const collectionItem = (on: boolean): Handler => async ctx => json({ collection: await content(ctx).setCollectionItem(ctx.params.id, ctx.params.workId, actor(ctx), on) })
+const notifications: Handler = async ctx => json(await content(ctx).listNotifications(actor(ctx), paging(ctx)))
+const readNotification: Handler = async ctx => {
+  await content(ctx).markNotificationRead(ctx.params.id, actor(ctx))
+  return json({ ok: true })
+}
 
 const submit: Handler = async ctx => {
   const user = needUser(ctx)
@@ -477,7 +550,14 @@ const withdraw: Handler = async ctx => {
 const myFavorites: Handler = async ctx => {
   const user = needUser(ctx)
   const rows = await ctx.env.db.all<EntryRow>(entrySql("JOIN favorites f2 ON f2.theme_id = t.id WHERE f2.user_id = ? AND t.status = 'listed' ORDER BY f2.created_at DESC"), user.id)
-  return json({ themes: rows.map(entry) })
+  const ids = await ctx.env.db.all<{ theme_id: string }>('SELECT theme_id FROM favorites WHERE user_id = ? ORDER BY created_at DESC,theme_id ASC', user.id)
+  const community = new Set(rows.map(row => row.theme_id))
+  const workIds: string[] = []
+  for (const row of ids) {
+    if (community.has(row.theme_id)) workIds.push(row.theme_id)
+    else if (OFFICIAL_WORK_IDS.includes(row.theme_id) && !await ctx.env.db.get('SELECT id FROM themes WHERE id = ?', row.theme_id)) workIds.push(row.theme_id)
+  }
+  return json({ themes: rows.map(entry), workIds })
 }
 
 /** Delete the account and everything it published. Copies people already downloaded stay theirs. */
@@ -485,35 +565,56 @@ const deleteMe: Handler = async ctx => {
   const user = needUser(ctx)
   const body = await readJson(ctx.request)
   if (body.confirm !== user.login) throw new HttpError(400, 'confirm', `请输入你的用户名 ${user.login} 确认删除。`)
-  const themes = (await ctx.env.db.all<{ id: string }>('SELECT id FROM themes WHERE owner_id = ?', user.id)).map(t => t.id)
-  const marks = themes.map(() => '?').join(', ')
-  const files = themes.length ? await ctx.env.db.all<{ pack_key: string; picture_key: string | null; summary: string | null }>(`SELECT pack_key, picture_key, summary FROM versions WHERE theme_id IN (${marks})`, ...themes) : []
+  const themes = (await ctx.env.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM themes WHERE owner_id = ?', user.id))?.n ?? 0
+  const ownedThemes = 'SELECT id FROM themes WHERE owner_id = ?'
+  type FileRow = { pack_key: string; picture_key: string | null; summary: string | null }
+  const files = themes ? await ctx.env.db.all<FileRow>(`SELECT pack_key, picture_key, summary FROM versions WHERE theme_id IN (${ownedThemes})`, user.id) : []
   const writes: Statement[] = [
     stmt('DELETE FROM favorites WHERE user_id = ?', user.id),
     stmt('DELETE FROM reports WHERE reporter_id = ?', user.id),
     stmt('DELETE FROM sessions WHERE user_id = ?', user.id),
+    stmt('DELETE FROM email_auth_sessions WHERE user_id = ?', user.id),
+    stmt('DELETE FROM auth_identities WHERE user_id = ?', user.id),
     stmt('UPDATE audit SET actor_login = NULL WHERE actor_id = ?', user.id),
   ]
-  if (themes.length) {
+  if (themes) {
     writes.push(
-      stmt(`DELETE FROM favorites WHERE theme_id IN (${marks})`, ...themes),
-      stmt(`DELETE FROM reports WHERE theme_id IN (${marks})`, ...themes),
-      stmt(`DELETE FROM downloads WHERE theme_id IN (${marks})`, ...themes),
-      stmt(`DELETE FROM versions WHERE theme_id IN (${marks})`, ...themes),
+      stmt(`DELETE FROM favorites WHERE theme_id IN (${ownedThemes})`, user.id),
+      stmt(`DELETE FROM reports WHERE theme_id IN (${ownedThemes})`, user.id),
+      stmt(`DELETE FROM downloads WHERE theme_id IN (${ownedThemes})`, user.id),
+      stmt(`DELETE FROM versions WHERE theme_id IN (${ownedThemes})`, user.id),
       stmt('DELETE FROM themes WHERE owner_id = ?', user.id),
     )
   }
   writes.push(stmt('DELETE FROM users WHERE id = ?', user.id))
-  writes.push(stmt('INSERT INTO audit (at, actor_id, action, target, detail) VALUES (?, NULL, ?, ?, ?)', iso(ctx.now), 'account-delete', `user:${user.id}`, `${themes.length} themes`))
+  writes.push(stmt('INSERT INTO audit (at, actor_id, action, target, detail) VALUES (?, NULL, ?, ?, ?)', iso(ctx.now), 'account-delete', `user:${user.id}`, `${themes} themes`))
+  const clearOAuth = await ctx.auth.cancelPending(ctx.request)
+  // Finish local preflight before removing the remote identity; Firebase cannot share the database transaction.
+  await ctx.auth.deleteEmailAccount(ctx.request, user, body.password, ctx.info.clientIp)
   await ctx.env.db.batch(writes)
-  for (const key of new Set(files.flatMap(f => [f.pack_key, ...mediaKeys(f)]))) {
-    const still = await ctx.env.db.get('SELECT 1 AS x FROM versions WHERE pack_key = ? OR picture_key = ? OR summary LIKE ?', key, key, `%"${key}"%`)
-    if (!still) await ctx.env.blobs.delete(key)
+  if (files.length) {
+    // One remaining-reference read keeps cleanup within D1's query budget, regardless of file count.
+    const remaining = await ctx.env.db.all<FileRow>('SELECT pack_key, picture_key, summary FROM versions')
+    const retained = new Set(remaining.flatMap(f => [f.pack_key, ...mediaKeys(f)]))
+    for (const key of new Set(files.flatMap(f => [f.pack_key, ...mediaKeys(f)]))) {
+      if (!retained.has(key)) await ctx.env.blobs.delete(key)
+    }
   }
-  return withCookies(json({ ok: true, deletedThemes: themes.length }), [setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })])
+  return withCookies(json({ ok: true, deletedThemes: themes }), [clearOAuth, setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })])
 }
 
 /* ── handlers: review ──────────────────────────────────────────────── */
+
+const aiReviewBundle: Handler = async ctx => {
+  const user = needAdmin(ctx)
+  return json(await createAiReviewService({ db: ctx.env.db, now: () => ctx.now }).bundle({ id: user.id, admin: true }, paging(ctx)))
+}
+
+const aiReviewAdvice: Handler = async ctx => {
+  const user = needAdmin(ctx)
+  const body = await readJson(ctx.request, 64 * 1024)
+  return json(await createAiReviewService({ db: ctx.env.db, now: () => ctx.now }).saveAdvice({ id: user.id, admin: true }, body))
+}
 
 const queue: Handler = async ctx => {
   needAdmin(ctx)
@@ -536,22 +637,15 @@ const decide: Handler = async ctx => {
   const decision = body.decision
   const reason = text(body.reason, 500)
   const id = Number(ctx.params.id)
-  const v = await ctx.env.db.get<{ theme_id: string; status: string; name: string; version: string }>('SELECT theme_id, status, name, version FROM versions WHERE id = ?', id)
-  if (!v) throw new HttpError(404, 'not-found', '找不到这个投稿。')
-  if (v.status !== 'pending') throw new HttpError(409, 'decided', '这个投稿已经处理过了。')
-  if (decision === 'approve') {
-    await ctx.env.db.batch([
-      stmt("UPDATE versions SET status = 'approved', reviewed_at = ?, reviewer_id = ?, review_reason = ? WHERE id = ? AND status = 'pending'", iso(ctx.now), ctx.user!.id, reason || null, id),
-      stmt("UPDATE themes SET current_version_id = ?, status = CASE WHEN status = 'removed' THEN 'removed' ELSE 'listed' END WHERE id = ?", id, v.theme_id),
-      auditStmt(ctx, 'approve', v.theme_id, `${v.name} ${v.version}`),
-    ])
-  } else if (decision === 'reject') {
-    if (reason.length < 2) throw new HttpError(400, 'need-reason', '驳回时请写明原因，作者会看到。')
-    await ctx.env.db.batch([
-      stmt("UPDATE versions SET status = 'rejected', reviewed_at = ?, reviewer_id = ?, review_reason = ? WHERE id = ? AND status = 'pending'", iso(ctx.now), ctx.user!.id, reason, id),
-      auditStmt(ctx, 'reject', v.theme_id, `${v.name} ${v.version}: ${reason}`),
-    ])
-  } else throw new HttpError(400, 'bad-decision', '只能“通过”或“驳回”。')
+  if (decision !== 'approve' && decision !== 'reject') throw new HttpError(400, 'bad-decision', '只能“通过”或“驳回”。')
+  if (decision === 'reject' && reason.length < 2) throw new HttpError(400, 'need-reason', '驳回时请写明原因，作者会看到。')
+  const changed = await ctx.env.db.run("UPDATE versions SET status = ?, reviewed_at = ?, reviewer_id = ?, review_reason = ? WHERE id = ? AND status = 'pending'",
+    decision === 'approve' ? 'approved' : 'rejected', iso(ctx.now), ctx.user!.id, reason || null, id)
+  if (changed.changes !== 1) {
+    const exists = await ctx.env.db.get('SELECT id FROM versions WHERE id = ?', id)
+    if (!exists) throw new HttpError(404, 'not-found', '找不到这个投稿。')
+    throw new HttpError(409, 'decided', '这个投稿已经处理过了。')
+  }
   return json({ ok: true })
 }
 
@@ -618,20 +712,48 @@ const auditLog: Handler = async ctx => {
 /* ── routing ───────────────────────────────────────────────────────── */
 
 const ROUTES: Array<[string, string, Handler]> = [
+  ['GET', '/api/admin/ai-review-bundle', aiReviewBundle],
+  ['POST', '/api/admin/ai-review-advice', aiReviewAdvice],
   ['GET', '/api/health', health],
   ['GET', '/api/me', me],
   ['POST', '/api/auth/dev', devLogin],
-  ['GET', '/api/auth/github', githubStart],
-  ['GET', '/api/auth/github/callback', githubCallback],
+  ['POST', '/api/auth/email/:action', emailAuth],
+  ['GET', '/api/auth/:provider', oauthStart],
+  ['GET', '/api/auth/:provider/callback', oauthCallback],
   ['POST', '/api/auth/logout', logout],
   ['GET', '/api/themes', listThemes],
+  ['GET', '/api/rankings', rankings],
   ['GET', '/api/themes/:id', getTheme],
+  ['GET', '/api/themes/:id/stats', workStats],
+  ['PUT', '/api/themes/:id/like', like(true)],
+  ['DELETE', '/api/themes/:id/like', like(false)],
+  ['POST', '/api/themes/:id/view', recordView],
+  ['POST', '/api/themes/:id/download', recordOfficialDownload],
+  ['GET', '/api/themes/:id/comments', listComments],
+  ['POST', '/api/themes/:id/comments', createComment],
+  ['DELETE', '/api/comments/:id', deleteComment],
+  ['POST', '/api/comments/:id/reports', reportComment],
   ['GET', '/api/themes/:id/versions/:version/pack', downloadPack],
   ['PUT', '/api/themes/:id/favorite', favorite(true)],
   ['DELETE', '/api/themes/:id/favorite', favorite(false)],
   ['POST', '/api/themes/:id/reports', report],
   ['GET', '/api/media/:key', media],
   ['GET', '/api/users/:login', getUser],
+  ['GET', '/api/profiles/:id', getProfile],
+  ['PATCH', '/api/me/profile', updateProfile],
+  ['PUT', '/api/profiles/:id/follow', follow(true)],
+  ['DELETE', '/api/profiles/:id/follow', follow(false)],
+  ['GET', '/api/profiles/:id/followers', follows('followers')],
+  ['GET', '/api/profiles/:id/following', follows('following')],
+  ['GET', '/api/collections', listCollections],
+  ['POST', '/api/collections', createCollection],
+  ['GET', '/api/collections/:id', getCollection],
+  ['PATCH', '/api/collections/:id', updateCollection],
+  ['DELETE', '/api/collections/:id', deleteCollection],
+  ['PUT', '/api/collections/:id/items/:workId', collectionItem(true)],
+  ['DELETE', '/api/collections/:id/items/:workId', collectionItem(false)],
+  ['GET', '/api/me/notifications', notifications],
+  ['PUT', '/api/me/notifications/:id/read', readNotification],
   ['POST', '/api/submissions', submit],
   ['GET', '/api/me/submissions', mySubmissions],
   ['POST', '/api/me/versions/:id/withdraw', withdraw],
@@ -640,6 +762,8 @@ const ROUTES: Array<[string, string, Handler]> = [
   ['GET', '/api/admin/queue', queue],
   ['POST', '/api/admin/versions/:id/decision', decide],
   ['GET', '/api/admin/reports', listReports],
+  ['GET', '/api/admin/comment-reports', commentReports],
+  ['POST', '/api/admin/comment-reports/:id/resolve', resolveCommentReport],
   ['POST', '/api/admin/reports/:id/resolve', resolveReport],
   ['POST', '/api/admin/themes/:id/remove', adminRemove],
   ['POST', '/api/admin/themes/:id/restore', adminRestore],
@@ -663,6 +787,7 @@ function match(pattern: string, path: string): Record<string, string> | null {
 
 export function createApp(env: Env) {
   let ready: Promise<void> | null = null
+  const auth = createAuthService(env)
   return {
     async fetch(request: Request, info: RequestInfo = {}): Promise<Response> {
       const url = new URL(request.url)
@@ -679,14 +804,16 @@ export function createApp(env: Env) {
         }
         if (!found) throw new HttpError(pathKnown ? 405 : 404, pathKnown ? 'method' : 'not-found', pathKnown ? '不支持这种请求。' : '没有这个接口。')
         assertSameOrigin(request, env.config.publicOrigin)
-        const cookies = parseCookies(request.headers.get('cookie'))
         const now = env.now?.() ?? new Date()
-        let user: User | null = null
-        if (cookies.hs_session) {
-          user = await env.db.get<User>('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?', await sha256Text(cookies.hs_session), iso(now))
+        // Password recovery and local logout remain usable when an earlier token is invalid or its provider is unavailable.
+        const user = url.pathname.startsWith('/api/auth/') ? null : await auth.session(request)
+        if (user?.auth_email_verified === false && !['GET', 'HEAD'].includes(request.method) &&
+          !url.pathname.startsWith('/api/auth/') && !(request.method === 'DELETE' && url.pathname === '/api/me') &&
+          !/^\/api\/themes\/[^/]+\/(view|download)$/.test(url.pathname)) {
+          throw new HttpError(403, 'email-unverified', '请先验证邮箱，再发布作品或参与社区互动。')
         }
         const secure = url.protocol === 'https:' || (env.config.publicOrigin ?? '').startsWith('https:')
-        return await found[0]({ request, url, params: found[1], env, info, cookies, user, now, secure })
+        return await found[0]({ request, url, params: found[1], env, info, auth, user, now, secure })
       } catch (e) {
         if (e instanceof HttpError) return errorResponse(e)
         console.error('api error', url.pathname, e)

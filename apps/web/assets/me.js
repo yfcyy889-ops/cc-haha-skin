@@ -1,4 +1,6 @@
-import { THEME_STATUS, VERSION_STATUS, api, esc, fmtDate, gate, loginErrorNote, miniPreview, renderChrome, t, themeCard, toast } from './site.js'
+import { THEME_STATUS, VERSION_STATUS, api, esc, fmtDate, gate, loadCatalog, loginErrorNote, miniPreview, openLogin, renderChrome, t, themeCard, toast } from './site.js'
+import { c, field, node } from './community-i18n.js'
+import { mountNotifications, mountProfileEditor } from './community-profile.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'me' })
@@ -11,28 +13,72 @@ if (ctx) init(ctx.user)
 function tabs() {
   const all = document.querySelectorAll('.tabs button')
   const pick = id => {
-    all.forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === id)))
+    all.forEach(b => { b.setAttribute('aria-selected', String(b.dataset.tab === id)); b.tabIndex = b.dataset.tab === id ? 0 : -1 })
     document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== id })
+    document.querySelector(`.tabs [data-tab="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
-  all.forEach(b => { b.onclick = () => pick(b.dataset.tab) })
-  if (location.hash === '#favs' || location.hash === '#account') pick(location.hash.slice(1))
+  all.forEach((b, index) => {
+    b.id = 'tab-' + b.dataset.tab
+    const panel = document.querySelector(`[data-panel="${b.dataset.tab}"]`)
+    panel.id = 'panel-' + b.dataset.tab; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', b.id)
+    b.setAttribute('aria-controls', panel.id)
+    b.onclick = () => { pick(b.dataset.tab); history.replaceState(null, '', '#' + b.dataset.tab) }
+    b.onkeydown = event => {
+      let target
+      if (event.key === 'ArrowRight') target = (index + 1) % all.length
+      if (event.key === 'ArrowLeft') target = (index + all.length - 1) % all.length
+      if (event.key === 'Home') target = 0
+      if (event.key === 'End') target = all.length - 1
+      if (target !== undefined) { event.preventDefault(); all[target].click(); all[target].focus() }
+    }
+  })
+  pick([...all].some(button => '#' + button.dataset.tab === location.hash) ? location.hash.slice(1) : 'works')
 }
 
 async function init(user) {
   $('#view').hidden = false
   $('#who').textContent = `${user.login}${user.dev ? t('（开发模式账号，只在本机有效）') : ''}${user.admin ? ' · ' + t('审核员') : ''}`
+  const panels = {}
+  for (const [id, label] of [['profile', c('资料', 'Profile')], ['notifications', c('通知', 'Notifications')]]) {
+    $('.tabs').append(node('button', label, { type: 'button', role: 'tab', 'data-tab': id, 'aria-selected': 'false' }))
+    const panel = node('section', '', { 'data-panel': id, hidden: '' }); $('#view').append(panel); panels[id] = panel
+  }
+  const links = node('div', '', { class: 'community-inline-links' })
+  links.append(node('a', c('管理合集', 'Manage collections'), { href: BASE + 'collections/' }), node('a', c('我的作者页', 'My profile'), { href: BASE + 'author/?id=' + user.id }))
+  $('#who').after(links)
+  const emailAccount = user.providers?.includes('firebase')
+  if (emailAccount) {
+    const notice = node('div', '', { id: 'emailVerification', class: 'panel-box email-notice' })
+    notice.append(node('p', user.emailVerified ? t('邮箱已验证。') : t('邮箱尚未验证。你可以浏览和下载；验证后重新登录，才能投稿或参与社区互动。')))
+    if (!user.emailVerified) {
+      const resend = node('button', t('重发验证邮件'), { class: 'btn', type: 'button' })
+      resend.onclick = () => openLogin(BASE, t('完成邮箱验证后，请重新登录。'), { emailMode: 'resend' })
+      notice.append(resend)
+    }
+    $('#view').prepend(notice)
+    const password = node('input', '', { id: 'deletePassword', type: 'password', autocomplete: 'current-password', maxlength: 128, 'aria-describedby': 'deletePasswordHint' })
+    const wrapper = field(t('当前密码'), password)
+    wrapper.append(node('small', t('密码仅发送至 Firebase 验证，本地不会保存。'), { id: 'deletePasswordHint' }))
+    $('#delErr').before(wrapper)
+  }
   tabs()
-  await Promise.all([works(), favs()])
-  $('#acctInfo').textContent = user.dev ? t('你用开发模式登录，账号名 {login}。', { login: user.login }) : t('你用 GitHub 账号 {login} 登录。我们只保存你的用户名、昵称和头像地址。', { login: user.login })
+  await Promise.all([works(), favs(), mountProfileEditor(panels.profile, user, BASE), mountNotifications(panels.notifications, BASE)])
+  $('#acctInfo').textContent = user.dev ? t('你用开发模式登录，账号名 {login}。', { login: user.login }) : c('本站账号：{login}。登录身份与公开昵称分别管理。', 'Site account: {login}. Sign-in identities and public display names are managed separately.', { login: user.login })
+  if (!user.dev) $('#acctInfo').after(node('p', c('登录方式：{providers}', 'Sign-in methods: {providers}', { providers: (user.providers || []).map(provider => ({ github: 'GitHub', google: 'Google', x: 'X', firebase: t('邮箱') })[provider] || provider).join(' · ') || c('当前登录身份', 'Current identity') })))
   $('#confirmLabel').textContent = t('输入你的用户名 {login} 确认', { login: user.login })
-  $('#logout').onclick = async () => { try { await api(BASE, 'api/auth/logout', { method: 'POST' }) } catch { /* cleared anyway */ } location.href = BASE }
+  $('#logout').onclick = async () => { try { await api(BASE, 'api/auth/logout', { method: 'POST' }); location.href = BASE } catch (error) { toast(error.message) } }
   $('#del').onclick = async () => {
     const err = $('#delErr'); err.hidden = true
+    const password = $('#deletePassword')
+    if (emailAccount && !password.value) { err.textContent = t('删除邮箱账号前，请再次输入当前密码。'); err.hidden = false; password.focus(); return }
+    const json = { confirm: $('#confirm').value.trim(), ...(emailAccount ? { password: password.value } : {}) }
+    if (password) password.value = ''
+    $('#del').disabled = true
     try {
-      const r = await api(BASE, 'api/me', { method: 'DELETE', json: { confirm: $('#confirm').value.trim() } })
+      const r = await api(BASE, 'api/me', { method: 'DELETE', json })
       toast(t('账号已删除，一起删除了 {n} 个主题。', { n: r.deletedThemes }))
       setTimeout(() => { location.href = BASE }, 1500)
-    } catch (e) { err.textContent = e.code === 'confirm' ? t('请输入你的用户名 {login} 确认删除。', { login: user.login }) : e.message; err.hidden = false }
+    } catch (e) { err.textContent = e.code === 'confirm' ? t('请输入你的用户名 {login} 确认删除。', { login: user.login }) : e.message; err.hidden = false; $('#del').disabled = false }
   }
 }
 
@@ -74,7 +120,11 @@ async function works() {
 async function favs() {
   const box = $('#favs')
   let themes
-  try { themes = (await api(BASE, 'api/me/favorites')).themes } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return }
+  try {
+    const result = await api(BASE, 'api/me/favorites')
+    const catalog = await loadCatalog(BASE, { community: false })
+    themes = [...catalog.themes.filter(entry => entry.kind === 'official' && result.workIds?.includes(entry.id)), ...result.themes]
+  } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return }
   $('#nFavs').textContent = themes.length || ''
   if (!themes.length) { box.outerHTML = `<p class="empty-note" id="favs">${t('还没有收藏。在主题页点“收藏”就会出现在这里。')}</p>`; return }
   box.replaceChildren(...themes.map(x => themeCard(x, { base: BASE, order: Object.keys(x.tokens.light) })))
