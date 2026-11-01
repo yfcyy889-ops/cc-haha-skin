@@ -1,4 +1,8 @@
 import type { Db } from './types.ts'
+import { migrateAuth } from './auth-service.ts'
+import { migrateMetrics } from './community-metrics.ts'
+import { migrateContent } from './community-content.ts'
+import { migrateAiReview } from './ai-review.ts'
 
 /**
  * The database, as plain SQLite (D1 is SQLite too). Every statement is
@@ -103,6 +107,17 @@ export const SCHEMA: readonly string[] = [
     target TEXT NOT NULL,
     detail TEXT NOT NULL DEFAULT ''
   )`,
+  // A single pending -> decided update owns publication and its audit, including concurrent reviews.
+  `CREATE TRIGGER IF NOT EXISTS version_review_decided AFTER UPDATE OF status ON versions
+    WHEN OLD.status = 'pending' AND NEW.status IN ('approved', 'rejected') BEGIN
+    UPDATE themes SET current_version_id = NEW.id,
+      status = CASE WHEN status = 'removed' THEN 'removed' ELSE 'listed' END
+      WHERE id = NEW.theme_id AND NEW.status = 'approved';
+    INSERT INTO audit(at,actor_id,actor_login,action,target,detail) VALUES (
+      NEW.reviewed_at,NEW.reviewer_id,(SELECT login FROM users WHERE id = NEW.reviewer_id),
+      CASE NEW.status WHEN 'approved' THEN 'approve' ELSE 'reject' END,NEW.theme_id,
+      NEW.name || ' ' || NEW.version || CASE NEW.status WHEN 'rejected' THEN ': ' || COALESCE(NEW.review_reason,'') ELSE '' END);
+  END`,
   `CREATE TABLE IF NOT EXISTS rate (
     key TEXT NOT NULL,
     day TEXT NOT NULL,
@@ -112,5 +127,11 @@ export const SCHEMA: readonly string[] = [
 ]
 
 export async function migrate(db: Db): Promise<void> {
-  for (const sql of SCHEMA) await db.run(sql)
+  // D1 Free allows 50 queries per invocation; an ordered batch counts as one.
+  // https://developers.cloudflare.com/d1/platform/limits/
+  await db.batch(SCHEMA.map(sql => ({ sql, params: [] })))
+  await migrateAuth(db)
+  await migrateMetrics(db)
+  await migrateContent(db)
+  await migrateAiReview(db)
 }

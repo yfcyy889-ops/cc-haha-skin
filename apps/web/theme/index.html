@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="../shared/preview.css">
 <link rel="stylesheet" href="../assets/detail.css">
+<link rel="stylesheet" href="../assets/community.css">
 </head>
 <body>
 <a class="skip" href="#main">跳到主题内容</a>
@@ -52,6 +53,7 @@
           </div>
           <button class="btn ghost" type="button" id="copyCode">复制主题码（只含配色）</button>
           <div class="row" id="socialRow" hidden>
+            <button class="btn" type="button" id="like" aria-pressed="false"></button>
             <button class="btn" type="button" id="fav" aria-pressed="false">收藏</button>
             <button class="btn ghost" type="button" id="reportBtn">举报</button>
           </div>
@@ -85,6 +87,7 @@
       <div class="sec-h"><h2 id="relatedH">再看看这些</h2><p id="relatedNote"></p><a class="more" href="../themes/">全部主题 →</a></div>
       <div class="cards" id="relatedCards"></div>
     </section>
+    <section class="community-section" id="comments" hidden></section>
   </div>
 
   <div class="missing" id="missing" hidden>

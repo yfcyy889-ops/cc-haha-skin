@@ -1,7 +1,8 @@
 import { W, mountPreview, setScene, destroyPreview } from '../shared/preview.js'
 import { putInbox } from '../shared/drafts.js'
-import { LANG, esc, getApi, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
+import { LANG, api, canLogin, esc, getApi, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
 import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
+import { c, node } from './community-i18n.js'
 
 const BASE = './'
 renderChrome({ base: BASE, active: 'home' })
@@ -201,13 +202,13 @@ async function loadHomepage() {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 8000)
   try {
-    // The homepage shows official themes only. Community health and moderation
-    // are separate requests and must never delay this static catalog.
+    // The first preview stays independent of community health and moderation.
     const response = await fetch(BASE + 'data/catalog.json', { cache: 'no-store', signal: controller.signal })
     if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`)
     const catalog = await response.json()
     if (!Array.isArray(catalog?.themes) || !Array.isArray(catalog.tokenOrder)) throw new Error('Invalid theme catalog')
     renderCatalog(catalog)
+    loadCommunity(catalog)
     clearStatus('catalog')
   } catch (error) {
     console.warn('Home catalog unavailable:', error)
@@ -219,8 +220,30 @@ async function loadHomepage() {
 loadHomepage()
 getApi(BASE).then(h => {
   const el = $('#communityStatus')
-  const ready = h?.github === true || h?.devLogin === true
-  el.textContent = t(ready ? '登录后可用' : h ? '待配置 GitHub 登录' : '连接网站后可用')
+  const ready = canLogin(h)
+  el.textContent = ready ? t('登录后可用') : h ? c('登录待开通', 'Sign-in not configured') : t('连接网站后可用')
   el.classList.toggle('ok', ready)
   el.classList.toggle('wip', !ready)
 })
+
+function loadCommunity(catalog) {
+  const section = document.querySelector('#communityWorks')
+  if (!section || section.dataset.observed) return
+  section.dataset.observed = 'true'
+  const observer = new IntersectionObserver(async records => {
+    if (!records.some(record => record.isIntersecting)) return
+    observer.disconnect()
+    if (!(await getApi(BASE))) return
+    try {
+      const result = await api(BASE, 'api/themes?sort=newest&limit=6&offset=0')
+      const wrap = node('div', '', { class: 'wrap' }), head = node('div', '', { class: 'sec-h' })
+      head.append(node('h2', c('社区新作', 'New from the community')), node('a', c('全部投稿 →', 'All community works →'), { class: 'more', href: 'themes/?src=community' }))
+      const cards = node('div', '', { class: 'cards' })
+      cards.append(...result.themes.map(entry => themeCard(entry, { base: BASE, order: catalog.tokenOrder })))
+      wrap.append(head, cards)
+      if (!result.themes.length) wrap.append(node('p', c('还没有通过审核的投稿。', 'No approved submissions yet.'), { class: 'hint' }))
+      section.replaceChildren(wrap)
+    } catch { /* discovery remains available through the library */ }
+  }, { rootMargin: '400px' })
+  observer.observe(section)
+}

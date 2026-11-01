@@ -1,14 +1,14 @@
 // Security headers for every page of the site, wherever it is served from:
 // scripts/serve.mjs, the Node server (apps/api/node/server.mjs) and, through
 // dist/site/_headers, Cloudflare. No inline scripts and nothing from other
-// sites except GitHub avatars; fonts are served from the site itself.
+// sites except the configured login providers' avatars; fonts are self-hosted.
 export const SECURITY_HEADERS = {
   'content-security-policy': [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
-    "img-src 'self' data: blob: https://avatars.githubusercontent.com",
+    "img-src 'self' data: blob: https://avatars.githubusercontent.com https://googleusercontent.com https://*.googleusercontent.com https://pbs.twimg.com",
     "connect-src 'self' data: blob:",
     "frame-ancestors 'none'",
     "base-uri 'self'",

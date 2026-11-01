@@ -3,6 +3,7 @@ import { SCENES, W, mountPreview, setScene } from '../shared/preview.js'
 import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast } from './site.js'
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
+import { mountSocial } from './community.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
@@ -50,7 +51,7 @@ function show(entry, catalog, extra = null) {
   $('#crumb').textContent = name
   $('#name').textContent = name
   $('#kick').textContent = { official: 'Official theme', demo: 'Demo work', community: 'Community', code: 'Theme code' }[entry.kind] || 'Theme'
-  const authorHtml = entry.kind === 'community' ? `<a href="${BASE}author/?login=${encodeURIComponent(entry.author)}">${esc(entry.author)}</a>${entry.authorDev ? t('（开发模式账号）') : ''}` : esc(authorName(entry))
+  const authorHtml = entry.kind === 'community' ? `<a href="${BASE}author/?${entry.ownerId ? 'id=' + encodeURIComponent(entry.ownerId) : 'login=' + encodeURIComponent(entry.author)}">${esc(entry.author)}</a>${entry.authorDev ? t('（开发模式账号）') : ''}` : esc(authorName(entry))
   $('#by').innerHTML = entry.kind === 'code' ? t('来自主题码 · 只含配色') : `${authorHtml}${entry.publishedAt ? ' · ' + fmtDate(entry.publishedAt) : ''}`
   $('#badges').innerHTML = [
     kindBadge(entry),
@@ -138,6 +139,8 @@ function show(entry, catalog, extra = null) {
     entry.pack && ['SHA-256', `<span class="mono" title="${entry.pack.sha256}">${entry.pack.sha256.slice(0, 16)}…</span>`],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
   if (extra) community(entry, extra)
+  else $('#reportBtn').hidden = true
+  mountSocial(entry, BASE).catch(error => toast(error.message))
   related(entry, catalog)
 
   $('#loading').hidden = true
@@ -204,16 +207,6 @@ function decorFact(entry) {
 const REPORT_REASONS = [['copyright', '侵犯版权（用了别人的图或作品）'], ['person', '涉及真人肖像或隐私'], ['offensive', '令人不适或违法的内容'], ['broken', '主题有问题（看不清、装不上）'], ['other', '其他']].map(([k, l]) => [k, t(l)])
 
 function community(entry, extra) {
-  $('#socialRow').hidden = false
-  const fav = $('#fav')
-  const paintFav = (on, n) => { fav.setAttribute('aria-pressed', String(on)); fav.textContent = on ? `${t('已收藏')}${n >= 10 ? ' · ' + n : ''}` : t('收藏') }
-  paintFav(extra.favorited, entry.stats.favorites)
-  fav.onclick = async () => {
-    if (!(await getMe(BASE))) { openLogin(BASE, t('登录后可以收藏主题，在“我的作品和收藏”里找到它们。')); return }
-    const on = fav.getAttribute('aria-pressed') !== 'true'
-    try { const r = await api(BASE, `api/themes/${entry.id}/favorite`, { method: on ? 'PUT' : 'DELETE' }); paintFav(r.favorited, r.favorites); toast(on ? t('已收藏。') : t('已取消收藏。')) }
-    catch (e) { toast(e.message) }
-  }
   $('#reportBtn').onclick = async () => {
     if (!(await getMe(BASE))) { openLogin(BASE, t('举报需要登录，这样审核员有问题时可以找到你。')); return }
     reportDialog(entry)

@@ -775,18 +775,22 @@ function createRun({ sys, io, say, repoRoot, pin, opts }) {
     // A new address after the first deploy: the GitHub app has to be told (step 8).
     if (settings.deployedAt && settings.origin !== before) settings.originChanged = true
 
+    writeToml()
+    save()
+    say(`  审核员：${settings.admins.join(', ')}`)
+    say(`  网址：${settings.origin ?? 'Cloudflare 给的 workers.dev 地址'}`)
+    say('  ✓ 写好了 wrangler.toml')
+  }
+
+  function writeToml() {
     const exampleText = fs.existsSync(paths.example) ? fs.readFileSync(paths.example, 'utf8') : ''
     fs.writeFileSync(paths.toml, renderToml({
       accountId: account.id,
       d1Id: settings.d1Id,
       admins: settings.admins,
-      origin: settings.origin,
+      origin: siteUrl(),
       compatDate: compatibilityDate(exampleText),
     }))
-    save()
-    say(`  审核员：${settings.admins.join(', ')}`)
-    say(`  网址：${settings.origin ?? 'Cloudflare 给的 workers.dev 地址'}`)
-    say('  ✓ 写好了 wrangler.toml')
   }
 
   /* 6 ─ build */
@@ -813,6 +817,14 @@ function createRun({ sys, io, say, repoRoot, pin, opts }) {
     if (r.code !== 0) throw failure(r, `上传 ${Object.keys(values).join('、')} 失败。`)
   }
 
+  async function deployWorker() {
+    const result = await wrangler(['deploy'], { interactive: true, cwd: repoRoot })
+    if (result.code !== 0) {
+      throw new StepError('发布失败。', { hint: result.failed?.message ? `wrangler 说：${tail(result.failed.message, 600)}` : '上面是 wrangler 的报错。' })
+    }
+    return result
+  }
+
   async function publish() {
     step(7, '发布')
     if (!settings.workersDev) {
@@ -821,15 +833,20 @@ function createRun({ sys, io, say, repoRoot, pin, opts }) {
       say('    “What would you like your workers.dev subdomain to be?” → 输入一个名字（小写字母、数字、-），比如你的 GitHub 用户名，回车')
       say(`  网址会是 https://${NAMES.worker}.<这个名字>.workers.dev`)
     }
-    const d = await wrangler(['deploy'], { interactive: true, cwd: repoRoot })
-    if (d.code !== 0) {
-      throw new StepError('发布失败。', { hint: d.failed?.message ? `wrangler 说：${tail(d.failed.message, 600)}` : '上面是 wrangler 的报错。' })
-    }
+    const configuredOrigin = siteUrl()
+    const d = await deployWorker()
     const entry = d.entries.find(e => e.type === 'deploy')
     const workersDev = pickWorkersDev(entry?.targets)
     if (workersDev) settings.workersDev = workersDev
     if (!settings.workersDev && !settings.origin) {
       throw new StepError('发布了，但没拿到网站网址。', { hint: `到 https://dash.cloudflare.com/${account.id}/workers/onboarding 注册一个 workers.dev 子域名，再运行一次。` })
+    }
+    if (siteUrl() !== configuredOrigin) {
+      // The free host is only known after the first publish; OAuth needs its origin before secrets are added.
+      save()
+      writeToml()
+      say('  已取得 workers.dev 地址，补齐网站地址后再发布一次…')
+      await deployWorker()
     }
     settings.deployedAt = new Date(sys.now()).toISOString()
     save()

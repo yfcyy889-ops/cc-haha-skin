@@ -14,6 +14,7 @@ import {
   renderToml, validLogin,
 } from '../deploy-cloudflare.mjs'
 import { SECURITY_HEADERS } from '../../apps/api/security-headers.mjs'
+import { workerConfig } from '../../apps/api/worker/worker.ts'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const temps = []
@@ -63,6 +64,7 @@ function fakeSystem(fx, w) {
   const opened = []
   const copied = []
   const fetches = []
+  const publishes = []
 
   function wranglerAnswer(args, { env, input, cwd, interactive }) {
     const out = []
@@ -126,6 +128,7 @@ function fakeSystem(fx, w) {
         if (w.deployFails) return fail(w.deployFails, 10021)
         const custom = /pattern = "([^"]+)", custom_domain = true/.exec(toml)?.[1] ?? null
         w.worker = { admins: get('ADMIN_LOGINS'), origin: get('PUBLIC_ORIGIN') ?? null, custom, toml }
+        publishes.push({ origin: w.worker.origin, secretNames: Object.keys(w.secrets) })
         entries.push({ type: 'deploy', version: 1, worker_name: NAMES.worker, worker_tag: 't', version_id: 'v', targets: [WORKERS_DEV, ...(custom ? [`${custom} (custom domain)`] : [])] })
         return done()
       }
@@ -180,6 +183,11 @@ function fakeSystem(fx, w) {
     const origin = w.worker.origin ?? u.origin
     if (u.pathname === '/api/health') {
       if (!w.secrets.SECRET) return new Response('SECRET is not set. Run: npx wrangler secret put SECRET', { status: 500 })
+      try {
+        workerConfig({ ...w.secrets, PUBLIC_ORIGIN: w.worker.origin ?? undefined, ADMIN_LOGINS: w.worker.admins })
+      } catch {
+        return new Response('Worker configuration is invalid.', { status: 500 })
+      }
       let github = !!(w.secrets.GITHUB_CLIENT_ID && w.secrets.GITHUB_CLIENT_SECRET)
       if (github && w.githubLag > 0) { w.githubLag--; github = false } // new secrets still on their way
       return Response.json({ ok: true, api: 1, github, devLogin: false, limits: {} })
@@ -220,6 +228,7 @@ function fakeSystem(fx, w) {
     opened,
     copied,
     fetches,
+    publishes,
     wrangler: (...prefix) => calls.filter(c => c.args[0]?.endsWith('wrangler.js') && prefix.every((p, i) => c.args[i + 1] === p)),
   }
 }
@@ -314,12 +323,17 @@ describe('deploy-cloudflare', () => {
     assert.match(toml, new RegExp(`^database_id = "${w.dbs[0].uuid}"$`, 'm'))
     assert.match(toml, /^ADMIN_LOGINS = "me-on-github"$/m)
     assert.match(toml, /^workers_dev = true$/m)
-    assert.doesNotMatch(toml, /PUBLIC_ORIGIN|routes/)
+    assert.equal(w.worker.origin, WORKERS_DEV)
+    assert.match(toml, new RegExp(`^PUBLIC_ORIGIN = "${WORKERS_DEV}"$`, 'm'))
+    assert.doesNotMatch(toml, /routes/)
     assert.match(io.out, /GitHub 上没有叫 nobody-at-all 的用户/)
 
     // publishing gets the console (for wrangler's workers.dev question); the rest is quiet
-    assert.ok(sys.wrangler('deploy')[0].interactive)
-    assert.equal(sys.wrangler('deploy')[0].cwd, fx.repo)
+    assert.equal(sys.wrangler('deploy').length, 2, 'first publish discovers the free host; the second configures its origin')
+    assert.ok(sys.wrangler('deploy').every(c => c.interactive && c.cwd === fx.repo))
+    assert.deepEqual(sys.publishes.map(p => p.origin), [null, WORKERS_DEV])
+    assert.ok(sys.publishes.every(p => !p.secretNames.includes('GITHUB_CLIENT_SECRET')), 'PUBLIC_ORIGIN is published before OAuth credentials')
+    assert.ok(sys.calls.indexOf(sys.wrangler('deploy')[1]) < sys.calls.indexOf(sys.wrangler('secret', 'bulk')[0]))
 
     // SECRET made once; GitHub app checked (one wrong secret), then uploaded
     assert.equal(w.secrets.SECRET, Buffer.alloc(48, 7).toString('base64url'))
@@ -336,6 +350,7 @@ describe('deploy-cloudflare', () => {
 
     const s = settingsOf(fx)
     assert.equal(s.workersDev, WORKERS_DEV)
+    assert.equal(s.origin, null, 'the free workers.dev host is not stored as an own domain')
     assert.deepEqual(s.admins, ['me-on-github'])
 
     // secrets went only through standard input
@@ -346,6 +361,7 @@ describe('deploy-cloudflare', () => {
     }
     assert.equal(sys.wrangler('secret', 'bulk').length, 2)
     assert.ok(sys.wrangler('secret', 'bulk').every(c => c.input))
+    assert.ok(sys.wrangler('secret', 'bulk').every(c => !Object.hasOwn(JSON.parse(c.input), 'PUBLIC_ORIGIN')))
   })
 
   it('running again only publishes: SECRET and GitHub login stay as they are', async () => {
@@ -358,10 +374,36 @@ describe('deploy-cloudflare', () => {
     assert.ok(!later.some(c => c.args[0].endsWith('npm-cli.js')), 'wrangler already there')
     assert.ok(!later.some(c => c.args.includes('create')), 'nothing created')
     assert.ok(!later.some(c => c.args.includes('bulk')), 'no secret uploaded')
-    assert.ok(later.some(c => c.args[1] === 'deploy'))
+    assert.equal(later.filter(c => c.args[1] === 'deploy').length, 1, 'a known host needs only one publish')
+    assert.equal(w.worker.origin, WORKERS_DEV)
     assert.equal(w.secrets.SECRET, secret)
     assert.match(io.out, /SECRET 已有，不变/)
     assert.match(io.out, /GitHub 登录\n  已经设置过/)
+  })
+
+  it('upgrades an existing free-host site with OAuth without changing credentials or saved restrictions', async () => {
+    const fx = fixture()
+    const w = world({
+      loggedIn: true, buckets: [NAMES.r2], dbs: [{ uuid: 'existing-db', name: NAMES.d1 }],
+      worker: { origin: WORKERS_DEV, custom: null },
+      secrets: { SECRET: 'existing-site-key', GITHUB_CLIENT_ID: APP.id, GITHUB_CLIENT_SECRET: APP.secret },
+    })
+    fs.mkdirSync(path.join(fx.repo, '.deploy'), { recursive: true })
+    const noAutoChanges = { secrets: true, account: true }
+    fs.writeFileSync(path.join(fx.repo, '.deploy', 'cloudflare.json'), JSON.stringify({
+      v: 1, accountId: 'acc1', admins: ['me-on-github'], origin: null, workersDev: WORKERS_DEV,
+      deployedAt: '2026-10-22T08:00:00.000Z', noAutoChanges,
+    }))
+    const originalSecrets = { ...w.secrets }
+    const sys = fakeSystem(fx, w), io = fakeIO()
+    assert.equal(await run(fx, sys, io), 0, io.out)
+    assert.equal(w.worker.origin, WORKERS_DEV)
+    assert.equal(w.worker.custom, null)
+    assert.equal(sys.wrangler('deploy').length, 1)
+    assert.equal(sys.wrangler('secret', 'bulk').length, 0)
+    assert.deepEqual(w.secrets, originalSecrets)
+    assert.equal(settingsOf(fx).origin, null)
+    assert.deepEqual(settingsOf(fx).noAutoChanges, noAutoChanges)
   })
 
   it('--check looks at the live site only, and says what is wrong', async () => {
@@ -410,7 +452,10 @@ describe('deploy-cloudflare', () => {
     io = fakeIO()
     assert.equal(await run(fx, sys, io, ['--origin', 'none']), 0, io.out)
     toml = tomlOf(fx)
-    assert.doesNotMatch(toml, /PUBLIC_ORIGIN|routes/)
+    assert.equal(w.worker.origin, WORKERS_DEV)
+    assert.match(toml, new RegExp(`^PUBLIC_ORIGIN = "${WORKERS_DEV}"$`, 'm'))
+    assert.doesNotMatch(toml, /routes/)
+    assert.equal(settingsOf(fx).origin, null)
     assert.match(io.out, new RegExp(`网站：${WORKERS_DEV}`))
 
     io = fakeIO()
@@ -458,7 +503,7 @@ describe('deploy-cloudflare', () => {
     assert.match(io.out, /\[回车用 me-on-github\]/)
     assert.match(tomlOf(fx), /^database_id = "hand-made"$/m)
     assert.match(tomlOf(fx), /^ADMIN_LOGINS = "me-on-github"$/m)
-    assert.doesNotMatch(tomlOf(fx), /PUBLIC_ORIGIN/, 'the placeholder address is not taken over')
+    assert.equal(w.worker.origin, WORKERS_DEV, 'the discovered free host replaces the placeholder address')
     assert.equal(fs.readFileSync(path.join(fx.repo, '.deploy', 'wrangler.toml.before-script'), 'utf8'), handWritten)
   })
 

@@ -1,23 +1,61 @@
-import { api, displayName, esc, fmtDate, gate, renderChrome, t, themeCard } from './site.js'
+import { api, gate, renderChrome, themeCard, toast } from './site.js'
+import { button, c, moreButton, node } from './community-i18n.js'
+import { requireLogin } from './community.js'
+import { mountFollows } from './community-profile.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'author' })
 const $ = s => document.querySelector(s)
-const login = new URLSearchParams(location.search).get('login') || ''
+const params = new URLSearchParams(location.search)
 
 const ctx = await gate(BASE)
 if (ctx) {
   try {
-    const d = await api(BASE, `api/users/${encodeURIComponent(login)}`)
-    const u = d.user
-    document.title = `${u.login} · ${t('作者')} · cc-haha-skin`
-    const face = u.avatarUrl ? `<img src="${esc(u.avatarUrl)}" alt="">` : `<span class="avatar" aria-hidden="true">${esc(u.login.replace(/^dev-/, '').slice(0, 1).toUpperCase())}</span>`
-    $('#prof').innerHTML = `${face}<div><h1>${esc(displayName(u))}</h1><p>${esc(u.login)}${u.dev ? ' · ' + t('开发模式账号') : ''} · ${t('{date} 加入', { date: fmtDate(u.since) })} · ${t('{n} 个主题', { n: d.themes.length })}</p></div>`
-    $('#prof').hidden = false
-    $('#themes').replaceChildren(...d.themes.map(x => themeCard(x, { base: BASE, order: Object.keys(x.tokens.light) })))
-    $('#none').hidden = d.themes.length > 0
+    let id = params.get('id')
+    if (!id) id = (await api(BASE, `api/users/${encodeURIComponent(params.get('login') || '')}`)).user.id
+    const { profile } = await api(BASE, `api/profiles/${encodeURIComponent(id)}`)
+    document.title = `${profile.nickname} · cc-haha-skin`
+    const prof = $('#prof'), text = node('div')
+    if (profile.avatarUrl) prof.append(node('img', '', { src: profile.avatarUrl, alt: '', width: 64, height: 64 }))
+    else prof.append(node('span', profile.nickname.slice(0, 1).toUpperCase(), { class: 'avatar', 'aria-hidden': 'true' }))
+    text.append(node('h1', profile.nickname), node('p', '@' + profile.login), node('p', profile.bio, { class: 'profile-bio' }))
+    prof.append(text); prof.hidden = false
+    const actions = node('div', '', { class: 'community-actions profile-actions' }), counts = node('p')
+    const paint = value => { counts.textContent = c('{followers} 位粉丝 · 关注 {following} 人', '{followers} followers · Following {following}', value) }
+    paint(profile); actions.append(counts)
+    if (ctx.user?.id !== profile.id) {
+      let followed = profile.followed
+      const follow = button('', async () => {
+        if (!(await requireLogin(BASE))) return
+        try {
+          const result = await api(BASE, `api/profiles/${profile.id}/follow`, { method: followed ? 'DELETE' : 'PUT' })
+          followed = result.profile.followed; paint(result.profile); paintFollow()
+        } catch (error) { toast(error.message) }
+      }, { id: 'followAuthor', 'aria-pressed': String(followed) })
+      const paintFollow = () => { follow.textContent = c(followed ? '已关注' : '关注作者', followed ? 'Following' : 'Follow author'); follow.setAttribute('aria-pressed', String(followed)) }
+      paintFollow(); actions.append(follow)
+    } else actions.append(node('a', c('编辑资料', 'Edit profile'), { class: 'btn', href: BASE + 'me/#profile' }))
+    actions.append(node('a', c('作者的公开合集', 'Public collections'), { href: `${BASE}collections/?ownerId=${profile.id}` }))
+    prof.after(actions)
+    let offset = 0
+    const more = moreButton(loadWorks), message = node('p', '', { role: 'status' })
+    $('#themes').after(message, more)
+    async function loadWorks() {
+      try {
+        const result = await api(BASE, `api/themes?ownerId=${profile.id}&limit=24&offset=${offset}`)
+        const themes = result.themes.filter(entry => entry.ownerId === profile.id || (!entry.ownerId && entry.author === profile.login))
+        $('#themes').append(...themes.map(entry => themeCard(entry, { base: BASE, order: Object.keys(entry.tokens.light) })))
+        offset += result.themes.length; more.hidden = offset >= result.total
+        $('#none').hidden = $('#themes').childElementCount > 0
+      } catch (error) { message.textContent = error.message }
+    }
+    await loadWorks()
+    const follows = node('section', '', { class: 'community-section' })
+    follows.append(node('h2', c('关注与粉丝', 'Following and followers')))
+    $('#main').append(follows)
+    await mountFollows(follows, profile.id, BASE)
   } catch (e) {
-    $('#none').textContent = e.status === 404 ? t('没有这位作者。') : e.message
+    $('#none').textContent = e.status === 404 ? c('没有这位作者。', 'Author not found.') : e.message
     $('#none').hidden = false
   }
 }

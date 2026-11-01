@@ -6,7 +6,8 @@
 //   node apps/api/node/server.mjs --config x.json  a server: settings from a file (see server.example.json)
 //
 // Settings can also come from environment variables: PORT, HOST, DATA_DIR,
-// SITE_DIR, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, ADMIN_LOGINS, SECRET,
+// SITE_DIR, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID,
+// GOOGLE_CLIENT_SECRET, X_CLIENT_ID, X_CLIENT_SECRET, ADMIN_LOGINS, SECRET,
 // PUBLIC_ORIGIN, TRUST_PROXY.
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -47,6 +48,12 @@ export function readSettings(argv = process.argv.slice(2), env = process.env) {
     siteDir: resolve(root, pick('siteDir', 'SITE_DIR', 'dist/site')),
     githubClientId: pick('githubClientId', 'GITHUB_CLIENT_ID', undefined) || undefined,
     githubClientSecret: pick('githubClientSecret', 'GITHUB_CLIENT_SECRET', undefined) || undefined,
+    googleClientId: pick('googleClientId', 'GOOGLE_CLIENT_ID', undefined) || undefined,
+    googleClientSecret: pick('googleClientSecret', 'GOOGLE_CLIENT_SECRET', undefined) || undefined,
+    xClientId: pick('xClientId', 'X_CLIENT_ID', undefined) || undefined,
+    xClientSecret: pick('xClientSecret', 'X_CLIENT_SECRET', undefined) || undefined,
+    firebaseApiKey: pick('firebaseApiKey', 'FIREBASE_API_KEY', undefined) || undefined,
+    firebaseProjectId: pick('firebaseProjectId', 'FIREBASE_PROJECT_ID', undefined) || undefined,
     adminLogins: String(pick('adminLogins', 'ADMIN_LOGINS', dev ? 'dev-admin' : '')).split(/[,\s]+/).filter(Boolean),
     publicOrigin: pick('publicOrigin', 'PUBLIC_ORIGIN', undefined) || undefined,
     trustProxy: String(pick('trustProxy', 'TRUST_PROXY', '')) === 'true' || String(pick('trustProxy', 'TRUST_PROXY', '')) === '1',
@@ -72,6 +79,9 @@ export async function start(settings) {
     blobs: fileBlobs(join(settings.dataDir, 'files')),
     config: {
       githubClientId: settings.githubClientId, githubClientSecret: settings.githubClientSecret,
+      googleClientId: settings.googleClientId, googleClientSecret: settings.googleClientSecret,
+      xClientId: settings.xClientId, xClientSecret: settings.xClientSecret,
+      firebaseApiKey: settings.firebaseApiKey, firebaseProjectId: settings.firebaseProjectId,
       adminLogins: settings.adminLogins, devLogin: !!settings.dev, secret, publicOrigin: settings.publicOrigin,
     },
   })
@@ -85,9 +95,10 @@ export async function start(settings) {
       if (url.pathname.startsWith('/api/')) {
         const chunks = []
         let size = 0
+        const bodyLimit = url.pathname.startsWith('/api/auth/email/') ? 4096 : MAX_UPLOAD_BYTES + 1024 * 1024
         for await (const c of req) {
           size += c.length
-          if (size > MAX_UPLOAD_BYTES + 1024 * 1024) { res.writeHead(413, { 'content-type': 'application/json' }).end('{"error":"too-large","message":"请求太大。"}'); return }
+          if (size > bodyLimit) { res.writeHead(413, { 'content-type': 'application/json' }).end('{"error":"too-large","message":"请求太大。"}'); return }
           chunks.push(c)
         }
         const headers = new Headers()

@@ -6,5 +6,11 @@
   "trustProxy": true,
   "githubClientId": "填 GitHub 登录应用的 Client ID",
   "githubClientSecret": "填 GitHub 登录应用的 Client secret",
+  "googleClientId": "",
+  "googleClientSecret": "",
+  "xClientId": "",
+  "xClientSecret": "",
+  "firebaseApiKey": "",
+  "firebaseProjectId": "",
   "adminLogins": ["你的GitHub用户名"]
 }

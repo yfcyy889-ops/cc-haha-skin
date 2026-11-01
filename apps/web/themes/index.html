@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="../shared/preview.css">
 <link rel="stylesheet" href="../assets/gallery.css">
+<link rel="stylesheet" href="../assets/community.css">
 </head>
 <body>
 <a class="skip" href="#main">跳到主题列表</a>
@@ -62,6 +63,7 @@
   <section class="library-results" aria-label="主题列表">
   <div class="lib-count" aria-live="polite"><span id="count"></span><button type="button" id="clearTop" hidden>清除筛选</button></div>
   <div class="cards" id="cards"></div>
+  <div id="communityPaging"></div>
   <p class="loading" id="loading">正在读取主题…</p>
   <div class="empty" id="empty" hidden>
     <h2>没有符合条件的主题</h2>
@@ -70,6 +72,7 @@
   </div>
   </section>
   </div>
+  <section class="community-section" id="rankings" hidden></section>
 </main>
 <footer data-site-foot></footer>
 <script type="module" src="../assets/gallery.js"></script>
