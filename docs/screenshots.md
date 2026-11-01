@@ -22,15 +22,33 @@
 
 `npm run dev` 启动本地网站后，用 Playwright 驱动无界面 Chromium 在 1440×900 窗口里拍摄：首页是默认的「星穹书房」首屏；工坊从 `studio/?theme=official-astral` 打开，等提示消失后拍。缩到 1200×750，存成 WebP（质量 86）。`-zh`、`-en` 分别加了 `?lang=zh`、`?lang=en`。画布里的 cc-haha 是共享预览画的示意界面，不是用户真实会话。
 
-### 2026-10-30 README 配图（`docs/images/readme/`）
+### 2026-10-31 README 配图（`docs/images/readme/`）
 
-- `banner.webp`、`banner-en.webp`：1600×720 的排版图，用网站自带字体和首页海报 `apps/web/assets/gallery/{harbor,sakura,astral}.jpg` 在浏览器里排好后截图。是界面示意，不是用户的真实对话。
-- `effects.webp`：动图，引擎的动效（极光、花瓣、孔明灯）直接画在星河、樱庭画室、夜港的背景图上，每 90 毫秒截一帧，720×450。
-- `styles.webp`：首页风格卡片的六张特写（`style-*.jpg`，由 `scripts/capture-home-gallery.mjs` 生成）排在一起。
-- `craft.webp`：首页“细节”一节（边框花纹与图案背景）的截图，1440 宽缩到 1200。
-- `studio.webp`：工坊在 1440×900、放入星穹书房背景图后的新会话场景，缩到 1200 宽。
+本轮图片由 [scripts/capture-readme.mjs](../scripts/capture-readme.mjs) 从本地构建生成，使用 Playwright 和独立无界面 Chromium，再由本机已有的 Python Pillow / libwebp 编码。脚本只读取仓库内的官方主题和构建产物；工坊草稿保存在临时浏览器上下文中，不打开用户的 cc-haha，不读取真实会话或用户资料。
 
-以上都在隔离的浏览器里、用本地网站拍摄。真实 Windows 上的 cc-haha 截图还待补拍。
+- `effects.webp`：960×540、9 秒循环动画。花瓣 / Petals、蝴蝶 / Butterflies、细雨 / Rain、流星雨 / Meteor shower、萤火 / Fireflies、孔明灯 / Sky lanterns 各 1.5 秒，左下角有双语名称。背景为官方 CC0「星穹书房」；前景直接调用共享 `engine/ambient.js` 的 `startAmbient` 绘制。通过固定随机种子、每 50 毫秒推进一次真实引擎的动画回调采集 180 张 PNG，不绘制替代动效；WebP 编码器可合并相同帧，因此成品帧数可能少于 180，累计时长仍为 9 秒。展示参数比工坊默认值更醒目，具体值保存在脚本中。
+- `effects-grid.webp`：15 种引擎动效，5 列 3 行，各格使用相同背景、双语名称和真实引擎运行中的静帧。
+- `ornaments.webp`：10 套边缘纹样，2 列 5 行。先将每套纹样应用到共享 `mountPreview` / `paintEntry` 的新会话输入框，再裁出同一个 composer 区域；统一为「夜港」深色配色、相同背景、680×124 的输入框，纹样强度为 1。保留每套的原始饰冠与边角设计；植物等非对称家族按引擎原样展示，不额外补画四角。
+- `patterns.webp`：8 种图案背景，4 列 2 行。调用工坊的 `paintPattern`，保留与首页一致的官方主题配色、固定种子及 1.7 倍图案展示比例；只呈现图案与双语名称，不带网站标题或按钮。
+- `studio.webp`：1440×1000 本地工坊的实际页面截图，缩至 1280×889。通过选择图片控件导入仓库的「星穹书房」背景，在“基础”页显示图片提取的 3 套候选配色、新会话示意画布和图片调整区；背景柔化设为 0 px，并通过工坊的可读性修复控件调整后拍摄。画布是共享引擎的模拟界面，不是 cc-haha 实机。
+- `social-preview.png`：1280×640 社交预览。将原 `banner.webp` 等比缩放至 1216×547，居中放入深色画布，主体完整保留在中央区域；只进行尺寸适配，没有重画、生成或修改原 banner。
+
+以下历史素材保持原样：`banner.webp`、`banner-en.webp` 是 2026-10-30 的 1600×720 浏览器排版图，使用网站字体和 `apps/web/assets/gallery/{harbor,sakura,astral}.jpg`；`styles.webp` 是首页六类风格卡片特写的拼图（不是全部 12 种风格的逐一展示）；`craft.webp` 是原首页“细节”区的截图，保留供历史引用。
+
+复现需要 Node 22.18+、可用的 Playwright / Chromium，以及带 WebP 编解码能力的 Pillow。先构建，再在仓库根目录执行：
+
+```powershell
+npm run build
+# 如果依赖不在默认位置，填入本机实际路径；已可直接解析时无需设置。
+$env:PLAYWRIGHT_MODULE = 'C:/path/to/node_modules/playwright'
+$env:CHROMIUM_EXECUTABLE = 'C:/path/to/chrome.exe'
+$env:PYTHON_EXECUTABLE = 'python'
+node scripts/capture-readme.mjs
+```
+
+脚本只在 `127.0.0.1` 的随机端口提供临时只读服务，完成后关闭服务和浏览器。中间 PNG、编码脚本与实际尺寸 / 帧数 / 时长 / 字节报告写入忽略提交的 `dist/readme-capture/`；最终文件写入 `docs/images/readme/`。原 banner、`styles.webp`、`craft.webp` 不被脚本覆盖。单张静态 WebP 不超过 500 KB，动画不超过 3 MB，社交 PNG 不超过 1 MB，脚本在编码后检查这些上限。
+
+以上 README 图片均来自本地页面或共享引擎的演示输出，不能作为 Windows 上 cc-haha 安装、换肤或兼容性的实机证据。真实 Windows cc-haha 截图仍待另行补拍。
 
 ## cc-haha 套上主题（`docs/images/manager-*.webp`）
 
