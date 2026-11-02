@@ -98,14 +98,49 @@ async function checkEmailClient() {
     assert.equal(await emailPage.locator('#loginDialog a[href*="api/auth/"]').count(), 3, 'All three OAuth methods remain available')
     enabled = true; oauthEnabled = false
     await emailPage.reload()
+    await emailPage.locator('#registerBtn').waitFor()
+    assert.equal(await emailPage.locator('#registerBtn').count(), 1, 'Email registration must be directly discoverable in the site header')
+    await emailPage.locator('#registerBtn').click()
+    assert.equal(await emailPage.locator('[data-auth-tab="register"]').getAttribute('aria-selected'), 'true', 'Header registration opens the registration tab directly')
+    assert.equal(await emailPage.locator('#emailPassword').getAttribute('autocomplete'), 'new-password')
+    await emailPage.locator('#loginCancel').click()
     await emailPage.locator('#loginBtn').click()
     assert.equal(await emailPage.locator('#emailForm').count(), 1, 'Enabled email sign-in exposes a working form')
     assert.equal(await emailPage.locator('#loginDialog a[href*="api/auth/"]').count(), 0, 'Email sign-in works as the only configured method')
     oauthEnabled = true
     await emailPage.reload()
     await emailPage.locator('#loginBtn').click()
+    assert.equal(await emailPage.locator('.site-nav a.repo-link svg').count(), 1, 'The repository link includes its GitHub brand mark')
+    assert.equal(await emailPage.locator('#loginDialog a[href*="api/auth/"] .provider-icon').count(), 3, 'Each available provider has a visible brand mark and readable button text')
+    await emailPage.waitForFunction(() => {
+      const icon = document.querySelector('#loginDialog a[href*="api/auth/google"] img')
+      return icon?.complete && icon.naturalWidth > 0
+    })
+    assert.equal(await emailPage.locator('[data-auth-tab="login"]').getAttribute('aria-selected'), 'true')
+    await emailPage.setViewportSize({ width: 390, height: 568 })
+    const dialog = emailPage.locator('#loginDialog')
+    assert.ok(await dialog.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth
+    }), 'The dialog stays inside a short mobile screen')
+    await emailPage.locator('[data-auth-tab="login"]').focus()
+    await emailPage.keyboard.press('ArrowRight')
+    assert.equal(await emailPage.locator('[data-auth-tab="register"]').getAttribute('aria-selected'), 'true', 'Keyboard tabs can reach registration')
+    await emailPage.locator('#emailSubmit').scrollIntoViewIfNeeded()
+    assert.ok(await emailPage.locator('#emailSubmit').evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return box.top >= 0 && box.bottom <= innerHeight
+    }), 'The registration action remains reachable by scrolling')
+    await emailPage.screenshot({ path: join(out, 'mobile-auth-register-short-en.png') })
+    await emailPage.locator('[data-auth-tab="login"]').click()
+    await emailPage.screenshot({ path: join(out, 'mobile-auth-login-short-en.png') })
+    await emailPage.setViewportSize({ width: 390, height: 844 })
     await emailPage.locator('#emailAddress').fill('browser@example.test')
     await emailPage.locator('#emailPassword').fill('wrong-password')
+    await emailPage.locator('#emailPasswordToggle').click()
+    assert.equal(await emailPage.locator('#emailPassword').getAttribute('type'), 'text', 'The person can inspect a password before submitting it')
+    await emailPage.locator('#emailPasswordToggle').click()
+    assert.equal(await emailPage.locator('#emailPassword').getAttribute('type'), 'password')
     await emailPage.locator('#emailSubmit').click()
     await emailPage.locator('#emailMessage').filter({ hasText: 'email or password' }).waitFor()
     assert.equal(await emailPage.locator('#loginDialog').evaluate(dialog => dialog.open), true, 'Invalid credentials keep the sign-in dialog open')
@@ -120,8 +155,42 @@ async function checkEmailClient() {
     }
     assert.deepEqual(await emailPage.evaluate(() => [...(window.__i18nMissing || [])]), [], 'Every email form mode has English copy')
     assert.equal(await emailPage.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
-    await emailPage.screenshot({ path: join(out, 'mobile-email-sign-in-en.png'), fullPage: true })
+    await emailPage.screenshot({ path: join(out, 'mobile-email-sign-in-en.png') })
     pass('email controls follow configuration; register, resend, reset and failed sign-in use real forms')
+    const loginGates = [Promise.withResolvers(), Promise.withResolvers()]
+    let gateIndex = 0
+    const holdLogin = route => { loginGates[gateIndex++].resolve(route) }
+    await emailPage.route('**/api/auth/email/login', holdLogin)
+    try {
+      await emailPage.locator('#loginCancel').click()
+      await emailPage.locator('#loginBtn').click()
+      await emailPage.locator('#emailAddress').fill('browser@example.test')
+      await emailPage.locator('#emailPassword').fill('wrong-password')
+      await emailPage.locator('#emailSubmit').click()
+      const firstLogin = await loginGates[0].promise
+      const firstForm = await emailPage.locator('#emailForm').elementHandle()
+      await emailPage.locator('#loginCancel').click()
+      await emailPage.locator('#loginBtn').click()
+      await emailPage.locator('#emailAddress').fill('browser@example.test')
+      await emailPage.locator('#emailPassword').fill('wrong-password')
+      await emailPage.locator('#emailSubmit').click()
+      const secondLogin = await loginGates[1].promise
+      const failedLogin = { status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'email-login-failed', message: '邮箱或密码有误，或此账号暂时无法登录。' }) }
+      await firstLogin.fulfill(failedLogin)
+      await emailPage.waitForFunction(form => form.getAttribute('aria-busy') === 'false', firstForm)
+      assert.deepEqual(await emailPage.locator('#emailForm').evaluate(form => ({
+        busy: form.getAttribute('aria-busy'),
+        submitDisabled: form.querySelector('#emailSubmit').disabled,
+        toggleDisabled: form.querySelector('#emailPasswordToggle').disabled,
+        tabsDisabled: [...document.querySelectorAll('[data-auth-tab]')].every(tab => tab.disabled),
+      })), { busy: 'true', submitDisabled: true, toggleDisabled: true, tabsDisabled: true }, 'An old response cannot enable a newer dialog request')
+      await secondLogin.fulfill(failedLogin)
+      await emailPage.waitForFunction(() => document.querySelector('#emailForm').getAttribute('aria-busy') === 'false')
+      assert.equal(await emailPage.locator('#emailPassword').inputValue(), '')
+      assert.equal(await emailPage.locator('#emailSubmit').isEnabled(), true)
+      await firstForm.dispose()
+    } finally { await emailPage.unroute('**/api/auth/email/login', holdLogin) }
+    pass('late responses from a closed dialog cannot enable a new pending form')
     await emailPage.locator('[data-email-mode="login"]').click()
     await emailPage.locator('#emailPassword').fill('fixture-password')
     await emailPage.locator('#emailSubmit').click()

@@ -106,6 +106,9 @@ main { flex: 1 0 auto; }
 .site-nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
 .site-nav a[aria-current="page"]::after { content: ""; position: absolute; left: 13px; right: 13px; bottom: 1px; height: 2px; border-radius: 2px; background: var(--brass); }
 .site-nav .ext::after { content: " ↗"; color: var(--ink-3); font-size: 12px; }
+.site-nav a.repo-link { display: inline-flex; align-items: center; gap: 7px; }
+.provider-icon { display: block; width: 20px; height: 20px; flex: none; fill: currentColor; }
+.site-nav .repo-link .provider-icon { width: 16px; height: 16px; }
 .site-nav .lang { color: var(--ink-2); font-size: 13px; border: 1px solid var(--line-2); padding: 4px 11px; margin-left: 8px; border-radius: 99px; }
 .site-nav .lang:hover { border-color: var(--ink-3); }
 
@@ -180,7 +183,7 @@ main { flex: 1 0 auto; }
 .sec-h a.more:hover { color: var(--ink); }
 
 /* ── Account, dialogs, forms (community features) ─────────── */
-.acct { position: relative; display: flex; align-items: center; }
+.acct { position: relative; display: flex; align-items: center; gap: 6px; flex: none; }
 .acct .btn { min-height: 38px; padding: 6px 16px; font-size: 14px; }
 .acct-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 4px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--panel); font-size: 14px; }
 .acct-btn img, .avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--well); display: inline-grid; place-items: center; font-weight: 600; font-size: 13px; color: var(--ink-2); flex: none; }
@@ -197,6 +200,36 @@ dialog.modal::backdrop { background: rgba(20, 16, 10, .45); backdrop-filter: blu
 .email-form { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; min-width: 0; }
 .email-modes { display: flex; flex-wrap: wrap; gap: 4px; }
 .email-modes .btn { font-size: 12.5px; padding: 6px 8px; }
+dialog.auth-modal { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 24px; }
+.auth-modal .modal-box { gap: 16px; padding: 24px; min-width: 0; }
+.auth-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.auth-heading h2 { min-width: 0; }
+.auth-close.btn { min-height: 40px; padding: 6px 10px; font-size: 13px; color: var(--ink-2); flex: none; }
+.auth-tabs { width: 100%; }
+.auth-tabs button { flex: 1; min-height: 42px; font-size: 15px; }
+.auth-tabs button:disabled { opacity: .5; cursor: wait; }
+.auth-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.auth-providers { display: grid; gap: 9px; }
+.auth-provider.btn { width: 100%; min-height: 48px; padding: 10px 16px; gap: 12px; font-size: 14.5px; }
+.auth-provider .provider-icon { width: 20px; height: 20px; object-fit: contain; }
+.auth-provider-google.btn { background: #FFF; color: #1F1F1F; border-color: #747775; font-weight: 500; }
+.auth-provider-google.btn:hover { background: #F2F2F2; border-color: #1F1F1F; }
+.auth-provider-note { margin-top: 3px; text-align: center; font-size: 12.5px; }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 12.5px; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.auth-modal .email-form { border: 0; padding: 0; }
+.auth-modal .email-form h3 { margin: 0; }
+.auth-modal .field input { min-height: 46px; }
+.password-input { position: relative; min-width: 0; }
+.auth-modal .password-input input { padding-inline-end: 94px; }
+.password-toggle { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); min-height: 36px; max-width: 86px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); font-size: 12px; line-height: 1.3; }
+.password-toggle:hover { background: var(--well); }
+.password-toggle:disabled { opacity: .5; cursor: wait; }
+.auth-modal #emailSubmit { min-height: 46px; white-space: normal; }
+.auth-modal #emailMessage { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink-2); background: var(--paper-2); overflow-wrap: anywhere; }
+.auth-modal .email-modes { justify-content: space-between; gap: 2px 8px; }
+.auth-modal .email-modes .btn { min-height: 40px; border-color: transparent; padding-inline: 0; color: var(--ink-2); white-space: normal; text-align: start; text-decoration: underline; text-underline-offset: 3px; }
+.auth-modal .email-modes .btn:hover { color: var(--ink); box-shadow: none; }
 .email-notice { margin-bottom: 16px; }
 .email-notice p { margin-top: 0; }
 .hint { margin: 0; color: var(--ink-3); font-size: 13.5px; }
@@ -256,7 +289,14 @@ textarea { resize: vertical; min-height: 72px; }
   .sec-h a.more { grid-column: 1; grid-row: auto; justify-self: start; }
   .page-h { padding-block: 30px 18px; }
   .acct-btn .nm { display: none; }
+  .acct .btn { padding-inline: 10px; }
+  .auth-modal .modal-box { padding: 20px; }
+  .auth-modal .field input { font-size: 16px; }
   .site-foot { margin-top: 64px; }
+}
+@media (max-height: 620px) {
+  dialog.auth-modal { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); }
+  .auth-modal .modal-box { padding-block: 18px; gap: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .btn, .card, .card-shot, .site-top { transition: none; } .card:hover { transform: none; } }
 @media (forced-colors: active) {
