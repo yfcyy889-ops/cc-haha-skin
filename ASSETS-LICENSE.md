@@ -20,6 +20,14 @@
 
 界面上的徽饰、织边、枝叶、印刷标记和电路线稿由本项目代码生成；未复制参考项目的图案或素材。参考项目的链接仅用于设计研究，不改变其原有许可。
 
+## 平台标识
+
+- `apps/web/assets/brands/google-g.png` 使用 [Google 官方 G 图标](https://developers.google.com/static/identity/images/g-logo.png)，仅用于识别 Google 登录，按 [Google 登录品牌规范](https://developers.google.com/identity/branding-guidelines) 使用，不纳入官方主题的 CC0 授权。
+- `apps/web/shared/provider-icons.js` 的 GitHub 标识来自 [Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)，MIT，Copyright (c) 2026 GitHub Inc.，许可全文见 [LICENSE-octicons.txt](apps/web/assets/brands/LICENSE-octicons.txt)。
+- 同文件的 X 标识来自 [Simple Icons](https://github.com/simple-icons/simple-icons/blob/develop/icons/x.svg)，按该项目 [CC0 许可](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md) 使用。
+
+平台名称和商标仍归各自权利人，代码和图标文件的许可不代表商标授权或平台背书。
+
 ## 投稿主题的许可
 
 将来社区投稿时，每个主题要在 `manifest.json` 的 `license` 里三选一：
