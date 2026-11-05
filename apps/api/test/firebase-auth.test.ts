@@ -59,7 +59,7 @@ test('signed Firebase password tokens are checked against live account state and
   await s.auth.verify(jwt)
   assert.equal(s.calls.filter(c => c.url.includes('/jwk/')).length, 1)
   assert.equal(s.calls.filter(c => c.url.includes('accounts:lookup')).length, 2)
-  for (const c of s.calls) { assert.equal(new URL(c.url).protocol, 'https:'); assert.equal(c.init?.redirect, 'error') }
+  for (const c of s.calls) { assert.equal(new URL(c.url).protocol, 'https:'); assert.equal(c.init?.redirect, 'manual') }
 })
 test('Firebase refreshes unexpired cached keys for a newly rotated signing key', async () => {
   const s = await rotationSetup()
@@ -151,4 +151,19 @@ test('upstream error bodies and thrown network details are sanitized', async () 
   await assert.rejects(setup({ status: 400 }).auth.signIn('person@example.com', 'private password'), e => e instanceof FirebaseAuthError && !e.message.includes('SECRET'))
   const auth = createFirebaseAuth({ apiKey: 'key', projectId: 'skin-project', fetch: async () => { throw new Error('private password') }, now: () => AT * 1000 })
   await assert.rejects(auth.sendPasswordReset('person@example.com'), e => e instanceof FirebaseAuthError && !e.message.includes('private'))
+})
+
+
+test('Firebase refuses a redirect without forwarding password or mail requests', async () => {
+  let calls = 0, redirect: RequestRedirect | undefined
+  const auth = createFirebaseAuth({ apiKey: 'fixture-key', projectId: 'skin-project', fetch: async (input, init) => {
+    calls++
+    assert.equal(new URL(String(input)).hostname, 'identitytoolkit.googleapis.com')
+    redirect = init?.redirect
+    return new Response('{}', { status: 307, headers: { location: 'https://untrusted.invalid/receive' } })
+  } })
+  await assert.rejects(auth.signIn('fixture@example.test', 'fixture-password'), FirebaseAuthError)
+  await assert.rejects(auth.sendPasswordReset('fixture@example.test'), FirebaseAuthError)
+  assert.equal(calls, 2)
+  assert.equal(redirect, 'manual')
 })
