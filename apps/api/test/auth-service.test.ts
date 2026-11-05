@@ -342,3 +342,40 @@ test('D1 adapter preserves migration transactions and atomic OAuth consumption',
     assert.equal((await db.get('SELECT COUNT(*) AS n FROM oauth_transactions'))?.n, 0)
   } finally { sqlite.close() }
 })
+
+test('X callback exposes only a fixed failure stage and HTTP status for support', async () => {
+  for (const phase of ['token', 'profile', 'account', 'session'] as const) {
+    const s = await setup()
+    try {
+      const transaction = await s.start('x', '/')
+      const db: Db = {
+        get: (...args) => s.db.get(...args), all: (...args) => s.db.all(...args),
+        batch: async statements => {
+          if (phase === 'account') throw new Error('private-database-body')
+          await s.db.batch(statements)
+        },
+        run: async (sql, ...params) => {
+          if (phase === 'session' && sql.includes('INSERT INTO sessions')) throw new Error('private-session-body')
+          return s.db.run(sql, ...params)
+        },
+      }
+      const auth = createAuthService({ db, config, now: () => START, fetch: async input => {
+        if (String(input).includes('/oauth2/token')) return phase === 'token'
+          ? new Response('private-token-body', { status: 401 })
+          : Response.json({ access_token: 'private-bearer', token_type: 'bearer' })
+        return phase === 'profile'
+          ? new Response('private-profile-body', { status: 402 })
+          : Response.json({ data: { id: '12345', username: 'test_person' } })
+      } })
+      const response = await auth.callback(request(`/api/auth/x/callback?state=${transaction.state}&code=private-code`, transaction.browser), 'x')
+      const url = new URL(response.headers.get('location')!, ORIGIN)
+      assert.equal(url.pathname, '/')
+      assert.equal(url.searchParams.get('login_error'), 'oauth-failed')
+      assert.equal(url.searchParams.get('login_stage'), phase)
+      assert.equal(url.searchParams.get('login_status'), phase === 'token' ? '401' : phase === 'profile' ? '402' : null)
+      assert.ok(!cookie(response, 'hs_session'))
+      assert.ok(!JSON.stringify([...response.headers]).includes('private-'))
+      assert.equal((await s.db.get('SELECT COUNT(*) AS n FROM sessions')).n, 0)
+    } finally { s.close() }
+  }
+})

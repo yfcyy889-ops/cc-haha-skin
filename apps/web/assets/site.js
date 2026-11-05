@@ -51,16 +51,19 @@ export function renderChrome({ base, active }) {
       <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</span><span class="mono">cc-haha 0.7.3 – 0.7.5</span></div>
     </div>`
   }
+  loginErrorNote()
 }
 
-export function toast(msg) {
+export function toast(msg, { persistent = false } = {}) {
   let t = document.querySelector('.toast')
   if (!t) {
     t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite')
     document.body.appendChild(t)
   }
+  t.setAttribute('role', persistent ? 'alert' : 'status')
   t.textContent = msg; t.hidden = false
-  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true }, 3600)
+  clearTimeout(toast.t)
+  if (!persistent) toast.t = setTimeout(() => { t.hidden = true }, 3600)
 }
 
 export async function copy(text, done) {
@@ -172,25 +175,41 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
   const back = location.pathname + location.search
   const providers = ['google', 'github', 'x'].filter(provider => health?.providers?.[provider] ?? (provider === 'github' && health?.github))
   const hasAccountMethods = health?.providers?.email || providers.length > 0
+  const footnote = providers.length
+    ? health?.providers?.email ? t('第三方首次登录会自动创建账号；邮箱登录 1 小时后需重新登录。') : t('第三方首次登录会自动创建账号。')
+    : health?.providers?.email ? t('邮箱登录 1 小时后需重新登录。') : ''
   dlg.innerHTML = `<div class="modal-box">
-    <div class="auth-heading"><h2 id="loginTitle">${t('登录')}</h2><button type="button" class="btn ghost auth-close" id="loginCancel">${t('关闭')}</button></div>
-    <p class="hint" id="loginWhy">${esc(why || t('浏览、下载、制作都不用登录。登录后可以投稿和收藏。'))}</p>
-    ${hasAccountMethods ? `<div class="auth-tabs seg" role="tablist" aria-label="${t('登录或注册')}">
-      <button type="button" role="tab" id="authLoginTab" data-auth-tab="login" data-email-mode="login" aria-controls="authPanel" aria-selected="true">${t('登录')}</button>
-      <button type="button" role="tab" id="authRegisterTab" data-auth-tab="register" data-email-mode="register" aria-controls="authPanel" aria-selected="false" tabindex="-1">${t('注册')}</button>
-    </div>` : ''}
-    <div class="auth-panel" id="authPanel"${hasAccountMethods ? ' role="tabpanel" aria-labelledby="authLoginTab"' : ''}>
-    ${providers.length ? `<div class="auth-providers" id="authProviders">${providers.map(provider => `<a class="btn auth-provider auth-provider-${provider}" href="${base}api/auth/${provider}?return=${encodeURIComponent(back)}">${providerIcon(provider, base)}<span>${c('用 {provider} 继续', 'Continue with {provider}', { provider: { google: 'Google', github: 'GitHub', x: 'X' }[provider] })}</span></a>`).join('')}<p class="hint auth-provider-note">${t('首次使用第三方登录时会自动创建本站账号。')}</p></div>` : ''}
+    <header class="auth-header">
+      <div class="auth-heading">
+        <h2 id="loginTitle" tabindex="-1">${t('登录')}</h2>
+        <button type="button" class="auth-icon auth-close" id="loginCancel" aria-label="${t('关闭')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p class="hint" id="loginWhy">${esc(why || t('浏览、下载、制作都不用登录。登录后可以投稿和收藏。'))}</p>
+    </header>
+    <div class="auth-panel" id="authPanel">
+    ${providers.length ? `<div class="auth-providers" id="authProviders">${providers.map(provider => `<a class="btn auth-provider auth-provider-${provider}" href="${base}api/auth/${provider}?return=${encodeURIComponent(back)}">${providerIcon(provider, base)}<span>${c('用 {provider} 继续', 'Continue with {provider}', { provider: { google: 'Google', github: 'GitHub', x: 'X' }[provider] })}</span></a>`).join('')}</div>` : ''}
     ${providers.length && health?.providers?.email ? `<div class="auth-divider" id="authDivider"><span>${t('或用邮箱')}</span></div>` : ''}
     ${health?.providers?.email ? `<form id="emailForm" class="email-form">
-      <h3 id="emailHeading">${t('邮箱登录')}</h3>
-      <p class="hint" id="emailHint"></p>
+      <h3 id="emailHeading" hidden></h3>
+      <p class="hint" id="emailHint" hidden></p>
       <label class="field"><span>${t('邮箱地址')}</span><input type="email" id="emailAddress" name="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
-      <div class="field" id="emailPasswordField"><label for="emailPassword">${t('密码')}</label><div class="password-input"><input type="password" id="emailPassword" name="password" autocomplete="current-password" maxlength="128" required><button type="button" class="password-toggle" id="emailPasswordToggle" aria-controls="emailPassword" aria-pressed="false">${t('显示密码')}</button></div></div>
-      <p class="hint" id="emailMessage" role="status" aria-live="polite" hidden></p>
+      <div class="field" id="emailPasswordField">
+        <label for="emailPassword">${t('密码')}</label>
+        <div class="password-input">
+          <input type="password" id="emailPassword" name="password" autocomplete="current-password" maxlength="128" required>
+          <button type="button" class="auth-icon password-toggle" id="emailPasswordToggle" aria-label="${t('显示密码')}" aria-controls="emailPassword" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="auth-eye-slash" d="m4 4 16 16"/></svg></button>
+        </div>
+        <button type="button" class="auth-text auth-forgot" data-email-mode="reset">${t('忘记密码')}</button>
+      </div>
+      <p class="hint" id="emailMessage" role="status" aria-live="polite" hidden><span id="emailMessageText"></span> <button type="button" class="auth-text" data-email-mode="resend" hidden>${t('重发验证邮件')}</button></p>
       <button type="submit" class="btn primary" id="emailSubmit"></button>
-      <div class="email-modes">${[['reset', t('忘记密码')], ['resend', t('重发验证邮件')]].map(([mode, label]) => `<button type="button" class="btn ghost" data-email-mode="${mode}">${label}</button>`).join('')}</div>
     </form>` : ''}
+    ${footnote ? `<p class="hint auth-footnote">${footnote}</p>` : ''}
+    ${hasAccountMethods ? `<div class="auth-switch">
+      <span id="authSwitchHint"></span>
+      <button type="button" class="auth-text" id="authLoginTab" data-auth-tab="login" data-email-mode="login" aria-controls="authPanel" hidden>${t('登录')}</button>
+      <button type="button" class="auth-text" id="authRegisterTab" data-auth-tab="register" data-email-mode="register" aria-controls="authPanel">${t('注册')}</button>
+    </div>` : ''}
     </div>
     ${health?.devLogin ? `<h3>${t('开发模式登录')} <span class="badge demo">${t('只在本机')}</span></h3>
       <p class="hint">${t('在自己电脑上试流程用，换到别的网址就不能用了。名字填 <b>admin</b> 就是审核员。')}</p>
@@ -203,23 +222,37 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
   dlg.querySelectorAll('a[href*="api/auth/"]').forEach(link => link.addEventListener('click', () => clearEmailAuth()))
   const emailForm = dlg.querySelector('#emailForm')
   let mode = 'login', busy = false
-  const labels = { login: t('用邮箱登录'), register: t('注册并发送验证邮件'), resend: t('发送验证邮件'), reset: t('发送密码重置邮件') }
-  const titles = { login: t('登录'), register: t('创建账号'), resend: t('重发验证邮件'), reset: t('重置密码') }
+  const labels = { login: t('登录'), register: t('注册'), resend: t('发送验证邮件'), reset: t('发送密码重置邮件') }
+  const titles = { login: t('登录'), register: t('注册'), resend: t('重发验证邮件'), reset: t('重置密码') }
   const password = dlg.querySelector('#emailPassword'), passwordToggle = dlg.querySelector('#emailPasswordToggle')
+  const message = dlg.querySelector('#emailMessage'), messageText = dlg.querySelector('#emailMessageText')
+  const resend = dlg.querySelector('[data-email-mode="resend"]')
+  const showMessage = (text, canResend = false) => {
+    messageText.textContent = text
+    resend.hidden = !canResend
+    message.hidden = !text
+  }
+  const setPasswordVisible = show => {
+    password.type = show ? 'text' : 'password'
+    passwordToggle.setAttribute('aria-label', show ? t('隐藏密码') : t('显示密码'))
+    passwordToggle.setAttribute('aria-pressed', String(show))
+  }
   const clearPassword = () => {
     if (!password) return
-    password.value = ''; password.type = 'password'
-    passwordToggle.textContent = t('显示密码'); passwordToggle.setAttribute('aria-pressed', 'false')
+    password.value = ''
+    setPasswordVisible(false)
   }
   const choose = next => {
     mode = next in labels && (emailForm || ['login', 'register'].includes(next)) ? next : 'login'
     const register = mode === 'register', auxiliary = mode === 'reset' || mode === 'resend'
     dlg.querySelector('#loginTitle').textContent = titles[mode]
-    dlg.querySelectorAll('[data-auth-tab]').forEach(tab => {
-      const selected = tab.dataset.authTab === (register ? 'register' : 'login')
-      tab.setAttribute('aria-selected', String(selected)); tab.tabIndex = selected ? 0 : -1
-    })
-    if (hasAccountMethods) dlg.querySelector('#authPanel').setAttribute('aria-labelledby', register ? 'authRegisterTab' : 'authLoginTab')
+    if (hasAccountMethods) {
+      dlg.querySelector('#authLoginTab').hidden = mode === 'login'
+      dlg.querySelector('#authRegisterTab').hidden = mode !== 'login'
+      dlg.querySelector('#authSwitchHint').textContent = auxiliary ? '' : register ? t('已有账号？') : t('还没有账号？')
+    }
+    const note = dlg.querySelector('.auth-footnote')
+    if (note) note.hidden = auxiliary
     const providerGroup = dlg.querySelector('#authProviders'), divider = dlg.querySelector('#authDivider')
     if (providerGroup) providerGroup.hidden = auxiliary
     if (divider) divider.hidden = auxiliary
@@ -230,30 +263,24 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
     password.autocomplete = register ? 'new-password' : 'current-password'
     dlg.querySelector('#emailPasswordField').hidden = mode === 'reset'
     dlg.querySelector('#emailHeading').textContent = register ? t('注册邮箱账号') : auxiliary ? titles[mode] : t('邮箱登录')
-    dlg.querySelector('#emailHint').textContent = mode === 'login' ? t('邮箱登录最多保持一小时，过期后需要重新登录。') : mode === 'reset' ? t('输入邮箱，我们会发送密码重置邮件。') : register ? t('密码至少 8 位。注册后请验证邮箱，再重新登录。') : t('输入邮箱和当前密码，重新发送验证邮件。')
+    const hint = dlg.querySelector('#emailHint')
+    hint.hidden = mode === 'login'
+    hint.textContent = mode === 'reset' ? t('输入邮箱，我们会发送密码重置邮件。') : register ? t('密码至少 8 位。注册后请验证邮箱，再重新登录。') : mode === 'resend' ? t('输入邮箱和当前密码，重新发送验证邮件。') : ''
     dlg.querySelector('#emailSubmit').textContent = labels[mode]
-    const message = dlg.querySelector('#emailMessage')
-    message.hidden = true; message.textContent = ''
-    emailForm.querySelector('[data-email-mode="reset"]').hidden = mode === 'reset' || register
-    emailForm.querySelector('[data-email-mode="resend"]').hidden = auxiliary
+    showMessage('')
+    emailForm.querySelector('[data-email-mode="reset"]').hidden = mode !== 'login'
   }
   choose(emailMode)
-  dlg.querySelectorAll('[data-email-mode]').forEach(button => { button.onclick = () => { if (!busy) choose(button.dataset.emailMode) } })
-  dlg.querySelector('.auth-tabs')?.addEventListener('keydown', event => {
-    if (busy || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-    event.preventDefault()
-    const tabs = [...dlg.querySelectorAll('[data-auth-tab]')], current = tabs.indexOf(document.activeElement)
-    const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
-    choose(tabs[index].dataset.authTab); tabs[index].focus()
+  dlg.querySelectorAll('[data-email-mode]').forEach(button => {
+    button.onclick = () => {
+      if (busy) return
+      choose(button.dataset.emailMode)
+      dlg.querySelector('#loginTitle').focus()
+    }
   })
   dlg.addEventListener('close', clearPassword, { once: true })
   if (emailForm) {
-    const message = dlg.querySelector('#emailMessage')
-    passwordToggle.onclick = () => {
-      const show = password.type === 'password'
-      password.type = show ? 'text' : 'password'
-      passwordToggle.textContent = show ? t('隐藏密码') : t('显示密码'); passwordToggle.setAttribute('aria-pressed', String(show))
-    }
+    passwordToggle.onclick = () => setPasswordVisible(password.type === 'password')
     const busyButtons = dlg.querySelectorAll('[data-email-mode], #emailPasswordToggle, #emailSubmit')
     const setBusy = value => {
       busy = value; emailForm.setAttribute('aria-busy', String(value))
@@ -262,7 +289,7 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
     emailForm.onsubmit = async event => {
       event.preventDefault()
       if (busy || !emailForm.reportValidity()) return
-      setBusy(true); message.hidden = true
+      setBusy(true); showMessage('')
       const json = { email: dlg.querySelector('#emailAddress').value.trim(), ...(mode !== 'reset' ? { password: password.value } : {}) }
       clearPassword()
       try {
@@ -278,8 +305,8 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
           }
           mePromise = null; location.reload(); return
         }
-        message.textContent = t(result.message); message.hidden = false
-      } catch (error) { message.textContent = error.message; message.hidden = false }
+        showMessage(t(result.message), mode === 'register')
+      } catch (error) { showMessage(error.message, mode === 'login' && error.code === 'email-unverified') }
       finally { clearPassword(); setBusy(false) }
     }
   }
@@ -292,21 +319,37 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
     go.onclick = run
     dlg.querySelector('#devName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run() } })
   }
+  const address = dlg.querySelector('#emailAddress')
+  const focusEmail = address && !matchMedia('(max-width: 720px), (pointer: coarse)').matches
+  address?.toggleAttribute('autofocus', Boolean(focusEmail))
+  dlg.toggleAttribute('autofocus', !focusEmail)
   dlg.showModal()
 }
 
 export const canLogin = health => Boolean(health && (health.devLogin || health.github || ['google', 'github', 'x', 'email'].some(provider => health.providers?.[provider])))
 
 /** A login error handed back by a provider round trip (?login_error=…). */
+let loginErrorShown = false
 export function loginErrorNote() {
-  const code = new URLSearchParams(location.search).get('login_error')
+  if (loginErrorShown) return
+  const params = new URLSearchParams(location.search)
+  const code = params.get('login_error')
   if (!code) return
   const messages = {
     state: c('登录过程已过期或被打断，请重新登录。', 'Sign-in expired or was interrupted. Please try again.'),
     denied: c('你取消了本次登录授权。', 'You cancelled sign-in.'),
     'not-configured': c('这个登录方式还没有开通。', 'This sign-in method is not configured yet.'),
   }
-  toast(messages[code] || c('登录没有成功，请重新尝试。', 'Sign-in failed. Please try again.'))
+  const stages = { token: c('授权令牌', 'token'), profile: c('读取账号资料', 'profile'), account: c('建立账号', 'account'), session: c('建立登录会话', 'session'), provider: c('授权服务', 'provider') }
+  const stage = Object.hasOwn(stages, params.get('login_stage')) ? stages[params.get('login_stage')] : null
+  const status = /^[45][0-9]{2}$/.test(params.get('login_status') || '') ? params.get('login_status') : null
+  const detail = code === 'oauth-failed' && stage ? ` (${stage}${status ? ` HTTP ${status}` : ''})` : ''
+  loginErrorShown = true
+  // Consume transient diagnostics so the next OAuth return cannot replay an old error.
+  const clean = new URL(location.href)
+  for (const key of ['login_error', 'login_stage', 'login_status']) clean.searchParams.delete(key)
+  history.replaceState(history.state, '', clean.pathname + clean.search + clean.hash)
+  toast((messages[code] || c('登录没有成功，请重新尝试。', 'Sign-in failed. Please try again.')) + detail, { persistent: true })
 }
 
 /* ── catalog ───────────────────────────────────────────────── */
