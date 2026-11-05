@@ -1,4 +1,4 @@
-import { buildAuthorizationUrl, exchangeAuthorizationCode, type OAuthProfile, type OAuthProvider } from './auth-providers.ts'
+import { OAuthProviderError, buildAuthorizationUrl, exchangeAuthorizationCode, type OAuthProfile, type OAuthProvider } from './auth-providers.ts'
 import { HttpError, isLocalHost, json, randomToken, redirect, setCookie, sha256Text, withCookies } from './http.ts'
 import type { Config, Db, SqlValue, Statement, User } from './types.ts'
 import { newUserStatements, userIdMigrationStatements } from './user-ids.ts'
@@ -72,9 +72,13 @@ function safeReturn(value: string | null): string {
   return '/me/'
 }
 
-function failurePath(back: string, error: string): string {
+function failurePath(back: string, error: string, stage?: string, httpStatus?: number): string {
   const url = new URL(safeReturn(back), 'https://return.invalid')
   url.searchParams.set('login_error', error)
+  url.searchParams.delete('login_stage')
+  url.searchParams.delete('login_status')
+  if (stage) url.searchParams.set('login_stage', stage)
+  if (httpStatus) url.searchParams.set('login_status', String(httpStatus))
   return url.pathname + url.search + url.hash
 }
 
@@ -244,7 +248,7 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     const provider = providerName(providerValue), url = new URL(request.url)
     const clear = browserCookie(request, '', 0)
     let back = '/me/'
-    const fail = (code: string) => redirect(failurePath(back, code), [clear])
+    const fail = (code: string, stage?: string, httpStatus?: number) => redirect(failurePath(back, code, stage, httpStatus), [clear])
     if (!providers()[provider]) return fail('not-configured')
     let callback: string
     try { callback = callbackUrl(request, provider) } catch { return fail('not-configured') }
@@ -259,13 +263,16 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     back = safeReturn(transaction.return_path)
     const code = url.searchParams.get('code')
     if (url.searchParams.has('error') || !code || code.length > 2048 || url.searchParams.getAll('code').length !== 1) return fail('denied')
+    let stage = 'provider'
     try {
       const profile = await exchangeAuthorizationCode(provider, config, { code, callbackUrl: callback, codeVerifier: transaction.code_verifier, nonce: transaction.nonce }, { fetch: options.fetch ?? fetch, now: () => now().getTime() })
+      stage = 'account'
       const user = await identityUser(profile)
+      stage = 'session'
       return redirect(back, [clear, await createSession(request, user.id)])
-    } catch {
+    } catch (error) {
       // Upstream tokens, codes and raw error bodies never reach clients or application logs.
-      return fail('oauth-failed')
+      return fail('oauth-failed', error instanceof OAuthProviderError ? error.stage ?? stage : stage, error instanceof OAuthProviderError ? error.httpStatus : undefined)
     }
   }
 

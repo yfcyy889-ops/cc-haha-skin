@@ -43,7 +43,9 @@ export interface OAuthAuthorizationRequest {
 
 export class OAuthProviderError extends Error {
   readonly code: string
-  constructor(code: string) {
+  readonly stage?: 'token' | 'profile'
+  readonly httpStatus?: number
+  constructor(code: string, diagnostic: { stage?: 'token' | 'profile'; httpStatus?: number } = {}) {
     const messages: Record<string, string> = {
       'invalid-provider': 'Invalid OAuth provider.',
       'provider-not-configured': 'OAuth provider is not configured.',
@@ -55,6 +57,8 @@ export class OAuthProviderError extends Error {
     super(messages[code] ?? 'OAuth request failed.')
     this.name = 'OAuthProviderError'
     this.code = code
+    this.stage = diagnostic.stage
+    if (Number.isInteger(diagnostic.httpStatus) && diagnostic.httpStatus! >= 400 && diagnostic.httpStatus! <= 599) this.httpStatus = diagnostic.httpStatus
   }
 }
 
@@ -145,7 +149,7 @@ async function requestJson(url: string, init: RequestInit, runtime: OAuthRuntime
   try {
     const work = (async () => {
       const response = await runtime.fetch(url, { ...init, signal: controller.signal, redirect: 'error' })
-      if (!response.ok) throw new OAuthProviderError('oauth-request-failed')
+      if (!response.ok) throw new OAuthProviderError('oauth-request-failed', { httpStatus: response.status })
       const raw = await response.text()
       let data: Record<string, unknown>
       try { data = object(JSON.parse(raw)) } catch { throw responseError() }
@@ -209,16 +213,29 @@ export async function exchangeAuthorizationCode(provider: OAuthProvider, config:
     headers.set('authorization', `Basic ${btoa(`${formComponent(clientId)}:${formComponent(clientSecret)}`)}`)
   } else body.set('client_secret', clientSecret)
   if (provider === 'github') headers.set('user-agent', 'cc-haha-skin')
-  const { data } = await requestJson(endpoints[provider].token, { method: 'POST', headers, body: body.toString() }, runtime)
-  if (data.error !== undefined || !nonempty(data.access_token) || typeof data.token_type !== 'string' || data.token_type.toLowerCase() !== 'bearer' || /[\r\n]/.test(data.access_token)) throw responseError()
-  if (provider === 'google') {
+  // Preserve only fixed phase names and HTTP status, never upstream bodies or tokens.
+  async function step<T>(stage: 'token' | 'profile', work: () => Promise<T>): Promise<T> {
+    try { return await work() } catch (error) {
+      throw new OAuthProviderError(error instanceof OAuthProviderError ? error.code : 'oauth-request-failed', {
+        stage, httpStatus: error instanceof OAuthProviderError ? error.httpStatus : undefined,
+      })
+    }
+  }
+  const data = await step('token', async () => {
+    const { data } = await requestJson(endpoints[provider].token, { method: 'POST', headers, body: body.toString() }, runtime)
+    if (data.error !== undefined || !nonempty(data.access_token) || typeof data.token_type !== 'string' || data.token_type.toLowerCase() !== 'bearer' || /[\r\n]/.test(data.access_token)) throw responseError()
+    return data
+  })
+  if (provider === 'google') return step('token', async () => {
     if (!nonempty(data.id_token)) throw responseError()
     return verifyGoogleIdToken(data.id_token, { clientId, nonce: request.nonce! }, runtime)
-  }
-  const profileHeaders = { authorization: `Bearer ${data.access_token}`, accept: provider === 'github' ? 'application/vnd.github+json' : 'application/json', 'user-agent': 'cc-haha-skin' }
-  const url = provider === 'github' ? 'https://api.github.com/user' : 'https://api.x.com/2/users/me?user.fields=profile_image_url'
-  const profile = await requestJson(url, { headers: profileHeaders }, runtime, provider === 'github')
-  return provider === 'github' ? githubProfile(profile.data) : xProfile(profile.data)
+  })
+  return step('profile', async () => {
+    const profileHeaders = { authorization: `Bearer ${data.access_token}`, accept: provider === 'github' ? 'application/vnd.github+json' : 'application/json', 'user-agent': 'cc-haha-skin' }
+    const url = provider === 'github' ? 'https://api.github.com/user' : 'https://api.x.com/2/users/me?user.fields=profile_image_url'
+    const profile = await requestJson(url, { headers: profileHeaders }, runtime, provider === 'github')
+    return provider === 'github' ? githubProfile(profile.data) : xProfile(profile.data)
+  })
 }
 
 type JwksCache = { keys: Record<string, unknown>[]; expiresAt: number; fetchedAt: number }
