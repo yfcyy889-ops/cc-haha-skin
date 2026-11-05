@@ -46,7 +46,8 @@ export function createFirebaseAuth(config: FirebaseConfig) {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const work = (async () => {
-        const response = await fetcher(url, { method: payload ? 'POST' : 'GET', headers: payload ? { 'content-type': 'application/json' } : {}, body: payload ? JSON.stringify(payload) : undefined, redirect: 'error', signal: controller.signal })
+        // Workers supports manual redirects; response.ok below rejects 3xx without following them.
+        const response = await fetcher(url, { method: payload ? 'POST' : 'GET', headers: payload ? { 'content-type': 'application/json' } : {}, body: payload ? JSON.stringify(payload) : undefined, redirect: 'manual', signal: controller.signal })
         if (!response.ok) {
           // Parse only the narrow documented error label; never retain or propagate raw upstream text.
           let code = ''

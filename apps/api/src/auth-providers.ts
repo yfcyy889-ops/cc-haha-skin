@@ -148,7 +148,10 @@ async function requestJson(url: string, init: RequestInit, runtime: OAuthRuntime
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const work = (async () => {
-      const response = await runtime.fetch(url, { ...init, signal: controller.signal, redirect: 'error' })
+      // Workers' global fetch rejects an object receiver and redirect:'error'.
+      // Call the injected function directly and reject 3xx through response.ok below.
+      const fetcher = runtime.fetch
+      const response = await fetcher(url, { ...init, signal: controller.signal, redirect: 'manual' })
       if (!response.ok) throw new OAuthProviderError('oauth-request-failed', { httpStatus: response.status })
       const raw = await response.text()
       let data: Record<string, unknown>

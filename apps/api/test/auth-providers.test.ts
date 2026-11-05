@@ -18,16 +18,26 @@ const json = (value: unknown, status = 200, headers?: HeadersInit) => new Respon
 type Step = { url: string; reply: Response; check?: (init: RequestInit) => void }
 function fixtureFetch(steps: Step[]) {
   let count = 0
+  const seen: { url: string; init: RequestInit }[] = []
   const fetcher: typeof fetch = async (input, init = {}) => {
+    seen.push({ url: String(input), init })
     const step = steps[count++]
     assert.ok(step, `Unexpected HTTP call ${String(input)}`)
     assert.equal(String(input), step.url)
-    assert.equal(init.redirect, 'error')
+    assert.equal(init.redirect, 'manual')
     assert.ok(init.signal instanceof AbortSignal)
     step.check?.(init)
     return step.reply
   }
-  return { fetch: fetcher, now, done: () => assert.equal(count, steps.length) }
+  return { fetch: fetcher, now, done: () => {
+    assert.equal(count, steps.length)
+    // Transport assertions run outside the protocol's error sanitization boundary.
+    for (const [index, call] of seen.entries()) {
+      assert.equal(call.url, steps[index].url)
+      assert.equal(call.init.redirect, 'manual')
+      assert.ok(call.init.signal instanceof AbortSignal)
+    }
+  } }
 }
 const tokenUrl = {
   github: 'https://github.com/login/oauth/access_token',
@@ -282,4 +292,34 @@ test('concurrent Google verifications share one in-flight JWKS refresh', async (
   assert.equal(profiles[0].subject, claims.sub)
   assert.equal(profiles[1].subject, claims.sub)
   runtime.done()
+})
+
+
+test('OAuth refuses token, profile and key redirects without sending credentials to the target', async () => {
+  for (const provider of ['github', 'google', 'x'] as const) {
+    const token = fixtureFetch([{ url: tokenUrl[provider], reply: new Response('{}', { status: 307, headers: { location: 'https://untrusted.invalid/token' } }) }])
+    await assert.rejects(exchangeAuthorizationCode(provider, config, request, token))
+    token.done()
+  }
+  const profile = fixtureFetch([{ url: tokenUrl.x, reply: json({ access_token: 'private-token', token_type: 'bearer' }) }, { url: 'https://api.x.com/2/users/me?user.fields=profile_image_url', reply: new Response('{}', { status: 302, headers: { location: 'https://untrusted.invalid/profile' } }) }])
+  await assert.rejects(exchangeAuthorizationCode('x', config, request, profile))
+  profile.done()
+  const keys = fixtureFetch([{ url: jwksUrl, reply: new Response('{}', { status: 308, headers: { location: 'https://untrusted.invalid/keys' } }) }])
+  await assert.rejects(verifyGoogleIdToken(await jwt(), { clientId: 'google-client', nonce: request.nonce }, keys))
+  keys.done()
+})
+
+test('OAuth calls the injected transport without binding an object receiver', async () => {
+  let calls = 0
+  const transport: typeof fetch = async function (this: unknown, input, init) {
+    assert.equal(this, undefined, 'Workers global fetch rejects a foreign receiver')
+    assert.equal(init?.redirect, 'manual')
+    calls++
+    return String(input).includes('/oauth2/token')
+      ? json({ access_token: 'fixture-access', token_type: 'bearer' })
+      : json({ data: { id: '12345', username: 'fixture_user' } })
+  }
+  const profile = await exchangeAuthorizationCode('x', config, request, { fetch: transport, now })
+  assert.equal(profile.subject, '12345')
+  assert.equal(calls, 2)
 })
