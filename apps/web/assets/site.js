@@ -141,7 +141,7 @@ async function initAccount(base, active) {
     return
   }
   const face = user.avatarUrl ? `<img src="${esc(user.avatarUrl)}" alt="">` : `<span class="avatar" aria-hidden="true">${esc(user.login.replace(/^dev-/, '').slice(0, 1).toUpperCase())}</span>`
-  box.innerHTML = `<button type="button" class="acct-btn" id="acctBtn" aria-haspopup="menu" aria-expanded="false">${face}<span class="nm">${esc(user.login)}</span></button>
+  box.innerHTML = `<button type="button" class="acct-btn" id="acctBtn" aria-haspopup="menu" aria-expanded="false">${face}<span class="nm">${esc(displayName(user))}</span></button>
     <div class="acct-menu" id="acctMenu" role="menu" hidden>
       <div class="who">${esc(displayName(user))}${user.dev ? ' · ' + t('开发模式账号') : ''}${user.admin ? ' · ' + t('审核员') : ''}</div>
       ${user.emailVerified === false ? `<a role="menuitem" href="${base}me/#account">${t('邮箱尚未验证')}</a>` : ''}

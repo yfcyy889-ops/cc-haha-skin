@@ -70,7 +70,7 @@ async function checkEmailClient() {
     if (path.startsWith('/api/media/')) return authenticated
       ? route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0h8AAAAASUVORK5CYII=', 'base64') })
       : respond({ error: 'not-found', message: '没有这张图。' }, 404)
-    if (path === '/api/me' && request.method() === 'GET') return respond({ user: legacy ? { ...user(), login: 'google-browser', providers: ['google'], emailVerified: undefined } : authenticated ? user() : null })
+    if (path === '/api/me' && request.method() === 'GET') return respond({ user: legacy ? { ...user(), login: 'google-browser', name: 'Google user', providers: ['google'], emailVerified: undefined } : authenticated ? user() : null })
     if (path === '/api/me' && request.method() === 'DELETE') {
       if (!authenticated) return respond({ error: 'login', message: '请先登录。' }, 401)
       if (rejectDelete || body.password !== 'fixture-password') return respond({ error: 'email-login-failed', message: '邮箱或密码有误，或此账号暂时无法登录。' }, 401)
@@ -231,6 +231,7 @@ async function checkEmailClient() {
     await emailPage.locator('#emailPassword').fill('fixture-password')
     await emailPage.locator('#emailSubmit').click()
     await emailPage.locator('#acctBtn').waitFor()
+    assert.equal(await emailPage.locator('#acctBtn .nm').textContent(), 'Email user', 'Account labels show display names')
     await emailPage.goto(app.url + 'me/?lang=en#account')
     await emailPage.locator('#deletePassword').waitFor()
     await emailPage.waitForFunction(() => document.querySelector('#works .cc-wall')?.style.backgroundImage.includes('blob:'))
@@ -345,7 +346,8 @@ async function checkEmailClient() {
     assert.equal(await emailPage.evaluate(() => JSON.stringify({ ...sessionStorage }).includes('isolated.browser.token')), false, 'Starting an OAuth sign-in clears the email token')
     legacy = true
     await emailPage.goto(app.url + 'me/?lang=en#account')
-    await emailPage.locator('#acctBtn').filter({ hasText: 'google-browser' }).waitFor()
+    await emailPage.locator('#acctBtn').filter({ hasText: 'Google user' }).waitFor()
+    assert.equal(await emailPage.locator('#acctBtn .nm').textContent(), 'Google user', 'The header shows the provider display name rather than the generated site handle')
     assert.equal(await emailPage.locator('#deletePassword').count(), 0, 'OAuth accounts keep their original account deletion flow')
     assert.equal(requests.findLast(request => request.path === '/api/me').headers.authorization, undefined)
     pass('switching to OAuth clears email credentials and preserves cookie-only account controls')
