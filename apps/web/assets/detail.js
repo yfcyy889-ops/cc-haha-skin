@@ -4,6 +4,7 @@ import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 import { mountSocial } from './community.js'
+import { c, field, node } from './community-i18n.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'themes' })
@@ -141,6 +142,7 @@ function show(entry, catalog, extra = null) {
   if (extra) community(entry, extra)
   else $('#reportBtn').hidden = true
   mountSocial(entry, BASE).catch(error => toast(error.message))
+  if (entry.kind === 'community') mountRemoval(entry).catch(error => toast(error.message))
   related(entry, catalog)
 
   $('#loading').hidden = true
@@ -218,6 +220,54 @@ function community(entry, extra) {
   const list = extra.versions || []
   $('#versionsBox').hidden = !list.length
   $('#versions').innerHTML = list.map((v, i) => `<li><b>${esc(v.version)}</b><span>${fmtDate(v.publishedAt)} · ${fmtBytes(v.bytes)}${i === 0 ? ' · ' + t('当前版本') : ''}</span><a href="${BASE}${v.url}" download>${t('下载')}</a></li>`).join('')
+}
+
+/** Community work moderation uses the same remove/audit API as report resolution. */
+async function mountRemoval(entry) {
+  const me = await getMe(BASE)
+  if (!me?.admin || entry.kind !== 'community' || $('#detail-remove')) return
+  const trigger = node('button', c('下架这个主题（管理员）', 'Remove this theme (administrator)'), { id: 'detail-remove', type: 'button', class: 'btn ghost' })
+  $('.d-actions').append(trigger)
+  const dialog = node('dialog', '', { id: 'detail-remove-dialog', class: 'modal', 'aria-labelledby': 'detail-remove-title', 'aria-describedby': 'detail-remove-description' })
+  const form = node('form', '', { method: 'dialog', class: 'modal-box' })
+  const title = node('h2', c('下架「{name}」', 'Remove “{name}”', { name: themeName(entry) }), { id: 'detail-remove-title' })
+  const description = node('p', c('主题会停止公开展示和下载，下架原因会显示在主题页上。管理员可以恢复主题；已经下载的副本不受影响。', 'This theme will no longer be publicly visible or downloadable. The reason will appear on its page. An administrator can restore it; downloaded copies are unaffected.'), { id: 'detail-remove-description', class: 'hint' })
+  const reason = node('textarea', '', { id: 'detail-remove-reason', rows: 3, required: '', minlength: 2, maxlength: 500 })
+  const error = node('p', '', { class: 'err', role: 'alert', hidden: '' })
+  const cancel = node('button', c('取消', 'Cancel'), { type: 'button', class: 'btn ghost' })
+  const confirm = node('button', c('确认下架', 'Confirm removal'), { id: 'detail-remove-confirm', type: 'submit', class: 'btn primary' })
+  const actions = node('div', '', { class: 'row' })
+  actions.append(cancel, confirm)
+  form.append(title, description, field(c('下架原因（2–500 字）', 'Reason for removal (2–500 characters)'), reason), error, actions)
+  dialog.append(form); document.body.append(dialog)
+  let busy = false
+  trigger.onclick = () => {
+    if (busy) return
+    reason.value = ''; error.textContent = ''; error.hidden = true
+    dialog.showModal(); reason.focus()
+  }
+  cancel.onclick = () => { if (!busy) dialog.close() }
+  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault() })
+  dialog.addEventListener('close', () => trigger.focus())
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (busy) return
+    const note = reason.value.trim()
+    if (note.length < 2 || note.length > 500) {
+      error.textContent = c('请填写 2 至 500 字的原因。', 'Enter a reason between 2 and 500 characters.'); error.hidden = false; reason.focus(); return
+    }
+    busy = true; error.hidden = true
+    for (const control of [trigger, reason, cancel, confirm]) control.disabled = true
+    dialog.setAttribute('aria-busy', 'true')
+    try {
+      await api(BASE, `api/admin/themes/${encodeURIComponent(entry.id)}/remove`, { method: 'POST', json: { reason: note } })
+      dialog.close(); location.reload()
+    } catch (failure) { error.textContent = failure.message; error.hidden = false }
+    finally {
+      busy = false; dialog.setAttribute('aria-busy', 'false')
+      for (const control of [trigger, reason, cancel, confirm]) control.disabled = false
+    }
+  }
 }
 
 function reportDialog(entry) {

@@ -336,6 +336,7 @@ export function loginErrorNote() {
   const code = params.get('login_error')
   if (!code) return
   const messages = {
+    'account-banned': t('该账号已被封禁，请联系管理员。'),
     state: c('登录过程已过期或被打断，请重新登录。', 'Sign-in expired or was interrupted. Please try again.'),
     denied: c('你取消了本次登录授权。', 'You cancelled sign-in.'),
     'not-configured': c('这个登录方式还没有开通。', 'This sign-in method is not configured yet.'),

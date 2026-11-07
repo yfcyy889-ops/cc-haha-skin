@@ -299,6 +299,9 @@ Windows 上双击仓库根目录的 **`deploy-cloudflare.cmd`**；macOS / Linux 
 | POST | `/api/me/versions/:id/withdraw` | 撤回审核中的版本 |
 | DELETE | `/api/me` | `{confirm: 用户名}` 删除账号和全部投稿；邮箱账号还须 `{password: 当前密码}`，先删除 Firebase 身份 |
 | GET | `/api/admin/queue`、`/api/admin/reports`、`/api/admin/audit` | 审核员：待审、举报、操作记录 |
+| GET | `/api/admin/users` | 管理员用户列表；`q` 字面搜索、`status`（`all`、`active`、`banned`）、`limit`/`offset` 分页；不返回登录凭据或第三方 subject |
+| POST | `/api/admin/users/:id/ban`、`/unban` | 封禁需 `{reason}`（2–500 字）；解封可用 `{}`；保护当前管理员和其他可信管理员 |
+| POST | `/api/admin/users/:id/revoke-sessions` | `{}` 撤销普通用户全部本地会话，保留账号、身份和作品 |
 | GET | `/api/admin/ai-review-bundle` | 管理员导出待审资料，`limit=1..20`、`offset>=0`；含提示词及已有建议 |
 | POST | `/api/admin/ai-review-advice` | 管理员保存 JSON 建议；只存建议，不改审核状态 |
 | POST | `/api/admin/versions/:id/decision` | 审核员：通过 / 驳回 |
@@ -320,7 +323,11 @@ Windows 上双击仓库根目录的 **`deploy-cloudflare.cmd`**；macOS / Linux 
 ## 已知限制
 
 - 服务器不解码图片，背景上的文字可读性靠审核员目测（工坊导出前已经按像素检查过）。
-- 三个平台的真实应用配置和登录验收尚未完成；Firebase Spark 项目已创建并启用 Email/Password，项目配置接入、真实发信和登录验收仍待完成；账号绑定未实现。
+封禁状态存于独立 `user_bans` 表。封禁通过数据库触发器结束现有会话并写审计；统一会话闸门阻止再次登录，Firebase 远程核查返回后也会重新检查本地撤销状态。解封后必须重新登录，旧会话不会复活。账户与作品保留；不提供删除他人账号或角色编辑接口。
+
+审核页的“用户管理”提供搜索、分页、状态筛选和上述操作；管理员可在社区作品详情直接填写原因下架，已下架页面保留恢复入口。官方静态主题没有社区下架按钮。
+
+- 各平台配置及真人登录、邮件收取的验收状态以项目任务记录为准；自动测试使用替身响应，不等同于真实发信。不同登录方式的账号绑定未实现。
 - 邮箱令牌最多一小时，不自动续期，验证邮件后也需重新登录；Firebase 身份与本站数据删除不能原子提交，罕见后续数据库失败需管理员清理。
 - 站内通知目前仅用于作品评论；审核结果仍需去“我的作品和收藏”查看，没有邮件提醒。
 - 还没有云端草稿（草稿只在浏览器里）。

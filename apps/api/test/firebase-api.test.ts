@@ -13,6 +13,7 @@ function setup(config: Partial<Config> = {}) {
   const db = openSqlite(':memory:')
   let uid = 'email-person', email = 'person@example.com', verified = true, disabled = false, validSince = AT, passwordAt = AT * 1000, deleted = false, fail = '', signupExists = false, time = AT
   const calls: { url: string; body: any }[] = []
+  let lookupHook: (() => Promise<void>) | undefined
   async function jwt() {
     const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
     const body = `${enc({ alg: 'RS256', kid: 'email-api-key' })}.${enc({ aud: 'skin-project', iss: 'https://securetoken.google.com/skin-project', sub: uid, iat: time, auth_time: time, exp: time + 3600, email, email_verified: verified, firebase: { sign_in_provider: 'password' } })}`
@@ -25,7 +26,7 @@ function setup(config: Partial<Config> = {}) {
     if (url === 'https://github.com/login/oauth/access_token') return Response.json({ access_token: 'oauth-secret', token_type: 'bearer' })
     if (url === 'https://api.github.com/user') return Response.json({ id: 42, login: 'owner', email, name: 'Existing GitHub' })
     if (fail && url.includes(fail)) return Response.json({ error: { message: 'RAW PRIVATE UPSTREAM' } }, { status: 503 })
-    if (url.includes('accounts:lookup')) return Response.json({ users: deleted ? [] : [{ localId: uid, email, emailVerified: verified, disabled, validSince: String(validSince), passwordUpdatedAt: passwordAt }] })
+    if (url.includes('accounts:lookup')) { await lookupHook?.(); return Response.json({ users: deleted ? [] : [{ localId: uid, email, emailVerified: verified, disabled, validSince: String(validSince), passwordUpdatedAt: passwordAt }] }) }
     if (url.includes('signUp') && signupExists) return Response.json({ error: { message: 'EMAIL_EXISTS' } }, { status: 400 })
     if (url.includes('signInWithPassword') || url.includes('signUp')) {
       if (body.password === 'wrong') return Response.json({ error: { message: 'INVALID_LOGIN_CREDENTIALS' } }, { status: 400 })
@@ -56,7 +57,7 @@ function setup(config: Partial<Config> = {}) {
     const me = async () => (await (await call('GET', '/api/me')).json() as any).user
     return { call, login, me, token: () => idToken, setToken: (value: string) => { idToken = value }, cookie: () => cookie }
   }
-  return { db, app, calls, browser, jwt, state: (values: { uid?: string; verified?: boolean; disabled?: boolean; validSince?: number; passwordAt?: number; deleted?: boolean; fail?: string; signupExists?: boolean; time?: number }) => {
+  return { db, app, calls, browser, jwt, onLookup: (hook: () => Promise<void>) => { lookupHook = hook }, state: (values: { uid?: string; verified?: boolean; disabled?: boolean; validSince?: number; passwordAt?: number; deleted?: boolean; fail?: string; signupExists?: boolean; time?: number }) => {
     uid = values.uid ?? uid; verified = values.verified ?? verified; disabled = values.disabled ?? disabled; validSince = values.validSince ?? validSince; passwordAt = values.passwordAt ?? passwordAt; deleted = values.deleted ?? deleted; fail = values.fail ?? fail; signupExists = values.signupExists ?? signupExists; time = values.time ?? time
   } }
 }
@@ -188,5 +189,41 @@ test('email deletion requires a fresh matching password and upstream delete succ
     assert.equal((await s.db.get('SELECT COUNT(*) n FROM users')).n, 0)
     assert.equal((await s.db.get('SELECT COUNT(*) n FROM email_auth_sessions')).n, 0)
     assert.equal(await client.me(), null)
+  } finally { s.db.close() }
+})
+
+
+test('a locally banned email account cannot sign in or reuse its old credentials', async () => {
+  const s = setup()
+  try {
+    const client = s.browser(), { result } = await client.login()
+    await s.db.run('INSERT INTO user_bans VALUES(?,1,?,?,?,NULL)', result.user.id, 'PRIVATE REASON', new Date(AT * 1000).toISOString(), new Date(AT * 1000).toISOString())
+    assert.equal(await client.me(), null)
+    const denied = await client.call('POST', '/api/auth/email/login', { email: 'person@example.com', password: 'private password' })
+    assert.equal(denied.status, 403)
+    assert.deepEqual(await denied.json(), { error: 'account-banned', message: '该账号已被封禁，请联系管理员。' })
+    assert.equal(denied.headers.get('set-cookie'), null)
+    assert.equal((await s.db.get('SELECT COUNT(*) n FROM sessions')).n, 0)
+    assert.equal((await s.db.get('SELECT COUNT(*) n FROM email_auth_sessions')).n, 0)
+    assert.equal((await client.call('POST', '/api/auth/email/reset', { email: 'person@example.com' })).status, 202)
+    await s.db.run('UPDATE user_bans SET banned=0 WHERE user_id=?', result.user.id)
+    assert.equal(await client.me(), null)
+    assert.equal((await client.login()).result.user.id, result.user.id)
+  } finally { s.db.close() }
+})
+
+test('email authorization rechecks local revocation after the remote identity lookup awaits', async () => {
+  const s = setup()
+  try {
+    const client = s.browser(), { result } = await client.login()
+    let banned = false
+    s.onLookup(async () => {
+      if (!banned) {
+        banned = true
+        await s.db.run('INSERT INTO user_bans VALUES(?,1,?,?,?,NULL)', result.user.id, 'race reason', new Date(AT * 1000).toISOString(), new Date(AT * 1000).toISOString())
+      }
+    })
+    assert.equal(await client.me(), null)
+    assert.equal((await s.db.get('SELECT COUNT(*) n FROM email_auth_sessions')).n, 0)
   } finally { s.db.close() }
 })

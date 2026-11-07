@@ -3,6 +3,7 @@ import { migrateAuth } from './auth-service.ts'
 import { migrateMetrics } from './community-metrics.ts'
 import { migrateContent } from './community-content.ts'
 import { migrateAiReview } from './ai-review.ts'
+import { migrateUserAdmin } from './user-admin.ts'
 
 /**
  * The database, as plain SQLite (D1 is SQLite too). Every statement is
@@ -134,4 +135,5 @@ export async function migrate(db: Db): Promise<void> {
   await migrateMetrics(db)
   await migrateContent(db)
   await migrateAiReview(db)
+  await migrateUserAdmin(db)
 }

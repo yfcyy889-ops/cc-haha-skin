@@ -379,3 +379,92 @@ test('X callback exposes only a fixed failure stage and HTTP status for support'
     } finally { s.close() }
   }
 })
+
+test('banned users cannot create native or email sessions and stale stored sessions cannot authenticate', async () => {
+  const s = await setup()
+  try {
+    const response = await s.finish(await s.start()), oldCookie = cookie(response, 'hs_session')
+    const user = await s.auth.session(request('/api/me', oldCookie))
+    assert.ok(user)
+    await s.db.run('INSERT INTO user_bans VALUES(?,1,?,?,?,NULL)', user.id, 'moderation reason', START.toISOString(), START.toISOString())
+    assert.equal(await s.auth.session(request('/api/me', oldCookie)), null)
+    await assert.rejects(s.auth.createSession(request('/api/auth/github/callback'), user.id), { status: 403, code: 'account-banned' })
+    await assert.rejects(s.auth.createSession(request('/api/auth/email/login'), user.id, { uid: 'email-uid', expiresAt: START.getTime() + 3600_000 }), { status: 403, code: 'account-banned' })
+    await s.db.run('INSERT INTO sessions VALUES(?,?,?,?)', await sha256Text(oldCookie.split('=')[1]), user.id, START.toISOString(), '2027-01-01T00:00:00.000Z')
+    assert.equal(await s.auth.session(request('/api/me', oldCookie)), null, 'session authorization independently checks the ban')
+  } finally { s.close() }
+})
+
+test('OAuth reports the fixed banned error and unban permits a fresh sign-in without reviving old cookies', async () => {
+  const s = await setup()
+  try {
+    const oldCookie = cookie(await s.finish(await s.start()), 'hs_session')
+    const user = await s.auth.session(request('/api/me', oldCookie))
+    assert.ok(user)
+    await s.db.run('INSERT INTO user_bans VALUES(?,1,?,?,?,NULL)', user.id, 'PRIVATE MODERATION REASON', START.toISOString(), START.toISOString())
+    const denied = await s.finish(await s.start())
+    assert.equal(cookie(denied, 'hs_session'), '')
+    assert.match(denied.headers.get('location')!, /login_error=account-banned/)
+    assert.equal(denied.headers.get('location')!.includes('PRIVATE'), false)
+    await s.db.run('UPDATE user_bans SET banned=0 WHERE user_id=?', user.id)
+    assert.equal(await s.auth.session(request('/api/me', oldCookie)), null)
+    const freshCookie = cookie(await s.finish(await s.start()), 'hs_session')
+    assert.equal((await s.auth.session(request('/api/me', freshCookie)))?.id, user.id)
+    assert.notEqual(oldCookie, freshCookie)
+  } finally { s.close() }
+})
+
+for (const adapter of [false, true]) {
+test(`${adapter ? 'D1' : 'SQLite'} session insert cannot race a ban that commits after login preflight`, async () => {
+  const s = await setup({}, 900)
+  try {
+    let banned = false
+    const base = adapter ? sqliteD1(s.db) : s.db
+    const racingDb: Db = { ...base, run: async (sql, ...params) => {
+      if (!banned && sql.includes('INSERT INTO sessions')) {
+        banned = true
+        await s.db.run('INSERT INTO user_bans VALUES(900,1,?,?,?,NULL)', 'race reason', START.toISOString(), START.toISOString())
+      }
+      return base.run(sql, ...params)
+    } }
+    const auth = createAuthService({ db: racingDb, config, now: () => START })
+    await assert.rejects(auth.createSession(request('/api/auth/github/callback'), 900), { status: 403, code: 'account-banned' })
+    assert.equal((await s.db.get('SELECT COUNT(*) n FROM sessions WHERE user_id=900')).n, 0)
+  } finally { s.close() }
+})
+
+for (const operation of ['ban', 'delete'] as const) {
+  test(`${adapter ? 'D1' : 'SQLite'} email binding cannot outlive a session ${operation === 'ban' ? 'banned' : 'deleted'} after its insertion`, async () => {
+    const s = await setup({}, 900)
+    try {
+      let changed = false
+      const base = adapter ? sqliteD1(s.db) : s.db
+      const racingDb: Db = { ...base, run: async (sql, ...params) => {
+        if (!changed && sql.includes('INSERT INTO email_auth_sessions')) {
+          changed = true
+          if (operation === 'ban') await s.db.run('INSERT INTO user_bans VALUES(900,1,?,?,?,NULL)', 'race reason', START.toISOString(), START.toISOString())
+          else await s.db.batch([{ sql: 'DELETE FROM sessions WHERE user_id=900', params: [] }, { sql: 'DELETE FROM users WHERE id=900', params: [] }])
+        }
+        return base.run(sql, ...params)
+      } }
+      const auth = createAuthService({ db: racingDb, config, now: () => START })
+      await assert.rejects(auth.createSession(request('/api/auth/email/login'), 900, { uid: 'PRIVATE-UID', expiresAt: START.getTime() + 3600_000 }), { code: operation === 'ban' ? 'account-banned' : 'identity-conflict' })
+      assert.equal((await s.db.get('SELECT COUNT(*) n FROM email_auth_sessions WHERE user_id=900')).n, 0)
+      assert.equal((await s.db.get('SELECT COUNT(*) n FROM sessions WHERE user_id=900')).n, 0)
+    } finally { s.close() }
+  })
+}
+
+}
+
+function sqliteD1(sqlite: Db): Db {
+  const prepared = (sql: string, params: SqlValue[] = []): D1PreparedStatement & Statement => ({
+    sql, params, bind: (...values) => prepared(sql, values),
+    first: async () => sqlite.get(sql, ...params), all: async () => ({ results: await sqlite.all(sql, ...params) }),
+    run: async () => ({ meta: await sqlite.run(sql, ...params) }),
+  })
+  return d1({ prepare: sql => prepared(sql), batch: async list => {
+    await sqlite.batch(list.map(value => { const s = value as D1PreparedStatement & Statement; return { sql: s.sql, params: s.params } }))
+    return []
+  } })
+}

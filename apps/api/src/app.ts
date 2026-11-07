@@ -10,6 +10,7 @@ import { newUserStatements } from './user-ids.ts'
 import { createCommunityMetrics, type RankingMetric, type RankingPeriod } from './community-metrics.ts'
 import { createCommunityContent, type ContentActor } from './community-content.ts'
 import { createAiReviewService } from './ai-review.ts'
+import { createUserAdmin } from './user-admin.ts'
 import { OFFICIAL_WORK_IDS } from './official-registry.ts'
 import type { Env, RequestInfo, SqlValue, Statement, User } from './types.ts'
 
@@ -77,6 +78,7 @@ const metrics = (ctx: Ctx) => createCommunityMetrics({ db: ctx.env.db, secret: c
 const content = (ctx: Ctx) => createCommunityContent({ db: ctx.env.db, now: () => ctx.now, officialIds: OFFICIAL_WORK_IDS })
 const actor = (ctx: Ctx): ContentActor => ({ id: needUser(ctx).id, admin: isAdmin(ctx) })
 const viewer = (ctx: Ctx): ContentActor | undefined => ctx.user ? actor(ctx) : undefined
+const userAdmin = (ctx: Ctx) => createUserAdmin({ db: ctx.env.db, now: () => ctx.now, isAdmin: user => ctx.auth.isAdmin(user) })
 
 function paging(ctx: Ctx, defaultLimit = 20) {
   const limit = Number(ctx.url.searchParams.get('limit') ?? defaultLimit)
@@ -703,6 +705,14 @@ const adminRestore: Handler = async ctx => {
   return json({ ok: true })
 }
 
+const adminUsers: Handler = async ctx => json(await userAdmin(ctx).list(needAdmin(ctx), {
+  q: ctx.url.searchParams.get('q') ?? undefined, status: ctx.url.searchParams.get('status') ?? undefined,
+  limit: ctx.url.searchParams.get('limit') ?? undefined, offset: ctx.url.searchParams.get('offset') ?? undefined,
+}))
+const adminBanUser: Handler = async ctx => json(await userAdmin(ctx).ban(needAdmin(ctx), ctx.params.id, await readJson(ctx.request)))
+const adminUnbanUser: Handler = async ctx => json(await userAdmin(ctx).unban(needAdmin(ctx), ctx.params.id, await readJson(ctx.request)))
+const adminRevokeSessions: Handler = async ctx => json(await userAdmin(ctx).revokeSessions(needAdmin(ctx), ctx.params.id, await readJson(ctx.request)))
+
 const auditLog: Handler = async ctx => {
   needAdmin(ctx)
   const rows = await ctx.env.db.all('SELECT at, actor_login, action, target, detail FROM audit ORDER BY id DESC LIMIT 200')
@@ -767,6 +777,10 @@ const ROUTES: Array<[string, string, Handler]> = [
   ['POST', '/api/admin/reports/:id/resolve', resolveReport],
   ['POST', '/api/admin/themes/:id/remove', adminRemove],
   ['POST', '/api/admin/themes/:id/restore', adminRestore],
+  ['GET', '/api/admin/users', adminUsers],
+  ['POST', '/api/admin/users/:id/ban', adminBanUser],
+  ['POST', '/api/admin/users/:id/unban', adminUnbanUser],
+  ['POST', '/api/admin/users/:id/revoke-sessions', adminRevokeSessions],
   ['GET', '/api/admin/audit', auditLog],
 ]
 
