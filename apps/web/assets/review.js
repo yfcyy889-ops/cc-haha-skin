@@ -1,11 +1,12 @@
 import { api, checklist, esc, fmtBytes, fmtDate, gate, miniPreview, renderChrome, t, toast } from './site.js'
 import { button, c, field, moreButton, node } from './community-i18n.js'
+import { createUserAdminPanel } from './user-admin.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'review' })
 const $ = s => document.querySelector(s)
-const ACTIONS = Object.fromEntries(Object.entries({ submit: '投稿', withdraw: '撤回', approve: '通过', reject: '驳回', report: '举报', 'report-dismiss': '驳回举报', remove: '下架', restore: '恢复', 'account-delete': '删除账号' }).map(([k, v]) => [k, t(v)]))
-let aiReview = null
+const ACTIONS = Object.fromEntries(Object.entries({ submit: '投稿', withdraw: '撤回', approve: '通过', reject: '驳回', report: '举报', 'report-dismiss': '驳回举报', remove: '下架', restore: '恢复', 'account-delete': '删除账号', 'user-ban': '封禁用户', 'user-unban': '解封用户', 'user-revoke-sessions': '结束用户会话' }).map(([k, v]) => [k, t(v)]))
+let aiReview = null, userAdmin = null
 
 const ctx = await gate(BASE, { needLogin: true, why: t('审核需要用审核员账号登录。') })
 if (ctx && !ctx.user.admin) $('#notAdmin').hidden = false
@@ -19,6 +20,7 @@ function tabs() {
       document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== b.dataset.tab })
       if (b.dataset.tab === 'audit') audit()
       if (b.dataset.tab === 'aiReview') aiReview.load()
+      if (b.dataset.tab === 'users') userAdmin.load()
     }
   })
 }
@@ -29,6 +31,10 @@ async function init() {
   $('.tabs').append(node('button', c('评论举报', 'Comment reports'), { type: 'button', role: 'tab', 'data-tab': 'commentReports', 'aria-selected': 'false' }))
   $('.tabs').append(node('button', c('AI 辅助审核', 'AI-assisted review'), { type: 'button', role: 'tab', 'data-tab': 'aiReview', 'aria-selected': 'false' }))
   $('#view').append(commentsPanel)
+  const usersPanel = node('section', '', { id: 'user-admin-panel', 'data-panel': 'users', role: 'tabpanel', 'aria-labelledby': 'review-users-tab', hidden: '' })
+  $('.tabs').append(node('button', c('用户管理', 'User management'), { id: 'review-users-tab', type: 'button', role: 'tab', 'aria-controls': 'user-admin-panel', 'data-tab': 'users', 'aria-selected': 'false' }))
+  $('#view').append(usersPanel)
+  userAdmin = createUserAdminPanel(usersPanel, BASE)
   aiReview = createAiReviewPanel($('#aiReview'))
   tabs()
   await Promise.all([queue(), reports(), commentReports(commentsPanel)])

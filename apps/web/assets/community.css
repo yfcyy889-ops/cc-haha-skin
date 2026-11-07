@@ -50,3 +50,16 @@
   .rank-table .rank-score { display: none; }
   .community-list article { padding-block: 12px; }
 }
+
+.user-admin-controls { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin-block: 18px; }
+.user-admin-controls .field:first-child { flex: 1 1 260px; }
+.user-admin-controls .field { min-width: 0; margin: 0; }
+.user-admin-controls .btn { min-height: 40px; }
+.user-admin-heading { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.user-admin-detail { overflow-wrap: anywhere; white-space: pre-wrap; }
+.user-admin-list .community-actions { margin-top: 12px; }
+#user-admin-dialog, #detail-remove-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; }
+@media (max-width: 600px) {
+  .user-admin-controls .field { flex: 1 1 100%; }
+  .user-admin-controls .btn { width: 100%; }
+}

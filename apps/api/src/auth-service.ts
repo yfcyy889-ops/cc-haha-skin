@@ -156,15 +156,19 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
   async function session(request: Request): Promise<User | null> {
     const token = cookies(request).hs_session
     if (!validToken(token)) return null
-    const user = await db.get<User>(`${USER_SELECT} JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>?`, await sha256Text(token), now().toISOString())
+    const tokenHash = await sha256Text(token)
+    const user = await db.get<User>(`${USER_SELECT} JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id=u.id AND b.banned=1)`, tokenHash, now().toISOString())
     if (user?.dev && (!config.devLogin || !isLocalHost(request))) return null
     if (user && (user.auth_providers ?? '').split(',').includes('firebase')) {
-      const binding = await db.get<{ firebase_uid: string }>('SELECT firebase_uid FROM email_auth_sessions WHERE token_hash=? AND user_id=?', await sha256Text(token), user.id)
+      const binding = await db.get<{ firebase_uid: string }>('SELECT firebase_uid FROM email_auth_sessions WHERE token_hash=? AND user_id=?', tokenHash, user.id)
       const bearer = /^Bearer ([A-Za-z0-9_.-]+)$/.exec(request.headers.get('authorization') ?? '')?.[1]
       if (!binding || !bearer) return null
       try {
         const identity = await firebase.verify(bearer)
-        const owner = await db.get('SELECT user_id FROM auth_identities WHERE provider=? AND subject=? AND user_id=?', 'firebase', identity.uid, user.id)
+        // The remote lookup awaited network work: a local ban or revocation may have committed meanwhile.
+        const owner = await db.get(`SELECT a.user_id FROM auth_identities a JOIN sessions s ON s.user_id=a.user_id
+          WHERE a.provider=? AND a.subject=? AND a.user_id=? AND s.token_hash=? AND s.expires_at>?
+          AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id=a.user_id AND b.banned=1)`, 'firebase', identity.uid, user.id, tokenHash, now().toISOString())
         if (!owner || identity.uid !== binding.firebase_uid) return null
         user.auth_email_uid = identity.uid
         user.auth_email = identity.email
@@ -177,18 +181,32 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     return user
   }
 
+  async function sessionUnavailable(userId: number): Promise<never> {
+    if (await db.get('SELECT 1 FROM user_bans WHERE user_id=? AND banned=1', userId)) {
+      throw new HttpError(403, 'account-banned', '该账号已被封禁，请联系管理员。')
+    }
+    throw new HttpError(409, 'identity-conflict', '账号已不存在或会话已失效，请重新登录。')
+  }
+
   async function createSession(request: Request, userId: number, email?: { uid: string; expiresAt: number }): Promise<string> {
     const at = now(), token = randomToken(), oldToken = cookies(request).hs_session
+    const tokenHash = await sha256Text(token)
     const duration = email ? Math.min(3600, Math.floor((email.expiresAt - at.getTime()) / 1000)) : SESSION_SECONDS
     if (duration <= 0) throw new HttpError(401, 'email-expired', '邮箱登录已过期，请重新登录。')
     const statements = [stmt('DELETE FROM sessions WHERE expires_at <= ?', at.toISOString())]
     if (validToken(oldToken)) statements.push(stmt('DELETE FROM sessions WHERE token_hash=?', await sha256Text(oldToken)))
     await db.batch(statements)
     const inserted = await db.run(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
-      SELECT ?,id,?,? FROM users WHERE id=?`, await sha256Text(token), at.toISOString(), new Date(at.getTime() + duration * 1000).toISOString(), userId)
-    if (inserted.changes !== 1) throw new HttpError(409, 'identity-conflict', '账号已不存在，请重新登录。')
+      SELECT ?,id,?,? FROM users WHERE id=? AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id=users.id AND b.banned=1)`, tokenHash, at.toISOString(), new Date(at.getTime() + duration * 1000).toISOString(), userId)
+    if (inserted.changes !== 1) return sessionUnavailable(userId)
     await db.run('DELETE FROM email_auth_sessions WHERE NOT EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash=email_auth_sessions.token_hash)')
-    if (email) await db.run('INSERT INTO email_auth_sessions(token_hash,user_id,firebase_uid) VALUES(?,?,?)', await sha256Text(token), userId, email.uid)
+    if (email) {
+      // The session can disappear between statements; never recreate a binding for a revoked session.
+      const binding = await db.run(`INSERT INTO email_auth_sessions(token_hash,user_id,firebase_uid)
+        SELECT s.token_hash,s.user_id,? FROM sessions s JOIN users u ON u.id=s.user_id
+        WHERE s.token_hash=? AND s.user_id=? AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id=s.user_id AND b.banned=1)`, email.uid, tokenHash, userId)
+      if (binding.changes !== 1) return sessionUnavailable(userId)
+    }
     return setCookie('hs_session', token, { maxAge: duration, secure: secure(request) })
   }
 
@@ -271,6 +289,7 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
       stage = 'session'
       return redirect(back, [clear, await createSession(request, user.id)])
     } catch (error) {
+      if (error instanceof HttpError && error.code === 'account-banned') return fail('account-banned')
       // Upstream tokens, codes and raw error bodies never reach clients or application logs.
       return fail('oauth-failed', error instanceof OAuthProviderError ? error.stage ?? stage : stage, error instanceof OAuthProviderError ? error.httpStatus : undefined)
     }
