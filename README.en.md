@@ -113,6 +113,8 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 - **Component customisation**: validated component CSS with restricted components, properties and values, applied before export with the pack; arbitrary CSS is not supported.
 - **Community**: submissions, automatic checks, human review, likes, favourites, view and download statistics, daily/weekly/monthly/all-time rankings, comments, follows and collections. Email/password, Google, GitHub and X sign-in are implemented; each needs its own configuration, and enabled methods appear in the sign-in dialog. Email users must verify their address before submitting work or interacting.
 
+The account menu supports switching accounts; cancelling or a failed sign-in keeps the current session. Administrators can confirm bans, unbans, sign-out on all devices and site-account deletion in two steps. Human review is enabled by default and can be switched off for new submissions only.
+
 <details>
 <summary><b>Everything, with status</b></summary>
 

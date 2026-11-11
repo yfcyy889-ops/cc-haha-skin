@@ -39,6 +39,7 @@ export interface OAuthAuthorizationRequest {
   state: string
   codeVerifier: string
   nonce?: string
+  selectAccount?: boolean
 }
 
 export class OAuthProviderError extends Error {
@@ -111,6 +112,7 @@ export async function buildAuthorizationUrl(provider: OAuthProvider, config: OAu
   const target = new URL(endpoints[provider].authorize)
   target.search = new URLSearchParams({ client_id: clientId, redirect_uri: request.callbackUrl, response_type: 'code', state: request.state, scope: endpoints[provider].scope, code_challenge_method: 'S256', code_challenge: challenge }).toString()
   if (provider === 'google') target.searchParams.set('nonce', request.nonce!)
+  if (request.selectAccount && (provider === 'google' || provider === 'github')) target.searchParams.set('prompt', 'select_account')
   return target.href
 }
 

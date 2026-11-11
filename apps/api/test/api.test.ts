@@ -109,6 +109,53 @@ function setup(backend: Backend, config: Partial<Config> = {}, extra: { fetch?: 
 
 for (const backend of BACKENDS) {
   describe(`community API — ${backend.name}`, () => {
+    it('applies the review policy only to new submissions that pass automatic checks', async () => {
+      const { client } = setup(backend)
+      const admin = client(), author = client(), anonymous = client()
+      await admin.login('admin')
+      await author.login('author')
+      assert.equal((await anonymous.json('GET', '/api/health')).body.reviewRequired, true)
+      assert.equal((await anonymous.json('GET', '/api/admin/settings')).status, 401)
+      assert.equal((await author.json('PATCH', '/api/admin/settings', { json: { reviewRequired: false } })).status, 403)
+      assert.equal((await admin.json('PATCH', '/api/admin/settings', { json: { reviewRequired: 'false' } })).status, 400)
+      assert.equal((await admin.json('PATCH', '/api/admin/settings', { json: { reviewRequired: false }, origin: 'https://example.test' })).status, 403)
+      const pending = await author.json('POST', '/api/submissions', { form: form(await packOf(design())) })
+      assert.equal(pending.status, 201)
+      assert.equal(pending.body.status, 'pending')
+      assert.equal((await admin.json('PATCH', '/api/admin/settings', { json: { reviewRequired: false } })).body.reviewRequired, false)
+      assert.equal((await admin.json('GET', '/api/admin/settings')).body.reviewRequired, false)
+      assert.equal((await anonymous.json('GET', '/api/health')).body.reviewRequired, false)
+      const invalid = await author.json('POST', '/api/submissions', { form: form(new Blob(['bad zip'])) })
+      assert.equal(invalid.status, 422)
+      const published = await author.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 55 }))) })
+      assert.equal(published.status, 201)
+      assert.equal(published.body.status, 'approved')
+      assert.equal((await anonymous.json('GET', '/api/themes/' + published.body.themeId)).status, 200)
+      assert.equal((await anonymous.json('GET', '/api/themes/' + pending.body.themeId)).status, 404)
+      assert.equal((await admin.json('PATCH', '/api/admin/settings', { json: { reviewRequired: true } })).body.reviewRequired, true)
+      const after = await author.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 85 }))) })
+      assert.equal(after.body.status, 'pending')
+      assert.equal((await anonymous.json('GET', '/api/themes/' + published.body.themeId)).status, 200)
+      const audit = (await admin.json('GET', '/api/admin/audit')).body.audit
+      assert.deepEqual(audit.filter((row: { action: string }) => row.action === 'review-policy').map((row: { detail: string }) => row.detail), ['required', 'direct'])
+    })
+
+    it('does not publish a submission after its author is deleted during upload', async () => {
+      const { blobs, client, db } = setup(backend)
+      const admin = client(), author = client()
+      await admin.login('admin')
+      const user = await author.login('author')
+      await admin.json('PATCH', '/api/admin/settings', { json: { reviewRequired: false } })
+      const put = blobs.put.bind(blobs)
+      blobs.put = async (...args) => {
+        await put(...args)
+        await db.run('DELETE FROM users WHERE id=?', user.id)
+      }
+      const result = await author.json('POST', '/api/submissions', { form: form(await packOf(design())) })
+      assert.equal(result.status, 409)
+      assert.equal(await db.get('SELECT id FROM themes WHERE owner_id=?', user.id), null)
+    })
+
     it('runs the whole path: submit → checks → review → listed → download → favourite', async () => {
       const { client, db } = setup(backend)
       const alice = client(), admin = client(), anon = client()

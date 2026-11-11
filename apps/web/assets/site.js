@@ -150,6 +150,7 @@ async function initAccount(base, active) {
       ${user.admin ? `<a role="menuitem" href="${base}review/">${t('审核')}</a>` : ''}
       <a role="menuitem" href="${base}author/?id=${encodeURIComponent(user.id)}">${t('我的作者页')}</a>
       <a role="menuitem" href="${base}collections/">${c('我的合集', 'My collections')}</a>
+      <button type="button" role="menuitem" id="switchAccountBtn" aria-haspopup="dialog">${t('切换账号')}</button>
       <button type="button" role="menuitem" id="logoutBtn">${t('退出登录')}</button>
     </div>`
   const btn = box.querySelector('#acctBtn'), menu = box.querySelector('#acctMenu')
@@ -157,6 +158,11 @@ async function initAccount(base, active) {
   btn.onclick = e => { e.stopPropagation(); set(menu.hidden) }
   document.addEventListener('click', e => { if (!box.contains(e.target)) set(false) })
   document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false) })
+  box.querySelector('#switchAccountBtn').onclick = () => {
+    set(false)
+    btn.focus()
+    return openLogin(base, t('选择登录方式。新账号登录成功后才会切换。'), { switchAccount: true })
+  }
   box.querySelector('#logoutBtn').onclick = async () => {
     try { await api(base, 'api/auth/logout', { method: 'POST' }); location.reload() }
     catch (error) { toast(error.message) }
@@ -164,7 +170,7 @@ async function initAccount(base, active) {
 }
 
 /** Ask the person to sign in. `why` explains what for (favouriting, submitting…). */
-export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
+export async function openLogin(base, why = '', { emailMode = 'login', switchAccount = false } = {}) {
   const health = await getApi(base)
   let dlg = document.getElementById('loginDialog')
   if (!dlg) {
@@ -172,22 +178,24 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
     dlg.id = 'loginDialog'; dlg.className = 'modal auth-modal'; dlg.setAttribute('aria-labelledby', 'loginTitle'); dlg.setAttribute('aria-describedby', 'loginWhy')
     document.body.appendChild(dlg)
   }
-  const back = location.pathname + location.search
+  if (dlg.open) return
+  const back = location.pathname + location.search + location.hash
   const providers = ['google', 'github', 'x'].filter(provider => health?.providers?.[provider] ?? (provider === 'github' && health?.github))
   const hasAccountMethods = health?.providers?.email || providers.length > 0
+  const loginLabel = t(switchAccount ? '切换账号' : '登录')
   const footnote = providers.length
     ? health?.providers?.email ? t('第三方首次登录会自动创建账号；邮箱登录 1 小时后需重新登录。') : t('第三方首次登录会自动创建账号。')
     : health?.providers?.email ? t('邮箱登录 1 小时后需重新登录。') : ''
   dlg.innerHTML = `<div class="modal-box">
     <header class="auth-header">
       <div class="auth-heading">
-        <h2 id="loginTitle" tabindex="-1">${t('登录')}</h2>
+        <h2 id="loginTitle" tabindex="-1">${loginLabel}</h2>
         <button type="button" class="auth-icon auth-close" id="loginCancel" aria-label="${t('关闭')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
       </div>
       <p class="hint" id="loginWhy">${esc(why || t('浏览、下载、制作都不用登录。登录后可以投稿和收藏。'))}</p>
     </header>
     <div class="auth-panel" id="authPanel">
-    ${providers.length ? `<div class="auth-providers" id="authProviders">${providers.map(provider => `<a class="btn auth-provider auth-provider-${provider}" href="${base}api/auth/${provider}?return=${encodeURIComponent(back)}">${providerIcon(provider, base)}<span>${c('用 {provider} 继续', 'Continue with {provider}', { provider: { google: 'Google', github: 'GitHub', x: 'X' }[provider] })}</span></a>`).join('')}</div>` : ''}
+    ${providers.length ? `<div class="auth-providers" id="authProviders">${providers.map(provider => `<a class="btn auth-provider auth-provider-${provider}" href="${base}api/auth/${provider}?return=${encodeURIComponent(back)}${switchAccount ? '&amp;switch=1' : ''}">${providerIcon(provider, base)}<span>${c('用 {provider} 继续', 'Continue with {provider}', { provider: { google: 'Google', github: 'GitHub', x: 'X' }[provider] })}</span></a>`).join('')}</div>` : ''}
     ${providers.length && health?.providers?.email ? `<div class="auth-divider" id="authDivider"><span>${t('或用邮箱')}</span></div>` : ''}
     ${health?.providers?.email ? `<form id="emailForm" class="email-form">
       <h3 id="emailHeading" hidden></h3>
@@ -219,11 +227,10 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
     ${!canLogin(health) ? `<p>${t('这个站点还没有配置登录。')}</p>` : ''}
   </div>`
   dlg.querySelector('#loginCancel').onclick = () => dlg.close()
-  dlg.querySelectorAll('a[href*="api/auth/"]').forEach(link => link.addEventListener('click', () => clearEmailAuth()))
   const emailForm = dlg.querySelector('#emailForm')
   let mode = 'login', busy = false
-  const labels = { login: t('登录'), register: t('注册'), resend: t('发送验证邮件'), reset: t('发送密码重置邮件') }
-  const titles = { login: t('登录'), register: t('注册'), resend: t('重发验证邮件'), reset: t('重置密码') }
+  const labels = { login: loginLabel, register: t('注册'), resend: t('发送验证邮件'), reset: t('发送密码重置邮件') }
+  const titles = { login: loginLabel, register: t('注册'), resend: t('重发验证邮件'), reset: t('重置密码') }
   const password = dlg.querySelector('#emailPassword'), passwordToggle = dlg.querySelector('#emailPasswordToggle')
   const message = dlg.querySelector('#emailMessage'), messageText = dlg.querySelector('#emailMessageText')
   const resend = dlg.querySelector('[data-email-mode="resend"]')
@@ -279,13 +286,18 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
     }
   })
   dlg.addEventListener('close', clearPassword, { once: true })
+  dlg.oncancel = event => { if (switchAccount && busy) event.preventDefault() }
+  dlg.querySelectorAll('#authProviders a').forEach(link => {
+    link.onclick = event => { if (busy) event.preventDefault() }
+  })
+  const busyButtons = dlg.querySelectorAll('[data-email-mode], #emailPasswordToggle, #emailSubmit, #devGo' + (switchAccount ? ', #loginCancel' : ''))
+  const setBusy = value => {
+    busy = value
+    emailForm?.setAttribute('aria-busy', String(value))
+    busyButtons.forEach(button => { button.disabled = value })
+  }
   if (emailForm) {
     passwordToggle.onclick = () => setPasswordVisible(password.type === 'password')
-    const busyButtons = dlg.querySelectorAll('[data-email-mode], #emailPasswordToggle, #emailSubmit')
-    const setBusy = value => {
-      busy = value; emailForm.setAttribute('aria-busy', String(value))
-      busyButtons.forEach(button => { button.disabled = value })
-    }
     emailForm.onsubmit = async event => {
       event.preventDefault()
       if (busy || !emailForm.reportValidity()) return
@@ -293,6 +305,17 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
       const json = { email: dlg.querySelector('#emailAddress').value.trim(), ...(mode !== 'reset' ? { password: password.value } : {}) }
       clearPassword()
       try {
+        const storageError = c('请允许本站使用浏览器会话存储，再重新登录。', 'Please allow session storage for this site, then sign in again.')
+        if (mode === 'login') {
+          // Check storage before sending credentials because a successful response rotates the cookie.
+          const key = 'cc-haha-email-storage-test'
+          const probe = '0'.repeat(17 * 1024) // Firebase accepts ID tokens up to 16 KiB, plus JSON metadata.
+          try {
+            sessionStorage.setItem(key, probe)
+            if (sessionStorage.getItem(key) !== probe) throw new Error()
+            sessionStorage.removeItem(key)
+          } catch { throw new Error(storageError) }
+        }
         const result = await api(base, 'api/auth/email/' + mode, { method: 'POST', json })
         if (mode === 'login') {
           try { saveEmailAuth(result.emailAuth) }
@@ -301,7 +324,7 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
             let cleanup = ''
             try { await api(base, 'api/auth/logout', { method: 'POST' }) }
             catch (error) { cleanup = ' ' + error.message }
-            throw new Error(c('请允许本站使用浏览器会话存储，再重新登录。', 'Please allow session storage for this site, then sign in again.') + cleanup)
+            throw new Error(storageError + cleanup)
           }
           mePromise = null; location.reload(); return
         }
@@ -313,8 +336,11 @@ export async function openLogin(base, why = '', { emailMode = 'login' } = {}) {
   const go = dlg.querySelector('#devGo')
   if (go) {
     const run = async () => {
+      if (busy) return
+      setBusy(true)
       try { await api(base, 'api/auth/dev', { method: 'POST', json: { login: dlg.querySelector('#devName').value } }); clearEmailAuth(); location.reload() }
       catch (e) { const er = dlg.querySelector('#devErr'); er.textContent = e.message; er.hidden = false }
+      finally { setBusy(false) }
     }
     go.onclick = run
     dlg.querySelector('#devName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run() } })

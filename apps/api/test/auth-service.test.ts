@@ -246,6 +246,60 @@ test('different parallel authorizations for one provider subject leave one user 
   } finally { s.close() }
 })
 
+test('Google and GitHub prompt for account selection only during an explicit account switch', async () => {
+  const s = await setup()
+  try {
+    const signedIn = cookie(await s.finish(await s.start()), 'hs_session')
+    for (const provider of ['google', 'github', 'x'] as const) {
+      const normal = await s.start(provider)
+      assert.equal(normal.url.searchParams.get('prompt'), null)
+      const switched = await s.auth.start(request('/api/auth/' + provider + '?return=%2Fme%2F&switch=1', signedIn), provider)
+      assert.equal(new URL(switched.headers.get('location')!).searchParams.get('prompt'), provider === 'x' ? null : 'select_account')
+    }
+  } finally { s.close() }
+})
+
+test('a rejected replacement session keeps the previous account signed in', async () => {
+  const s = await setup()
+  try {
+    const signedIn = cookie(await s.finish(await s.start()), 'hs_session')
+    const previous = await s.auth.session(request('/api/me', signedIn))
+    assert.ok(previous)
+    await assert.rejects(s.auth.createSession(request('/api/auth/github/callback', signedIn), previous.id + 1), { code: 'identity-conflict' })
+    assert.equal((await s.auth.session(request('/api/me', signedIn)))?.id, previous.id)
+  } finally { s.close() }
+})
+
+test('OAuth switch keeps the current account on cancellation and rotates it after success', async () => {
+  const s = await setup()
+  try {
+    const signedIn = cookie(await s.finish(await s.start()), 'hs_session')
+    const previous = await s.auth.session(request('/api/me', signedIn))
+    assert.ok(previous && s.auth.isAdmin(previous))
+
+    const back = '/browse/?q=ink#themes'
+    const declined = await s.start('github', back)
+    const cancelled = await s.finish(declined, declined.browser + '; ' + signedIn, '&error=access_denied')
+    assert.equal(cancelled.headers.get('location'), '/browse/?q=ink&login_error=denied#themes')
+    assert.equal(cookie(cancelled, 'hs_session'), '')
+    assert.equal((await s.auth.session(request('/api/me', signedIn)))?.id, previous.id)
+
+    s.github(43, 'other-user')
+    const chosen = await s.start('github', back)
+    const completed = await s.finish(chosen, chosen.browser + '; ' + signedIn)
+    assert.equal(completed.headers.get('location'), back)
+    const current = await s.auth.session(request('/api/me', cookie(completed, 'hs_session')))
+    assert.ok(current)
+    assert.notEqual(current.id, previous.id)
+    assert.equal(s.auth.isAdmin(current), false)
+    assert.equal(await s.auth.session(request('/api/me', signedIn)), null)
+
+    s.github(42, 'owner')
+    const restored = await s.start('github')
+    const returned = await s.finish(restored, restored.browser + '; ' + cookie(completed, 'hs_session'))
+    assert.equal((await s.auth.session(request('/api/me', cookie(returned, 'hs_session'))))?.id, previous.id)
+  } finally { s.close() }
+})
 test('sessions store only random-token hashes, rotate existing sessions, expire and revoke on logout', async () => {
   const s = await setup()
   try {
@@ -352,12 +406,10 @@ test('X callback exposes only a fixed failure stage and HTTP status for support'
         get: (...args) => s.db.get(...args), all: (...args) => s.db.all(...args),
         batch: async statements => {
           if (phase === 'account') throw new Error('private-database-body')
+          if (phase === 'session' && statements.some(({ sql }) => sql.includes('INSERT INTO sessions'))) throw new Error('private-session-body')
           await s.db.batch(statements)
         },
-        run: async (sql, ...params) => {
-          if (phase === 'session' && sql.includes('INSERT INTO sessions')) throw new Error('private-session-body')
-          return s.db.run(sql, ...params)
-        },
+        run: (sql, ...params) => s.db.run(sql, ...params),
       }
       const auth = createAuthService({ db, config, now: () => START, fetch: async input => {
         if (String(input).includes('/oauth2/token')) return phase === 'token'
@@ -420,12 +472,12 @@ test(`${adapter ? 'D1' : 'SQLite'} session insert cannot race a ban that commits
   try {
     let banned = false
     const base = adapter ? sqliteD1(s.db) : s.db
-    const racingDb: Db = { ...base, run: async (sql, ...params) => {
-      if (!banned && sql.includes('INSERT INTO sessions')) {
+    const racingDb: Db = { ...base, batch: async statements => {
+      if (!banned && statements.some(({ sql }) => sql.includes('INSERT INTO sessions'))) {
         banned = true
         await s.db.run('INSERT INTO user_bans VALUES(900,1,?,?,?,NULL)', 'race reason', START.toISOString(), START.toISOString())
       }
-      return base.run(sql, ...params)
+      await base.batch(statements)
     } }
     const auth = createAuthService({ db: racingDb, config, now: () => START })
     await assert.rejects(auth.createSession(request('/api/auth/github/callback'), 900), { status: 403, code: 'account-banned' })
@@ -433,28 +485,22 @@ test(`${adapter ? 'D1' : 'SQLite'} session insert cannot race a ban that commits
   } finally { s.close() }
 })
 
-for (const operation of ['ban', 'delete'] as const) {
-  test(`${adapter ? 'D1' : 'SQLite'} email binding cannot outlive a session ${operation === 'ban' ? 'banned' : 'deleted'} after its insertion`, async () => {
-    const s = await setup({}, 900)
-    try {
-      let changed = false
-      const base = adapter ? sqliteD1(s.db) : s.db
-      const racingDb: Db = { ...base, run: async (sql, ...params) => {
-        if (!changed && sql.includes('INSERT INTO email_auth_sessions')) {
-          changed = true
-          if (operation === 'ban') await s.db.run('INSERT INTO user_bans VALUES(900,1,?,?,?,NULL)', 'race reason', START.toISOString(), START.toISOString())
-          else await s.db.batch([{ sql: 'DELETE FROM sessions WHERE user_id=900', params: [] }, { sql: 'DELETE FROM users WHERE id=900', params: [] }])
-        }
-        return base.run(sql, ...params)
-      } }
-      const auth = createAuthService({ db: racingDb, config, now: () => START })
-      await assert.rejects(auth.createSession(request('/api/auth/email/login'), 900, { uid: 'PRIVATE-UID', expiresAt: START.getTime() + 3600_000 }), { code: operation === 'ban' ? 'account-banned' : 'identity-conflict' })
-      assert.equal((await s.db.get('SELECT COUNT(*) n FROM email_auth_sessions WHERE user_id=900')).n, 0)
-      assert.equal((await s.db.get('SELECT COUNT(*) n FROM sessions WHERE user_id=900')).n, 0)
-    } finally { s.close() }
-  })
-}
-
+test(`${adapter ? 'D1' : 'SQLite'} email binding write failure rolls back session rotation`, async () => {
+  const s = await setup({}, 900)
+  try {
+    const signedIn = cookie(await s.finish(await s.start()), 'hs_session')
+    const previous = await s.auth.session(request('/api/me', signedIn))
+    assert.ok(previous)
+    await s.db.run(`CREATE TRIGGER refuse_email_session BEFORE INSERT ON email_auth_sessions
+      BEGIN SELECT RAISE(ABORT, 'simulated binding failure'); END`)
+    const db = adapter ? sqliteD1(s.db) : s.db
+    const auth = createAuthService({ db, config, now: () => START })
+    await assert.rejects(auth.createSession(request('/api/auth/email/login', signedIn), 900, { uid: 'PRIVATE-UID', expiresAt: START.getTime() + 3600_000 }), /simulated binding failure/)
+    assert.equal((await auth.session(request('/api/me', signedIn)))?.id, previous.id)
+    assert.equal((await s.db.get('SELECT COUNT(*) n FROM email_auth_sessions WHERE user_id=900')).n, 0)
+    assert.equal((await s.db.get('SELECT COUNT(*) n FROM sessions WHERE user_id=900')).n, 0)
+  } finally { s.close() }
+})
 }
 
 function sqliteD1(sqlite: Db): Db {

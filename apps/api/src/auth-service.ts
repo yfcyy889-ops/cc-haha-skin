@@ -193,20 +193,21 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     const tokenHash = await sha256Text(token)
     const duration = email ? Math.min(3600, Math.floor((email.expiresAt - at.getTime()) / 1000)) : SESSION_SECONDS
     if (duration <= 0) throw new HttpError(401, 'email-expired', '邮箱登录已过期，请重新登录。')
-    const statements = [stmt('DELETE FROM sessions WHERE expires_at <= ?', at.toISOString())]
-    if (validToken(oldToken)) statements.push(stmt('DELETE FROM sessions WHERE token_hash=?', await sha256Text(oldToken)))
+    // Install the replacement and retire the old session in one transaction.
+    // A rejected target account must leave the browser's current session usable.
+    const statements = [
+      stmt('DELETE FROM sessions WHERE expires_at <= ?', at.toISOString()),
+      stmt(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
+        SELECT ?,id,?,? FROM users WHERE id=? AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id=users.id AND b.banned=1)`,
+      tokenHash, at.toISOString(), new Date(at.getTime() + duration * 1000).toISOString(), userId),
+    ]
+    if (email) statements.push(stmt(`INSERT INTO email_auth_sessions(token_hash,user_id,firebase_uid)
+      SELECT token_hash,user_id,? FROM sessions WHERE token_hash=?`, email.uid, tokenHash))
+    if (validToken(oldToken)) statements.push(stmt(`DELETE FROM sessions WHERE token_hash=?
+      AND EXISTS (SELECT 1 FROM sessions WHERE token_hash=?)`, await sha256Text(oldToken), tokenHash))
+    statements.push(stmt('DELETE FROM email_auth_sessions WHERE NOT EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash=email_auth_sessions.token_hash)'))
     await db.batch(statements)
-    const inserted = await db.run(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
-      SELECT ?,id,?,? FROM users WHERE id=? AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id=users.id AND b.banned=1)`, tokenHash, at.toISOString(), new Date(at.getTime() + duration * 1000).toISOString(), userId)
-    if (inserted.changes !== 1) return sessionUnavailable(userId)
-    await db.run('DELETE FROM email_auth_sessions WHERE NOT EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash=email_auth_sessions.token_hash)')
-    if (email) {
-      // The session can disappear between statements; never recreate a binding for a revoked session.
-      const binding = await db.run(`INSERT INTO email_auth_sessions(token_hash,user_id,firebase_uid)
-        SELECT s.token_hash,s.user_id,? FROM sessions s JOIN users u ON u.id=s.user_id
-        WHERE s.token_hash=? AND s.user_id=? AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id=s.user_id AND b.banned=1)`, email.uid, tokenHash, userId)
-      if (binding.changes !== 1) return sessionUnavailable(userId)
-    }
+    if (!await db.get('SELECT 1 FROM sessions WHERE token_hash=?', tokenHash)) return sessionUnavailable(userId)
     return setCookie('hs_session', token, { maxAge: duration, secure: secure(request) })
   }
 
@@ -216,13 +217,14 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     const callback = callbackUrl(request, provider)
     const state = randomToken(), browser = randomToken(), codeVerifier = randomToken(), nonce = randomToken()
     const at = now(), expires = new Date(at.getTime() + TRANSACTION_SECONDS * 1000)
-    const target = await buildAuthorizationUrl(provider, config, { callbackUrl: callback, state, codeVerifier, nonce })
+    const params = new URL(request.url).searchParams
+    const target = await buildAuthorizationUrl(provider, config, { callbackUrl: callback, state, codeVerifier, nonce, selectAccount: params.get('switch') === '1' })
     const previousBrowser = cookies(request).hs_oauth
     const statements = [stmt('DELETE FROM oauth_transactions WHERE expires_at <= ?', at.toISOString())]
     // A fresh authorization intentionally replaces the one pending in this browser.
     if (validToken(previousBrowser)) statements.push(stmt('DELETE FROM oauth_transactions WHERE browser_hash=?', await sha256Text(previousBrowser)))
     statements.push(stmt(`INSERT INTO oauth_transactions(state_hash,browser_hash,provider,code_verifier,nonce,return_path,callback_url,created_at,expires_at)
-      VALUES(?,?,?,?,?,?,?,?,?)`, await sha256Text(state), await sha256Text(browser), provider, codeVerifier, nonce, safeReturn(new URL(request.url).searchParams.get('return')), callback, at.toISOString(), expires.toISOString()))
+      VALUES(?,?,?,?,?,?,?,?,?)`, await sha256Text(state), await sha256Text(browser), provider, codeVerifier, nonce, safeReturn(params.get('return')), callback, at.toISOString(), expires.toISOString()))
     await db.batch(statements)
     return redirect(target, [browserCookie(request, browser, TRANSACTION_SECONDS)])
   }

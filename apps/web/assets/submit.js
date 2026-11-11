@@ -1,7 +1,8 @@
 import * as E from '../engine/index.js'
 import { W, mountPreview, paintPreview } from '../shared/preview.js'
 import { takeInbox } from '../shared/drafts.js'
-import { THEME_STATUS, api, checklist, esc, fmtBytes, gate, renderChrome, t } from './site.js'
+import { THEME_STATUS, api, checklist, esc, fmtBytes, gate, getApi, renderChrome, t } from './site.js'
+import { c } from './community-i18n.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'submit' })
@@ -14,10 +15,20 @@ let pack = null       // { blob, read }
 let decorUrls = []
 let objectUrl = null
 
+const direct = (await getApi(BASE))?.reviewRequired === false
+const submitLabel = direct ? c('提交发布', 'Submit for publication') : t('提交审核')
+if (direct) {
+  const policy = $('#submitPolicy')
+  if (policy) policy.textContent = c('主题通过自动检查后会直接出现在主题库里。', 'Themes appear in the library as soon as they pass the automatic checks.')
+  const hint = $('#submitPolicyHint')
+  if (hint) hint.textContent = c('发布后的版本会保留。之后的修改请作为新版本提交，新版本也须通过自动检查。', 'Published versions are preserved. Submit later changes as a new version, which must also pass the automatic checks.')
+}
+
 const ctx = await gate(BASE, { needLogin: true, why: t('投稿需要登录。浏览、下载、制作主题都不用。') })
 if (ctx) init()
 
 async function init() {
+  $('#go').textContent = submitLabel
   $('#view').hidden = false
   // where it can go: a new theme, or a new version of one of mine
   try {
@@ -128,18 +139,28 @@ async function send() {
     if (e.status === 422 && e.body?.checks) result(false, e.body)
     else { err.textContent = e.message; err.hidden = false }
   } finally {
-    go.disabled = false; go.textContent = t('提交审核')
+    go.disabled = false; go.textContent = submitLabel
   }
 }
 
 function result(ok, body) {
   const box = $('#result')
   const name = pack?.read.info?.name || t('主题')
+  const published = body.status === 'approved'
+  const heading = published
+    ? c('已发布「{name}」', 'Published “{name}”', { name: esc(name) })
+    : t('已提交「{name}」，等待审核', { name: esc(name) })
+  const hint = published
+    ? c('这个版本已通过自动检查。你可以在主题库或“我的作品和收藏”里查看。', 'This version passed the automatic checks. Find it in the theme library or under My themes and favourites.')
+    : t('审核员通过后，它会出现在主题库里。审核进度和驳回原因都在“我的作品和收藏”里。')
+  const primary = published
+    ? `<a class="btn primary" href="${BASE}theme/?id=${encodeURIComponent(body.themeId)}">${c('查看已发布主题', 'View published theme')}</a>`
+    : `<a class="btn primary" href="${BASE}me/">${t('查看我的作品')}</a>`
   box.innerHTML = ok
-    ? `<h2>${t('已提交「{name}」，等待审核', { name: esc(name) })}</h2>
-       <p class="hint">${t('审核员通过后，它会出现在主题库里。审核进度和驳回原因都在“我的作品和收藏”里。')}</p>
+    ? `<h2>${heading}</h2>
+       <p class="hint">${hint}</p>
        <ul class="checklist" style="margin:12px 0">${checklist(body.checks)}</ul>
-       <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${BASE}me/">${t('查看我的作品')}</a><a class="btn" href="${BASE}studio/">${t('回工坊')}</a></p>`
+       <p style="display:flex;gap:8px;flex-wrap:wrap">${primary}<a class="btn" href="${BASE}studio/">${t('回工坊')}</a></p>`
     : `<h2>${t('没有通过自动检查')}</h2>
        <p class="hint">${t('下面标 ✕ 的项目需要改。大多数可以在工坊里改好后重新导出。')}</p>
        <ul class="checklist" style="margin:12px 0">${checklist(body.checks)}</ul>

@@ -23,17 +23,38 @@ export function createUserAdminPanel(box, base) {
   const title = node('h2', '', { id: 'user-admin-dialog-title' })
   const description = node('p', '', { id: 'user-admin-dialog-description', class: 'hint user-admin-detail' })
   const reason = node('textarea', '', { id: 'user-admin-reason', rows: 3, minlength: 2, maxlength: 500 })
-  const reasonField = field(c('封禁原因（2–500 字）', 'Reason for banning (2–500 characters)'), reason)
+  const reasonField = field(c('操作原因（2–500 字）', 'Reason (2–500 characters)'), reason)
+  const confirmedReason = node('p', '', { class: 'user-admin-detail', hidden: '' })
+  const confirmId = node('input', '', { id: 'user-admin-confirm-id', type: 'text', inputmode: 'numeric', maxlength: 16, autocomplete: 'off' })
+  const idField = field(c('输入完整的用户编号确认删除', 'Enter the full user ID to confirm deletion'), confirmId)
   const error = node('p', '', { class: 'err', role: 'alert', hidden: '' })
   const cancel = node('button', c('取消', 'Cancel'), { type: 'button', class: 'btn ghost' })
   const confirm = node('button', '', { id: 'user-admin-confirm', type: 'submit', class: 'btn primary' })
   const actions = node('div', '', { class: 'row' })
   actions.append(cancel, confirm)
-  form.append(title, description, reasonField, error, actions)
+  form.append(title, description, reasonField, confirmedReason, idField, error, actions)
   dialog.append(form)
   box.append(dialog)
 
   const displayName = user => user.name?.trim() || user.nickname?.trim() || user.login
+  const labels = {
+    ban: c('封禁', 'Ban'),
+    unban: c('解封', 'Unban'),
+    'revoke-sessions': c('退出所有设备', 'Sign out all devices'),
+    delete: c('删除账号', 'Delete account'),
+  }
+  const descriptions = {
+    ban: c('结束该用户在所有设备上的登录，并阻止再次登录。', 'Signs the user out on all devices and blocks further sign-ins.'),
+    unban: c('允许该用户重新登录。已结束的登录不会恢复。', 'Allows the user to sign in again. Ended sessions will not be restored.'),
+    'revoke-sessions': c('退出该用户在所有设备上的本站登录。用户仍可重新登录，账号和作品会保留。', 'Signs the user out of this site on all devices. They can sign in again, and keep their account and works.'),
+    delete: c('永久删除该站内账号及其作品，并退出所有设备。用户仍可使用原登录方式重新注册。', 'Permanently deletes the site account and its works and signs the user out on all devices. They can register again with the same sign-in method.'),
+  }
+  const results = {
+    ban: c('用户已封禁。', 'User banned.'),
+    unban: c('用户已解封，需要重新登录。', 'User unbanned. They must sign in again.'),
+    'revoke-sessions': c('该用户已退出所有设备。', 'The user was signed out on all devices.'),
+    delete: c('账号已删除。', 'Account deleted.'),
+  }
   function syncBusy() {
     const busy = loading || mutating
     box.setAttribute('aria-busy', String(busy))
@@ -41,7 +62,7 @@ export function createUserAdminPanel(box, base) {
     previous.disabled = busy || !page || page.offset === 0
     next.disabled = busy || !page || page.offset + page.items.length >= page.total
     list.querySelectorAll('[data-user-action]').forEach(control => { control.disabled = busy || control.dataset.protected === 'true' })
-    for (const control of [confirm, cancel, reason]) control.disabled = mutating
+    for (const control of [confirm, cancel, reason, confirmId]) control.disabled = mutating
     dialog.setAttribute('aria-busy', String(mutating))
   }
   function renderUser(user) {
@@ -52,11 +73,12 @@ export function createUserAdminPanel(box, base) {
     if (user.protected) heading.append(node('span', c('受保护账号', 'Protected account'), { class: 'badge' }))
     article.append(heading, node('p', c('用户编号 {id} · 用户名 @{login}', 'User ID {id} · Handle @{login}', { id: user.id, login: user.login }), { class: 'hint user-admin-detail' }))
     if (user.nickname && user.nickname !== displayName(user)) article.append(node('p', c('站内昵称：{nickname}', 'Site nickname: {nickname}', { nickname: user.nickname }), { class: 'hint user-admin-detail' }))
-    const providerNames = { google: 'Google', github: 'GitHub', firebase: c('邮箱', 'Email') }
+    const providerNames = { google: 'Google', github: 'GitHub', x: 'X', firebase: c('邮箱', 'Email') }
     article.append(node('p', c('登录方式：{providers} · 有效会话：{count}', 'Sign-in methods: {providers} · Active sessions: {count}', { providers: user.providers.map(provider => providerNames[provider] || provider).join(' / ') || c('未记录', 'Not recorded'), count: user.activeSessionCount }), { class: 'hint' }), node('p', c('注册：{created} · 最近登录：{last}', 'Registered: {created} · Last sign-in: {last}', { created: fmtDate(user.createdAt), last: user.lastLoginAt ? fmtDate(user.lastLoginAt) : c('暂无记录', 'Not recorded') }), { class: 'hint' }))
     if (user.banned) article.append(node('p', c('封禁原因：{reason}', 'Ban reason: {reason}', { reason: user.banReason || c('未说明', 'Not specified') }), { class: 'user-admin-detail' }), node('p', c('封禁时间：{date}', 'Banned on: {date}', { date: user.bannedAt ? fmtDate(user.bannedAt) : c('未记录', 'Not recorded') }), { class: 'hint' }))
     const rowActions = node('div', '', { class: 'community-actions' })
-    for (const [action, label] of [[user.banned ? 'unban' : 'ban', user.banned ? c('解封', 'Unban') : c('封禁', 'Ban')], ['revoke-sessions', c('结束所有会话', 'End all sessions')]]) {
+    for (const action of [user.banned ? 'unban' : 'ban', 'revoke-sessions', 'delete']) {
+      const label = labels[action]
       const control = node('button', label, { type: 'button', class: 'btn', 'data-user-action': action, 'data-protected': String(user.protected), 'aria-label': c('{action}：{name}', '{action}: {name}', { action: label, name: displayName(user) }) })
       control.disabled = user.protected
       if (user.protected) control.title = c('不能对自己或其他管理员执行此操作。', 'This action is unavailable for yourself or other administrators.')
@@ -68,19 +90,24 @@ export function createUserAdminPanel(box, base) {
   }
   function openDialog(user, action, control) {
     if (loading || mutating || user.protected) return
-    pending = { user, action }; opener = control
-    const names = { ban: c('封禁用户', 'Ban user'), unban: c('解封用户', 'Unban user'), 'revoke-sessions': c('结束所有会话', 'End all sessions') }
-    title.textContent = c('{action}：{name}', '{action}: {name}', { action: names[action], name: displayName(user) })
-    description.textContent = action === 'ban'
-      ? c('确认封禁用户编号 {id}（@{login}）？这会结束该用户的所有现有登录，并阻止再次登录。', 'Ban user ID {id} (@{login})? This ends all existing sessions and prevents further sign-ins.', { id: user.id, login: user.login })
-      : action === 'unban'
-        ? c('确认解封用户编号 {id}（@{login}）？用户可以重新登录，已结束的会话不会恢复。', 'Unban user ID {id} (@{login})? They can sign in again; ended sessions will not be restored.', { id: user.id, login: user.login })
-        : c('确认结束用户编号 {id}（@{login}）的所有会话？用户需要重新登录。', 'End all sessions for user ID {id} (@{login})? They will need to sign in again.', { id: user.id, login: user.login })
-    reasonField.hidden = action !== 'ban'; reason.required = action === 'ban'; reason.value = ''
-    error.hidden = true; error.textContent = ''
-    confirm.textContent = names[action]
+    const needsReason = action === 'ban' || action === 'delete'
+    pending = { user, action, needsReason, confirmed: false, note: '' }
+    opener = control
+    title.textContent = c('{action}：{name}', '{action}: {name}', { action: labels[action], name: displayName(user) })
+    description.textContent = c('用户编号 {id}（@{login}）。{description}', 'User ID {id} (@{login}). {description}', { id: user.id, login: user.login, description: descriptions[action] })
+    reasonField.hidden = !needsReason
+    reason.required = needsReason
+    reason.value = ''
+    confirmedReason.hidden = true
+    confirmedReason.textContent = ''
+    idField.hidden = true
+    confirmId.required = false
+    confirmId.value = ''
+    error.hidden = true
+    error.textContent = ''
+    confirm.textContent = c('继续确认', 'Continue to confirmation')
     dialog.showModal()
-    if (action === 'ban') reason.focus()
+    if (needsReason) reason.focus()
     else cancel.focus()
   }
   cancel.onclick = () => { if (!mutating) dialog.close() }
@@ -89,16 +116,44 @@ export function createUserAdminPanel(box, base) {
   form.onsubmit = async event => {
     event.preventDefault()
     if (!pending || mutating) return
-    const { user, action } = pending, note = reason.value.trim()
-    if (action === 'ban' && (note.length < 2 || note.length > 500)) {
-      error.textContent = c('请填写 2 至 500 字的原因。', 'Enter a reason between 2 and 500 characters.'); error.hidden = false; reason.focus(); return
+    const { user, action, needsReason, confirmed } = pending
+    error.hidden = true
+    if (!confirmed) {
+      const note = reason.value.trim()
+      if (needsReason && (note.length < 2 || note.length > 500)) {
+        error.textContent = c('请填写 2 至 500 字的原因。', 'Enter a reason between 2 and 500 characters.')
+        error.hidden = false
+        reason.focus()
+        return
+      }
+      pending.confirmed = true
+      pending.note = note
+      title.textContent = c('确认{action}：{name}', 'Confirm: {action} for {name}', { action: labels[action], name: displayName(user) })
+      reason.required = false
+      reasonField.hidden = true
+      confirmedReason.textContent = c('操作原因：{reason}', 'Reason: {reason}', { reason: note })
+      confirmedReason.hidden = !needsReason
+      idField.hidden = action !== 'delete'
+      confirmId.required = action === 'delete'
+      confirm.textContent = c('确认{action}', 'Confirm {action}', { action: labels[action] })
+      if (action === 'delete') confirmId.focus()
+      else cancel.focus()
+      return
     }
-    mutating = true; error.hidden = true; syncBusy()
+    if (action === 'delete' && confirmId.value !== String(user.id)) {
+      error.textContent = c('请输入完整的用户编号确认删除。', 'Enter the full user ID to confirm deletion.')
+      error.hidden = false
+      confirmId.focus()
+      return
+    }
+    const payload = needsReason ? { reason: pending.note } : {}
+    if (action === 'delete') payload.confirm = confirmId.value
+    mutating = true
+    syncBusy()
     try {
-      await api(base, `api/admin/users/${encodeURIComponent(user.id)}/${action}`, { method: 'POST', json: action === 'ban' ? { reason: note } : {} })
+      await api(base, `api/admin/users/${encodeURIComponent(user.id)}/${action}`, { method: 'POST', json: payload })
       dialog.close()
-      const success = action === 'ban' ? c('用户已封禁。', 'User banned.') : action === 'unban' ? c('用户已解封，需要重新登录。', 'User unbanned. They must sign in again.') : c('该用户的所有会话已结束。', 'All sessions for this user have ended.')
-      await load(page?.offset || 0, success)
+      await load(page?.offset || 0, results[action])
     } catch (failure) { error.textContent = failure.message; error.hidden = false }
     finally { mutating = false; syncBusy() }
   }
