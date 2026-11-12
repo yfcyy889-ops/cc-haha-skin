@@ -1282,7 +1282,7 @@ export default {
   "细节，都是现成的": "Every detail, ready to use",
   "边框花纹、动效和图案背景，在工坊里点选；装进 cc-haha，看到的一模一样。": "Ornaments, motion and pattern backgrounds: pick them in the studio, and cc-haha shows them just the same.",
   "种动效": "kinds of motion",
-  "远近分层、柔光绘制：远处小而慢，近处大而快。系统要求减少动态效果时只画一帧；cc-haha 在后台时暂停。": "Drawn in depth with soft light: far things small and slow, near ones larger. With “reduce motion” they hold still, and they rest while cc-haha is in the background.",
+  "同一阵风吹过整个窗口，每片花瓣、每只萤火虫都按自己的节奏动，没有两样东西同步摆动。远处小而慢，近处大而快；系统要求减少动态效果时只画一帧，cc-haha 在后台时暂停。": "One wind crosses the whole window, and every petal and firefly keeps its own time, so no two things sway in step. Far things are small and slow, near ones larger; with “reduce motion” they hold still, and they rest while cc-haha is in the background.",
   "套边框花纹": "ornament families",
   "每套是一整组：输入框的饰冠与四角、侧栏内侧的花边、标题下的小花饰、标语下的分隔花。只画在边缘细带里，不压文字。": "Each is a set: a crest and corners on the composer, a border down the sidebar, a fleuron under the header and a divider under the greeting. Drawn only in a thin band along each edge, never over text.",
   "边框花纹": "Ornaments",

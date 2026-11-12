@@ -33,6 +33,9 @@ await mkdir(join(tmp, 'frames'), { recursive: true })
 await mkdir(out, { recursive: true })
 const errors = []
 let browser
+// Each effect is on for two seconds: long enough for a gust to pass, a firefly to flash, a meteor to cross.
+const CLIP_FRAMES = 40
+let frameCount = 0
 try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE })
   const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1, reducedMotion: 'no-preference', locale: 'zh-CN' })
@@ -42,6 +45,7 @@ try {
   await page.addInitScript(() => {
     let seed = 31031, id = 0, now = 1000
     Math.random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)
+    window.reseed = n => { seed = n >>> 0 }
     const callbacks = new Map()
     window.requestAnimationFrame = callback => { callbacks.set(++id, callback); return id }
     window.cancelAnimationFrame = key => callbacks.delete(key)
@@ -65,16 +69,19 @@ try {
   for (const kind of sequence) {
     await page.evaluate(kind => {
       window.fx?.destroy()
+      // Meteors come at random, so two seconds can pass with none: this seed has two in the clip, one of them bright.
+      if (kind === 'meteors') reseed(4096)
       document.querySelector('#capture').innerHTML = `<figure class="fx" style="width:960px;height:540px;background-image:url('${background}')"><canvas></canvas><figcaption class="label tag">${label(kind)}</figcaption></figure>`
       window.fx = ambient.startAmbient(document.querySelector('canvas'), spec(kind), { maxRatio:1 })
-      advance(kind==='meteors'?6:20)
+      advance(kind==='meteors'?8:24) // past the moment an effect takes to come up; the shower's first meteor is then on its way
     }, kind)
-    for (let n = 0; n < 30; n++) {
+    for (let n = 0; n < CLIP_FRAMES; n++) {
       await page.evaluate(() => advance())
       await page.screenshot({ path: join(tmp, 'frames', `frame-${String(index++).padStart(3,'0')}.png`) })
     }
   }
-  console.log(`Captured ${index} engine frames (20 fps, 9 seconds)`)
+  frameCount = index
+  console.log(`Captured ${index} engine frames (20 fps, ${index / 20} seconds)`)
   await page.setViewportSize({ width: 1280, height: 586 })
   await page.evaluate(() => {
     fx.destroy()
@@ -160,7 +167,7 @@ from pathlib import Path
 import json
 root=Path(${JSON.stringify(root)})
 tmp=root/'dist/readme-capture'; out=root/'docs/images/readme'
-frames=[Image.open(tmp/'frames'/f'frame-{n:03}.png').convert('RGB') for n in range(180)]
+frames=[Image.open(tmp/'frames'/f'frame-{n:03}.png').convert('RGB') for n in range(${frameCount})]
 frames[0].save(out/'effects.webp',save_all=True,append_images=frames[1:],duration=50,loop=0,quality=75,method=6,minimize_size=True)
 for name in ['effects-grid','ornaments','patterns','studio']:
     img=Image.open(tmp/(name+'.png')).convert('RGB')

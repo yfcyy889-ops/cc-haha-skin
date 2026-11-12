@@ -4,9 +4,10 @@
 
 # cc-haha-skin
 
-Export a theme ZIP and import it through the manager into your installed [cc-haha](https://github.com/NanmiCoder/cc-haha).
+A whole look for [cc-haha](https://github.com/NanmiCoder/cc-haha) in one theme pack: a painting, 61 colours, things that move, ornamental borders and an interface style.
+It never changes cc-haha's files and opens no network port, and every palette is checked rule by rule for readability.
 
-**[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev/?lang=en) · [Theme studio](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/?lang=en) · [Manager (Windows testing in progress)](apps/manager/) · [中文](README.md)**
+**[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev/?lang=en) · [Theme studio](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/?lang=en) · [Install (Windows testing in progress)](#install-windows-testing-in-progress) · [中文](README.md)**
 
 ![MIT licence](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5-20233A?style=flat-square)
@@ -17,25 +18,6 @@ Export a theme ZIP and import it through the manager into your installed [cc-hah
 
 > [!NOTE]
 > A community project, not made by the cc-haha team. The manager **never changes** cc-haha's files; your usual cc-haha icon still opens the original.
-
-## Try it in three steps (Windows)
-
-Install **official cc-haha 0.7.3–0.7.5** first. The manager is still a beta: verified on Linux, awaiting Windows machine testing for the installer and setup script, and untested on macOS. There are currently no published releases; the installation steps below are for use after release.
-
-1. **The installer is undergoing Windows machine testing; download it from [Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) once published.**
-2. Quit cc-haha completely (including its tray icon), then run the installer and follow the prompts. It installs into your own user folder, without administrator rights or a network connection during setup.
-3. Open **"cc-haha (themes)"** from the desktop and pick a theme under **Themes** at the bottom left (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>).
-
-> [!TIP]
-> Windows SmartScreen may say "Windows protected your PC". Once you have checked that the file came from this repository, choose **More info → Run anyway**.
-
-Current alternative: download the [source ZIP](https://github.com/yfcyy889-ops/cc-haha-skin/archive/refs/heads/main.zip), extract it and double-click `cc-haha-skin-setup.cmd` to try the setup script. Windows machine validation is still pending.
-
-- **Import a theme ZIP**: under Themes, choose "Import theme pack…" and select a `.zip` from the library or studio.
-- **Return to the original**: choose "Original cc-haha" or use your usual cc-haha icon.
-- **Uninstall**: Start menu → cc-haha-skin → Uninstall manager.
-
-macOS and Linux currently have no setup scripts and can run from the command line. Linux has been tested with official cc-haha; macOS is untested. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
 
 ## What it looks like
 
@@ -65,6 +47,16 @@ The **official cc-haha v0.7.4**, unmodified, opened through the manager with the
 
 </details>
 
+## More than a wallpaper
+
+| What you care about | How it is done here |
+| --- | --- |
+| The whole interface changes, not just what is behind it | One theme sets cc-haha's 61 colour variables (a light and a dark set), bubbles and composer, code and terminal colours, ornamental borders, type and density; drop in a picture and get three palettes from it |
+| Text stays readable in any skin | 14–27 readability rules per palette, each checked; with a picture, contrast is measured on the picture's own pixels behind the text, and anything that fails is fixed in one click; approval dialogs and high-risk prompts stay clear in every theme |
+| The picture is alive without getting in the way | 15 ambient effects share one wind and each keeps its own time; they stop when cc-haha is in the background, hold a single frame under “reduce motion”, and can stay on the new-session page only |
+| Safe to put on, easy to take off | cc-haha's files are never changed; the manager talks over a pipe and opens no network port; everything in a pack is validated, with no scripts and no arbitrary CSS; the original is one click away |
+| Make your own | A studio in the browser with four ways to start (your picture, an official theme, an AI image prompt, a pattern background); drafts are kept on your machine, and an exported `.zip` opens again for more editing |
+
 ## 15 ambient effects
 
 <picture>
@@ -79,7 +71,11 @@ The **official cc-haha v0.7.4**, unmodified, opened through the manager with the
 
 </details>
 
-Snow, petals, leaves, rain, stars, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, sky lanterns, bubbles, embers and butterflies, drawn in depth: the nearest petals, leaves and butterflies fall slightly out of focus. Amount, speed, size and colour are adjustable, and an effect can stay on the new-session page only. They stop when the system asks for less motion and pause while cc-haha is in the background.
+Snow, petals, leaves, rain, stars, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, sky lanterns, bubbles, embers and butterflies.
+
+They move the way the real things do, not each on a sine wave of its own: the whole window shares one wind, and petals lean together when a gust crosses it; a petal rocks from side to side as it falls, slowest at each end of the swing; a firefly is dark for seconds, flashes once, and sets its neighbours off; an ember leaves the fire fast, slows in the air that carries it, and cools from white through orange to dull red; meteors all fly from one radiant. Everything is drawn in depth, and the nearest petals, leaves and butterflies fall slightly out of focus.
+
+Motion is optional: a theme can have none at all. Where there is one, its amount, speed, size, strength and colour are adjustable and it can stay on the new-session page only; whoever uses the theme can turn it down or off in the manager. Effects stop when the system asks for less motion and pause while cc-haha is in the background.
 
 ## 6 families · 12 styles
 
@@ -105,6 +101,27 @@ In-site AI creation can use an image-generation API. We reviewed Alibaba Cloud M
 
 A picture gets three palettes, a pixel-level readability check with one-click fixes, and exports as a `.zip` you can reopen and keep editing. Pictures are processed in your browser and never uploaded.
 
+## Install (Windows testing in progress)
+
+The library and the studio work in the browser today, and a finished theme exports as a `.zip`. Putting a theme into cc-haha takes the manager, which **has no published installer yet**: verified on Linux, awaiting Windows machine testing for the installer and setup script, and untested on macOS. The steps below are for use after release.
+
+Install **official cc-haha 0.7.3–0.7.5** first.
+
+1. **The installer is undergoing Windows machine testing; download it from [Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) once published.**
+2. Quit cc-haha completely (including its tray icon), then run the installer and follow the prompts. It installs into your own user folder, without administrator rights or a network connection during setup.
+3. Open **"cc-haha (themes)"** from the desktop and pick a theme under **Themes** at the bottom left (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>).
+
+> [!TIP]
+> Windows SmartScreen may say "Windows protected your PC". Once you have checked that the file came from this repository, choose **More info → Run anyway**.
+
+Current alternative: download the [source ZIP](https://github.com/yfcyy889-ops/cc-haha-skin/archive/refs/heads/main.zip), extract it and double-click `cc-haha-skin-setup.cmd` to try the setup script. Windows machine validation is still pending.
+
+- **Import a theme ZIP**: under Themes, choose "Import theme pack…" and select a `.zip` from the library or studio.
+- **Return to the original**: choose "Original cc-haha" or use your usual cc-haha icon.
+- **Uninstall**: Start menu → cc-haha-skin → Uninstall manager.
+
+macOS and Linux currently have no setup scripts and can run from the command line. Linux has been tested with official cc-haha; macOS is untested. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
+
 ## What you can do
 
 - **Appearance**: cc-haha's 61 colour variables (light and dark), a full-window picture with frosted glass, five bubble styles, composer glow, code and terminal colours, fonts and sizes, ornamental borders, effects, up to four stickers and a desktop pet.
@@ -122,7 +139,7 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 | --- | --- |
 | The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs and goes back to the original look; no cc-haha file is changed | Beta: every step tested on Linux; Windows installer and setup script await machine testing, with no published release yet; macOS untested |
 | Nine official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, Astral Study and Sakura Atelier, each with a background, palette and effects; the last two use original AI illustrations. Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and CC0 terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
-| Effects: snow, petals, leaves, drizzle, starlight, a meteor shower, an aurora, sunbeams, bokeh, sparkles, fireflies, sky lanterns, bubbles, embers and butterflies, drawn in depth with soft glows, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
+| Effects: snow, petals, leaves, drizzle, starlight, a meteor shower, an aurora, sunbeams, bokeh, sparkles, fireflies, sky lanterns, bubbles, embers and butterflies, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds or a star chart | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
 | Component appearance: ten ornament families (filigree, baroque, lace, botanical, art nouveau, waves and clouds, star chart, geometric, circuit and print), each a composed set of composer crest and corners, sidebar edge border, header fleuron and greeting divider, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |

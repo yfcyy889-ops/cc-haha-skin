@@ -30,6 +30,10 @@
   --gutter: max(20px, env(safe-area-inset-left, 0px));
   --maxw: 1240px;
   --radius: 10px;
+  /* One curve for every transition on the site: quick to start, easing to rest. */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  /* A faint paper grain over the wall (the dark wall has its own, below). */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -56,7 +60,7 @@
 /* ── Base ─────────────────────────────────────────────────── */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; }
-body { margin: 0; background: var(--grain) var(--paper); color: var(--ink); font: 15px/1.75 var(--f-body); min-height: 100vh; display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--grain, none) var(--paper); color: var(--ink); font: 15px/1.75 var(--f-body); min-height: 100vh; display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 4px; }
 a:hover { text-decoration-color: currentColor; }
@@ -160,7 +164,7 @@ main { flex: 1 0 auto; }
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 8px var(--panel), 0 0 0 9px var(--line), var(--shadow);
   margin: 9px 9px 0; transition: box-shadow .25s var(--ease); }
 .card:hover .card-shot, .card:focus-visible .card-shot { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 8px var(--panel), 0 0 0 9px color-mix(in srgb, var(--brass) 55%, var(--line)), var(--shadow-lift); }
-@media (prefers-reduced-motion: no-preference) { .card:hover { transform: translateY(-3px); } }
+/* A work on the wall does not jump when looked at: its frame takes the brass line, and that is all. */
 .card:focus-visible { outline: none; }
 .card:focus-visible .card-shot { outline: 2px solid var(--brass); outline-offset: 12px; }
 .card-shot .cc { position: absolute; left: 0; top: 0; border-radius: 0; box-shadow: none; }
@@ -302,7 +306,7 @@ textarea { resize: vertical; min-height: 72px; }
   .site-foot { margin-top: 64px; }
 }
 
-@media (prefers-reduced-motion: reduce) { .btn, .card, .card-shot, .site-top { transition: none; } .card:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .btn, .card, .card-shot, .site-top { transition: none; } }
 @media (forced-colors: active) {
   .brand-mark::before, .brand-mark::after { border-color: CanvasText; background: CanvasText; }
   .site-nav a[aria-current="page"]::after { background: Highlight; }

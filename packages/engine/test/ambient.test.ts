@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, describe, it } from 'node:test'
+import { PARTICLE_DEFAULTS, PARTICLE_KINDS, startAmbient, type AmbientSpec } from '../src/index.ts'
+
+/**
+ * The effects run in a browser, on a canvas. Here they run against a canvas
+ * that only writes down what was asked of it, with the clock in the test's
+ * hands, so two minutes of every effect take a moment and anything that
+ * drifts off to infinity, divides by nothing or quietly empties the sky shows.
+ */
+
+type Call = { name: string; args: unknown[] }
+
+function fakeContext(calls: Call[]) {
+  const store: Record<string, unknown> = {}
+  const gradient = { addColorStop() {} }
+  return new Proxy(store, {
+    get(target, key) {
+      if (typeof key !== 'string') return undefined
+      if (key in target) return target[key]
+      if (key === 'createLinearGradient' || key === 'createRadialGradient') return (...args: unknown[]) => { calls.push({ name: key, args }); return gradient }
+      if (key === 'createImageData') return (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+      return (...args: unknown[]) => { calls.push({ name: key, args }) }
+    },
+    set(target, key, value) { target[key as string] = value; return true },
+  })
+}
+
+function fakeCanvas(calls: Call[], w = 1280, h = 720) {
+  const ctx = fakeContext(calls)
+  return { width: 0, height: 0, clientWidth: w, clientHeight: h, getContext: () => ctx } as unknown as HTMLCanvasElement
+}
+
+/** Calls that put something on the canvas. */
+const PAINTS = new Set(['drawImage', 'fill', 'stroke', 'fillRect', 'putImageData'])
+const spec = (kind: string, over: Partial<NonNullable<AmbientSpec['particles']>> = {}): AmbientSpec => {
+  const d = PARTICLE_DEFAULTS[kind as keyof typeof PARTICLE_DEFAULTS]
+  return { particles: { kind, density: d.density, speed: d.speed, size: d.size, opacity: d.opacity, color: null, ...over }, parallax: 0 }
+}
+
+describe('ambient effects', () => {
+  const real: Record<string, unknown> = {}
+  let frames: Array<(now: number) => void> = []
+  let now = 0
+  /** Let `seconds` pass, the display refreshing `hz` times a second. */
+  const run = (seconds: number, hz = 60) => {
+    for (let i = 0; i < seconds * hz; i++) {
+      now += 1000 / hz
+      const due = frames; frames = []
+      for (const f of due) f(now)
+    }
+  }
+
+  beforeEach(() => {
+    frames = []; now = 1000
+    const g = globalThis as Record<string, unknown>
+    for (const k of ['requestAnimationFrame', 'cancelAnimationFrame', 'document', 'matchMedia']) real[k] = g[k]
+    g.requestAnimationFrame = (f: (now: number) => void) => { frames.push(f); return frames.length }
+    g.cancelAnimationFrame = () => { frames = [] }
+    // Sprites and the haze buffer are canvases too; what is drawn into those is not kept.
+    const sink = { push() {} } as unknown as Call[]
+    g.document = { createElement: () => fakeCanvas(sink, 64, 64) }
+    g.matchMedia = undefined
+  })
+  afterEach(() => {
+    const g = globalThis as Record<string, unknown>
+    for (const [k, v] of Object.entries(real)) { if (v === undefined) delete g[k]; else g[k] = v }
+  })
+
+  for (const kind of PARTICLE_KINDS) {
+    it(`${kind}: two minutes without a bad number, and still something in the air at the end`, () => {
+      const calls: Call[] = []
+      const fx = startAmbient(fakeCanvas(calls), spec(kind))
+      run(110)
+      calls.length = 0
+      run(10)
+      const bad = calls.find(c => c.args.some(a => typeof a === 'number' && !Number.isFinite(a)))
+      assert.equal(bad, undefined, `${kind}: ${bad?.name}(${bad?.args.join(', ')})`)
+      const painted = calls.filter(c => PAINTS.has(c.name)).length
+      // Ten seconds at 30 frames a second, and every frame puts something on the canvas
+      // (an aurora is one picture a frame: it is drawn into a small buffer and laid over).
+      assert.ok(painted >= 280, `${kind} painted ${painted} times in its last ten seconds`)
+      fx.destroy()
+    })
+  }
+
+  it('aurora: puts light on a canvas a third of the window\'s size, and none of it below the curtains', () => {
+    const calls: Call[] = []
+    const canvas = fakeCanvas(calls, 1200, 600)
+    const fx = startAmbient(canvas, spec('aurora'))
+    run(3)
+    assert.deepEqual([canvas.width, canvas.height], [400, 200])
+    const put = calls.findLast(c => c.name === 'putImageData')
+    assert.ok(put, 'the aurora is put on the canvas as one image')
+    const data = (put.args[0] as { data: Uint8ClampedArray }).data
+    const lit = (from: number, to: number) => { let n = 0; for (let r = from; r < to; r++) for (let x = 0; x < 400; x++) if (data[(r * 400 + x) * 4 + 3] > 8) n++; return n }
+    assert.ok(lit(0, 120) > 2000, `lit pixels in the upper sky: ${lit(0, 120)}`)
+    assert.equal(lit(170, 200), 0, 'nothing along the bottom of the window')
+    // Another kind takes the canvas back to the screen's own size.
+    fx.update(spec('snow'))
+    assert.deepEqual([canvas.width, canvas.height], [1200, 600])
+    fx.destroy()
+  })
+
+  it('draws at most 30 frames a second unless asked for more', () => {
+    const count = (maxFps?: number) => {
+      const calls: Call[] = []
+      const fx = startAmbient(fakeCanvas(calls), spec('snow'), maxFps ? { maxFps } : {})
+      run(1) // the first second includes the start
+      calls.length = 0
+      run(4)
+      fx.destroy()
+      return calls.filter(c => c.name === 'clearRect').length / 4
+    }
+    const usual = count(), smooth = count(60)
+    assert.ok(usual > 27 && usual <= 31, `default: ${usual} frames a second`)
+    assert.ok(smooth > 55 && smooth <= 61, `maxFps 60: ${smooth} frames a second`)
+  })
+
+  it('shows one still frame, with the effect already in the air, when asked for less motion', () => {
+    for (const kind of PARTICLE_KINDS) {
+      const calls: Call[] = []
+      const fx = startAmbient(fakeCanvas(calls), spec(kind), { still: true })
+      const first = calls.filter(c => PAINTS.has(c.name)).length
+      assert.ok(first > 0, `${kind}: nothing in the still frame`)
+      calls.length = 0
+      run(2)
+      assert.equal(calls.filter(c => c.name === 'clearRect').length, 0, `${kind}: kept drawing`)
+      fx.destroy()
+    }
+  })
+
+  it('stops when paused or destroyed, and picks up again', () => {
+    const calls: Call[] = []
+    const fx = startAmbient(fakeCanvas(calls), spec('petals'))
+    run(1)
+    fx.setActive(false)
+    calls.length = 0
+    run(2)
+    assert.equal(calls.length, 0, 'drew while paused')
+    fx.setActive(true)
+    run(1)
+    assert.ok(calls.some(c => c.name === 'clearRect'), 'did not resume')
+    fx.destroy()
+    calls.length = 0
+    run(1)
+    assert.equal(calls.length, 0, 'drew after destroy')
+  })
+
+  it('takes a new kind, density and size without restarting, and no particles at all', () => {
+    const calls: Call[] = []
+    const fx = startAmbient(fakeCanvas(calls), spec('rain'))
+    run(2)
+    for (const kind of ['aurora', 'sunbeams', 'meteors', 'fireflies']) {
+      fx.update(spec(kind, { density: 1, size: 1, speed: 1 }))
+      calls.length = 0
+      run(3)
+      assert.ok(calls.some(c => PAINTS.has(c.name)), `${kind} after an update`)
+      assert.equal(calls.find(c => c.args.some(a => typeof a === 'number' && !Number.isFinite(a))), undefined, kind)
+    }
+    fx.update({ particles: null, parallax: 0 })
+    calls.length = 0
+    run(1)
+    assert.equal(calls.filter(c => PAINTS.has(c.name)).length, 0)
+    fx.destroy()
+  })
+})

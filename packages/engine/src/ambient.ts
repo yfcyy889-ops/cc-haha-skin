@@ -8,16 +8,33 @@
  *
  * Shared, as plain browser code with no imports, by the manager (which puts
  * it into cc-haha's window as it is) and by the site's preview. It is careful
- * with the machine: at most ~30 frames a second, a capped particle count, a
- * pixel ratio of at most 1.5, soft glows drawn from small cached sprites
- * rather than a gradient per particle, nothing at all while the window is in
- * the background, and a single still frame when the system asks for less
- * motion.
+ * with the machine: at most ~30 frames a second unless asked for more, a
+ * capped particle count, a pixel ratio of at most 1.5, soft glows drawn from
+ * small cached sprites rather than a gradient per particle, nothing at all
+ * while the window is in the background, and a single still frame when the
+ * system asks for less motion.
  *
  * Every kind is drawn in depth: each particle has a distance `z` (0 far, 1
  * near) that sets its size, speed, brightness and — when the picture leans
  * with the pointer — how far it leans with it, so the air reads as a space
  * rather than a flat sheet over the picture.
+ *
+ * How things move is taken from how they move outside the window, not from a
+ * sine wave apiece (which is what makes an effect look like a screensaver):
+ *
+ * - One wind for everything. It has a slow tide and gust fronts that cross the
+ *   window, so neighbours lean together and a flurry arrives as a flurry.
+ * - Nothing shares a clock. Sway, flicker and twinkle come from smooth noise
+ *   with each particle's own seed and rate, so no two repeat in step and none
+ *   repeats itself.
+ * - Each kind has its own habit: a petal rocks from side to side and swoops
+ *   through the middle of each swing, or tumbles; a firefly is dark for a
+ *   few seconds, glows up, holds and fades slowly, and hurries its neighbours; an
+ *   ember leaves the fire quickly, is carried by the turbulent air and cools
+ *   from white through orange to red; meteors all fly away from one radiant.
+ * - Things arrive the way they do in life: petals from a bough or already on
+ *   the wind, more of them in a gust; embers in crackles; lanterns and bubbles
+ *   in handfuls from a few places — never an even sprinkle.
  */
 
 export type AmbientParticles = {
@@ -46,6 +63,8 @@ export type AmbientOptions = {
   logicalSize?: { w: number; h: number }
   /** Ask for less motion regardless of the system setting (thumbnails). */
   still?: boolean
+  /** Frames a second at most: 30 unless given (it runs all day beside someone's work); a showcase may ask for 60. */
+  maxFps?: number
 }
 
 export type Ambient = {
@@ -65,18 +84,41 @@ type P = {
   z: number
   /** A per-particle variant (shape or tint), 0, 1 or 2. */
   k: number
+  /** Where this particle reads the noise: its own, so nothing moves in step with anything else. */
+  seed: number
+  /** Its own rate (a swing, a wingbeat, the seconds between flashes) and reach. */
+  f: number; amp: number
+  /** A value it is drawn back to: the drift it settles into, the heading it is turning to. */
+  u: number
+  /** How far it has turned over (petals, leaves). */
+  turn: number
+  /** Seconds into a flash or a glide; negative when there is none. */
+  lit: number
+  /** Seconds until its next flash or change of mind. */
+  next: number
+  /** Seconds until it comes on stage; it is neither moved nor drawn before. */
+  wait: number
 }
+/** The second set: splashes, pops, dust, the meteors themselves. */
+type Q = { x: number; y: number; vx: number; vy: number; r: number; a: number; age: number; life: number; rot: number; z: number; k: number; seed: number }
 
 const BASE_COUNT: Record<string, number> = {
-  snow: 120, stars: 150, fireflies: 46, petals: 58, rain: 160, bubbles: 32, embers: 72, leaves: 30, sparkles: 34,
-  aurora: 3, lanterns: 22, butterflies: 9, bokeh: 26, sunbeams: 4, meteors: 70,
+  snow: 140, stars: 170, fireflies: 40, petals: 54, rain: 170, bubbles: 30, embers: 64, leaves: 28, sparkles: 44,
+  aurora: 3, lanterns: 20, butterflies: 7, bokeh: 26, sunbeams: 4, meteors: 80,
 }
 const DEFAULT_COLOR: Record<string, string> = {
   snow: '#FFFFFF', stars: '#FFF4D6', fireflies: '#E8F27A', petals: '#F6B8C8', rain: '#C9D8F0', bubbles: '#BFE6F5', embers: '#FFB068', leaves: '#E2A04E', sparkles: '#FFE7A3',
   aurora: '#6FF2C2', lanterns: '#FFB45E', butterflies: '#9FC8FF', bokeh: '#FFD9A0', sunbeams: '#FFF0C8', meteors: '#DCE8FF',
 }
+/**
+ * Broad soft light is drawn on a canvas of fewer pixels than the window and left to the browser to
+ * stretch (the canvas keeps its size on the page). The stretching is what makes it soft, and it costs
+ * a fraction of filling the whole window every frame: an aurora at a third of the size is a ninth of the pixels.
+ */
+const SOFT_SCALE: Record<string, number> = { aurora: 1 / 3, sunbeams: 0.5 }
 /** Kinds whose light adds up where they overlap (drawn with `lighter`). */
 const GLOWING = new Set(['stars', 'fireflies', 'embers', 'sparkles', 'aurora', 'bokeh', 'sunbeams', 'meteors'])
+const TAU = Math.PI * 2
 
 function rgbOf(hex: string): RGB {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex)
@@ -106,29 +148,84 @@ function hueShift(c: RGB, deg: number): RGB {
 const WHITE: RGB = [255, 255, 255]
 const rgba = (c: RGB, a: number) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${Math.max(0, Math.min(1, a)).toFixed(3)})`
 
+/** A repeatable number in −1…1 for a whole number. */
+function hash(n: number): number {
+  n = (n + 0x6d2b79f5) | 0
+  n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d)
+  n = Math.imul(n ^ (n >>> 12), 0x297a2d39)
+  return ((n ^ (n >>> 15)) >>> 0) / 2147483648 - 1
+}
+/** Smooth noise along a line, −1…1: it wanders the way a sine never does, and never comes round again. */
+function noise(x: number): number {
+  const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f)
+  const a = hash(i)
+  return a + (hash(i + 1) - a) * u
+}
+/** The same over a plane. */
+function noise2(x: number, y: number): number {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy)
+  const n = ix + iy * 157
+  const a = hash(n), b = hash(n + 1), c = hash(n + 157), d = hash(n + 158)
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+}
+/** The shortest turn from angle `b` to angle `a`. */
+const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
+/** A firefly's glow, by seconds since it began: it swells over a third of a second, holds, and fades more slowly than it came. */
+function flash(tau: number): number {
+  if (tau < 0) return 0
+  if (tau < 0.35) { const u = tau / 0.35; return u * u * (3 - 2 * u) }
+  if (tau < 0.95) return 1
+  return Math.exp(-(tau - 0.95) / 0.4)
+}
+
 export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts: AmbientOptions = {}): Ambient {
   const ctx = canvas.getContext('2d')
   let current: AmbientSpec = spec
   let particles: P[] = []
-  /** A second set: dust in the sunbeams, the meteors themselves, splashes under the rain. */
-  let extra: P[] = []
+  let extra: Q[] = []
   let w = 0, h = 0, ratio = 1
   let raf = 0
   let last = 0
   let active = true
   let destroyed = false
   let t = 0
-  let shooting: { x: number; y: number; vx: number; vy: number; life: number } | null = null
-  let nextShoot = 4
-  let nextMeteor = 0.5
+  /** 0–1: a new effect comes up over a moment instead of appearing all at once. */
+  let appear = 0
+  /** The slow part of the wind, −1…1, and how far the rain leans with it. */
+  let tide = 0, slant = 0
+  /** This session's own layout: where the density field sits, where things are let go from, the band of stars, the shower's radiant. */
+  let field = 0
+  let sources: number[] = [0.3, 0.7]
+  let cracks: number[] = [0, 0, 0]
+  const band = { y0: 0.3, slope: 0.2 }
+  const radiant = { x: 0, y: 0 }
+  const sun = { x: 0, y: 0 }
+  let nextMeteor = 1
   // Parallax: where the picture should lean, and where it is.
   const lean = { tx: 0, ty: 0, x: 0, y: 0 }
   const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
   const still = () => Boolean(opts.still || reduce?.matches)
+  // Anything that is not a sensible number of frames a second means the usual 30.
+  const fps = Number(opts.maxFps)
+  const frameMs = 1000 / (fps >= 10 ? Math.min(60, fps) : 30)
 
   const rnd = (a: number, b: number) => a + Math.random() * (b - a)
+  /** Roughly bell-shaped, −1…1, mostly near 0. */
+  const bell = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5
+  const pick = (list: number[]) => list[Math.floor(Math.random() * list.length)]
   const kind = () => current.particles?.kind ?? ''
   const strength = () => Math.max(0, Math.min(1, current.intensity ?? 1))
+  /** The wind at a place, px/s to the right: the tide plus gust fronts crossing from the left. */
+  const wind = (x: number, y: number) => tide * 16 + noise2((x - t * 70) / 520, y / 380 + t * 0.05) * 30
+  /** A place in the window, likelier where this session's density field is high: loose drifts, not an even sprinkle. */
+  function scatter(): [number, number] {
+    for (let i = 0; i < 4; i++) {
+      const x = rnd(0, w), y = rnd(0, h)
+      if (Math.random() < 0.55 + 0.45 * noise2(x / 260 + field, y / 220 - field)) return [x, y]
+    }
+    return [rnd(0, w), rnd(0, h)]
+  }
 
   /* ── Colours and cached sprites ── */
 
@@ -142,6 +239,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     colorKey = hex
     base = rgbOf(hex)
     sprites.clear()
+    ramps.clear()
   }
   /** A soft round glow in colour `c`: a near-white core fading out through the colour. */
   function glow(c: RGB, core = 0.55): HTMLCanvasElement | null {
@@ -186,14 +284,38 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     return s
   }
   /**
-   * Broad light (an aurora, sunbeams) is drawn into a quarter-size buffer and laid over the
-   * window scaled up: the scaling softens every edge the way haze does, at a sixteenth of the cost.
+   * Sunbeams are drawn into a buffer smaller still and laid over the canvas scaled up:
+   * the scaling softens every edge the way haze does.
    */
   let haze: HTMLCanvasElement | null = null
-  const HAZE = 0.25
-  function hazeCtx(): CanvasRenderingContext2D | null {
+  /** The aurora's light, added up per canvas pixel (premultiplied red, green, blue and alpha, 0–1), the image it is put on the canvas as, and the rows lit last frame. */
+  let auroraSum: Float32Array | null = null
+  let auroraImg: ImageData | null = null
+  let auroraRows: [number, number] = [0, -1]
+  const RAMP = 96
+  const ramps = new Map<string, Float32Array>()
+  /** A curtain's colours from its crown (0) down to its hem (1), premultiplied: faint and violet-tinged above, the colour strengthening downward, near white at the hem, then nothing. */
+  function ramp(lower: RGB, crown: RGB): Float32Array {
+    const key = `${lower.join(',')}|${crown.join(',')}`
+    let r = ramps.get(key)
+    if (r) return r
+    const stops: Array<[number, RGB, number]> = [[0, crown, 0], [0.3, crown, 0.18], [0.62, lower, 0.4], [0.84, lower, 0.9], [0.91, mixRgb(lower, WHITE, 0.35), 1], [1, lower, 0]]
+    r = new Float32Array(RAMP * 4)
+    for (let i = 0; i < RAMP; i++) {
+      const v = (i + 0.5) / RAMP
+      let n = 1
+      while (n < stops.length - 1 && stops[n][0] < v) n++
+      const [v0, c0, a0] = stops[n - 1], [v1, c1, a1] = stops[n]
+      const f = (v - v0) / (v1 - v0), al = a0 + (a1 - a0) * f
+      for (let j = 0; j < 3; j++) r[i * 4 + j] = ((c0[j] + (c1[j] - c0[j]) * f) / 255) * al
+      r[i * 4 + 3] = al
+    }
+    ramps.set(key, r)
+    return r
+  }
+  function hazeCtx(scale: number): CanvasRenderingContext2D | null {
     if (typeof document === 'undefined') return null
-    const hw = Math.max(1, Math.ceil(w * HAZE)), hh = Math.max(1, Math.ceil(h * HAZE))
+    const hw = Math.max(1, Math.ceil(w * scale)), hh = Math.max(1, Math.ceil(h * scale))
     if (!haze) haze = document.createElement('canvas')
     if (haze.width !== hw || haze.height !== hh) { haze.width = hw; haze.height = hh }
     const g = haze.getContext('2d')
@@ -202,7 +324,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     g.globalAlpha = 1
     g.globalCompositeOperation = 'source-over'
     g.clearRect(0, 0, hw, hh)
-    g.setTransform(HAZE, 0, 0, HAZE, 0, 0)
+    g.setTransform(scale, 0, 0, scale, 0, 0)
     g.globalCompositeOperation = 'lighter'
     return g
   }
@@ -254,66 +376,126 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
 
   /* ── Where particles start ── */
 
-  function spawn(p: Partial<P>, anywhere: boolean): P {
+  /** The next crackle of fire `i`, as seconds from now: embers leave together, a handful at a time. */
+  function crackle(i: number): number {
+    if (cracks[i] <= t) cracks[i] = t + rnd(0.5, 2.4)
+    return Math.max(0, cracks[i] - t) + rnd(0, 0.22)
+  }
+
+  function spawn(anywhere: boolean): P {
     const k = kind()
     const s = current.particles!
     const size = 0.5 + s.size * 1.2
     const speed = 0.25 + s.speed * 1.5
     const z = Math.pow(Math.random(), 1.6) // most far away, a few close
     const near = 0.45 + 0.75 * z
-    const x = rnd(0, w)
-    const y = anywhere ? rnd(0, h) : -10
-    const base: P = { x, y, vx: 0, vy: 0, r: 1, a: 1, phase: rnd(0, Math.PI * 2), spin: rnd(-1, 1), rot: rnd(0, Math.PI * 2), life: 0, age: 0, tone: rnd(0.75, 1), z, k: Math.floor(Math.random() * 3) }
+    const p: P = {
+      x: rnd(0, w), y: anywhere ? rnd(0, h) : -12, vx: 0, vy: 0, r: 1, a: 1, phase: rnd(0, TAU), spin: rnd(-1, 1), rot: rnd(0, TAU), life: 0, age: 0,
+      tone: rnd(0.75, 1), z, k: Math.floor(Math.random() * 3), seed: rnd(0, 997), f: 1, amp: 0, u: 0, turn: rnd(0, TAU), lit: -1, next: 0, wait: 0,
+    }
     switch (k) {
       case 'snow':
-        base.r = rnd(0.9, 2.2) * size * near * (z > 0.82 ? 1.8 : 1); base.vy = rnd(16, 30) * speed * near; base.vx = rnd(-5, 5); base.a = 0.35 + 0.65 * z
-        base.k = z > 0.45 && base.r > 1.8 && Math.random() < 0.45 ? 1 : 0 // 1: a six-armed crystal
+        p.r = rnd(0.8, 1.9) * size * near * (z > 0.84 ? 2.4 : 1); p.vy = rnd(24, 42) * speed * near; p.a = 0.3 + 0.7 * z
+        // Light flakes wander more than heavy ones, each at its own unhurried rate.
+        p.f = rnd(0.1, 0.36); p.amp = rnd(8, 22) * (1.2 - 0.5 * z)
+        if (anywhere) [p.x, p.y] = scatter(); else p.x = rnd(-w * 0.12, w * 1.12)
         break
       case 'stars':
-        base.r = rnd(0.35, 1.4) * size * (0.6 + 0.6 * z); base.a = rnd(0.3, 1); base.y = rnd(0, h * 0.92)
+      case 'meteors': {
+        // Many faint, few bright; nearly half of a starry sky lies along one band.
+        const m = Math.pow(Math.random(), 2.6)
+        p.r = (0.32 + 1.25 * m) * (k === 'stars' ? size : 0.85) * (0.7 + 0.5 * z); p.a = (0.28 + 0.72 * m) * (k === 'stars' ? 1 : 0.8); p.f = rnd(0.6, 1.6)
+        if (k === 'stars' && Math.random() < 0.45) { const along = rnd(-0.1, 1.1); p.x = w * along; p.y = h * (band.y0 + band.slope * along + bell() * 0.14) }
+        else p.y = rnd(0, h * 0.94)
         break
+      }
       case 'fireflies':
-        base.r = rnd(1.4, 2.6) * size * near; base.rot = rnd(0, Math.PI * 2); base.vx = rnd(8, 16) * speed
-        base.y = anywhere ? rnd(h * 0.3, h) : rnd(h * 0.5, h); base.life = rnd(2.5, 5.5)
+        p.r = rnd(1.2, 2.2) * size * near; p.vx = rnd(16, 34) * (0.5 + 0.9 * s.speed)
+        p.f = rnd(1.3, 3.4); p.next = rnd(0, p.f)
+        p.y = anywhere ? rnd(h * 0.3, h * 0.98) : rnd(h * 0.5, h)
+        if (anywhere && Math.random() < 0.4) p.lit = rnd(0, 1.4)
         break
       case 'petals':
-        base.r = rnd(5, 8) * size * near; base.vy = rnd(20, 38) * speed * near; base.vx = rnd(10, 26) * speed * near; base.x = anywhere ? x : rnd(-w * 0.3, w)
-        base.a = 0.55 + 0.45 * z
+      case 'leaves': {
+        const leaf = k === 'leaves'
+        p.r = (leaf ? rnd(7, 11) : rnd(5, 8)) * size * near
+        p.vy = (leaf ? rnd(24, 42) : rnd(20, 36)) * speed * near
+        p.u = (leaf ? rnd(6, 20) : rnd(8, 24)) * speed * near
+        // Most rock from side to side on their own period; some tumble over and over instead.
+        p.f = leaf ? rnd(1.1, 2.1) : rnd(1.4, 2.7); p.amp = (leaf ? rnd(20, 52) : rnd(12, 34)) * near
+        p.life = Math.random() < (leaf ? 0.35 : 0.2) ? 1 : 0
+        p.spin = rnd(1.6, 3.8) * (Math.random() < 0.5 ? -1 : 1)
+        p.a = leaf ? 0.6 + 0.4 * z : 0.55 + 0.45 * z
+        if (anywhere) [p.x, p.y] = scatter()
+        else {
+          // From a bough above the window, or already in the air upwind; closer together when a gust is passing.
+          if (Math.random() < 0.28) { p.x = -24; p.y = rnd(-10, h * 0.6) }
+          else { p.x = w * (pick(sources) + bell() * 0.2); p.y = -16 }
+          p.wait = wind(w * 0.3, 0) > 14 ? rnd(0, 0.9) : rnd(0.3, 4.5)
+        }
         break
+      }
       case 'rain':
-        base.r = rnd(10, 22) * size * near; base.vy = rnd(460, 720) * speed * near; base.vx = base.vy * 0.12; base.a = 0.25 + 0.6 * z
+        // `amp`: how long the eye smears a drop, in seconds — its streak is that much of its fall.
+        p.vy = rnd(520, 820) * speed * near; p.amp = rnd(0.022, 0.036) * (0.7 + 0.6 * s.size); p.a = 0.3 + 0.6 * z
+        p.x = rnd(-w * 0.2, w * 1.1)
         break
-      case 'bubbles':
-        base.r = rnd(4, 11) * size * near; base.vy = -rnd(12, 28) * speed * near; base.y = anywhere ? rnd(0, h) : h + 14
+      case 'bubbles': {
+        const m = Math.pow(Math.random(), 1.7) // more small ones
+        p.r = (3.5 + 9 * m) * size * near; p.vy = -(11 + 15 * Math.sqrt(m + 0.1)) * speed * near
+        p.f = rnd(1.5, 2.8) / Math.sqrt(0.5 + m); p.amp = rnd(3, 9) * (0.6 + m); p.life = rnd(5, 17)
+        if (anywhere) { [p.x, p.y] = scatter(); p.age = rnd(0, p.life * 0.6) }
+        else { p.x = w * (pick(sources) + bell() * 0.12); p.y = h + 16; p.wait = rnd(0, 2.5) }
         break
-      case 'embers':
-        base.r = rnd(1, 2.3) * size * near; base.vy = -rnd(18, 44) * speed * near; base.vx = rnd(-8, 8); base.y = anywhere ? rnd(h * 0.2, h) : h + 6; base.life = rnd(4, 9)
+      }
+      case 'embers': {
+        p.r = rnd(1, 2.4) * size * near; p.life = rnd(3.5, 9)
+        const i = Math.floor(Math.random() * sources.length)
+        if (anywhere) { p.x = w * (sources[i] + bell() * 0.34); p.y = rnd(h * 0.15, h); p.age = rnd(0, p.life * 0.8); p.vx = rnd(-10, 10); p.vy = -rnd(24, 60) * speed }
+        else { p.x = w * (sources[i] + bell() * 0.16); p.y = h + 4; p.vx = rnd(-30, 30); p.vy = -rnd(80, 180) * speed; p.wait = crackle(i) }
         break
-      case 'leaves':
-        base.r = rnd(7, 11) * size * near; base.vy = rnd(18, 34) * speed * near; base.vx = rnd(8, 22) * speed * near; base.x = anywhere ? x : rnd(-w * 0.3, w)
-        base.a = 0.6 + 0.4 * z
-        break
+      }
       case 'sparkles':
-        base.r = rnd(2.5, 6) * size * near; base.y = rnd(0, h); base.life = rnd(1.6, 3.6) / speed; base.age = anywhere ? rnd(0, base.life) : 0
+        p.r = rnd(2.5, 6) * size * near; p.life = rnd(0.55, 1.4) / (0.6 + 0.8 * s.speed)
+        ;[p.x, p.y] = scatter()
+        if (anywhere && Math.random() < 0.35) p.age = rnd(0, p.life)
+        else p.wait = rnd(0.1, 2)
         break
       case 'lanterns':
-        base.z = Math.random(); base.r = rnd(10, 16) * size * (0.5 + 1.0 * base.z); base.vy = -rnd(9, 16) * speed * (0.5 + 0.6 * base.z); base.vx = rnd(-3, 3)
-        base.y = anywhere ? rnd(h * 0.15, h) : h + 30; base.a = 0.45 + 0.55 * base.z
+        p.z = Math.random(); p.r = rnd(10, 16) * size * (0.5 + p.z); p.vy = -rnd(9, 16) * speed * (0.5 + 0.6 * p.z); p.u = rnd(-3, 3)
+        p.f = rnd(0.25, 0.6); p.a = 0.45 + 0.55 * p.z
+        if (anywhere) { [p.x, p.y] = scatter(); p.y = h * 0.12 + p.y * 0.88 }
+        else { p.x = w * (pick(sources) + bell() * 0.14); p.y = h + 34; p.wait = rnd(0, 6) }
         break
       case 'butterflies':
-        base.r = rnd(12, 18) * size * (0.6 + 0.7 * z); base.rot = rnd(0, Math.PI * 2); base.vx = rnd(22, 36) * speed * (0.6 + 0.5 * z)
-        base.y = anywhere ? rnd(h * 0.15, h * 0.9) : rnd(h * 0.3, h * 0.9); base.x = anywhere ? x : (Math.random() < 0.5 ? -20 : w + 20)
-        base.a = 0.7 + 0.3 * z
+        p.r = rnd(12, 18) * size * (0.6 + 0.7 * z); p.vx = rnd(52, 92) * (0.45 + 1.1 * s.speed) * (0.6 + 0.5 * z)
+        p.f = rnd(3.6, 5.2); p.u = p.rot; p.next = rnd(0.2, 1.2); p.phase = Math.random(); p.a = 0.7 + 0.3 * z
+        p.y = rnd(h * 0.15, h * 0.9); p.x = anywhere ? rnd(0, w) : (Math.random() < 0.5 ? -24 : w + 24)
         break
       case 'bokeh':
-        base.r = rnd(14, 44) * size * (0.6 + 0.8 * z); base.vx = rnd(-6, 6) * speed; base.vy = rnd(-5, 3) * speed; base.a = rnd(0.35, 0.9)
-        break
-      case 'meteors':
-        // The sky behind the shower: faint, still stars.
-        base.r = rnd(0.3, 1.1) * (0.6 + 0.5 * z); base.a = rnd(0.2, 0.75); base.y = rnd(0, h * 0.9)
+        // Few bright, many dim; each comes into view, stays a while and goes.
+        p.r = rnd(14, 44) * size * (0.6 + 0.8 * z); p.a = 0.25 + 0.75 * Math.pow(Math.random(), 2); p.life = rnd(9, 22); p.age = anywhere ? rnd(0, p.life) : 0
+        ;[p.x, p.y] = scatter()
         break
     }
-    return Object.assign(base, p)
+    return p
+  }
+
+  /** A meteor, flying straight away from the shower's radiant; `bright` caps how bright it may be. */
+  function meteor(bright: number): Q {
+    const s = current.particles!
+    const px = rnd(w * 0.05, w * 0.95), py = rnd(-h * 0.05, h * 0.6)
+    const dx = px - radiant.x, dy = py - radiant.y, dist = Math.hypot(dx, dy) || 1
+    const m = Math.pow(Math.random(), 2.2) * bright // most are faint
+    const len = Math.max(120, Math.min(620, dist * rnd(0.26, 0.52))) * (0.6 + 0.8 * s.size) // short near the radiant
+    const v = rnd(520, 900) * (0.5 + s.speed)
+    const k = m > 0.9 ? 2 : m > 0.55 ? 1 : 0
+    // A bright one leaves a train that lingers after it has burnt out.
+    return { x: px, y: py, vx: v, vy: 0, r: len, a: 0.72 + 0.28 * m, age: 0, life: len / v + (k === 2 ? rnd(1, 1.8) : k === 1 ? 0.5 : 0.22), rot: Math.atan2(dy, dx), z: 0.5 + m, k, seed: rnd(0, 99) }
+  }
+  /** Meteors come at random, not on a beat — and now and then two or three close together. */
+  function meteorGap(mean: number): number {
+    return Math.random() < 0.28 ? rnd(0.12, 0.6) : -Math.log(1 - Math.random() * 0.98) * mean
   }
 
   function populate() {
@@ -325,49 +507,80 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     const k = s.kind
     const area = (w * h) / (1440 * 900)
     const amount = (0.15 + s.density * 0.85) * (0.35 + 0.65 * strength())
+    field = rnd(0, 50)
+    band.y0 = rnd(0.12, 0.5); band.slope = rnd(-0.35, 0.35)
+    const right = Math.random() < 0.6
+    radiant.x = w * (right ? rnd(0.8, 1.3) : rnd(-0.3, 0.2)); radiant.y = -h * rnd(0.15, 0.5)
+    sources = k === 'petals' || k === 'leaves' ? [rnd(-0.05, 0.3), rnd(0.35, 0.6), rnd(0.65, 0.95)]
+      : k === 'embers' ? [rnd(0.18, 0.45), rnd(0.55, 0.85)]
+      : [rnd(0.1, 0.35), rnd(0.42, 0.62), rnd(0.68, 0.92)]
+    cracks = sources.map(() => t + rnd(0, 1.5))
     if (k === 'aurora') {
       // Curtains of light across the upper sky; their number follows the density.
       const n = 2 + Math.round(s.density * 2)
-      const shifts = [0, 62, -48, 118]
       for (let i = 0; i < n; i++) {
         particles.push({
-          x: 0, y: h * (0.1 + 0.08 * i + rnd(-0.03, 0.03)), vx: rnd(0.6, 1.2), vy: 0, r: h * (0.22 + 0.2 * s.size) * rnd(0.75, 1.1), a: rnd(0.55, 1) / (1 + i * 0.25),
-          phase: rnd(0, Math.PI * 2), spin: rnd(0.6, 1.4), rot: rnd(0.0022, 0.0042), life: 0, age: 0, tone: shifts[i % shifts.length], z: 1 - i / n, k: i,
+          x: 0, y: h * (0.3 + 0.09 * i + rnd(-0.03, 0.03)), vx: rnd(0.7, 1.2), vy: 0, r: h * (0.2 + 0.2 * s.size) * rnd(0.8, 1.15) / (1 + i * 0.22), a: rnd(0.6, 1) / (1 + i * 0.3),
+          phase: 0, spin: rnd(0.7, 1.3), rot: 0, life: 0, age: rnd(0, 40), tone: [0, 14, -12, 22][i % 4], z: 1 - i / n, k: i,
+          seed: rnd(0, 997), f: rnd(0.8, 1.25), amp: 0, u: Math.random() < 0.5 ? -1 : 1, turn: 0, lit: -1, next: 0, wait: 0,
         })
       }
       return
     }
     if (k === 'sunbeams') {
-      const n = 3 + Math.round(s.density * 2)
-      // All from one side of the sky: down and to the right, or down and to the left.
+      // Every shaft comes from the one sun, above the window to one side, and they fan out from it.
       const dir = Math.random() < 0.5 ? 1 : -1
-      const from = dir > 0 ? rnd(0.04, 0.2) : rnd(0.8, 0.96)
+      sun.x = w * (dir > 0 ? rnd(-0.25, 0.15) : rnd(0.85, 1.25)); sun.y = -h * rnd(0.9, 1.3)
+      const n = 3 + Math.round(s.density * 2)
+      const toward = Math.atan2(h * 0.75 - sun.y, w * 0.5 - sun.x)
       for (let i = 0; i < n; i++) {
+        const at = toward + ((i + rnd(0.2, 0.8)) / n - 0.5) * 0.5
         particles.push({
-          x: w * (from + dir * i * rnd(0.09, 0.14)), y: -h * 0.05, vx: dir, vy: 0, r: w * rnd(0.035, 0.075) * (0.7 + 0.6 * s.size), a: rnd(0.45, 1),
-          phase: rnd(0, Math.PI * 2), spin: rnd(0.5, 1.2), rot: rnd(0.28, 0.4), life: 0, age: 0, tone: rnd(0.75, 1), z: rnd(0, 1), k: i,
+          x: 0, y: 0, vx: 0, vy: 0, r: rnd(0.012, 0.03) * (0.7 + 0.6 * s.size), a: rnd(0.45, 1),
+          phase: 0, spin: rnd(0.5, 1.2), rot: at, life: 0, age: rnd(0, 40), tone: rnd(0.75, 1), z: rnd(0, 1), k: i,
+          seed: rnd(0, 997), f: 1, amp: 0, u: 0, turn: 0, lit: -1, next: 0, wait: 0,
         })
       }
       const motes = Math.round((30 + 70 * s.density) * Math.min(1.5, Math.max(0.4, area)))
       for (let i = 0; i < motes; i++) {
         const z = Math.random()
-        extra.push({ x: rnd(0, w), y: rnd(0, h), vx: rnd(-3, 3), vy: rnd(-2, 2), r: rnd(0.5, 1.6) * (0.5 + 0.8 * z) * (0.6 + 0.8 * s.size), a: rnd(0.3, 1), phase: rnd(0, Math.PI * 2), spin: rnd(-1, 1), rot: rnd(0, Math.PI * 2), life: 0, age: 0, tone: 1, z, k: 0 })
+        extra.push({ x: rnd(0, w), y: rnd(0, h), vx: 0, vy: 0, r: rnd(0.5, 1.6) * (0.5 + 0.8 * z) * (0.6 + 0.8 * s.size), a: rnd(0.3, 1), age: 0, life: 0, rot: 0, z, k: 0, seed: rnd(0, 997) })
       }
       return
     }
     const n = Math.round((BASE_COUNT[k] ?? 60) * amount * Math.min(1.6, Math.max(0.35, area)))
-    for (let i = 0; i < Math.min(n, 180); i++) particles.push(spawn({}, true))
-    if (k === 'meteors') nextMeteor = 0.4
+    for (let i = 0; i < Math.min(n, 180); i++) particles.push(spawn(true))
+    if (k === 'meteors') {
+      nextMeteor = 0.4
+      // A still frame shows one in flight: a bright one, well inside the window.
+      if (still()) {
+        for (let i = 0; i < 24; i++) {
+          const m = meteor(1)
+          const hx = m.x + Math.cos(m.rot) * m.r * 0.7, hy = m.y + Math.sin(m.rot) * m.r * 0.7
+          if (i < 23 && (hx < w * 0.15 || hx > w * 0.85 || hy < h * 0.08 || hy > h * 0.6)) continue
+          m.a = Math.max(m.a, 0.9); m.z = Math.max(m.z, 1.2); m.age = (m.r / m.vx) * 0.7
+          extra.push(m)
+          break
+        }
+      }
+    }
+    if (k === 'stars') nextMeteor = rnd(6, 18)
+  }
+
+  /** How many canvas pixels a window pixel gets: the screen's own ratio (capped), or less for the soft kinds. */
+  function fit() {
+    ratio = SOFT_SCALE[kind()] ?? Math.min(opts.maxRatio ?? 1.5, (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1) || 1)
+    const bw = Math.max(1, Math.round(w * ratio)), bh = Math.max(1, Math.round(h * ratio))
+    if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; auroraSum = null }
   }
 
   function resize() {
     const cw = opts.logicalSize?.w ?? canvas.clientWidth
     const ch = opts.logicalSize?.h ?? canvas.clientHeight
-    ratio = Math.min(opts.maxRatio ?? 1.5, (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1) || 1)
     const nw = Math.max(1, Math.round(cw)), nh = Math.max(1, Math.round(ch))
     const changed = nw !== w || nh !== h
     w = nw; h = nh
-    canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio)
+    fit()
     if (changed) populate()
     draw()
   }
@@ -379,62 +592,135 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     if (!s) return
     const k = s.kind
     const sp = 0.25 + s.speed * 1.5
-    // A slow gust that comes and goes: falling things lean with it together.
-    const gust = Math.sin(t * 0.21) * 0.6 + Math.sin(t * 0.077 + 1.3) * 0.4
+    /** How much of the way to go this frame, for something easing toward a value at `rate` a second. */
+    const ease = (rate: number) => Math.min(1, dt * rate)
+    tide = noise(t * 0.05 + 3.1) * 0.7 + noise(t * 0.013 + 9.7) * 0.5
+    slant = 0.06 + tide * 0.1
+    appear = Math.min(1, appear + dt / 0.9)
+    // What a slowly moving camera would do to lights far behind the glass.
+    const camX = noise(t * 0.05 + 2.3) * 6, camY = noise(t * 0.04 + 8.1) * 3.5
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i]
+      if (p.wait > 0) { p.wait -= dt; continue }
+      let out = false
       if (k !== 'aurora' && k !== 'sunbeams') p.age += dt
       switch (k) {
-        case 'snow':
-          p.y += p.vy * dt; p.x += (p.vx + gust * 10 * (0.4 + p.z) + Math.sin(t * 0.8 + p.phase) * 9) * dt; p.rot += p.spin * dt * 0.5
+        case 'snow': {
+          // The flake takes a moment to follow the air it is in; its own wander never repeats.
+          const air = wind(p.x, p.y) * (0.5 + 0.8 * p.z) + noise(t * p.f + p.seed) * p.amp + noise(t * p.f * 2.7 + p.seed * 1.7) * p.amp * 0.4
+          p.vx += (air - p.vx) * ease(1.8)
+          p.x += p.vx * dt
+          p.y += p.vy * (1 + 0.22 * noise(t * 0.3 + p.seed * 3.3)) * dt
+          out = p.y > h + 24 || p.x < -w * 0.2 || p.x > w * 1.2
           break
+        }
         case 'fireflies': {
-          // A smooth wander: the heading turns by two slow waves, never a jitter.
-          p.rot += (Math.sin(t * 0.9 + p.phase) * 0.9 + Math.sin(t * 0.37 + p.phase * 2) * 0.7) * dt
-          const v = p.vx * (0.5 + 0.5 * s.speed)
-          p.x += Math.cos(p.rot) * v * dt; p.y += Math.sin(p.rot) * v * 0.7 * dt
-          if (p.x < -24) p.x = w + 24; if (p.x > w + 24) p.x = -24
-          if (p.y < h * 0.2) p.rot = Math.PI / 2 - (p.rot - Math.PI / 2) * 0.5
-          if (p.y > h + 20) p.y = h * 0.55
+          p.rot += (noise(t * 0.35 + p.seed) * 1.5 + noise(t * 1.1 + p.seed * 2.3) * 0.8) * dt
+          // It surges and all but hovers by turns.
+          let v = p.vx * (0.35 + 0.65 * (0.5 + 0.5 * noise(t * 0.22 + p.seed * 5.1)))
+          let dip = 0
+          if (p.lit >= 0) {
+            // Lit, it speeds up and traces a shallow dip and rise.
+            p.lit += dt
+            v *= 1.4; dip = Math.sin(Math.min(1, p.lit / 1.6) * TAU) * 9
+            if (p.lit > (p.k === 2 ? 3.1 : 2.3)) { p.lit = -1; p.next = p.f * rnd(0.75, 1.3) }
+          } else {
+            p.next -= dt
+            if (p.next <= 0) {
+              p.lit = 0
+              // Neighbours about to flash are hurried along, so the flashing ripples through the group.
+              for (const o of particles) if (o !== p && o.lit < 0 && o.next < o.f * 0.5 && Math.abs(o.x - p.x) < 240 && Math.abs(o.y - p.y) < 180) o.next *= 0.5
+            }
+          }
+          p.x += Math.cos(p.rot) * v * dt; p.y += (Math.sin(p.rot) * v * 0.6 + dip) * dt
+          // Straying out of the lower part of the window, it turns back — a turn, not a bounce.
+          if (p.x < 40 || p.x > w - 40 || p.y < h * 0.2 || p.y > h - 10) p.rot += angDiff(Math.atan2(h * 0.62 - p.y, w * 0.5 - p.x), p.rot) * ease(1.6)
           break
         }
         case 'petals':
-        case 'leaves':
-          p.y += p.vy * dt; p.x += (p.vx + gust * 12 * (0.4 + p.z) + Math.sin(t * 1.1 + p.phase) * 14) * dt; p.rot += p.spin * dt * 1.6
+        case 'leaves': {
+          const air = wind(p.x, p.y) * (0.7 + 0.7 * p.z)
+          p.vx += (p.u + air - p.vx) * ease(2.2)
+          const held = 1 - 0.3 * Math.max(0, Math.min(1, air / 36)) // a gust holds it up for a moment
+          if (p.life === 1) {
+            // Tumbling: over and over, sliding off downwind and falling faster.
+            p.turn += p.spin * dt; p.rot += p.spin * 0.35 * dt
+            p.x += (p.vx * 1.3 + Math.sin(p.turn) * 10) * dt
+            p.y += p.vy * 1.25 * held * dt
+          } else {
+            // Rocking: side to side on its own uneven period — slowest at each end of the swing, swooping through the middle.
+            p.phase += p.f * (0.75 + 0.5 * (0.5 + 0.5 * noise(t * 0.23 + p.seed))) * dt
+            p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt
+            p.y += p.vy * (1 - 0.8 * Math.sin(2 * p.phase)) * held * dt
+          }
+          out = p.y > h + 24 || p.x > w + 80 || p.x < -90
           break
+        }
         case 'rain':
+          // Every drop leans with the same wind, a little more where a sheet of it is passing.
+          p.vx = p.vy * (slant + 0.05 * noise2((p.x - t * 160) / 420, 0.5)) * (0.8 + 0.4 * p.z)
           p.y += p.vy * dt; p.x += p.vx * dt
-          if (p.y > h + 4 && p.z > 0.55 && extra.length < 24 && Math.random() < 0.6) {
-            extra.push({ x: p.x, y: h - rnd(2, 40) * (1 - p.z * 0.5), vx: 0, vy: 0, r: rnd(3, 6) * (0.6 + p.z), a: p.a, phase: 0, spin: 0, rot: 0, life: 0.35, age: 0, tone: 1, z: p.z, k: 0 })
+          if (p.y > h + 4) {
+            out = true
+            if (p.z > 0.55 && extra.length < 30 && Math.random() < 0.6) {
+              const gx = p.x, gy = h - rnd(2, 40) * (1 - p.z * 0.5)
+              extra.push({ x: gx, y: gy, vx: 0, vy: 0, r: rnd(3, 6) * (0.6 + p.z), a: p.a, age: 0, life: 0.34, rot: 0, z: p.z, k: 0, seed: 0 })
+              // A droplet or two thrown up from where it landed.
+              for (let j = 0; j < 2; j++) extra.push({ x: gx, y: gy, vx: rnd(-46, 46), vy: -rnd(50, 110), r: rnd(0.5, 1) * (0.6 + p.z), a: p.a, age: 0, life: rnd(0.22, 0.34), rot: 0, z: p.z, k: 1, seed: 0 })
+            }
           }
           break
         case 'bubbles':
-          p.y += p.vy * dt; p.x += Math.sin(t * 1.4 + p.phase) * 8 * dt
+          p.phase += p.f * (0.8 + 0.4 * noise(t * 0.4 + p.seed)) * dt
+          p.vx += (wind(p.x, p.y) * 0.3 - p.vx) * ease(1.2)
+          p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt; p.y += p.vy * dt
+          if (p.age > p.life && p.y > 0 && p.y < h) {
+            // It bursts: a ring that opens and is gone.
+            out = true
+            if (extra.length < 12) extra.push({ x: p.x, y: p.y, vx: 0, vy: 0, r: p.r, a: 1, age: 0, life: 0.26, rot: 0, z: p.z, k: 0, seed: 0 })
+          }
+          if (p.y < -40) out = true
           break
-        case 'embers':
-          p.y += p.vy * dt; p.x += (p.vx + Math.sin(t * 2 + p.phase) * 7 + gust * 5) * dt
+        case 'embers': {
+          // Thrown up fast, then slowed by the air and carried in its eddies.
+          const ux = noise2(p.x / 140 + 3.7, p.y / 160 - t * 0.35) * 34 + wind(p.x, p.y) * 0.35
+          const uy = -(30 + 40 * p.z) * sp + noise2(p.x / 150 - 7.1, p.y / 170 - t * 0.3) * 22
+          p.vx += (ux - p.vx) * ease(1.4); p.vy += (uy - p.vy) * ease(1.1)
+          p.x += p.vx * dt; p.y += p.vy * dt
+          out = p.age > p.life || p.y < -30
           break
+        }
         case 'sparkles':
-          p.rot += p.spin * dt * 0.8
+          out = p.age > p.life
           break
         case 'lanterns':
-          p.y += p.vy * dt; p.x += (p.vx + Math.sin(t * 0.45 + p.phase) * 4 + gust * 2) * dt
+          p.vx += (p.u + wind(p.x, p.y) * (0.2 + 0.3 * p.z) - p.vx) * ease(0.6)
+          p.x += p.vx * dt; p.y += p.vy * (1 + 0.15 * noise(t * 0.2 + p.seed)) * dt
+          out = p.y < -50
           break
         case 'butterflies': {
-          p.rot += (Math.sin(t * 0.7 + p.phase) * 1.1 + Math.sin(t * 1.9 + p.phase * 3) * 0.5) * dt
-          // Turn back toward the window when straying out of it.
-          if (p.x < -30 && Math.cos(p.rot) < 0) p.rot = Math.PI - p.rot
-          if (p.x > w + 30 && Math.cos(p.rot) > 0) p.rot = Math.PI - p.rot
-          if ((p.y < h * 0.08 && Math.sin(p.rot) < 0) || (p.y > h * 0.95 && Math.sin(p.rot) > 0)) p.rot = -p.rot
-          const v = p.vx
+          // It flies in short legs, changing its mind at the end of each; near the edge it makes for the middle.
+          p.next -= dt
+          if (p.next <= 0) {
+            const stray = p.x < 60 || p.x > w - 60 || p.y < h * 0.1 || p.y > h * 0.92
+            p.u = stray ? Math.atan2(h * rnd(0.3, 0.7) - p.y, w * rnd(0.25, 0.75) - p.x) : p.rot + rnd(-1.3, 1.3)
+            p.next = rnd(0.45, 1.7)
+            p.lit = Math.random() < 0.2 ? rnd(0.3, 0.8) : 0 // now and then a glide on open wings
+          }
+          p.rot += angDiff(p.u, p.rot) * ease(4)
+          const gliding = p.lit > 0
+          if (gliding) p.lit -= dt; else p.phase = (p.phase + p.f * dt) % 1
+          const v = p.vx * (gliding ? 1.2 : 0.75 + 0.35 * noise(t * 0.9 + p.seed))
+          // Each downstroke throws the body up; between strokes it sinks.
+          const lift = gliding ? 12 : p.phase < 0.4 ? -36 : 24
           p.x += Math.cos(p.rot) * v * dt
-          p.y += (Math.sin(p.rot) * v * 0.6 + Math.sin(t * 6 + p.phase) * 10) * dt
+          p.y += (Math.sin(p.rot) * v * 0.6 + lift) * dt
           break
         }
         case 'bokeh':
-          p.x += (p.vx + gust * 2) * dt; p.y += p.vy * dt
-          if (p.x < -60) p.x = w + 60; if (p.x > w + 60) p.x = -60
-          if (p.y < -60) p.y = h + 60; if (p.y > h + 60) p.y = -60
+          p.x += (camX * (0.4 + p.z) + noise(t * 0.1 + p.seed) * 2) * sp * dt
+          p.y += (camY * (0.4 + p.z) + noise(t * 0.1 + p.seed * 2.1) * 1.5) * sp * dt
+          out = p.age > p.life
           break
         case 'aurora':
           p.age += dt * p.vx * (0.25 + s.speed)
@@ -443,42 +729,33 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           p.age += dt * (0.25 + s.speed)
           break
       }
-      const out = k === 'bubbles' || k === 'embers' || k === 'lanterns' ? p.y < -40 || (k === 'embers' && p.age > p.life)
-        : k === 'sparkles' ? p.age > p.life
-        : k === 'stars' || k === 'fireflies' || k === 'bokeh' || k === 'butterflies' || k === 'aurora' || k === 'sunbeams' || k === 'meteors' ? false
-        : p.y > h + 24 || p.x > w + 60
-      if (out) particles[i] = spawn({}, false)
+      if (out) particles[i] = spawn(false)
     }
     // The second set.
     if (k === 'sunbeams') {
+      // Dust rides the slow turning of the room's air.
       for (const m of extra) {
-        m.vx += rnd(-3, 3) * dt; m.vy += rnd(-3, 3) * dt
-        m.vx = Math.max(-5, Math.min(5, m.vx)); m.vy = Math.max(-4, Math.min(4, m.vy))
-        m.x += (m.vx + gust * 2) * dt * (0.4 + s.speed); m.y += (m.vy - 1.5) * dt * (0.4 + s.speed)
+        const fx = noise2(m.x / 220 + 1.3, m.y / 200 + t * 0.06) * 7 + tide * 3
+        const fy = noise2(m.x / 210 - 4.4, m.y / 230 - t * 0.05) * 5 - 1.2
+        m.vx += (fx - m.vx) * ease(0.8); m.vy += (fy - m.vy) * ease(0.8)
+        m.x += m.vx * dt * (0.4 + s.speed); m.y += m.vy * dt * (0.4 + s.speed)
         if (m.x < -10) m.x = w + 10; if (m.x > w + 10) m.x = -10
         if (m.y < -10) m.y = h + 10; if (m.y > h + 10) m.y = -10
       }
     } else if (k === 'rain') {
+      for (const m of extra) { m.age += dt; if (m.k === 1) { m.vy += 420 * dt; m.x += m.vx * dt; m.y += m.vy * dt } }
+      extra = extra.filter(m => m.age < m.life)
+    } else if (k === 'bubbles') {
       for (const m of extra) m.age += dt
       extra = extra.filter(m => m.age < m.life)
-    } else if (k === 'meteors') {
-      for (const m of extra) { m.age += dt; m.x += m.vx * dt; m.y += m.vy * dt }
+    } else if (k === 'meteors' || k === 'stars') {
+      for (const m of extra) m.age += dt
       extra = extra.filter(m => m.age < m.life)
       nextMeteor -= dt
-      if (nextMeteor <= 0 && extra.length < 7) {
-        const ang = rnd(2.35, 2.62) // down and to the left
-        const v = rnd(520, 880) * sp
-        extra.push({ x: rnd(w * 0.25, w * 1.1), y: rnd(-h * 0.08, h * 0.38), vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, r: rnd(90, 220) * (0.6 + 0.8 * s.size), a: rnd(0.6, 1), phase: 0, spin: 0, rot: ang, life: rnd(0.55, 1.1), age: 0, tone: 1, z: rnd(0.3, 1), k: 0 })
-        nextMeteor = rnd(0.4, 2.2) / (0.3 + 1.7 * s.density)
+      if (nextMeteor <= 0 && extra.length < 5 && (k === 'meteors' || s.speed > 0.05)) {
+        if (k === 'meteors') { extra.push(meteor(1)); nextMeteor = meteorGap(1.7 / (0.3 + 1.7 * s.density)) }
+        else { extra.push(meteor(0.7)); nextMeteor = rnd(14, 40) / (0.4 + s.speed) } // over a starry sky, a rare one
       }
-    }
-    if (k === 'stars' && s.speed > 0.05) {
-      nextShoot -= dt
-      if (!shooting && nextShoot <= 0) {
-        shooting = { x: rnd(w * 0.1, w * 0.8), y: rnd(0, h * 0.35), vx: rnd(380, 520), vy: rnd(120, 200), life: rnd(0.6, 1) }
-        nextShoot = rnd(7, 16) / (0.4 + s.speed)
-      }
-      if (shooting) { shooting.x += shooting.vx * dt; shooting.y += shooting.vy * dt; shooting.life -= dt; if (shooting.life <= 0) shooting = null }
     }
   }
 
@@ -493,7 +770,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     const s = current.particles
     if (!s) return
     setColors()
-    const alpha = s.opacity * (0.55 + 0.45 * strength())
+    const alpha = s.opacity * (0.55 + 0.45 * strength()) * (still() ? 1 : appear)
     const c = base
     const k = s.kind
     // Near things lean further with the picture than far ones.
@@ -502,77 +779,84 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     const oy = (z: number) => (leanOn ? lean.y * (0.3 + 0.9 * z) : 0)
     ctx.globalCompositeOperation = GLOWING.has(k) ? 'lighter' : 'source-over'
 
+    /** A field of stars. They scintillate — an uneven shiver, stronger low in the sky and for the bright ones — rather than pulse. */
+    const sky = () => {
+      const tints: RGB[] = [c, mixRgb(c, [176, 202, 255], 0.45), mixRgb(c, [255, 206, 160], 0.4)]
+      const rate = 1.5 + s.speed * 3
+      for (const p of particles) {
+        const low = 0.25 + 0.6 * Math.min(1, Math.max(0, p.y / h))
+        const sc = noise(t * rate * p.f + p.seed) * (0.6 + 0.4 * noise(t * 0.37 + p.seed * 1.9))
+        const a = alpha * p.a * Math.max(0.2, 1 + sc * low * 1.6)
+        const x = p.x + ox(p.z * 0.3), y = p.y + oy(p.z * 0.3), tint = tints[p.k]
+        ctx.globalAlpha = 1
+        ctx.fillStyle = rgba(tint, a)
+        ctx.beginPath(); ctx.arc(x, y, p.r, 0, TAU); ctx.fill()
+        if (p.r > 1.05) {
+          blit(glow(tint), x, y, p.r * 6, a * 0.5)
+          if (p.r > 1.3) {
+            // The cross-shaped glint a lens gives a bright star.
+            const L = p.r * (4 + 2.5 * sc)
+            ctx.globalAlpha = 1
+            ctx.fillStyle = rgba(tint, a * 0.65)
+            ctx.fillRect(x - L, y - 0.35, L * 2, 0.7); ctx.fillRect(x - 0.35, y - L, 0.7, L * 2)
+          }
+        }
+      }
+    }
+    /** Meteors: a head that lights quickly and is brightest late, a tail tapering to nothing, and for the bright ones a train left hanging. */
+    const meteors = () => {
+      const head = glow(c, 0.8), hot = mixRgb(c, WHITE, 0.6)
+      for (const m of extra) {
+        const T = m.r / m.vx, co = Math.cos(m.rot), si = Math.sin(m.rot)
+        const d = Math.min(m.r, m.vx * m.age), flying = m.age < T
+        const hx = m.x + co * d, hy = m.y + si * d
+        const e = flying ? Math.min(1, m.age / (T * 0.18)) * (0.7 + 0.3 * (d / m.r)) : 0.5 * Math.max(0, 1 - (m.age - T) / (m.life - T))
+        const a = alpha * m.a * e
+        if (a <= 0.004) continue
+        const tail = Math.min(d, m.r * 0.62), tx = hx - co * tail, ty = hy - si * tail
+        const half = (0.9 + 1.2 * m.z) * (flying ? 1 : 0.7)
+        const g = ctx.createLinearGradient(hx, hy, tx, ty)
+        g.addColorStop(0, rgba(hot, a)); g.addColorStop(0.3, rgba(c, a * 0.7)); g.addColorStop(1, rgba(c, 0))
+        ctx.globalAlpha = 1
+        ctx.fillStyle = g
+        ctx.beginPath(); ctx.moveTo(hx - si * half, hy + co * half); ctx.lineTo(hx + si * half, hy - co * half); ctx.lineTo(tx, ty); ctx.closePath(); ctx.fill()
+        if (flying) {
+          blit(head, hx, hy, 6 + 9 * m.z, a)
+          // The brightest flare as they burn out.
+          if (m.k === 2 && d > m.r * 0.82) blit(head, hx, hy, 26 * ((d / m.r - 0.82) / 0.18), a * 0.8)
+        }
+      }
+    }
+
     switch (k) {
       case 'snow': {
-        const soft = glow(c, 0.35)
+        const dot = glow(c, 0.5), blob = disc(c)
         for (const p of particles) {
+          if (p.wait > 0) continue
           const x = p.x + ox(p.z), y = p.y + oy(p.z), a = alpha * p.a
-          if (p.k === 1) {
-            // A crystal: six arms with a pair of small branches each, turning slowly.
-            ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot)
-            ctx.globalAlpha = 1
-            ctx.strokeStyle = rgba(c, a * 0.95); ctx.lineWidth = Math.max(0.6, p.r * 0.22); ctx.lineCap = 'round'
-            const R = p.r * 2.1
-            ctx.beginPath()
-            for (let i = 0; i < 6; i++) {
-              const an = (i * Math.PI) / 3, ca = Math.cos(an), sa = Math.sin(an)
-              ctx.moveTo(0, 0); ctx.lineTo(ca * R, sa * R)
-              const bx = ca * R * 0.55, by = sa * R * 0.55, b = R * 0.32
-              ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(an + 0.7) * b, by + Math.sin(an + 0.7) * b)
-              ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(an - 0.7) * b, by + Math.sin(an - 0.7) * b)
-            }
-            ctx.stroke(); ctx.restore()
-            blit(soft, x, y, p.r * 1.6, a * 0.45)
-          } else if (p.z > 0.82) {
-            blit(soft, x, y, p.r * 2.4, a * 0.75) // close and out of focus
-          } else {
-            ctx.globalAlpha = 1
-            ctx.fillStyle = rgba(c, a)
-            ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill()
-          }
+          // Close to the glass a flake is a soft out-of-focus disc; further off, a small soft dot.
+          if (p.z > 0.84) blit(blob, x, y, p.r * 2.1, a * 0.9)
+          else blit(dot, x, y, p.r * 2.3, a)
         }
         break
       }
-      case 'stars': {
-        const tints: RGB[] = [c, mixRgb(c, [176, 202, 255], 0.45), mixRgb(c, [255, 206, 160], 0.4)]
-        for (const p of particles) {
-          const tw = 0.5 + 0.5 * Math.sin(t * (1.1 + s.speed * 2.4) * (0.7 + p.tone * 0.6) + p.phase)
-          const a = alpha * p.a * (0.35 + 0.65 * tw)
-          const x = p.x + ox(p.z * 0.3), y = p.y + oy(p.z * 0.3), tint = tints[p.k]
-          ctx.globalAlpha = 1
-          ctx.fillStyle = rgba(tint, a)
-          ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill()
-          if (p.r > 1.05) {
-            blit(glow(tint), x, y, p.r * 6, a * 0.55)
-            if (p.r > 1.3) {
-              // The cross-shaped glint of a bright star, longer as it twinkles.
-              const L = p.r * (3 + 3 * tw)
-              ctx.globalAlpha = 1
-              ctx.fillStyle = rgba(tint, a * 0.7)
-              ctx.fillRect(x - L, y - 0.35, L * 2, 0.7); ctx.fillRect(x - 0.35, y - L, 0.7, L * 2)
-            }
-          }
-        }
-        if (shooting) {
-          const g = ctx.createLinearGradient(shooting.x, shooting.y, shooting.x - shooting.vx * 0.18, shooting.y - shooting.vy * 0.18)
-          g.addColorStop(0, rgba(c, alpha * Math.min(1, shooting.life * 2))); g.addColorStop(1, rgba(c, 0))
-          ctx.globalAlpha = 1
-          ctx.strokeStyle = g; ctx.lineWidth = 1.4
-          ctx.beginPath(); ctx.moveTo(shooting.x, shooting.y); ctx.lineTo(shooting.x - shooting.vx * 0.18, shooting.y - shooting.vy * 0.18); ctx.stroke()
-          blit(glow(c), shooting.x, shooting.y, 7, alpha * Math.min(1, shooting.life * 2))
-        }
+      case 'stars':
+        sky()
+        meteors()
         break
-      }
       case 'fireflies': {
         const halo = glow(c, 0.7)
         for (const p of particles) {
-          // Long dark spells between soft flashes, each its own rhythm.
-          const beat = Math.sin(t * (6.2 / p.life) + p.phase)
-          const pulse = beat > 0 ? Math.pow(beat, 1.6) : 0
-          const a = alpha * (0.22 + 0.78 * pulse) * (0.65 + 0.35 * p.z)
+          const e = p.lit >= 0 ? Math.max(flash(p.lit), p.k === 2 ? flash(p.lit - 1.1) * 0.85 : 0) : 0
+          // Dark, it is barely there; lit, a small hard point in a wide soft glow, with the path it has just flown behind it.
+          const a = alpha * (0.6 + 0.4 * p.z) * (0.1 + 0.9 * e)
           const x = p.x + ox(p.z), y = p.y + oy(p.z)
-          blit(halo, x, y, p.r * 12, a * 0.95)
-          blit(halo, x, y, p.r * 2.8, a)
+          blit(halo, x, y, p.r * (6 + 7 * e), a * 0.85)
+          blit(halo, x, y, p.r * 2.6, a)
+          if (e > 0.2) {
+            const co = Math.cos(p.rot), si = Math.sin(p.rot) * 0.6
+            for (let i = 1; i <= 3; i++) blit(halo, x - co * i * 4.5, y - si * i * 4.5, p.r * 2.2 * (1 - i * 0.2), a * (0.5 - i * 0.13))
+          }
         }
         break
       }
@@ -601,9 +885,12 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         const front = BLUR.map((b, i) => shape(`pf${i}`, b, petal(c)))
         const back = BLUR.map((b, i) => shape(`pb${i}`, b, petal(deep)))
         for (const p of particles) {
-          const flip = Math.cos(t * 1.3 + p.phase)
+          if (p.wait > 0) continue
+          // Rocking, it banks into each swing and shows more or less of its face; tumbling, it shows front and back by turns.
+          const tumbling = p.life === 1
+          const face = Math.cos(tumbling ? p.turn : p.turn + 1.1 * Math.sin(p.phase + 0.5))
           const f = focus(p.z)
-          stamp((flip > 0 ? front : back)[f], p.x + ox(p.z), p.y + oy(p.z), p.r, p.rot, 0.3 + 0.7 * Math.abs(flip), 1, alpha * p.a * p.tone * (f === 2 ? 0.75 : 0.88))
+          stamp((face > 0 ? front : back)[f], p.x + ox(p.z), p.y + oy(p.z), p.r, tumbling ? p.rot : p.rot + 0.7 * Math.sin(p.phase), 0.3 + 0.7 * Math.abs(face), 1, alpha * p.a * p.tone * (f === 2 ? 0.75 : 0.88))
         }
         plain()
         break
@@ -629,8 +916,10 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         }
         const sets = tones.map((tone, k) => [false, true].map(under => BLUR.map((b, i) => shape(`l${k}${under ? 'u' : 'f'}${i}`, b, leaf(tone, under)))))
         for (const p of particles) {
-          const turn = Math.cos(t * 0.9 + p.phase)
-          stamp(sets[p.k][turn > 0 ? 0 : 1][focus(p.z)], p.x + ox(p.z), p.y + oy(p.z), p.r, p.rot, 1, 0.22 + 0.78 * Math.abs(turn), alpha * p.a * 0.92)
+          if (p.wait > 0) continue
+          const tumbling = p.life === 1
+          const face = Math.cos(tumbling ? p.turn : p.turn + 1.2 * Math.sin(p.phase + 0.5))
+          stamp(sets[p.k][face > 0 ? 0 : 1][focus(p.z)], p.x + ox(p.z), p.y + oy(p.z), p.r, tumbling ? p.rot : p.rot + 0.8 * Math.sin(p.phase), 1, 0.22 + 0.78 * Math.abs(face), alpha * p.a * 0.92)
         }
         plain()
         break
@@ -640,21 +929,29 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         ctx.lineCap = 'round'
         for (const p of particles) {
           const x = p.x + ox(p.z), y = p.y + oy(p.z)
-          const tx = x - p.vx * (p.r / p.vy), ty = y - p.r
+          // Drawn as the streak the eye makes of it, along the way it is falling: no dashes at any frame rate.
+          const len = p.vy * p.amp, tx = x - (p.vx / p.vy) * len, ty = y - len
+          // Sheets of heavier rain cross the window with the wind.
+          const a = alpha * p.a * (0.72 + 0.28 * (0.5 + 0.5 * noise2((p.x - t * 110) / 340, 0.5 + p.y / 1200)))
           if (p.z > 0.5) {
             // Near drops fade along their streak; far ones are plain hairlines.
             const g = ctx.createLinearGradient(x, y, tx, ty)
-            g.addColorStop(0, rgba(c, alpha * p.a)); g.addColorStop(1, rgba(c, 0))
+            g.addColorStop(0, rgba(c, a)); g.addColorStop(1, rgba(c, 0))
             ctx.strokeStyle = g
-          } else ctx.strokeStyle = rgba(c, alpha * p.a * 0.7)
-          ctx.lineWidth = 0.6 + p.z * 0.9
+          } else ctx.strokeStyle = rgba(c, a * 0.7)
+          ctx.lineWidth = 0.75 + p.z * 0.95
           ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke()
         }
-        // Small rings where the near drops land.
+        // Where the near drops land: a small ring opening, and the droplets it throws up.
         for (const m of extra) {
           const f = m.age / m.life
-          ctx.strokeStyle = rgba(c, alpha * m.a * (1 - f) * 0.8); ctx.lineWidth = 0.8
-          ctx.beginPath(); ctx.ellipse(m.x, m.y, m.r * (0.4 + f * 1.6), m.r * (0.12 + f * 0.45), 0, 0, Math.PI * 2); ctx.stroke()
+          if (m.k === 1) {
+            ctx.fillStyle = rgba(c, alpha * m.a * (1 - f))
+            ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.fill()
+          } else {
+            ctx.strokeStyle = rgba(c, alpha * m.a * (1 - f) * 0.8); ctx.lineWidth = 0.8
+            ctx.beginPath(); ctx.ellipse(m.x, m.y, m.r * (0.4 + f * 1.6), m.r * (0.12 + f * 0.45), 0, 0, TAU); ctx.stroke()
+          }
         }
         break
       }
@@ -662,7 +959,9 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         const other = hueShift(c, 34), third = hueShift(c, -30)
         ctx.globalAlpha = 1
         for (const p of particles) {
-          const wob = 1 + Math.sin(t * 2.2 + p.phase) * 0.06
+          if (p.wait > 0) continue
+          // The skin quivers at the bubble's own rate, a small one faster than a large one.
+          const wob = 1 + Math.sin(p.phase * 1.7 + p.seed) * 0.06
           const x = p.x + ox(p.z), y = p.y + oy(p.z), rx = p.r * wob, ry = p.r / wob
           // A thin film: its rim shifts colour round the bubble, its middle is nearly clear.
           const g = ctx.createLinearGradient(x - rx, y - ry, x + rx, y + ry)
@@ -671,121 +970,173 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           const film = ctx.createRadialGradient(x, y, 0, x, y, rx)
           film.addColorStop(0, rgba(c, alpha * 0.015)); film.addColorStop(0.75, rgba(c, alpha * 0.05)); film.addColorStop(1, rgba(c, alpha * 0.16))
           ctx.fillStyle = film
-          ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill()
           ctx.strokeStyle = g; ctx.lineWidth = 0.7 + p.z * 0.5; ctx.stroke()
           ctx.fillStyle = rgba(WHITE, alpha * 0.5)
-          ctx.beginPath(); ctx.ellipse(x - rx * 0.38, y - ry * 0.42, rx * 0.2, ry * 0.1, -0.7, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(x - rx * 0.38, y - ry * 0.42, rx * 0.2, ry * 0.1, -0.7, 0, TAU); ctx.fill()
           ctx.fillStyle = rgba(WHITE, alpha * 0.18)
-          ctx.beginPath(); ctx.ellipse(x + rx * 0.42, y + ry * 0.45, rx * 0.12, ry * 0.06, -0.7, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(x + rx * 0.42, y + ry * 0.45, rx * 0.12, ry * 0.06, -0.7, 0, TAU); ctx.fill()
+        }
+        for (const m of extra) {
+          const f = m.age / m.life
+          ctx.strokeStyle = rgba(c, alpha * (1 - f) * 0.5); ctx.lineWidth = 0.7
+          ctx.beginPath(); ctx.arc(m.x, m.y, m.r * (1 + f * 0.55), 0, TAU); ctx.stroke()
         }
         break
       }
       case 'embers': {
-        const hot = mixRgb(c, [255, 236, 170], 0.55)
         const halo = glow(c, 0.4)
+        const white: RGB = [255, 244, 214], dull = mixRgb(c, [150, 30, 10], 0.6)
+        ctx.lineCap = 'round'
         for (const p of particles) {
-          const fade = Math.max(0, 1 - p.age / p.life)
-          const flick = 0.6 + 0.4 * Math.sin(t * 9 + p.phase)
-          const a = alpha * fade * flick
+          if (p.wait > 0) continue
+          // It cools as it goes: near white leaving the fire, then its colour, then a dull red.
+          const heat = Math.max(0, 1 - p.age / p.life)
+          const col = heat > 0.6 ? mixRgb(c, white, ((heat - 0.6) / 0.4) * 0.8) : mixRgb(dull, c, heat / 0.6)
+          // And gutters: mostly steady, now and then nearly out.
+          const gut = noise(t * 6 + p.seed)
+          const a = alpha * Math.min(1, heat * 2.4) * (gut < -0.45 ? 0.35 : 0.8 + 0.2 * gut) * (0.6 + 0.4 * p.z)
           const x = p.x + ox(p.z), y = p.y + oy(p.z)
-          blit(halo, x, y, p.r * 8, a * 0.9)
+          blit(halo, x, y, p.r * (4 + 4 * heat), a * 0.7)
           ctx.globalAlpha = 1
-          ctx.fillStyle = rgba(hot, a)
-          ctx.beginPath(); ctx.arc(x, y, p.r * 0.9, 0, Math.PI * 2); ctx.fill()
+          if (Math.hypot(p.vx, p.vy) > 45) {
+            // Still moving fast, it draws a short streak — a spark.
+            ctx.strokeStyle = rgba(col, a); ctx.lineWidth = p.r * 1.3
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - p.vx * 0.03, y - p.vy * 0.03); ctx.stroke()
+          } else {
+            ctx.fillStyle = rgba(col, a)
+            ctx.beginPath(); ctx.arc(x, y, p.r * 0.9, 0, TAU); ctx.fill()
+          }
         }
         break
       }
       case 'sparkles': {
-        const halo = glow(c, 0.6)
+        const halo = glow(c, 0.6), col = mixRgb(c, WHITE, 0.45)
         for (const p of particles) {
-          const k2 = p.age / p.life
-          const a = Math.sin(Math.min(1, Math.max(0, k2)) * Math.PI)
-          const r = p.r * (0.4 + 0.6 * a)
+          if (p.wait > 0) continue
+          // A glint: there at once, gone more slowly.
+          const k2 = Math.min(1, Math.max(0, p.age / p.life))
+          const e = k2 < 0.12 ? k2 / 0.12 : Math.pow(1 - (k2 - 0.12) / 0.88, 1.8)
+          const r = p.r * (0.35 + 0.65 * e)
           const x = p.x + ox(p.z), y = p.y + oy(p.z)
-          blit(halo, x, y, r * 3.4, alpha * a * 0.75)
-          ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot)
+          blit(halo, x, y, r * 2.6, alpha * e * 0.7)
+          // Four thin rays, upright as a lens makes them, the long pair level.
+          const L = r * (1.5 + 2.4 * e), S = L * 0.62, th = Math.max(0.5, r * 0.13)
           ctx.globalAlpha = 1
-          ctx.fillStyle = rgba(mixRgb(c, WHITE, 0.35), alpha * a)
+          ctx.fillStyle = rgba(col, alpha * e)
           ctx.beginPath()
-          for (let i = 0; i < 4; i++) {
-            const an = (i * Math.PI) / 2
-            ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r)
-            ctx.lineTo(Math.cos(an + Math.PI / 4) * r * 0.2, Math.sin(an + Math.PI / 4) * r * 0.2)
-          }
-          ctx.closePath(); ctx.fill()
-          if (p.r > 4.5) {
-            // A thin lens flare across the largest.
-            ctx.fillStyle = rgba(c, alpha * a * 0.35)
-            ctx.fillRect(-r * 3.2, -0.3, r * 6.4, 0.6)
-          }
-          ctx.restore()
+          ctx.moveTo(x - L, y); ctx.lineTo(x, y - th); ctx.lineTo(x + L, y); ctx.lineTo(x, y + th); ctx.closePath()
+          ctx.moveTo(x, y - S); ctx.lineTo(x + th, y); ctx.lineTo(x, y + S); ctx.lineTo(x - th, y); ctx.closePath()
+          ctx.fill()
         }
         break
       }
       case 'aurora': {
-        // Each curtain: thin vertical strips along a slowly travelling wave, brightest at the
-        // lower hem and fading upward, with rays that come and go along it.
-        const hz = hazeCtx()
-        if (!hz) break
-        const step = 1 / HAZE // one buffer pixel per strip
+        // Each curtain is a line of thin upright rays standing on a hem: sharp and brightest along the
+        // bottom, fading upward into a fainter crown. The hem wanders, the rays drift along it, bright
+        // patches travel through, and where the curtain folds back on itself the light doubles.
+        //
+        // The canvas is a third of the window's size for this kind (SOFT_SCALE), and the light is added
+        // up pixel by pixel in an array and put on the canvas in one go. Two thousand thin gradient
+        // strips a frame — the obvious way to draw it — cost ten times as much.
+        const bw = canvas.width, bh = canvas.height
+        if (!auroraSum || auroraSum.length !== bw * bh * 4) {
+          auroraSum = new Float32Array(bw * bh * 4)
+          auroraImg = typeof ctx.createImageData === 'function' ? ctx.createImageData(bw, bh) : null
+          auroraRows = [bh, -1]
+        }
+        const img = auroraImg
+        if (!img || !img.data) break
+        const sum = auroraSum
+        sum.fill(0)
+        let top = bh, bottom = -1
+        const crown = mixRgb(hueShift(c, 95), c, 0.3)
         for (const p of particles) {
-          const lower = hueShift(c, p.tone), upper = hueShift(c, p.tone + 70)
-          const g = hz.createLinearGradient(0, 0, 0, 1)
-          g.addColorStop(0, rgba(upper, 0)); g.addColorStop(0.4, rgba(upper, 0.22)); g.addColorStop(0.78, rgba(lower, 0.72)); g.addColorStop(0.88, rgba(mixRgb(lower, WHITE, 0.25), 0.82)); g.addColorStop(1, rgba(lower, 0))
-          hz.fillStyle = g
-          const tt = p.age + p.phase
-          for (let x = -step; x <= w + step; x += step) {
-            const u = x / w
-            const y0 = p.y + h * 0.05 * Math.sin(u * 5.2 * p.spin + tt * 0.55) + h * 0.025 * Math.sin(u * 13 - tt * 0.9 + p.phase)
-            const hh = p.r * (0.72 + 0.28 * Math.sin(u * 7.3 + tt * 0.35))
-            const rays = 0.5 + 0.5 * Math.sin(u * 37 + tt * 1.3 + Math.sin(u * 17 + tt * 0.8) * 2.2)
-            const edge = Math.min(1, Math.min(u + 0.05, 1.05 - u) * 5) // fade in at the window's sides
-            const a = alpha * p.a * (0.35 + 0.65 * rays) * Math.max(0, edge) * 0.6
+          const lut = ramp(hueShift(c, p.tone), crown)
+          const tt = p.age
+          const swell = 0.7 + 0.3 * noise(tt * 0.17 + p.seed * 11)
+          const dx = ox(p.z * 0.4), dy = oy(p.z * 0.4)
+          // One ray per canvas pixel across the window, and a little beyond each side.
+          for (let i = -Math.ceil(bw * 0.08); i <= bw * 1.08; i++) {
+            const x = i / ratio, u = x / w
+            const patch = 0.5 + 0.5 * noise(u * 3.1 + tt * 0.12 * p.u + p.seed * 3)
+            const ray = 0.5 + 0.5 * noise(u * 46 * p.f + tt * 0.5 * p.u + p.seed * 5)
+            const fine = 0.5 + 0.5 * noise(u * 74 - tt * 0.9 * p.u + p.seed * 7)
+            const edge = Math.max(0, Math.min(1, Math.min(u + 0.06, 1.06 - u) * 5)) // fades out at the window's sides
+            const a = Math.min(1, alpha * p.a * swell * (0.25 + 0.75 * Math.pow(patch, 1.5)) * (0.5 + 0.5 * ray * ray) * (0.86 + 0.14 * fine) * edge * 1.5)
             if (a <= 0.004) continue
-            hz.globalAlpha = Math.min(1, a)
-            hz.setTransform(HAZE, 0, 0, HAZE * hh, HAZE * (x + ox(p.z * 0.4)), HAZE * (y0 - hh * 0.8 + oy(p.z * 0.4)))
-            hz.fillRect(0, 0, step * 1.02, 1)
+            const y0 = p.y + h * 0.07 * noise(u * 2.2 * p.spin + tt * 0.08 + p.seed) + h * 0.025 * noise(u * 7 - tt * 0.21 + p.seed * 2)
+            const hh = p.r * (0.55 + 0.75 * patch) * (0.8 + 0.4 * ray) // tall where it is bright
+            const fold = w * 0.07 * noise(u * 2.6 + tt * 0.06 + p.seed * 9)
+            // In canvas pixels: the hem's row, the ray's height, and the column — shared between the two
+            // columns it falls between, so a fold that crowds the rays together is brighter, never striped.
+            const hem = (y0 + dy) * ratio, tall = hh * ratio, at = (x + fold + dx) * ratio
+            const r0 = Math.max(0, Math.ceil(hem - tall)), r1 = Math.min(bh - 1, Math.floor(hem))
+            if (r1 < r0 || tall < 0.5) continue
+            if (r0 < top) top = r0
+            if (r1 > bottom) bottom = r1
+            const col = Math.floor(at), part = at - col
+            for (let side = 0; side < 2; side++) {
+              const cx = col + side, k = (side ? part : 1 - part) * a
+              if (cx < 0 || cx >= bw || k <= 0.002) continue
+              for (let r = r0; r <= r1; r++) {
+                const li = Math.min(RAMP - 1, Math.floor(((r - hem + tall) / tall) * RAMP)) * 4, o = (r * bw + cx) * 4
+                sum[o] += lut[li] * k; sum[o + 1] += lut[li + 1] * k; sum[o + 2] += lut[li + 2] * k; sum[o + 3] += lut[li + 3] * k
+              }
+            }
           }
         }
-        layHaze()
+        // Light adds up and saturates; rows lit last frame and not this one are cleared with the rest.
+        const d = img.data
+        const from = Math.min(top, auroraRows[0]), to = Math.max(bottom, auroraRows[1])
+        for (let r = Math.max(0, from); r <= to; r++) {
+          for (let o = r * bw * 4, stop = o + bw * 4; o < stop; o += 4) {
+            const al = sum[o + 3]
+            if (al <= 0.002) { d[o + 3] = 0; continue }
+            const k = 255 / Math.min(1, al)
+            d[o] = Math.min(1, sum[o]) * k; d[o + 1] = Math.min(1, sum[o + 1]) * k; d[o + 2] = Math.min(1, sum[o + 2]) * k; d[o + 3] = Math.min(1, al) * 255
+          }
+        }
+        auroraRows = [top, bottom]
+        ctx.putImageData(img, 0, 0)
         break
       }
       case 'sunbeams': {
-        // Shafts of light from above, breathing slowly; dust shows where it drifts through them.
+        // Shafts fanning out from the one sun above the window. Something is always moving in front of
+        // it — leaves, cloud — so each shaft brightens and dims on its own, never in time with the others.
         const warm = mixRgb(c, WHITE, 0.2)
-        const tilt = (p: P) => -p.vx * p.rot // vx holds the side the light comes from
-        const hz = hazeCtx()
+        const reach = Math.hypot(w * 1.3, h * 2.4)
+        const hz = hazeCtx(0.25)
         if (hz) {
+          const g = hz.createRadialGradient(sun.x, sun.y, -sun.y * 0.95, sun.x, sun.y, -sun.y + h * 1.3)
+          g.addColorStop(0, rgba(warm, 0.5)); g.addColorStop(0.14, rgba(warm, 0.42)); g.addColorStop(0.5, rgba(c, 0.2)); g.addColorStop(0.82, rgba(c, 0.06)); g.addColorStop(1, rgba(c, 0))
+          hz.fillStyle = g
           for (const p of particles) {
-            const breathe = 0.55 + 0.45 * Math.sin(p.age * 0.5 * p.spin + p.phase)
-            const len = h * 1.25, half = p.r * (0.85 + 0.15 * breathe)
-            hz.save()
-            hz.translate(p.x + ox(p.z * 0.3), p.y); hz.rotate(tilt(p))
-            const g = hz.createLinearGradient(0, 0, 0, len)
-            g.addColorStop(0, rgba(warm, 0.5)); g.addColorStop(0.12, rgba(warm, 0.42)); g.addColorStop(0.45, rgba(c, 0.2)); g.addColorStop(0.8, rgba(c, 0.06)); g.addColorStop(1, rgba(c, 0))
-            // Five nested shafts, widest faintest: the light falls off across the beam instead of stopping at an edge.
+            const lit = 0.55 + 0.45 * noise(p.age * 0.25 * p.spin + p.seed)
+            const at = p.rot + 0.012 * noise(p.age * 0.1 + p.seed * 3)
+            // Nested wedges, widest faintest: the light falls off across the shaft instead of stopping at an edge.
             for (const [wide, a] of [[2.6, 0.1], [1.9, 0.14], [1.4, 0.18], [1, 0.22], [0.6, 0.26]]) {
-              hz.globalAlpha = Math.min(1, alpha * p.a * breathe * a)
-              hz.fillStyle = g
-              hz.beginPath(); hz.moveTo(-half * 0.45 * wide, 0); hz.lineTo(half * 0.45 * wide, 0); hz.lineTo(half * 1.5 * wide, len); hz.lineTo(-half * 1.5 * wide, len); hz.closePath(); hz.fill()
+              const half = p.r * wide * (0.9 + 0.1 * lit)
+              hz.globalAlpha = Math.min(1, alpha * p.a * lit * a)
+              hz.beginPath(); hz.moveTo(sun.x + ox(p.z * 0.3), sun.y)
+              hz.lineTo(sun.x + Math.cos(at - half) * reach, sun.y + Math.sin(at - half) * reach)
+              hz.lineTo(sun.x + Math.cos(at + half) * reach, sun.y + Math.sin(at + half) * reach)
+              hz.closePath(); hz.fill()
             }
-            hz.restore()
           }
           layHaze()
         }
+        // Dust shows only where it drifts through a shaft.
         const halo = glow(warm, 0.6)
         for (const m of extra) {
-          let lit = 0.18
+          let lit = 0.16
+          const at = Math.atan2(m.y - sun.y, m.x - sun.x)
           for (const p of particles) {
-            // Distance from the beam's axis, across it.
-            const dx = m.x - p.x, dy = m.y - p.y, f = tilt(p)
-            const along = -dx * Math.sin(f) + dy * Math.cos(f)
-            const across = Math.abs(dx * Math.cos(f) + dy * Math.sin(f))
-            const half = p.r * (0.55 + 0.95 * Math.max(0, along) / (h * 1.25))
-            if (along > 0 && across < half) lit = Math.max(lit, 1 - across / half)
+            const off = Math.abs(angDiff(at, p.rot)), half = p.r * 1.5
+            if (off < half) lit = Math.max(lit, (1 - off / half) * (0.55 + 0.45 * noise(p.age * 0.25 * p.spin + p.seed)) + 0.16)
           }
-          const twinkle = 0.6 + 0.4 * Math.sin(t * 2.4 + m.phase)
-          blit(halo, m.x + ox(m.z), m.y + oy(m.z), m.r * 3, alpha * m.a * lit * twinkle)
+          const glint = 0.7 + 0.3 * noise(t * 1.3 + m.seed)
+          blit(halo, m.x + ox(m.z), m.y + oy(m.z), m.r * 3, alpha * m.a * lit * glint)
         }
         break
       }
@@ -814,15 +1165,16 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           g.stroke()
           g.globalCompositeOperation = 'source-over'
           g.fillStyle = rgba(flame, 0.9)
-          g.beginPath(); g.ellipse(0, r * 0.68, r * 0.13, r * 0.2, 0, 0, Math.PI * 2); g.fill()
+          g.beginPath(); g.ellipse(0, r * 0.68, r * 0.13, r * 0.2, 0, 0, TAU); g.fill()
         }
         const imgs = BLUR.map((b, i) => shape(`ln${i}`, b, lantern))
         for (const p of particles) {
-          const flick = 0.82 + 0.18 * Math.sin(t * 7 + p.phase) * Math.sin(t * 3.1 + p.phase * 2)
-          const a = alpha * p.a * flick
-          const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r
+          if (p.wait > 0) continue
+          // The flame flutters unevenly; the lantern leans a little with the air that carries it, and looks smaller as it climbs away.
+          const a = alpha * p.a * (0.85 + 0.15 * noise(t * 5.5 + p.seed))
+          const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r * (0.72 + 0.28 * Math.max(0, Math.min(1, p.y / h)))
           blit(halo, x, y + r * 0.3, r * 5, a * 0.6)
-          stamp(imgs[focus(p.z)], x, y, r, Math.sin(t * 0.6 + p.phase) * 0.05, 1, 1, a)
+          stamp(imgs[focus(p.z)], x, y, r, 0.07 * noise(t * p.f + p.seed * 2) + p.vx * 0.004, 1, 1, a)
           plain()
         }
         break
@@ -852,14 +1204,13 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           for (const [ex, ey] of [[1.2, -0.95], [1.22, -0.6], [1.0, -0.2], [0.86, 0.45], [0.62, 0.74], [0.32, 0.9]]) { g.moveTo(0, 0); g.quadraticCurveTo(r * ex * 0.45, r * ey * 0.2, r * ex, r * ey) }
           g.stroke()
           g.fillStyle = rgba(WHITE, 0.7)
-          for (const [sx2, sy2, sr] of [[1.16, -0.86, 0.05], [1.12, -0.62, 0.045], [1.02, -0.38, 0.04], [0.78, 0.56, 0.04]]) { g.beginPath(); g.arc(r * sx2, r * sy2, r * sr, 0, Math.PI * 2); g.fill() }
+          for (const [sx2, sy2, sr] of [[1.16, -0.86, 0.05], [1.12, -0.62, 0.045], [1.02, -0.38, 0.04], [0.78, 0.56, 0.04]]) { g.beginPath(); g.arc(r * sx2, r * sy2, r * sr, 0, TAU); g.fill() }
         }
         const wings = BLUR.map((b, i) => shape(`bw${i}`, b, wing))
         for (const p of particles) {
           const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r, a = alpha * p.a * 0.9
-          // A flap is quick going down and slower coming up; the wings never quite close.
-          const ph = (t * (1.5 + p.tone) + p.phase / (Math.PI * 2)) % 1
-          const flap = 0.16 + 0.84 * (ph < 0.4 ? 1 - ph / 0.4 : (ph - 0.4) / 0.6)
+          // A flap is quick going down and slower coming up, and the wings never quite close; gliding, they are held open and tremble.
+          const flap = p.lit > 0 ? 0.86 + 0.06 * noise(t * 8 + p.seed) : 0.16 + 0.84 * (p.phase < 0.4 ? 1 - p.phase / 0.4 : (p.phase - 0.4) / 0.6)
           const img = wings[focus(p.z)], rot = p.rot + Math.PI / 2
           stamp(img, x, y, r, rot, flap, 1, a)
           stamp(img, x, y, r, rot, -flap, 1, a)
@@ -867,7 +1218,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           ctx.save(); ctx.translate(x, y); ctx.rotate(rot)
           ctx.globalAlpha = a
           ctx.fillStyle = rgba(body, 1)
-          ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 0.07, r * 0.48, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 0.07, r * 0.48, 0, 0, TAU); ctx.fill()
           ctx.strokeStyle = rgba(body, 0.8); ctx.lineWidth = Math.max(0.5, r * 0.035)
           ctx.beginPath(); ctx.moveTo(0, -r * 0.3); ctx.quadraticCurveTo(-r * 0.12, -r * 0.62, -r * 0.24, -r * 0.72); ctx.moveTo(0, -r * 0.3); ctx.quadraticCurveTo(r * 0.12, -r * 0.62, r * 0.24, -r * 0.72); ctx.stroke()
           ctx.restore()
@@ -878,36 +1229,17 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         // Close neighbours of the colour only: a lens never makes green discs out of warm light.
         const tones = [disc(c), disc(mixRgb(c, [255, 238, 214], 0.4)), disc(hueShift(c, 10))]
         for (const p of particles) {
-          const breathe = 0.65 + 0.35 * Math.sin(t * 0.5 * p.tone + p.phase)
-          blit(tones[p.k], p.x + ox(p.z), p.y + oy(p.z), p.r, alpha * p.a * breathe * (0.45 + 0.35 * (1 - p.z)))
+          // Each light eases into view and out again, shimmers unevenly while it is there, and its focus drifts a little.
+          const e0 = Math.max(0, Math.min(1, p.age / 2.5, (p.life - p.age) / 2.5)), e = e0 * e0 * (3 - 2 * e0)
+          const shimmer = 0.78 + 0.22 * noise(t * 0.6 * p.tone + p.seed)
+          blit(tones[p.k], p.x + ox(p.z), p.y + oy(p.z), p.r * (1 + 0.06 * noise(t * 0.15 + p.seed * 2)), alpha * p.a * e * shimmer * (0.5 + 0.4 * (1 - p.z)))
         }
         break
       }
-      case 'meteors': {
-        for (const p of particles) {
-          const tw = 0.6 + 0.4 * Math.sin(t * 1.4 * p.tone + p.phase)
-          ctx.globalAlpha = 1
-          ctx.fillStyle = rgba(c, alpha * p.a * tw * 0.8)
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill()
-        }
-        const head = glow(c, 0.8)
-        for (const m of extra) {
-          const f = m.age / m.life
-          const a = alpha * m.a * Math.sin(Math.min(1, f) * Math.PI)
-          const len = m.r * (0.4 + 0.6 * Math.min(1, f * 3))
-          const tx = m.x - Math.cos(m.rot) * len, ty = m.y - Math.sin(m.rot) * len
-          const g = ctx.createLinearGradient(m.x, m.y, tx, ty)
-          g.addColorStop(0, rgba(mixRgb(c, WHITE, 0.5), a)); g.addColorStop(0.25, rgba(c, a * 0.55)); g.addColorStop(1, rgba(c, 0))
-          ctx.globalAlpha = 1
-          ctx.strokeStyle = g; ctx.lineCap = 'round'
-          ctx.lineWidth = 2.6 * (0.5 + m.z * 0.6)
-          ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(tx, ty); ctx.stroke()
-          ctx.lineWidth = 0.9
-          ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(tx, ty); ctx.stroke()
-          blit(head, m.x, m.y, 9 * (0.6 + m.z * 0.6), a)
-        }
+      case 'meteors':
+        sky()
+        meteors()
         break
-      }
     }
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
@@ -927,8 +1259,8 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   function loop(now: number) {
     raf = 0
     if (destroyed || !active) return
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0.033
-    if (now - last < 31) { raf = requestAnimationFrame(loop); return }
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : frameMs / 1000
+    if (last && now - last < frameMs - 2.5) { raf = requestAnimationFrame(loop); return }
     last = now
     t += dt
     const moving = Boolean(current.particles) && !still()
@@ -939,7 +1271,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   }
 
   function kick() {
-    if (!raf && active && !destroyed) { last = 0; raf = requestAnimationFrame(loop) }
+    if (!raf && active && !destroyed && typeof requestAnimationFrame === 'function') { last = 0; raf = requestAnimationFrame(loop) }
   }
 
   function onPointer(e: PointerEvent) {
@@ -960,10 +1292,12 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
 
   return {
     update(next: AmbientSpec) {
-      const reseed = next.particles?.kind !== current.particles?.kind || next.particles?.density !== current.particles?.density
+      const fresh = next.particles?.kind !== current.particles?.kind
+      const reseed = fresh || next.particles?.density !== current.particles?.density
         || next.particles?.size !== current.particles?.size || (next.intensity ?? 1) !== (current.intensity ?? 1)
       current = next
       if (!next.parallax && opts.parallaxTarget) { lean.tx = lean.ty = lean.x = lean.y = 0; opts.parallaxTarget.style.removeProperty('--skin-px'); opts.parallaxTarget.style.removeProperty('--skin-py') }
+      if (fresh) { appear = 0; fit() }
       if (reseed) populate()
       draw()
       kick()
@@ -986,6 +1320,8 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
       reduce?.removeEventListener?.('change', onMotionPref)
       ctx?.clearRect(0, 0, canvas.width, canvas.height)
       sprites.clear()
+      ramps.clear()
+      auroraSum = null; auroraImg = null
     },
   }
 }
