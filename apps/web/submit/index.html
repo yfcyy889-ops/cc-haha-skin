@@ -5,7 +5,7 @@
 <script src="../shared/lang.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>投稿 · cc-haha-skin</title>
-<meta name="description" content="把你做的 cc-haha 主题投到主题库：自动检查后由审核员人工审核。">
+<meta name="description" content="提交你的 cc-haha 主题，查看自动检查与发布结果。">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
@@ -35,7 +35,7 @@
 <a class="skip" href="#main">跳到正文</a>
 <header data-site-top></header>
 <main id="main" class="wrap">
-  <div class="page-h"><div><h1>投稿</h1><p>主题会先经过自动检查，再由审核员人工审核，通过后出现在主题库里。</p></div></div>
+  <div class="page-h"><div><h1>投稿</h1><p id="submitPolicy">主题会先经过自动检查，再由审核员人工审核，通过后出现在主题库里。</p></div></div>
   <div class="panel-box gate" id="needApi" hidden>
     <h2>这里需要网站后端</h2>
     <p class="hint">现在打开的是只有页面的版本（<code>npm run site</code>）。投稿、收藏、审核需要后端：在仓库目录运行 <code>npm run dev</code>，再打开它显示的地址。</p>
@@ -82,7 +82,7 @@
       </section>
       <p class="err" id="formErr" hidden></p>
       <div><button class="btn primary big" type="submit" id="go" disabled>提交审核</button></div>
-      <p class="hint">提交后在“我的作品和收藏”里看审核进度。发布后的版本不会被改动；之后的修改都是新版本，重新审核。</p>
+      <p class="hint" id="submitPolicyHint">提交后在“我的作品和收藏”里看审核进度。发布后的版本不会被改动；之后的修改都是新版本，重新审核。</p>
     </form>
   </div>
   <div class="panel-box result" id="result" hidden></div>

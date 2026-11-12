@@ -57,8 +57,8 @@ function setup(config: Partial<Config> = {}) {
     const me = async () => (await (await call('GET', '/api/me')).json() as any).user
     return { call, login, me, token: () => idToken, setToken: (value: string) => { idToken = value }, cookie: () => cookie }
   }
-  return { db, app, calls, browser, jwt, onLookup: (hook: () => Promise<void>) => { lookupHook = hook }, state: (values: { uid?: string; verified?: boolean; disabled?: boolean; validSince?: number; passwordAt?: number; deleted?: boolean; fail?: string; signupExists?: boolean; time?: number }) => {
-    uid = values.uid ?? uid; verified = values.verified ?? verified; disabled = values.disabled ?? disabled; validSince = values.validSince ?? validSince; passwordAt = values.passwordAt ?? passwordAt; deleted = values.deleted ?? deleted; fail = values.fail ?? fail; signupExists = values.signupExists ?? signupExists; time = values.time ?? time
+  return { db, app, calls, browser, jwt, onLookup: (hook: () => Promise<void>) => { lookupHook = hook }, state: (values: { uid?: string; email?: string; verified?: boolean; disabled?: boolean; validSince?: number; passwordAt?: number; deleted?: boolean; fail?: string; signupExists?: boolean; time?: number }) => {
+    uid = values.uid ?? uid; email = values.email ?? email; verified = values.verified ?? verified; disabled = values.disabled ?? disabled; validSince = values.validSince ?? validSince; passwordAt = values.passwordAt ?? passwordAt; deleted = values.deleted ?? deleted; fail = values.fail ?? fail; signupExists = values.signupExists ?? signupExists; time = values.time ?? time
   } }
 }
 
@@ -101,6 +101,29 @@ test('email login binds uid and hashed cookie for at most one hour without persi
       const rows = JSON.stringify(await s.db.all(`SELECT * FROM ${table}`))
       for (const secret of ['private password', 'PRIVATE-REFRESH-SECRET', client.token(), client.cookie().split('=')[1]]) assert.equal(rows.includes(secret), false)
     }
+  } finally { s.db.close() }
+})
+test('email account switching preserves the old cookie on bad credentials and rotates both credentials on success', async () => {
+  const s = setup()
+  try {
+    const client = s.browser(), { result: first } = await client.login()
+    const oldCookie = client.cookie(), oldToken = client.token()
+    const failed = await client.call('POST', '/api/auth/email/login', { email: 'other@example.com', password: 'wrong' })
+    assert.equal(failed.status, 401)
+    assert.equal(failed.headers.get('set-cookie'), null)
+    assert.equal((await client.me()).id, first.user.id)
+
+    s.state({ uid: 'another-person', email: 'other@example.com' })
+    const { result: second } = await client.login()
+    assert.notEqual(second.user.id, first.user.id)
+    assert.notEqual(client.cookie(), oldCookie)
+    assert.notEqual(client.token(), oldToken)
+    assert.equal((await client.me()).id, second.user.id)
+
+    s.state({ uid: 'email-person', email: 'person@example.com' })
+    const replay = await s.app.fetch(new Request(ORIGIN + '/api/me', { headers: { cookie: oldCookie, authorization: `Bearer ${oldToken}` } }))
+    assert.equal((await replay.json() as { user: unknown }).user, null)
+    assert.equal((await s.db.get('SELECT COUNT(*) n FROM email_auth_sessions')).n, 1)
   } finally { s.db.close() }
 })
 test('Firebase identity never merges with an existing GitHub account that shares email', async () => {

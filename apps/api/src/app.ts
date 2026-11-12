@@ -11,6 +11,8 @@ import { createCommunityMetrics, type RankingMetric, type RankingPeriod } from '
 import { createCommunityContent, type ContentActor } from './community-content.ts'
 import { createAiReviewService } from './ai-review.ts'
 import { createUserAdmin } from './user-admin.ts'
+import { deleteLocalAccount, readAccountAssets, readAccountForDeletion } from './account-deletion.ts'
+import { directPublishStatement, readReviewRequired, setReviewRequired } from './review-settings.ts'
 import { OFFICIAL_WORK_IDS } from './official-registry.ts'
 import type { Env, RequestInfo, SqlValue, Statement, User } from './types.ts'
 
@@ -169,10 +171,6 @@ function entry(row: EntryRow) {
   }
 }
 const mediaUrl = (key: string) => `api/media/${key.slice('media/'.length)}`
-/** Every picture a version keeps: its background, and the stickers and pet its summary names. */
-const MEDIA_KEY = /"(media\/[0-9a-f]{64}\.(?:webp|png|jpg))"/g
-const mediaKeys = (row: { picture_key: string | null; summary: string | null }): string[] =>
-  [...new Set([row.picture_key, ...Array.from((row.summary ?? '').matchAll(MEDIA_KEY), match => match[1])].filter((k): k is string => !!k))]
 
 /* ── handlers: session ─────────────────────────────────────────────── */
 
@@ -181,6 +179,7 @@ const health: Handler = async ctx => json({
   api: 1,
   github: ctx.auth.providers().github,
   providers: ctx.auth.providers(),
+  reviewRequired: await readReviewRequired(ctx.env.db),
   devLogin: ctx.env.config.devLogin && isLocalHost(ctx.request),
   limits: { uploadBytes: MAX_UPLOAD_BYTES },
 })
@@ -510,12 +509,26 @@ const submit: Handler = async ctx => {
   if (isNew) writes.push(stmt('INSERT INTO themes (id, owner_id, status, created_at) VALUES (?, ?, ?, ?)', id, user.id, 'unlisted', iso(ctx.now)))
   writes.push(stmt(`INSERT INTO versions (theme_id, version, status, name, description, tags, license, source_note, has_people, people_note, remix_of,
       pack_key, pack_sha256, pack_bytes, picture_key, summary, checks, submitted_at)
-    VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  id, version, info.name ?? id, description, JSON.stringify(tags), info.license ?? 'reserved', sourceNote, hasPeople ? 1 : 0, peopleNote,
+    VALUES ((SELECT t.id FROM themes t JOIN users u ON u.id=t.owner_id
+      LEFT JOIN user_bans b ON b.user_id=u.id AND b.banned=1
+      WHERE t.id=? AND t.owner_id=? AND t.status<>'removed' AND b.user_id IS NULL),
+      ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  id, user.id, version, info.name ?? id, description, JSON.stringify(tags), info.license ?? 'reserved', sourceNote, hasPeople ? 1 : 0, peopleNote,
   remix ? JSON.stringify(remix) : null, packKey, sha, data.length, pictureKey, JSON.stringify(inspection.summary), JSON.stringify(items), iso(ctx.now)))
   writes.push(auditStmt(ctx, 'submit', id, `${info.name} ${version}`))
-  await ctx.env.db.batch(writes)
-  return json({ ok: true, themeId: id, version, status: 'pending', checks: items }, 201)
+  writes.push(directPublishStatement(id, version, sha, iso(ctx.now)))
+  try {
+    await ctx.env.db.batch(writes)
+  } catch (error) {
+    // The null theme ID rolls back the batch when a deletion, ban or take-down
+    // makes the submission ineligible during upload.
+    if (error instanceof Error && error.message.includes('NOT NULL constraint failed: versions.theme_id')) {
+      throw new HttpError(409, 'submission-stale', '投稿条件已经变化，请刷新后重试。')
+    }
+    throw error
+  }
+  const submitted = await ctx.env.db.get<{ status: string }>('SELECT status FROM versions WHERE theme_id=? AND version=?', id, version)
+  return json({ ok: true, themeId: id, version, status: submitted?.status ?? 'pending', checks: items }, 201)
 }
 
 const mySubmissions: Handler = async ctx => {
@@ -567,42 +580,40 @@ const deleteMe: Handler = async ctx => {
   const user = needUser(ctx)
   const body = await readJson(ctx.request)
   if (body.confirm !== user.login) throw new HttpError(400, 'confirm', `请输入你的用户名 ${user.login} 确认删除。`)
-  const themes = (await ctx.env.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM themes WHERE owner_id = ?', user.id))?.n ?? 0
-  const ownedThemes = 'SELECT id FROM themes WHERE owner_id = ?'
-  type FileRow = { pack_key: string; picture_key: string | null; summary: string | null }
-  const files = themes ? await ctx.env.db.all<FileRow>(`SELECT pack_key, picture_key, summary FROM versions WHERE theme_id IN (${ownedThemes})`, user.id) : []
-  const writes: Statement[] = [
-    stmt('DELETE FROM favorites WHERE user_id = ?', user.id),
-    stmt('DELETE FROM reports WHERE reporter_id = ?', user.id),
-    stmt('DELETE FROM sessions WHERE user_id = ?', user.id),
-    stmt('DELETE FROM email_auth_sessions WHERE user_id = ?', user.id),
-    stmt('DELETE FROM auth_identities WHERE user_id = ?', user.id),
-    stmt('UPDATE audit SET actor_login = NULL WHERE actor_id = ?', user.id),
-  ]
-  if (themes) {
-    writes.push(
-      stmt(`DELETE FROM favorites WHERE theme_id IN (${ownedThemes})`, user.id),
-      stmt(`DELETE FROM reports WHERE theme_id IN (${ownedThemes})`, user.id),
-      stmt(`DELETE FROM downloads WHERE theme_id IN (${ownedThemes})`, user.id),
-      stmt(`DELETE FROM versions WHERE theme_id IN (${ownedThemes})`, user.id),
-      stmt('DELETE FROM themes WHERE owner_id = ?', user.id),
-    )
-  }
-  writes.push(stmt('DELETE FROM users WHERE id = ?', user.id))
-  writes.push(stmt('INSERT INTO audit (at, actor_id, action, target, detail) VALUES (?, NULL, ?, ?, ?)', iso(ctx.now), 'account-delete', `user:${user.id}`, `${themes} themes`))
+  const assets = await readAccountAssets(ctx.env.db, user.id)
   const clearOAuth = await ctx.auth.cancelPending(ctx.request)
   // Finish local preflight before removing the remote identity; Firebase cannot share the database transaction.
   await ctx.auth.deleteEmailAccount(ctx.request, user, body.password, ctx.info.clientIp)
-  await ctx.env.db.batch(writes)
-  if (files.length) {
-    // One remaining-reference read keeps cleanup within D1's query budget, regardless of file count.
-    const remaining = await ctx.env.db.all<FileRow>('SELECT pack_key, picture_key, summary FROM versions')
-    const retained = new Set(remaining.flatMap(f => [f.pack_key, ...mediaKeys(f)]))
-    for (const key of new Set(files.flatMap(f => [f.pack_key, ...mediaKeys(f)]))) {
-      if (!retained.has(key)) await ctx.env.blobs.delete(key)
-    }
+  await deleteLocalAccount(ctx.env, user.id, iso(ctx.now), assets)
+  return withCookies(json({ ok: true, deletedThemes: assets.themes }), [clearOAuth, setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })])
+}
+
+const adminDeleteUser: Handler = async ctx => {
+  const actor = needAdmin(ctx)
+  const rawId = ctx.params.id
+  const id = Number(rawId)
+  if (!/^[1-9][0-9]*$/.test(rawId) || !Number.isSafeInteger(id)) throw new HttpError(400, 'user-admin-input', '用户编号有误。')
+  const body = await readJson(ctx.request)
+  if (Object.keys(body).some(key => key !== 'confirm' && key !== 'reason')) throw new HttpError(400, 'user-admin-input', '用户管理请求格式有误。')
+  if (body.confirm !== rawId) throw new HttpError(400, 'confirm', '请输入完整的用户编号确认删除。')
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+  if (reason.length < 2 || reason.length > 500) throw new HttpError(400, 'need-reason', '请填写 2 至 500 字的原因。')
+
+  const { db } = ctx.env
+  const readTarget = async () => {
+    const user = await readAccountForDeletion(db, id)
+    if (!user) throw new HttpError(404, 'not-found', '找不到这个用户。')
+    if (id === actor.id || isAdmin(ctx, user)) throw new HttpError(403, 'protected-user', '不能对自己或其他管理员执行此操作。')
+    return user
   }
-  return withCookies(json({ ok: true, deletedThemes: themes }), [clearOAuth, setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })])
+  const target = await readTarget()
+  const assets = await readAccountAssets(db, id)
+  if (!await deleteLocalAccount(ctx.env, id, iso(ctx.now), assets, { actor, target, reason })) {
+    await readTarget()
+    if (!isAdmin(ctx, await readAccountForDeletion(db, actor.id))) throw new HttpError(403, 'admin-only', '只有审核员能做这件事。')
+    throw new HttpError(409, 'user-changed', '用户信息已经变化，请刷新后重试。')
+  }
+  return json({ ok: true, deletedThemes: assets.themes })
 }
 
 /* ── handlers: review ──────────────────────────────────────────────── */
@@ -713,6 +724,16 @@ const adminBanUser: Handler = async ctx => json(await userAdmin(ctx).ban(needAdm
 const adminUnbanUser: Handler = async ctx => json(await userAdmin(ctx).unban(needAdmin(ctx), ctx.params.id, await readJson(ctx.request)))
 const adminRevokeSessions: Handler = async ctx => json(await userAdmin(ctx).revokeSessions(needAdmin(ctx), ctx.params.id, await readJson(ctx.request)))
 
+const adminGetSettings: Handler = async ctx => {
+  needAdmin(ctx)
+  return json({ reviewRequired: await readReviewRequired(ctx.env.db) })
+}
+
+const adminUpdateSettings: Handler = async ctx => {
+  const admin = needAdmin(ctx)
+  return json({ reviewRequired: await setReviewRequired(ctx.env.db, admin, await readJson(ctx.request), iso(ctx.now)) })
+}
+
 const auditLog: Handler = async ctx => {
   needAdmin(ctx)
   const rows = await ctx.env.db.all('SELECT at, actor_login, action, target, detail FROM audit ORDER BY id DESC LIMIT 200')
@@ -778,9 +799,12 @@ const ROUTES: Array<[string, string, Handler]> = [
   ['POST', '/api/admin/themes/:id/remove', adminRemove],
   ['POST', '/api/admin/themes/:id/restore', adminRestore],
   ['GET', '/api/admin/users', adminUsers],
+  ['GET', '/api/admin/settings', adminGetSettings],
+  ['PATCH', '/api/admin/settings', adminUpdateSettings],
   ['POST', '/api/admin/users/:id/ban', adminBanUser],
   ['POST', '/api/admin/users/:id/unban', adminUnbanUser],
   ['POST', '/api/admin/users/:id/revoke-sessions', adminRevokeSessions],
+  ['POST', '/api/admin/users/:id/delete', adminDeleteUser],
   ['GET', '/api/admin/audit', auditLog],
 ]
 

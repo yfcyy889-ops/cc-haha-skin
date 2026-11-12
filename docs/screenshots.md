@@ -26,7 +26,8 @@
 
 本轮图片由 [scripts/capture-readme.mjs](../scripts/capture-readme.mjs) 从本地构建生成，使用 Playwright 和独立无界面 Chromium，再由本机已有的 Python Pillow / libwebp 编码。脚本只读取仓库内的官方主题和构建产物；工坊草稿保存在临时浏览器上下文中，不打开用户的 cc-haha，不读取真实会话或用户资料。
 
-- `effects.webp`：960×540、9 秒循环动画。花瓣 / Petals、蝴蝶 / Butterflies、细雨 / Rain、流星雨 / Meteor shower、萤火 / Fireflies、孔明灯 / Sky lanterns 各 1.5 秒，左下角有双语名称。背景为官方 CC0「星穹书房」；前景直接调用共享 `engine/ambient.js` 的 `startAmbient` 绘制。通过固定随机种子、每 50 毫秒推进一次真实引擎的动画回调采集 180 张 PNG，不绘制替代动效；WebP 编码器可合并相同帧，因此成品帧数可能少于 180，累计时长仍为 9 秒。展示参数比工坊默认值更醒目，具体值保存在脚本中。
+- `effects.webp`：960×540、12 秒循环动画。花瓣 / Petals、蝴蝶 / Butterflies、细雨 / Rain、流星雨 / Meteor shower、萤火 / Fireflies、孔明灯 / Sky lanterns 各 2 秒，左下角有双语名称。背景为官方 CC0「星穹书房」；前景直接调用共享 `engine/ambient.js` 的 `startAmbient` 绘制。通过固定随机种子、每 50 毫秒推进一次真实引擎的动画回调采集 240 张 PNG，不绘制替代动效；WebP 编码器可合并相同帧，因此成品帧数可能少于 240，累计时长仍为 12 秒。展示参数比工坊默认值更醒目，具体值保存在脚本中。流星是随机出现的，两秒里可能一颗都没有，所以这一段单独换了一个随机种子（脚本里写明），引擎本身不变。
+  - 2026-11-10 随动效重写重新生成 `effects.webp` 和 `effects-grid.webp`（Linux，标签用 Noto Sans CJK）；其余配图未动。
 - `effects-grid.webp`：15 种引擎动效，5 列 3 行，各格使用相同背景、双语名称和真实引擎运行中的静帧。
 - `ornaments.webp`：10 套边缘纹样，2 列 5 行。先将每套纹样应用到共享 `mountPreview` / `paintEntry` 的新会话输入框，再裁出同一个 composer 区域；统一为「夜港」深色配色、相同背景、680×124 的输入框，纹样强度为 1。保留每套的原始饰冠与边角设计；植物等非对称家族按引擎原样展示，不额外补画四角。
 - `patterns.webp`：8 种图案背景，4 列 2 行。调用工坊的 `paintPattern`，保留与首页一致的官方主题配色、固定种子及 1.7 倍图案展示比例；只呈现图案与双语名称，不带网站标题或按钮。

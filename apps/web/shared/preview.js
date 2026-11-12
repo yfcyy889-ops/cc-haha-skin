@@ -490,7 +490,7 @@ function setEffects(cc, effects) {
   loadAmbient().then(m => {
     fx.pending = false
     if (!m || !fx.spec?.particles || fx.ambient || cc._fx !== fx || !cc.isConnected) return
-    fx.ambient = m.startAmbient(canvas, fx.spec, { logicalSize: { w: W, h: H }, maxRatio: 1 })
+    fx.ambient = m.startAmbient(canvas, fx.spec, { logicalSize: { w: W, h: H }, maxRatio: 1, maxFps: 60 })
     fxActivity(cc)
   })
 }

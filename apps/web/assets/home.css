@@ -10,10 +10,13 @@
   padding-block: clamp(40px, 6vh, 72px) 0; transition: background-color .5s var(--ease), color .5s var(--ease);
 }
 .showroom-wall { position: absolute; inset: 0; z-index: -2; }
-.showroom-wall img { width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; display: block; transition: opacity .7s var(--ease), transform 1.4s var(--ease); }
+/* One painting gives way to the next by a plain cross-fade: the one on show stays underneath
+   (home.js leaves a copy there) while the next comes up over it. Nothing zooms or slides. */
+.showroom-wall img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; display: block; transition: opacity 1.1s cubic-bezier(.45, 0, .25, 1); }
+.showroom-wall .wall-under { opacity: 1; transition: none; }
 .showroom-fx { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .9; }
-.wall-live .showroom-wall img { opacity: 0; transform: scale(1.04); }
-.wall-live .showroom-wall img.ready { opacity: 1; transform: none; }
+.wall-live .showroom-wall #heroWall { opacity: 0; }
+.wall-live .showroom-wall #heroWall.ready { opacity: 1; }
 .showroom::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background:
     linear-gradient(180deg, rgba(var(--show-bg-rgb), .72) 0, rgba(var(--show-bg-rgb), 0) 150px),
@@ -48,13 +51,7 @@
 .collection-thumbs img:first-child { transform: rotate(-7deg); }
 .collection-thumbs img + img { margin-left: -18px; transform: rotate(8deg); }
 
-@media (prefers-reduced-motion: no-preference) {
-  .hero-copy > * { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
-  .hero-copy > :nth-child(2) { animation-delay: .06s; } .hero-copy > :nth-child(3) { animation-delay: .12s; }
-  .hero-copy > :nth-child(4) { animation-delay: .18s; } .hero-copy > :nth-child(n+5) { animation-delay: .24s; }
-  .show { animation: rise .9s .1s cubic-bezier(.2, .7, .2, 1) both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-}
+/* The words are simply there when the page opens: nothing rises into place one line after another. */
 
 /* The live window, hung slightly forward of the painting. */
 .show { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -92,7 +89,6 @@
 .pick .sw { position: absolute; left: 6px; top: 6px; display: flex; border-radius: 99px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.5); }
 .pick .sw i { width: 7px; height: 10px; }
 .pick:hover { color: var(--show-t1); }
-@media (prefers-reduced-motion: no-preference) { .pick:hover { transform: translateY(-2px); } }
 .pick[aria-pressed=true] { color: var(--show-t1); font-weight: 600; }
 .pick[aria-pressed=true] .pick-image { box-shadow: 0 0 0 2px var(--show-ac), 0 0 0 4px rgba(var(--show-bg-rgb), .8), 0 8px 22px rgba(0,0,0,.35); }
 .picker .more { flex: none; align-self: center; margin-left: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--show-t1) 22%, transparent); color: var(--show-t1); font-size: 13px; text-decoration: none; white-space: nowrap; }
@@ -235,11 +231,11 @@
 .pat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 18px; }
 .pat-tile { margin: 0; min-width: 0; }
 .pat-tile canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 10px; background: var(--c-panel); box-shadow: 0 0 0 1px var(--c-line), 0 18px 40px -22px rgba(0, 0, 0, .8); transition: transform .35s var(--ease), box-shadow .35s var(--ease); }
-.pat-tile:hover canvas { transform: translateY(-3px); box-shadow: 0 0 0 1px rgba(205, 168, 98, .5), 0 24px 48px -22px rgba(0, 0, 0, .9); }
+.pat-tile:hover canvas { box-shadow: 0 0 0 1px rgba(205, 168, 98, .5), 0 24px 48px -22px rgba(0, 0, 0, .9); }
 .pat-tile figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 2px 0; }
 .pat-tile b { font: 600 15px/1.3 var(--f-display); color: var(--c-ink); letter-spacing: .04em; }
 .pat-tile small { font-size: 12px; color: var(--c-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (prefers-reduced-motion: reduce) { .craft-chip, .pat-tile canvas { transition: none; } .pat-tile:hover canvas { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .craft-chip, .pat-tile canvas { transition: none; } }
 @media (max-width: 960px) {
   .craft-row, .craft-row.flip { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .craft-row.flip .craft-stage { order: 0; }
@@ -366,8 +362,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .showroom, .showroom-wall img, .pick, .pick-image, .style-mark img, .studio-tour-preview, .illustrated-shot { transition: none; }
-  .showroom-wall img { transform: none; }
-  .style-shelf a:hover .style-mark img, .pick:hover { transform: none; }
+  .style-shelf a:hover .style-mark img { transform: none; }
 }
 @media (forced-colors: active) {
   .showroom::before { display: none; }

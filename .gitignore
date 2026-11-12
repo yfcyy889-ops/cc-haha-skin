@@ -22,3 +22,6 @@ wrangler.toml
 # try-cc-haha.cmd: the Bun it downloads, and the work folder when not on Windows
 .tools/
 .try/
+
+# private task handoffs and local verification records
+_claude_handoff/

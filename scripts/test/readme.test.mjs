@@ -83,7 +83,7 @@ describe('README contracts', () => {
 
   it('keeps the Chinese and English H2 structure aligned', () => {
     const headings = readmes.map(({ text }) => [...text.matchAll(/^## (.+)$/gm)])
-    assert.equal(headings[0].length, 12)
+    assert.equal(headings[0].length, 13)
     assert.equal(headings[0].length, headings[1].length)
   })
 

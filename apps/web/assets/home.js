@@ -170,7 +170,22 @@ function dressShowroom(entry, mode) {
   if (!wall) return
   if (!src) { wall.classList.remove('ready'); return }
   if (wall.getAttribute('src') === src && wall.complete && wall.naturalWidth) { wall.classList.add('ready'); return }
+  // A cross-fade: a copy of the painting on show stays underneath while the next one loads and
+  // comes up over it, then goes. (Hiding the old one first would flash the bare wall between them.)
+  wall.parentElement.querySelectorAll('.wall-under').forEach(el => el.remove())
+  if (wall.classList.contains('ready') && wall.complete && wall.naturalWidth) {
+    const under = wall.cloneNode(false)
+    under.removeAttribute('id'); under.className = 'wall-under'
+    wall.before(under)
+    const done = () => under.remove()
+    wall.addEventListener('transitionend', done, { once: true })
+    setTimeout(done, 1600)
+  }
+  // The new one starts clear, at once: only its coming up is a transition.
+  wall.style.transition = 'none'
   wall.classList.remove('ready')
+  void wall.offsetWidth
+  wall.style.transition = ''
   wall.onload = () => { if (wall.getAttribute('src') === src) wall.classList.add('ready') }
   wall.src = src
 }
@@ -185,7 +200,7 @@ function heroAir(entry) {
   if (air) { air.update(spec); return }
   if (!p) return
   airLoad ||= import('../engine/ambient.js').then(m => {
-    air = m.startAmbient(canvas, spec, {})
+    air = m.startAmbient(canvas, spec, { maxFps: 60 })
     new IntersectionObserver(([e]) => air.setActive(e.isIntersecting && !document.hidden)).observe(showroom)
     new ResizeObserver(() => air.resize()).observe(canvas)
   }).catch(() => {})

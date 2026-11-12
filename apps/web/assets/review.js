@@ -6,7 +6,9 @@ const BASE = '../'
 renderChrome({ base: BASE, active: 'review' })
 const $ = s => document.querySelector(s)
 const ACTIONS = Object.fromEntries(Object.entries({ submit: '投稿', withdraw: '撤回', approve: '通过', reject: '驳回', report: '举报', 'report-dismiss': '驳回举报', remove: '下架', restore: '恢复', 'account-delete': '删除账号', 'user-ban': '封禁用户', 'user-unban': '解封用户', 'user-revoke-sessions': '结束用户会话' }).map(([k, v]) => [k, t(v)]))
-let aiReview = null, userAdmin = null
+ACTIONS['review-policy'] = c('更改投稿审核设置', 'Change submission review policy')
+ACTIONS['user-delete'] = c('删除用户账号', 'Delete user account')
+let aiReview = null, userAdmin = null, reviewSettings = null
 
 const ctx = await gate(BASE, { needLogin: true, why: t('审核需要用审核员账号登录。') })
 if (ctx && !ctx.user.admin) $('#notAdmin').hidden = false
@@ -21,6 +23,7 @@ function tabs() {
       if (b.dataset.tab === 'audit') audit()
       if (b.dataset.tab === 'aiReview') aiReview.load()
       if (b.dataset.tab === 'users') userAdmin.load()
+      if (b.dataset.tab === 'settings') reviewSettings.load()
     }
   })
 }
@@ -35,9 +38,73 @@ async function init() {
   $('.tabs').append(node('button', c('用户管理', 'User management'), { id: 'review-users-tab', type: 'button', role: 'tab', 'aria-controls': 'user-admin-panel', 'data-tab': 'users', 'aria-selected': 'false' }))
   $('#view').append(usersPanel)
   userAdmin = createUserAdminPanel(usersPanel, BASE)
+  const settingsPanel = node('section', '', { id: 'review-settings-panel', class: 'panel-box', 'data-panel': 'settings', role: 'tabpanel', 'aria-labelledby': 'review-settings-tab', hidden: '' })
+  $('.tabs').append(node('button', c('审核设置', 'Review settings'), { id: 'review-settings-tab', type: 'button', role: 'tab', 'aria-controls': 'review-settings-panel', 'data-tab': 'settings', 'aria-selected': 'false' }))
+  $('#view').append(settingsPanel)
+  reviewSettings = createReviewSettingsPanel(settingsPanel)
   aiReview = createAiReviewPanel($('#aiReview'))
   tabs()
   await Promise.all([queue(), reports(), commentReports(commentsPanel)])
+}
+
+function createReviewSettingsPanel(box) {
+  let required = null, busy = false
+  const status = node('p', '', { id: 'review-policy-status', role: 'status' })
+  const message = node('p', '', { class: 'community-message', role: 'status' })
+  const toggle = button('', null, { 'aria-describedby': status.id })
+  const refresh = button(c('刷新设置', 'Refresh settings'), null, { class: 'btn ghost' })
+  const actions = node('div', '', { class: 'community-actions' })
+  actions.append(toggle, refresh)
+  box.append(
+    node('h2', c('投稿人工审核', 'Manual submission review')),
+    node('p', c('此设置仅影响之后收到的新投稿和新版本。已在队列里的投稿仍需人工处理。', 'This setting applies to future submissions and new versions. Items already in the queue still require manual review.')),
+    node('p', c('关闭后，新投稿通过自动检查便会直接公开。仍需填写素材来源和权利声明，管理员仍可处理举报和下架作品。', 'When off, new submissions go public as soon as they pass the automatic checks. Asset sources and rights declarations are still required, and administrators can handle reports and take works down.'), { class: 'hint' }),
+    status, actions, message,
+  )
+
+  function render() {
+    box.setAttribute('aria-busy', String(busy))
+    status.textContent = required === null
+      ? c('当前设置尚未读取。', 'Current policy unavailable.')
+      : required ? c('当前已开启人工审核。', 'Manual review is on.') : c('当前通过自动检查后直接发布。', 'Submissions go live after passing the automatic checks.')
+    toggle.textContent = required
+      ? c('关闭人工审核', 'Turn off manual review')
+      : c('开启人工审核', 'Turn on manual review')
+    toggle.hidden = required === null
+    toggle.disabled = busy || required === null
+    refresh.disabled = busy
+  }
+
+  async function update(reviewRequired) {
+    if (busy) return
+    const saving = reviewRequired !== undefined
+    busy = true
+    message.textContent = saving ? c('正在保存…', 'Saving…') : c('正在读取…', 'Loading…')
+    render()
+    try {
+      const result = await api(BASE, 'api/admin/settings', saving ? { method: 'PATCH', json: { reviewRequired } } : {})
+      if (typeof result?.reviewRequired !== 'boolean') throw new Error(c('无法读取审核设置。', 'Could not read the review policy.'))
+      required = result.reviewRequired
+      message.textContent = saving ? c('审核设置已保存。', 'Review policy saved.') : ''
+    } catch (error) {
+      required = null
+      message.textContent = error.message
+    } finally {
+      busy = false
+      render()
+    }
+  }
+
+  refresh.onclick = () => update()
+  toggle.onclick = () => {
+    const next = !required
+    const confirmation = next
+      ? c('开启人工审核？之后的投稿通过自动检查后会进入待审队列，已公开的版本仍可访问。', 'Turn on manual review? Future submissions will join the queue after passing the automatic checks. Published versions will remain accessible.')
+      : c('关闭人工审核？之后的投稿通过自动检查便会公开，已有待审投稿仍留在队列里。', 'Turn off manual review? Future submissions will go public after passing the automatic checks. Existing pending submissions will stay in the queue.')
+    if (window.confirm(confirmation)) update(next)
+  }
+  render()
+  return { load: () => update() }
 }
 
 function createAiReviewPanel(box) {
@@ -91,7 +158,7 @@ function createAiReviewPanel(box) {
   const form = node('div', '', { class: 'community-form ai-review-import' })
   form.append(field(c('选择 AI 返回的建议 JSON 文件（最多 64 KB）', 'Choose the AI advice JSON file (up to 64 KB)'), file), field(c('或粘贴建议 JSON', 'Or paste advice JSON'), imported), node('p', c('只接受包含 items 的纯 JSON，每次 1–20 条。不接受 Markdown 代码块；过期版本或不匹配的包指纹会被拒绝。', 'Use plain JSON containing items, 1–20 per import. Markdown fences are not accepted; stale versions or mismatched pack hashes will be rejected.'), { class: 'hint' }), save)
   const back = button(c('返回待审核，人工决定', 'Return to the pending queue'), () => $('.tabs [data-tab="queue"]').click(), { class: 'btn ghost' })
-  box.append(node('h2', c('AI 辅助审核', 'AI-assisted review')), node('p', c('这里没有连接 AI 服务，也没有执行 AI 识图。导出资料后交给你信任的 AI，再导入建议；发布或驳回仍由管理员逐项手动决定。', 'No AI service is connected and no AI image inspection is performed here. Export the data for an AI you trust, then import its advice. Administrators still approve or reject every submission manually.')), node('p', c('资料包含尚未公开的投稿。图片和主题包链接需要管理员登录，AI 不一定能访问；无法看图、资料不足或权利证明待确认时，应建议人工核查。', 'The export contains unpublished submissions. Image and theme pack links require an administrator session and may be inaccessible to AI. Unavailable images, missing information and unverified rights should be referred for manual review.'), { class: 'hint' }), controls, promptDetails, form, paging, message, list, back)
+  box.append(node('h2', c('AI 辅助审核', 'AI-assisted review')), node('p', c('这里没有连接 AI 服务，也没有执行 AI 识图。导出资料后交给你信任的 AI，再导入建议；队列中的待审投稿仍由管理员逐项决定是否发布。', 'No AI service is connected and no AI image inspection is performed here. Export the data for an AI you trust, then import its advice. Administrators still decide whether to publish each submission in the queue.')), node('p', c('资料包含尚未公开的投稿。图片和主题包链接需要管理员登录，AI 不一定能访问；无法看图、资料不足或权利证明待确认时，应建议人工核查。', 'The export contains unpublished submissions. Image and theme pack links require an administrator session and may be inaccessible to AI. Unavailable images, missing information and unverified rights should be referred for manual review.'), { class: 'hint' }), controls, promptDetails, form, paging, message, list, back)
   file.onchange = async () => {
     const selected = file.files?.[0]
     if (!selected) return
@@ -274,6 +341,12 @@ async function reports() {
 
 async function audit() {
   const rows = (await api(BASE, 'api/admin/audit')).audit
-  $('#audit').innerHTML = rows.map(r => `<tr><td class="mono">${esc(r.at.replace('T', ' ').slice(0, 16))}</td><td>${esc(r.actor_login || '—')}</td><td>${esc(ACTIONS[r.action] || r.action)}</td><td class="mono">${esc(r.target)}</td><td>${esc(r.detail)}</td></tr>`).join('') || `<tr><td colspan="5" class="hint">${t('还没有记录。')}</td></tr>`
+  $('#audit').innerHTML = rows.map(r => {
+    let detail = r.detail
+    if (r.action === 'review-policy') {
+      detail = r.detail === 'required' ? c('开启人工审核', 'Manual review enabled') : c('自动检查通过后直接发布', 'Publish after automatic checks')
+    }
+    return `<tr><td class="mono">${esc(r.at.replace('T', ' ').slice(0, 16))}</td><td>${esc(r.actor_login || '—')}</td><td>${esc(ACTIONS[r.action] || r.action)}</td><td class="mono">${esc(r.target)}</td><td>${esc(detail)}</td></tr>`
+  }).join('') || `<tr><td colspan="5" class="hint">${t('还没有记录。')}</td></tr>`
 }
 

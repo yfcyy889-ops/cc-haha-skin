@@ -46,7 +46,8 @@ function effects(root, startAmbient, { PARTICLE_KINDS, PARTICLE_DEFAULTS }) {
   }
   chips.innerHTML = kinds.map(k => `<button type="button" class="craft-chip" data-kind="${k}" aria-pressed="false"><span class="glyph" style="color:${PARTICLE_DEFAULTS[k].color}"><svg viewBox="0 0 24 24" aria-hidden="true">${FX_GLYPHS[k] || ''}</svg></span>${t(PARTICLE_DEFAULTS[k].label)}</button>`).join('')
   let i = Math.max(0, kinds.indexOf('aurora'))
-  const fx = startAmbient(canvas, spec(kinds[i]), {})
+  // The showcase runs as smoothly as the screen allows; inside cc-haha the same effects keep to 30 frames a second.
+  const fx = startAmbient(canvas, spec(kinds[i]), { maxFps: 60 })
   const show = n => {
     i = (n + kinds.length) % kinds.length
     fx.update(spec(kinds[i]))
@@ -54,7 +55,8 @@ function effects(root, startAmbient, { PARTICLE_KINDS, PARTICLE_DEFAULTS }) {
     root.querySelector('#fxIndex').textContent = `${pad(i + 1)} / ${pad(kinds.length)}`
     chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === kinds[i])))
   }
-  const auto = cycle(canvas, () => show(i + 1), 6500)
+  // Long enough to see a gust pass, a firefly answer its neighbour, a meteor or two.
+  const auto = cycle(canvas, () => show(i + 1), 9000)
   auto.onVisible(on => fx.setActive(on && !document.hidden))
   chips.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (b) { auto.stop(); show(kinds.indexOf(b.dataset.kind)) } })
   new ResizeObserver(() => fx.resize()).observe(canvas)
