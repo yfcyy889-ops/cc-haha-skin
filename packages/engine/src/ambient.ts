@@ -187,6 +187,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   let w = 0, h = 0, ratio = 1
   let raf = 0
   let last = 0
+  let nextFrame = 0
   let active = true
   let destroyed = false
   let t = 0
@@ -410,7 +411,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         break
       }
       case 'fireflies':
-        p.r = rnd(1.2, 2.2) * size * near; p.vx = rnd(16, 34) * (0.5 + 0.9 * s.speed)
+        p.r = rnd(1.2, 2.2) * size * near; p.vx = rnd(16, 34)
         p.f = rnd(1.3, 3.4); p.next = rnd(0, p.f)
         p.y = anywhere ? rnd(h * 0.3, h * 0.98) : rnd(h * 0.5, h)
         if (anywhere && Math.random() < 0.4) p.lit = rnd(0, 1.4)
@@ -617,7 +618,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         case 'fireflies': {
           p.rot += (noise(t * 0.35 + p.seed) * 1.5 + noise(t * 1.1 + p.seed * 2.3) * 0.8) * dt
           // It surges and all but hovers by turns.
-          let v = p.vx * (0.35 + 0.65 * (0.5 + 0.5 * noise(t * 0.22 + p.seed * 5.1)))
+          let v = p.vx * (0.5 + 0.9 * s.speed) * (0.35 + 0.65 * (0.5 + 0.5 * noise(t * 0.22 + p.seed * 5.1)))
           let dip = 0
           if (p.lit >= 0) {
             // Lit, it speeds up and traces a shallow dip and rise.
@@ -1259,8 +1260,12 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   function loop(now: number) {
     raf = 0
     if (destroyed || !active) return
+    if (last && now + 1e-6 < nextFrame) { raf = requestAnimationFrame(loop); return }
     const dt = last ? Math.min(0.1, (now - last) / 1000) : frameMs / 1000
-    if (last && now - last < frameMs - 2.5) { raf = requestAnimationFrame(loop); return }
+    // Keep the frame deadline's remainder on displays such as 70 or 144 Hz,
+    // while motion uses the real time since the last frame we drew.
+    if (!last) nextFrame = now
+    nextFrame += (Math.max(0, Math.floor((now - nextFrame + 1e-6) / frameMs)) + 1) * frameMs
     last = now
     t += dt
     const moving = Boolean(current.particles) && !still()
