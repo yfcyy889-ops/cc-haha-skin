@@ -154,6 +154,7 @@ function renderCatalog(catalog) {
    Text sits on the theme's own ground (t1/t2 on bg), the button on its accent
    (on-ac on ac): pairs the theme already passed cc-haha's readability rules with. */
 const showroom = $('#showroom'), wall = $('#heroWall')
+let cancelWallFade = () => {}
 function rgbOf(hex) {
   const n = Number.parseInt(String(hex).slice(1), 16)
   return Number.isFinite(n) ? `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}` : null
@@ -168,25 +169,43 @@ function dressShowroom(entry, mode) {
   showroom.dataset.tone = mode
   const src = entry.picture?.url ? BASE + entry.picture.url : ''
   if (!wall) return
-  if (!src) { wall.classList.remove('ready'); return }
-  if (wall.getAttribute('src') === src && wall.complete && wall.naturalWidth) { wall.classList.add('ready'); return }
+  if (src && wall.getAttribute('src') === src && (!wall.complete || wall.naturalWidth)) {
+    if (wall.complete && wall.naturalWidth) wall.classList.add('ready')
+    return
+  }
+  cancelWallFade()
+  wall.onload = null
+  if (!src) {
+    wall.classList.remove('ready')
+    wall.parentElement.querySelectorAll('.wall-under').forEach(el => el.remove())
+    return
+  }
   // A cross-fade: a copy of the painting on show stays underneath while the next one loads and
   // comes up over it, then goes. (Hiding the old one first would flash the bare wall between them.)
-  wall.parentElement.querySelectorAll('.wall-under').forEach(el => el.remove())
-  if (wall.classList.contains('ready') && wall.complete && wall.naturalWidth) {
+  // A second selection while loading must keep the last fully visible painting.
+  if (wall.classList.contains('ready') && wall.complete && wall.naturalWidth && Number(getComputedStyle(wall).opacity) === 1) {
+    wall.parentElement.querySelectorAll('.wall-under').forEach(el => el.remove())
     const under = wall.cloneNode(false)
     under.removeAttribute('id'); under.className = 'wall-under'
     wall.before(under)
-    const done = () => under.remove()
-    wall.addEventListener('transitionend', done, { once: true })
-    setTimeout(done, 1600)
   }
   // The new one starts clear, at once: only its coming up is a transition.
   wall.style.transition = 'none'
   wall.classList.remove('ready')
   void wall.offsetWidth
   wall.style.transition = ''
-  wall.onload = () => { if (wall.getAttribute('src') === src) wall.classList.add('ready') }
+  wall.onload = () => {
+    if (wall.getAttribute('src') !== src) return
+    wall.classList.add('ready')
+    const old = [...wall.parentElement.querySelectorAll('.wall-under')]
+    const fade = wall.getAnimations().find(animation => animation.transitionProperty === 'opacity')
+    let cancelled = false
+    cancelWallFade = () => { cancelled = true }
+    const done = () => { if (!cancelled) old.forEach(el => el.remove()) }
+    // Waiting starts after the new image has loaded. Reduced motion has no transition.
+    if (fade) fade.finished.then(done, () => {})
+    else done()
+  }
   wall.src = src
 }
 /* The theme's own effect drifts over the whole painting, softly, behind the words. */

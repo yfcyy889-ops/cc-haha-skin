@@ -117,6 +117,21 @@ describe('ambient effects', () => {
     assert.ok(smooth > 55 && smooth <= 61, `maxFps 60: ${smooth} frames a second`)
   })
 
+  it('keeps the requested frame rate on displays with a different refresh rate', () => {
+    for (const hz of [70, 75, 144]) {
+      frames = []; now = 1000
+      const calls: Call[] = []
+      const fx = startAmbient(fakeCanvas(calls), spec('snow'), { maxFps: 60 })
+      try {
+        run(1, hz)
+        calls.length = 0
+        run(4, hz)
+        const painted = calls.filter(c => c.name === 'clearRect').length
+        assert.ok(painted >= 239 && painted <= 241, `${hz} Hz display: ${painted} frames in four seconds, expected 240`)
+      } finally { fx.destroy() }
+    }
+  })
+
   it('shows one still frame, with the effect already in the air, when asked for less motion', () => {
     for (const kind of PARTICLE_KINDS) {
       const calls: Call[] = []
@@ -163,5 +178,37 @@ describe('ambient effects', () => {
     run(1)
     assert.equal(calls.filter(c => PAINTS.has(c.name)).length, 0)
     fx.destroy()
+  })
+
+  it('changes firefly speed immediately without resetting their positions', () => {
+    const random = Math.random
+    const displacement = (speed: number) => {
+      let seed = 123456789
+      Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+      frames = []; now = 1000
+      const calls: Call[] = []
+      const fx = startAmbient(fakeCanvas(calls), spec('fireflies', { speed: 0.5 }))
+      const firstX = () => {
+        const frame = calls.slice(calls.findLastIndex(c => c.name === 'clearRect'))
+        const glow = frame.find(c => c.name === 'drawImage')
+        assert.ok(glow, 'a firefly is visible')
+        return Number(glow.args[1]) + Number(glow.args[3]) / 2
+      }
+      try {
+        run(2)
+        const before = firstX()
+        calls.length = 0
+        fx.update(spec('fireflies', { speed }))
+        assert.equal(firstX(), before, 'changing speed does not respawn the fireflies')
+        calls.length = 0
+        run(1 / 60)
+        return firstX() - before
+      } finally { fx.destroy() }
+    }
+    try {
+      const slow = displacement(0), fast = displacement(1)
+      assert.ok(Math.abs(slow) > 0.001, 'speed zero still moves slowly')
+      assert.ok(Math.abs(fast - slow * 2.8) < 1e-8, 'the next frame uses the selected speed, from 0.5 to 1.4 times the base pace')
+    } finally { Math.random = random }
   })
 })

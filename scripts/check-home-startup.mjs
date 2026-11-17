@@ -179,6 +179,91 @@ try {
     for (const route of paused) await route.abort().catch(() => {})
     await context.close()
   }
+  // Use delayed image responses to cover the actual image handoff, not just CSS declarations.
+  if (!observe) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' })
+    const page = await context.newPage(), failures = [], held = new Map()
+    const candidates = official.filter(entry => entry.id !== defaultTheme.id && entry.picture?.url).slice(0, 2)
+    let released = false, failImages = false
+    await context.route('**/*', async route => {
+      const url = new URL(route.request().url())
+      if (url.origin !== base) { denied.push(url.href); return route.abort() }
+      if (url.pathname === '/data/catalog.json') {
+        const catalog = JSON.parse(await readFile(join(built, 'data/catalog.json'), 'utf8'))
+        for (const theme of catalog.themes) if (candidates.some(entry => entry.id === theme.id)) theme.picture.url += '?handoff-check'
+        return route.fulfill({ contentType: types['.json'], body: JSON.stringify(catalog) })
+      }
+      if (url.search === '?handoff-check') {
+        if (failImages) return route.fulfill({ status: 404, body: 'fixture image failure' })
+        if (!released) { held.set(route, url.pathname); return }
+      }
+      return route.continue()
+    })
+    const check = async (name, run) => {
+      try { await record(name, run) } catch (error) { failures.push(`${name}: ${error.message}`); console.log(`FAIL ${name}: ${error.message}`) }
+    }
+    const pick = id => page.locator(`#picker [data-id="${id}"]`).click()
+    const visibleWall = () => page.locator('.showroom-wall img').evaluateAll(images => images.some(img => img.complete && img.naturalWidth > 0 && Number(getComputedStyle(img).opacity) > 0.99))
+    try {
+      await page.goto(base)
+      await ready(page)
+      await page.waitForFunction(() => document.querySelector('#heroWall').naturalWidth > 0 && getComputedStyle(document.querySelector('#heroWall')).opacity === '1')
+      await pick(candidates[0].id)
+      await page.waitForTimeout(1900)
+      await page.screenshot({ path: join(out, 'wall-delayed.png') })
+      await check('slow wallpaper keeps the previous painting visible', async () => assert.equal(await visibleWall(), true))
+      await pick(candidates[1].id)
+      await check('another selection while loading keeps the previous painting', async () => assert.equal(await visibleWall(), true))
+      released = true
+      for (const [route, path] of held) {
+        if (path.endsWith(candidates[0].picture.url)) await route.abort()
+        else await route.fulfill({ contentType: types[extname(path)], body: await readFile(resolve(built, '.' + path)) })
+      }
+      held.clear()
+      await page.waitForFunction(() => document.querySelector('#heroWall').naturalWidth > 0 && getComputedStyle(document.querySelector('#heroWall')).opacity === '1')
+      await check('finished wallpaper removes its old layer', async () => {
+        await page.waitForFunction(() => !document.querySelector('.wall-under'))
+        assert.ok((await page.locator('#heroWall').getAttribute('src')).includes(candidates[1].picture.url))
+      })
+      // A new URL prevents the successful image above from hiding a subsequent load error.
+      failImages = true
+      await page.route('**/*?handoff-check', route => route.fulfill({ status: 404, body: 'fixture image failure' }))
+      await pick(candidates[0].id)
+      await page.waitForFunction(() => document.querySelector('#heroWall').complete && document.querySelector('#heroWall').naturalWidth === 0)
+      await page.waitForTimeout(1900)
+      await check('failed wallpaper keeps the last loaded painting', async () => assert.equal(await visibleWall(), true))
+      await page.screenshot({ path: join(out, 'wall-failed.png') })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await pick(defaultTheme.id)
+      await page.waitForFunction(() => document.querySelector('#heroWall').naturalWidth > 0 && getComputedStyle(document.querySelector('#heroWall')).opacity === '1')
+      await page.waitForTimeout(100)
+      await check('reduced motion clears the old layer without a transition event', async () => assert.equal(await page.locator('.wall-under').count(), 0))
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const button = page.locator('.ctas .btn.primary')
+      await button.scrollIntoViewIfNeeded()
+      await page.mouse.move(0, 0)
+      await page.waitForTimeout(250)
+      await page.evaluate(() => {
+        window.__hoverSamples = new Promise(resolve => {
+          const start = performance.now(), samples = []
+          const tick = () => {
+            samples.push(getComputedStyle(document.querySelector('.ctas .btn.primary')).filter)
+            if (performance.now() - start < 600) requestAnimationFrame(tick); else resolve(samples)
+          }
+          tick()
+        })
+      })
+      await button.hover()
+      await check('primary button brightness changes gradually', async () => {
+        const samples = await page.evaluate(() => window.__hoverSamples)
+        assert.ok(new Set(samples).size > 2, 'expected intermediate brightness values')
+      })
+      assert.deepEqual(failures, [])
+    } finally {
+      for (const route of held.keys()) await route.abort().catch(() => {})
+      await context.close()
+    }
+  }
   assert.deepEqual(denied, [])
 } finally {
   await writeFile(join(out, `${observe ? 'before' : 'after'}-report.json`), JSON.stringify({ snapshots, checks, denied }, null, 2))
