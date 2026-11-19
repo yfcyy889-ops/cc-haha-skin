@@ -1,2 +1,3 @@
-「苔原」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：
-https://creativecommons.org/publicdomain/zero/1.0/
+「苔原」主题：配色与界面参数由 cc-haha-skin 制作；背景为 2026-11-17 使用 Codex 内置图像生成工具制作的原创 AI 静态插画。
+本项目可授予的权利按 CC0 1.0 提供：https://creativecommons.org/publicdomain/zero/1.0/
+不承诺 AI 输出在所有司法辖区都具有版权。未使用第三方图片或角色素材作为输入。来源及提示词见项目 docs/artwork-2026-11-10.md。

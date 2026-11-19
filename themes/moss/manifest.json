@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-moss",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "name": "苔原",
   "author": "cc-haha-skin",
   "license": {
@@ -23,13 +23,13 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 7901,
-      "sha256": "5354661b602759d6f010391c029d7612ecc89b95a423813061191f460821ace4"
+      "bytes": 7897,
+      "sha256": "547dcf7726a02c442548c5e8bc541a6bf5cca6cc0a71fc8fad5a1fc03b3ce42d"
     },
     {
       "path": "background.webp",
-      "bytes": 39330,
-      "sha256": "2ed4409339aeeb38946acad3b422d9268c7b266d887684275511a1218b521ff2"
+      "bytes": 224328,
+      "sha256": "f6962993e9414ca8abcdd0bd127f333bb0ddc09edb8cbe0349743cff749f31d5"
     }
   ]
 }

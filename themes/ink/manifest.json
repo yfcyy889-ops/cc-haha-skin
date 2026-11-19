@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-ink",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "name": "纸本",
   "author": "cc-haha-skin",
   "license": {
@@ -23,13 +23,13 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 7947,
-      "sha256": "ea943a7a17bac634aba03ff9cdbabec11c924005af02a5079de3c6397bcccef4"
+      "bytes": 7988,
+      "sha256": "4f26ef3f13c41b67f77019c9c02099d6a8ffa1ee94345df68e936af8e055dde0"
     },
     {
       "path": "background.webp",
-      "bytes": 62554,
-      "sha256": "ac35e7b06a94310d4ca72451fe26d5793bb7d04667c81d8694aa3192b182f5e8"
+      "bytes": 177270,
+      "sha256": "a121f3ede37e1bb2006e3a4cb9f2eac62ea94e80225e1d1ea897b87815d25bd6"
     },
     {
       "path": "sticker-1.png",

@@ -53,6 +53,17 @@ try {
       return { font: s.fontFamily, size: s.fontSize, line: s.lineHeight, radius: s.borderRadius, border: s.borderTopWidth, image: s.backgroundImage, mask: s.maskImage, shadow: s.boxShadow, filter: s.filter, hidden: root.querySelector(selector).hidden }
     }
   }, variants)
+  const composerWidths = await page.evaluate(() => {
+    window.preview.setScene(b, 'home')
+    const widths = []
+    for (const [profile, frame] of [['quiet', 'none'], ['vivid', 'lace'], ['retro', 'filigree']]) {
+      window.preview.paintPreview(b, variants.dark, { style: { profile }, presentation: { frame } })
+      widths.push(b.querySelector('.cc-home .cc-comp').offsetWidth)
+    }
+    window.preview.paintPreview(b, variants.dark)
+    return widths
+  })
+  assert.deepEqual(composerWidths, [768, 768, 768], 'all three profiles use the native desktop composer width')
   const first = await page.evaluate(() => ({ a: styles(a, '.cc-md'), paragraph: styles(a, '.cc-md p'), code: styles(a, '.cc-code pre'), approval: styles(a, '.cc-perm pre'), comp: styles(a, '.cc-comp'), frame: styles(a, '.cc-side', '::after'), project: styles(a, '.cc-proj'), active: styles(a, '.cc-sess li.act'), b: styles(b, '.cc-md'), site: getComputedStyle(document.querySelector('#site-control')).fontSize }))
   assert.equal(first.a.size, '18px', 'presentation must resize actual prose')
   assert.equal(first.a.line, '36px', 'component message CSS must reach prose')

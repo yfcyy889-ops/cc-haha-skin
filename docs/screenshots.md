@@ -34,7 +34,7 @@
 - `studio.webp`：1440×1000 本地工坊的实际页面截图，缩至 1280×889。通过选择图片控件导入仓库的「星穹书房」背景，在“基础”页显示图片提取的 3 套候选配色、新会话示意画布和图片调整区；背景柔化设为 0 px，并通过工坊的可读性修复控件调整后拍摄。画布是共享引擎的模拟界面，不是 cc-haha 实机。
 - `social-preview.png`：1280×640 社交预览。将原 `banner.webp` 等比缩放至 1216×547，居中放入深色画布，主体完整保留在中央区域；只进行尺寸适配，没有重画、生成或修改原 banner。
 
-以下历史素材保持原样：`banner.webp`、`banner-en.webp` 是 2026-10-30 的 1600×720 浏览器排版图，使用网站字体和 `apps/web/assets/gallery/{harbor,sakura,astral}.jpg`；`styles.webp` 是首页六类风格卡片特写的拼图（不是全部 12 种风格的逐一展示）；`craft.webp` 是原首页“细节”区的截图，保留供历史引用。
+当时未重拍的素材：`banner.webp`、`banner-en.webp` 是 2026-10-30 的 1600×720 浏览器排版图，使用网站字体和 `apps/web/assets/gallery/{harbor,sakura,astral}.jpg`；`styles.webp` 是首页六类风格卡片特写的拼图（不是全部 12 种风格的逐一展示）。这三张的后续刷新方式见下一节。`craft.webp` 是原首页“细节”区的截图，保留供历史引用。
 
 复现需要 Node 22.18+、可用的 Playwright / Chromium，以及带 WebP 编解码能力的 Pillow。先构建，再在仓库根目录执行：
 
@@ -47,9 +47,28 @@ $env:PYTHON_EXECUTABLE = 'python'
 node scripts/capture-readme.mjs
 ```
 
-脚本只在 `127.0.0.1` 的随机端口提供临时只读服务，完成后关闭服务和浏览器。中间 PNG、编码脚本与实际尺寸 / 帧数 / 时长 / 字节报告写入忽略提交的 `dist/readme-capture/`；最终文件写入 `docs/images/readme/`。原 banner、`styles.webp`、`craft.webp` 不被脚本覆盖。单张静态 WebP 不超过 500 KB，动画不超过 3 MB，社交 PNG 不超过 1 MB，脚本在编码后检查这些上限。
+脚本只在 `127.0.0.1` 的随机端口提供临时只读服务，完成后关闭服务和浏览器。中间 PNG、编码脚本与实际尺寸 / 帧数 / 时长 / 字节报告写入忽略提交的 `dist/readme-capture/`；最终文件写入 `docs/images/readme/`。`capture-readme.mjs` 本身不覆盖 banner、`styles.webp`、`craft.webp`。单张静态 WebP 不超过 500 KB，动画不超过 3 MB，社交 PNG 不超过 1 MB，脚本在编码后检查这些上限。
 
 以上 README 图片均来自本地页面或共享引擎的演示输出，不能作为 Windows 上 cc-haha 安装、换肤或兼容性的实机证据。真实 Windows cc-haha 截图仍待另行补拍。
+
+### 2026-11 七套背景刷新与九套对照
+
+七张插画在 11 月 17 日生成。11 月 19 日按原版新会话输入框的比例重拍对照图、首页海报和 README 配图。原版桌面外层使用 `px-8` 留白，内层限制为 `max-w-3xl`，插画风格也保留这块输入空间。[原版 v0.7.8 实现](https://github.com/NanmiCoder/cc-haha/blob/v0.7.8/desktop/src/pages/EmptySession.tsx#L1261-L1276) · [插画来源和提示词](artwork-2026-11-10.md)
+
+首页海报、六类风格小样和 README 配图使用同一批主题资产，按下面的顺序重拍：
+
+```powershell
+npm run build
+node scripts/capture-home-gallery.mjs
+node scripts/capture-readme-banner.mjs
+node scripts/capture-readme.mjs
+```
+
+Playwright、Chromium、Python 的路径设置沿用上一节。新增的 [capture-readme-banner.mjs](../scripts/capture-readme-banner.mjs) 直接读取最新的首页图库，以网站字体和浏览器排版生成中英文 banner（1600×720）及六类风格拼图 `styles.webp`（1200×666），转成 quality 90 WebP。保留原来的三张主题卡片构图及 15 种动效 / 10 套纹样 / 12 种风格数字。中间图和尺寸报告在 `dist/readme-banner-capture/`。最后一步据新 banner 更新社交预览；`craft.webp` 继续作为历史素材保留。
+
+`docs/images/official-themes-2026-11.webp` 是九套官方主题默认明暗版本的新会话场景 3×3 拼图。每格先用共享 `mountPreview` / `paintEntry` 在 1280×811 画布中绘制，再由浏览器排成对照；没有用原画替换界面截图。对照使用“减少动态效果”以便静态比较，保留独立挂件，不代表动效或 Windows 实机验收。
+
+同批核对九套主题 × 浅色 / 深色 × 新会话 / 会话 / 审阅，共 54 个场景。工坊检查使用完整加载后的实际主题，每套包括 28 条基础规则、8 条背景像素检查和18条代码颜色检查。原始场景截图、检查结果和七套 `read` / `lift` 调整记录保存在本机忽略目录 `dist/task1-artwork-review/`；不读取用户个人会话。
 
 ## cc-haha 套上主题（`docs/images/manager-*.webp`）
 

@@ -80,6 +80,9 @@ try {
    await page.setViewportSize({width,height:960})
    await page.goto(`http://127.0.0.1:${server.address().port}/?scene=${scene}`)
    await page.evaluate(ground=>{document.documentElement.dataset.theme=ground==='dark'?'dark':'white';globalThis.__ccHahaSkinSend=()=>{}},raw.defaultVariant)
+   const panelSelector = '[data-testid="empty-session-composer-panel"], [data-testid="chat-input-panel"]'
+   const nativePanel = await page.locator(panelSelector).boundingBox()
+   assert.ok(nativePanel, `${folder}/${scene}: fixture has a visible native composer`)
    await page.addScriptTag({content:rendererSource({id:'artwork',css,picture:null})})
    const data=readFileSync(join(root,'themes',folder,theme.look.picture.file)).toString('base64')
    await page.evaluate(({data,mime,css,presentation})=>{
@@ -95,8 +98,10 @@ try {
    })
    assert.equal(bounds.overflow,false,`${folder}/${width}/${scene}: no page overflow`)
    assert.equal(bounds.hit,true,`${folder}/${width}/${scene}: send remains clickable`)
-   if(scene==='home'&&width>=1100){assert.ok(bounds.width<=620);assert.ok(bounds.centerOffset<=1,'artwork panel stays centered')}
-   else assert.equal(bounds.maxWidth,'none',`${folder}/${width}/${scene}: narrow window and chat inputs keep native width`)
+   const themedPanel = await page.locator(panelSelector).boundingBox()
+   assert.ok(themedPanel)
+   assert.equal(themedPanel.x, nativePanel.x, `${folder}/${width}/${scene}: composer keeps its native horizontal position`)
+   assert.equal(themedPanel.width, nativePanel.width, `${folder}/${width}/${scene}: composer keeps its native width`)
    if(width===1440) await page.screenshot({path:join(out,`theme-${folder}-${scene}.png`)})
    artworkCases.push({folder,viewportWidth:width,scene,...bounds})
  }

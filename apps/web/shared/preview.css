@@ -114,9 +114,8 @@
 .cc-home-mark { font-size: 30px; font-weight: 700; letter-spacing: -.02em; color: var(--cc-t1); }
 .cc-home h2 { margin: 6px 0 0; font-size: 26px; font-weight: 650; color: var(--cc-t1); }
 .cc-home p { margin: 0 0 18px; max-width: 380px; color: var(--cc-t2); font-size: 14px; }
-.cc-home .cc-comp { width: 680px; margin: 0; text-align: left; }
-.cc[data-profile="vivid"] .cc-home .cc-comp,
-.cc[data-profile="retro"][data-frame="filigree"] .cc-home .cc-comp { width: 620px; max-width: calc(100% - 48px); margin-inline: auto; }
+/* cc-haha v0.7.8 EmptySession: a max-w-3xl panel inside a px-8 shell. */
+.cc-home .cc-comp { box-sizing: border-box; width: min(768px, calc(100% - 64px)); margin: 0; text-align: left; }
 .cc-sugs { display: flex; gap: 8px; margin-top: 14px; }
 .cc-sugs span { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--cc-bd); border-radius: calc(8px * var(--rr)); background: rgba(var(--cc-bg-rgb), calc(var(--comp-a, 1) * .9)); -webkit-backdrop-filter: blur(var(--glass, 0px)); backdrop-filter: blur(var(--glass, 0px)); color: var(--cc-t1); font-size: 13px; white-space: nowrap; }
 .cc-sugs svg { width: 13px; height: 13px; color: var(--cc-t2); }

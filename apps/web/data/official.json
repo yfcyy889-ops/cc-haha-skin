@@ -15,43 +15,43 @@
   "official-dawn": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["山景", "暖色", "柔和"],
-    "description": "清晨层层叠叠的远山和晨雾。浅色为主，新会话页能看到整片山景，对话时只在两侧透出。",
-    "en": {"name": "Dawn Hills", "tags": ["mountains", "warm", "soft"], "description": "Ranges of hills in the morning mist. Mostly light; the whole view shows on the new-session page, and only at the sides while you work."}
+    "description": "晨雾里的层层远山，右侧松亭映着浅桃色天光。",
+    "en": {"name": "Dawn Hills", "tags": ["mountains", "warm", "soft"], "description": "Distant mountains in dawn mist, with a pine and pavilion beside a pale peach sky."}
   },
   "official-harbor": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜景", "冷色"],
-    "description": "深蓝夜港，几何金属接点与项目铭牌。浅深两版，阅读区保留清晰的层次。",
-    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "A blue harbour with geometric metal details and project nameplates. Light and dark variants with clear reading surfaces."}
+    "description": "雨后旧港，灯笼映着木船与湿石岸，雨丝由应用绘制。",
+    "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "Lanterns, wooden boats and wet stone beside a quiet night harbour. Rain is drawn by the app."}
   },
   "official-ink": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["纸感", "水墨"],
-    "description": "宣纸上的水墨山水，一叶小舟，一方印。浅色为主，强调色取自印泥。",
-    "en": {"name": "Paper & Ink", "tags": ["paper", "ink wash"], "description": "Ink-wash mountains on rice paper, a small boat and a seal. Mostly light, with an accent taken from seal ink."}
+    "description": "宣纸留白里的松崖瀑布与一叶小舟，朱红作点缀。",
+    "en": {"name": "Paper & Ink", "tags": ["paper", "ink wash"], "description": "Pine cliffs, a waterfall and a tiny boat in quiet ink washes, with a single vermilion accent."}
   },
   "official-moss": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["绿色", "柔焦"],
-    "description": "雾里的松林，一层比一层淡。深色为主，绿色调。",
-    "en": {"name": "Moss", "tags": ["green", "soft focus"], "description": "A pine forest in fog, each row paler than the last. Mostly dark, in greens."}
+    "description": "暮色针叶林、苔石小溪和层层薄雾，萤火由应用绘制。",
+    "en": {"name": "Moss", "tags": ["green", "soft focus"], "description": "Twilight conifers, mossy stones and a stream fade into mist. Fireflies are drawn by the app."}
   },
   "official-aurora": {
     "publishedAt": "2026-10-14T00:00:00Z",
     "tags": ["夜空", "冷色"],
-    "description": "青色极光与磨砂表面。侧栏、输入框和阅读区沿用同一套冷色。",
-    "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "A cyan aurora and frosted surfaces. The sidebar, composer and reading area share the same cool palette."}
+    "description": "极夜雪原与湖畔木屋，冷色夜空留给实时极光。",
+    "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "A polar snowfield, frozen lake and cabin under a clear night sky, leaving room for the live aurora."}
   },
   "official-stardust": {
     "publishedAt": "2026-10-16T00:00:00Z",
     "tags": ["星空", "夜景", "冷色"],
-    "description": "银河横过沙丘，坡上一棵树。深色为主，侧栏和起始页都能看到星空。",
-    "en": {"name": "Stardust", "tags": ["starry sky", "night scene", "cool"], "description": "The Milky Way over the dunes, one tree on the crest. Mostly dark; the stars show in the sidebar and on the new-session page."}
+    "description": "沙丘上的银河与小小观星人，流星和月亮由应用叠加。",
+    "en": {"name": "Stardust", "tags": ["starry sky", "night scene", "cool"], "description": "The Milky Way above desert dunes and a tiny stargazer. Meteors and the moon are overlaid by the app."}
   },
   "official-sunset": {
     "publishedAt": "2026-10-16T00:00:00Z",
     "tags": ["海景", "暖色", "黄昏"],
-    "description": "太阳落进海里，岬角上的灯塔刚亮。浅色为主，暖色的天空从界面后面透出来。",
-    "en": {"name": "Sunset Sea", "tags": ["seascape", "warm", "dusk"], "description": "The sun going down into the sea, the lighthouse on the headland just lit. Mostly light, with the warm sky showing behind the app."}
+    "description": "浅桃色海面、岬角灯塔与木栈道，光柱由应用绘制。",
+    "en": {"name": "Sunset Sea", "tags": ["seascape", "warm", "dusk"], "description": "A pale peach sea, a headland lighthouse and a wooden boardwalk. Sunbeams are drawn by the app."}
   }
 }

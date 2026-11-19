@@ -120,21 +120,18 @@ describe('the look the manager applies', () => {
     assert.match(buildSkinCss(legacy.theme), /radial-gradient\(var\(--skin-hero-w, 0px\) var\(--skin-hero-h, 0px\) at/)
   })
 
-  it('reserves artwork space only for illustration home scenes on a wide window', () => {
-    for (const [profile, frame, reserved] of [['vivid', 'lace', true], ['retro', 'filigree', true], ['retro', 'deco', false], ['natural', 'botanical', false]] as const) {
+  it('leaves the native new-session composer width to cc-haha across profiles', () => {
+    for (const [profile, frame] of [['vivid', 'lace'], ['retro', 'filigree'], ['retro', 'deco'], ['natural', 'botanical']] as const) {
       const t = harbor()
       t.style = { ...t.style, profile }
       t.presentation = { ...t.presentation, frame }
       const parsed = parseSkinTheme(t)
       assert.ok(parsed.ok)
       const css = buildSkinCss(parsed.theme)
-      const rule = /@media \(min-width: 1100px\) \{([^}]+)\}/.exec(css)
-      assert.equal(Boolean(rule), reserved, `${profile}/${frame}`)
-      if (rule) {
-        assert.ok(rule[1].includes(CC_HAHA_PARTS.homeComposer))
-        assert.ok(!rule[1].includes(CC_HAHA_PARTS.composer))
-        assert.match(rule[1], /max-width: min\(620px, calc\(100% - 48px\)\)/)
-        assert.match(rule[1], /margin-inline: auto/)
+      for (const [, selectors, declarations] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (selectors.split(',').some(selector => selector.trim().endsWith(CC_HAHA_PARTS.homeComposer))) {
+          assert.doesNotMatch(declarations, /(?:^|;)\s*(?:(?:max-|min-)?width|margin-inline)\s*:/, `${profile}/${frame}`)
+        }
       }
     }
   })

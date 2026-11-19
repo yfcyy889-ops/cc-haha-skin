@@ -5,7 +5,7 @@
 | 内容 | 许可 |
 | --- | --- |
 | 仓库里的代码、文档、脚本 | MIT |
-| `themes/` 下的官方主题（配色和背景图） | 每个主题文件夹里的 `LICENSE.txt` 为准，按 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 提供本项目可授予的权利。原七幅背景由程序绘制；`astral`、`sakura` 为本项目生成的 AI 插画，来源见下节 |
+| `themes/` 下的官方主题（配色和背景图） | 每个主题文件夹里的 `LICENSE.txt` 为准，按 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 提供本项目可授予的权利。九套背景均为本项目生成的 AI 插画，来源见下节 |
 | `apps/web/assets/gallery/` 里的主题预览 | 由本项目皮肤引擎、官方主题与合成界面内容生成；其中背景图沿用对应主题的素材许可 |
 | `apps/web/assets/fonts/` 里的字体 | [SIL Open Font License 1.1](https://openfontlicense.org)：Bricolage Grotesque（Copyright 2022 The Bricolage Grotesque Project Authors）、JetBrains Mono（Copyright 2020 The JetBrains Mono Project Authors），只保留了拉丁字符；Noto Serif SC（Copyright 2012 Google Inc.），取 SemiBold 并只保留网站用到的字（`scripts/fonts/subset-serif.py`）。许可全文在同一文件夹 |
 | 主题工坊程序画出的背景图 | 和代码一起以 MIT 提供；你用它导出的主题，许可由你自己在主题包里填写 |
@@ -16,7 +16,9 @@
 
 「星穹书房」（`themes/astral/`）和「樱庭画室」（`themes/sakura/`）的背景于 2026-10-27 使用 Codex 内置图像生成工具制作。它们是原创设定的 AI 插画，不是人工绘制声明，也未使用 DSH、DreamSkin 的人物或图片作为输入。生成记录、提示词和转换方式见 [docs/artwork-2026-10-27.md](docs/artwork-2026-10-27.md)。
 
-两套主题按 CC0 1.0 提供本项目可授予的权利，不承诺 AI 输出在所有司法辖区都具有版权。人物属于静态背景，没有 Live2D 模型、服装图层或独立动画。
+晨山、夜港、纸本、苔原、极光、星河、落日于 2026-11-17 使用同一内置工具生成新背景，替换原程序画。没有使用第三方图片作为输入；提示词、尺寸与转换方式见 [docs/artwork-2026-11-10.md](docs/artwork-2026-11-10.md)。`scripts/art/paint.py` 保留为旧版程序画的历史来源，不代表现行背景的生成方式。
+
+九套主题按 CC0 1.0 提供本项目可授予的权利，不承诺 AI 输出在所有司法辖区都具有版权。人物属于静态背景，没有 Live2D 模型、服装图层或独立动画。
 
 界面上的徽饰、织边、枝叶、印刷标记和电路线稿由本项目代码生成；未复制参考项目的图案或素材。参考项目的链接仅用于设计研究，不改变其原有许可。
 

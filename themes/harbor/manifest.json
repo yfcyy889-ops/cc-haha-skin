@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-harbor",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "name": "夜港",
   "author": "cc-haha-skin",
   "license": {
@@ -23,13 +23,13 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 8092,
-      "sha256": "e78404f3b004528f643890669d7d8e4e08c6503cfca70f236f194a6f93711dbc"
+      "bytes": 8094,
+      "sha256": "83d39935a3dafb9ecaef51a1ebc0b4dffdf0a07f4f7f6c1ab59324fc4e0bce26"
     },
     {
       "path": "background.webp",
-      "bytes": 98328,
-      "sha256": "6090fa40a38c87ad01356436e278c367f25a6dbc1f9cc01eaf996b46fdb63b0f"
+      "bytes": 192452,
+      "sha256": "ffb06dd3fded4044c9326c8b3965282b2512804485e8053ad3d428102502f354"
     },
     {
       "path": "sticker-1.png",

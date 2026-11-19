@@ -156,24 +156,24 @@
     "zoom": 1,
     "blur": 0,
     "readingSurface": {
-      "light": 0.9,
-      "dark": 0.88
+      "light": 0.52,
+      "dark": 0.9
     },
     "surfaceAlpha": {
       "light": {
-        "col": 0.9,
-        "amb": 0.38,
-        "side": 0.64,
-        "home": 0.2,
-        "comp": 0.86,
-        "scrim": 0.52
+        "col": 0.52,
+        "amb": 0,
+        "side": 0.4,
+        "home": 0,
+        "comp": 0.6,
+        "scrim": 0.72
       },
       "dark": {
-        "col": 0.88,
-        "amb": 0.36,
-        "side": 0.78,
-        "home": 0.18,
-        "comp": 0.84,
+        "col": 0.9,
+        "amb": 0.38,
+        "side": 0.82,
+        "home": 0.2,
+        "comp": 0.86,
         "scrim": 0.86
       }
     },
