@@ -5,7 +5,8 @@
 //   node scripts/refresh-official-themes.mjs          # all of themes/*
 //   node scripts/refresh-official-themes.mjs --check  # only report what would change
 //
-// The pictures come from scripts/art/paint.py. Run `npm test` afterwards:
+// Picture provenance: docs/artwork-2026-10-27.md and docs/artwork-2026-11-10.md.
+// Run `npm test` afterwards:
 // packages/engine/test/official-themes.test.ts checks every readability rule.
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -22,13 +23,13 @@ const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts'))
  * fails if any readability check does).
  */
 export const LOOK = {
-  dawn: { read: { light: 0.9, dark: 0.88 }, lift: { dark: { side: 0.78, scrim: 0.86 } }, glass: 18, workBlur: 8, blur: 0 },
-  harbor: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 } }, glass: 18, workBlur: 8, blur: 0 },
-  ink: { read: { light: 0.9, dark: 0.88 }, lift: { dark: { side: 0.8, scrim: 0.84 } }, glass: 14, workBlur: 6, blur: 0 },
-  moss: { read: { light: 0.88, dark: 0.84 }, lift: { light: { side: 0.74, scrim: 0.58 }, dark: { side: 0.7, scrim: 0.78 } }, glass: 18, workBlur: 8, blur: 0 },
-  aurora: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 }, dark: { scrim: 0.68 } }, glass: 18, workBlur: 8, blur: 0 },
-  stardust: { read: { light: 0.9, dark: 0.8 }, lift: { light: { side: 0.76, scrim: 0.76 }, dark: { scrim: 0.7 } }, glass: 18, workBlur: 8, blur: 0 },
-  sunset: { read: { light: 0.9, dark: 0.88 }, lift: { light: { side: 0.74, scrim: 0.56 }, dark: { side: 0.74, scrim: 0.82 } }, glass: 18, workBlur: 8, blur: 0 },
+  dawn: { read: { light: 0.52, dark: 0.9 }, lift: { light: {}, dark: { side: 0.82, scrim: 0.86 } }, glass: 18, workBlur: 8, blur: 0 },
+  harbor: { read: { light: 0.82, dark: 0.68 }, lift: { light: { side: 0.74, scrim: 0.76 }, dark: {} }, glass: 18, workBlur: 8, blur: 0 },
+  ink: { read: { light: 0.52, dark: 0.9 }, lift: { light: {}, dark: { side: 0.82, scrim: 0.86 } }, glass: 14, workBlur: 6, blur: 0 },
+  moss: { read: { light: 0.82, dark: 0.58 }, lift: { light: { side: 0.74, scrim: 0.78 }, dark: {} }, glass: 18, workBlur: 8, blur: 0 },
+  aurora: { read: { light: 0.82, dark: 0.62 }, lift: { light: { side: 0.76, scrim: 0.8 }, dark: {} }, glass: 18, workBlur: 8, blur: 0 },
+  stardust: { read: { light: 0.82, dark: 0.72 }, lift: { light: { side: 0.76, scrim: 0.8 }, dark: {} }, glass: 18, workBlur: 8, blur: 0 },
+  sunset: { read: { light: 0.7, dark: 0.88 }, lift: { light: {}, dark: { side: 0.8, scrim: 0.86 } }, glass: 18, workBlur: 8, blur: 0 },
   astral: { read: { light: 0.94, dark: 0.92 }, lift: { light: { side: 0.94, scrim: 0.78 }, dark: { side: 0.92, scrim: 0.74 } }, glass: 16, workBlur: 10, blur: 0 },
   sakura: { read: { light: 0.96, dark: 0.94 }, lift: { light: { side: 0.96, scrim: 0.65 }, dark: { side: 0.96, scrim: 0.86 } }, glass: 12, workBlur: 10, blur: 0 },
 }
@@ -79,7 +80,7 @@ export const DECOR = {
     stickers: [{ file: 'sticker-1.png', anchor: 'corner', layer: 'back', size: 118, x: -12, y: -6, opacity: 0.95, where: 'always', flip: false }],
   },
   ink: {
-    style: { bubble: 'outline', glow: 0.4, ...FULL_STYLE },
+    style: { bubble: 'outline', glow: 0.4, customize: { surface: true }, ...FULL_STYLE },
     effects: { particles: { kind: 'petals', density: 0.22, speed: 0.28, size: 0.42, opacity: 0.8, color: '#C8463B', where: 'home' }, motion: { drift: 0.3, parallax: 0.2 } },
     stickers: [{ file: 'sticker-1.png', anchor: 'composer', layer: 'front', size: 96, x: 0, y: 6, opacity: 1, where: 'home', flip: false }],
     pet: { file: 'pet.png', name: '红纸鹤', description: '「纸本」主题附带的一只红纸鹤。' },
@@ -112,7 +113,7 @@ export const NEW = {
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
-export const VERSION = '1.6.0'
+export const VERSION = '1.7.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
 

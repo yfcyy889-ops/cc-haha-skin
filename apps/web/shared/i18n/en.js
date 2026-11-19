@@ -898,6 +898,8 @@ export default {
   "网站和工坊": "Site and studio",
   "中文和英文；在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测": "Chinese and English; tested in Chromium-based browsers (1440, 1024 and 390 px wide); not yet tested in Firefox or Safari",
   "主题包格式 v1": "Theme pack format v1",
+  "九套官方插画主题": "Nine illustrated official themes",
+  "原创 AI 静态背景，浅色与深色各有配色；雨、花瓣、极光等由应用实时绘制": "Original static AI backgrounds with light and dark palettes; rain, petals, aurora and other effects are drawn live by the app",
   "可用": "Works",
   "导出 → 打开 → 再导出得到同一个包": "Export → open → export gives the same pack",
   "在 cc-haha 里导入": "Importing into cc-haha",

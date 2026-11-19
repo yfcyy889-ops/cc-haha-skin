@@ -443,19 +443,6 @@ ${LOOK} ${P.starters} {
   ${frost}
 }`)
 
-  // Illustration-led home scenes reserve room around the input for the
-  // artwork. Only the new-session panel changes; the conversation input and
-  // small-window layout retain cc-haha's full available width.
-  if (theme.style.profile === 'vivid' || (theme.style.profile === 'retro' && presentation?.frame === 'filigree')) {
-    out.push(`@media (min-width: 1100px) {
-${LOOK} ${P.homeComposer} {
-  width: 100%;
-  max-width: min(620px, calc(100% - 48px));
-  margin-inline: auto;
-}
-}`)
-  }
-
   out.push(`/* Conversation page: the margins let the picture through, the reading column keeps a surface. */
 ${LOOK} ${P.chatSurface} {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-amb));
