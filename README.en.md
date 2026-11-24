@@ -103,7 +103,7 @@ Family → design → theme → personal tweaks. Materials, edges, bubbles, comp
 
 <img src="docs/images/readme/studio.webp" alt="Theme studio: a clear background picture, three palette candidates and a live preview" width="100%">
 
-Start from **your own picture**, **an official theme**, **an AI image prompt** or **a pattern**. The current AI entry writes a prompt suited to cc-haha's composition; copy it into an image tool, generate a picture and import it. Direct image generation within the site is not connected yet.
+Start from **your own picture**, **an official theme**, **an AI image prompt** or **a pattern**. The current AI entry writes a prompt suited to cc-haha's composition (including a minimal-texture style and no-baked-in-particles guidance); copy it into an image tool, generate a picture and import it (see the [background composition guide (Chinese)](docs/background-art-guide.md)). Direct image generation within the site is not connected yet.
 
 In-site AI creation can use an image-generation API. We reviewed Alibaba Cloud Model Studio, Volcano Engine Ark and OpenAI; a provider, budget and supported region still need to be chosen before enabling it. Keys stay on the server, and generated pictures can be refined with the studio's colors, components and effects. See the [API research and integration proposal (Chinese)](docs/research/2026-10-31-ai-theme-apis.md).
 

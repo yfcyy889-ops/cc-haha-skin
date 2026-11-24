@@ -632,12 +632,12 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   <h3 id="promptTitle">AI 生图提示词<button class="iconbtn" id="promptClose" aria-label="关闭"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-x"/></svg></button></h3>
   <p class="hint">没有合适的图，就把提示词复制到常用的 AI 绘图工具里生成一张，再拖进画布。构图已经按 cc-haha 写好：左边和中间留给侧栏和对话，细节放在右侧和底部。</p>
   <label class="field"><span class="lab">画什么</span><input type="text" id="promptSubject" maxlength="80" placeholder="例如：月夜里的天文台书房" autocomplete="off"></label>
-  <div class="field"><span class="lab">画风</span><div class="seg" id="promptStyle" role="group" aria-label="画风"><button type="button" data-v="anime" aria-pressed="true">二次元插画</button><button type="button" data-v="watercolor" aria-pressed="false">水彩绘本</button><button type="button" data-v="ink" aria-pressed="false">国风水墨</button><button type="button" data-v="photo" aria-pressed="false">写实摄影</button><button type="button" data-v="pixel" aria-pressed="false">像素风</button></div></div>
+  <div class="field"><span class="lab">画风</span><div class="seg" id="promptStyle" role="group" aria-label="画风"><button type="button" data-v="anime" aria-pressed="true">二次元插画</button><button type="button" data-v="watercolor" aria-pressed="false">水彩绘本</button><button type="button" data-v="ink" aria-pressed="false">国风水墨</button><button type="button" data-v="photo" aria-pressed="false">写实摄影</button><button type="button" data-v="pixel" aria-pressed="false">像素风</button><button type="button" data-v="minimal" aria-pressed="false">极简纹理</button></div></div>
   <div class="field"><span class="lab">明暗</span><div class="seg" id="promptMood" role="group" aria-label="明暗"><button type="button" data-v="light" aria-pressed="true">明亮</button><button type="button" data-v="dark" aria-pressed="false">夜色</button></div></div>
   <div class="field"><span class="lab">人物</span><div class="seg" id="promptPerson" role="group" aria-label="人物"><button type="button" data-v="none" aria-pressed="true">不要人物</button><button type="button" data-v="right" aria-pressed="false">右侧一位原创角色</button></div></div>
   <label class="field"><span class="lab">提示词</span><textarea id="promptOut" rows="9" readonly></textarea></label>
   <div class="row"><button type="button" class="btn primary" id="promptCopy"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制提示词</button><button type="button" class="btn" id="promptLang">换成英文</button></div>
-  <p class="hint">建议横幅 16:10、至少 2560×1600。生成后拖进画布，工坊会按图片配好颜色并检查可读性。请不要用别人的角色或作品当素材。</p>
+  <p class="hint">建议横幅 16:10、至少 2560×1600，不要把飘雪或花瓣画死在图里（动效在“装饰”里实时叠加）。生成后拖进画布即可自动配色并查可读性；详见<a href="../help/#art-guide" target="_blank" rel="noopener">背景图构图指南</a>。</p>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="./src/main.js"></script>
