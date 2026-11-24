@@ -235,6 +235,36 @@ export function renderToml({ accountId, d1Id, admins, origin, compatDate }) {
   ].join('\n')
 }
 
+/** Parse `reg query ... Internet Settings` output into proxy env vars (never changes system settings). */
+export function parseWindowsProxy(regOutput) {
+  const text = String(regOutput ?? '')
+  const enabled = /ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(text)
+  if (!enabled || Number.parseInt(enabled[1], 16) === 0) return {}
+  const server = /ProxyServer\s+REG_SZ\s+([^\r\n]+)/i.exec(text)?.[1]?.trim()
+  if (!server) return {}
+  const normalize = raw => {
+    const v = raw.trim()
+    if (!v) return null
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : `http://${v}`
+  }
+  if (!server.includes('=')) {
+    const url = normalize(server)
+    return url ? { HTTP_PROXY: url, HTTPS_PROXY: url } : {}
+  }
+  const map = {}
+  for (const part of server.split(';')) {
+    const i = part.indexOf('=')
+    if (i <= 0) continue
+    const scheme = part.slice(0, i).trim().toLowerCase()
+    const url = normalize(part.slice(i + 1))
+    if (url) map[scheme] = url
+  }
+  const out = {}
+  if (map.http) out.HTTP_PROXY = map.http
+  if (map.https || map.http) out.HTTPS_PROXY = map.https || map.http
+  return out
+}
+
 /** How to start npm with the Node that runs this script (npm.cmd cannot be spawned directly on Windows). */
 export function npmCommand({ env, execPath, platform, exists }) {
   const fromNpmRun = env.npm_execpath && /npm-cli\.js$/.test(env.npm_execpath) ? env.npm_execpath : null
@@ -286,6 +316,14 @@ export function realSystem() {
     now: () => Date.now(),
     randomBytes: n => randomBytes(n),
     exists: p => fs.existsSync(p),
+
+    /** Read Windows system proxy settings without modifying anything (for wrangler when env proxy is unset). */
+    async detectProxy() {
+      if (process.platform !== 'win32') return {}
+      if (process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy) return {}
+      const r = await this.run('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'])
+      return r.code === 0 ? parseWindowsProxy(r.output) : {}
+    },
 
     /**
      * Run a command and collect its output. `input` goes to its standard input
@@ -524,11 +562,17 @@ function createRun({ sys, io, say, repoRoot, pin, opts }) {
 
   /* wrangler */
 
+  let proxyEnv = null
   async function wrangler(args, { interactive = false, cwd = paths.neutral, input = null } = {}) {
     fs.mkdirSync(paths.outputs, { recursive: true })
     fs.mkdirSync(cwd, { recursive: true })
+    if (proxyEnv === null) {
+      const hasEnvProxy = Boolean(sys.env.HTTPS_PROXY || sys.env.https_proxy || sys.env.HTTP_PROXY || sys.env.http_proxy)
+      proxyEnv = !hasEnvProxy && sys.detectProxy ? await sys.detectProxy().catch(() => ({})) : {}
+    }
     const outFile = path.join(paths.outputs, `${sys.now()}-${++outputCounter}.jsonl`)
     const env = {
+      ...proxyEnv,
       ...sys.env,
       WRANGLER_SEND_METRICS: 'false',
       WRANGLER_OUTPUT_FILE_PATH: outFile,

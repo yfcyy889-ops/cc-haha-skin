@@ -20,7 +20,7 @@
   const BackgroundFocus = /*FOCUS*/ null
   const PROFILE_GROUPS = /*PROFILES*/ []
 
-  const DARK_PALETTES = ['dark', 'ink-blue']
+  const DARK_PALETTES = ['dark', 'ink-blue', 'neutral-dark']
   const LIGHT_PALETTES = ['white', 'paper', 'warm-classic', 'celadon']
   const STYLE_ID = 'cc-haha-skin-style'
   const HOST_ID = 'cc-haha-skin-host'

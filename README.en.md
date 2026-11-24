@@ -10,7 +10,7 @@ It never changes cc-haha's files and opens no network port, and every palette is
 **[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev/?lang=en) · [Theme studio](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/?lang=en) · [Install (Windows testing in progress)](#install-windows-testing-in-progress) · [中文](README.md)**
 
 ![MIT licence](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
-![cc-haha 0.7.3–0.7.5](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5-20233A?style=flat-square)
+![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
 ![Windows testing in progress](https://img.shields.io/badge/Windows-testing-A07B3E?style=flat-square)
 ![Official themes CC0](https://img.shields.io/badge/official%20themes-CC0-7A5A26?style=flat-square)
 
@@ -36,16 +36,22 @@ All nine official themes use original, static AI illustrations. The figures in t
 
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
-<details>
-<summary><b>Historical real screenshots</b> (official cc-haha v0.7.4, opened through the manager; backgrounds from before this refresh)</summary>
+<details open>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.7.9 on Windows 11, opened through the manager)</summary>
 
-| Stardust, dark | Sunset Sea, light |
+| Astral Study · dark | Sakura Atelier · light |
 | --- | --- |
-| <img src="docs/images/manager-stardust-home-en.webp" alt="cc-haha wearing Stardust" width="480"> | <img src="docs/images/manager-sunset-home-en.webp" alt="cc-haha wearing Sunset Sea" width="480"> |
+| <img src="docs/images/manager-astral-home-win-en.webp" alt="cc-haha v0.7.9 on Windows 11 wearing Astral Study" width="480"> | <img src="docs/images/manager-sakura-home-win-en.webp" alt="cc-haha v0.7.9 on Windows 11 wearing Sakura Atelier" width="480"> |
 
-<img src="docs/images/manager-dawn-chat-en.webp" alt="A conversation in Dawn Hills" width="100%">
+| Themes panel (Night Harbour) | Night Harbour · conversation |
+| --- | --- |
+| <img src="docs/images/manager-panel-win-en.webp" alt="The Themes panel on Windows 11" width="480"> | <img src="docs/images/manager-harbor-chat-win-en.webp" alt="A conversation in Night Harbour on Windows 11" width="480"> |
 
-The **official cc-haha v0.7.4**, unmodified, opened through the manager with the theme picked in its own Themes panel, taken by [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts). The conversation is a test sample; the ornaments are not the latest, and these do not verify Windows operation. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
+<p align="center">
+  <img src="docs/images/readme/switch.webp" alt="Switching between Astral Study, Sakura Atelier and Night Harbour inside the Themes panel" width="720">
+</p>
+
+Captured on **Windows 11** running the unmodified **official cc-haha v0.7.9** in an isolated profile through the manager, using a sample conversation. The Windows Setup GUI still awaits final user acceptance; see [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) and [docs/screenshots.md](docs/screenshots.md).
 
 </details>
 
@@ -107,7 +113,7 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 
 The library and the studio work in the browser today, and a finished theme exports as a `.zip`. Putting a theme into cc-haha takes the manager, which **has no published installer yet**: verified on Linux, awaiting Windows machine testing for the installer and setup script, and untested on macOS. The steps below are for use after release.
 
-Install **official cc-haha 0.7.3–0.7.5** first.
+Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9).
 
 1. **The installer is undergoing Windows machine testing; download it from [Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) once published.**
 2. Quit cc-haha completely (including its tray icon), then run the installer and follow the prompts. It installs into your own user folder, without administrator rights or a network connection during setup.

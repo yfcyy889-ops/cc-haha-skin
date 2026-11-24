@@ -215,7 +215,10 @@ export function parseCustomThemeVersion(value: unknown): string {
 
 /* ── Applying a theme ──────────────────────────────────────────────── */
 
-const DARK_GROUNDS = '[data-theme="dark"], [data-theme="ink-blue"]'
+/** cc-haha's built-in palettes on a dark ground (0.7.9 added neutral-dark, 深灰). */
+export const DARK_PALETTE_NAMES: readonly string[] = ['dark', 'ink-blue', 'neutral-dark']
+const DARK_GROUNDS = DARK_PALETTE_NAMES.map(name => `[data-theme="${name}"]`).join(', ')
+const NOT_DARK = DARK_PALETTE_NAMES.map(name => `:not([data-theme="${name}"])`).join('')
 
 function declarations(tokens: CustomThemeTokens, indent = '  '): string {
   return CUSTOM_THEME_TOKENS
@@ -243,7 +246,7 @@ const DATA_URL = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/
  * by source order, so where the style element lands does not matter.
  */
 export function buildCustomThemeCss(theme: Pick<CustomThemeDefinition, 'variants' | 'background'>, backgroundDataUrl?: string | null): string {
-  const light = `:root[data-custom-theme]:not([data-theme="dark"]):not([data-theme="ink-blue"])`
+  const light = `:root[data-custom-theme]${NOT_DARK}`
   const dark = `:root[data-custom-theme]:is(${DARK_GROUNDS})`
   const parts = [
     `${light} {\n${declarations(theme.variants.light)}\n}`,
@@ -262,7 +265,7 @@ export function buildCustomThemeCss(theme: Pick<CustomThemeDefinition, 'variants
 }`)
     for (const variant of ['light', 'dark'] as const) {
       const selector = variant === 'light'
-        ? `:root[data-custom-theme-bg]:not([data-theme="dark"]):not([data-theme="ink-blue"])`
+        ? `:root[data-custom-theme-bg]${NOT_DARK}`
         : `:root[data-custom-theme-bg]:is(${DARK_GROUNDS})`
       const a = bg.alpha[variant]
       const main = Math.max(CUSTOM_THEME_MIN_SURFACE_ALPHA, Math.min(1, a.main))

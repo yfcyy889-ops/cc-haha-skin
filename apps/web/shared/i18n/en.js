@@ -1109,7 +1109,7 @@ export default {
   "换肤器只在你的电脑上运行，不联网。导入的主题和设置存在 <code>%LOCALAPPDATA%\\cc-haha-skin</code>。": "The manager runs only on your computer and never goes online. Imported themes and its settings live in <code>%LOCALAPPDATA%\\cc-haha-skin</code>.",
   "在 cc-haha 里换主题（换肤器）": "Themes in cc-haha (the manager)",
   "测试版": "Beta",
-  "在官方 cc-haha 0.7.3 上逐项测过（Linux）；Windows 安装脚本等待实测；macOS 没有测试环境": "Tested step by step on the official cc-haha 0.7.3 (Linux); the Windows installer still has to be tried for real; no macOS to test on",
+  "已在官方 cc-haha 0.7.3–0.7.5（Linux）与 0.7.8–0.7.9（Windows 隔离实测）上核对；Windows 安装程序界面等待最终验收；macOS 没有测试环境": "Checked on official cc-haha 0.7.3–0.7.5 (Linux) and 0.7.8–0.7.9 (isolated Windows tests); Windows installer UI awaits final verification; no macOS to test on",
   "cc-haha 原生支持": "Native support in cc-haha",
   "提议": "Proposed",
   "原型补丁，未合并；能不能合并由 cc-haha 的维护者决定": "A prototype patch, not merged; whether it is is up to the cc-haha maintainers",

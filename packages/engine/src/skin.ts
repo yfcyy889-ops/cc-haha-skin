@@ -6,7 +6,7 @@ import { buildPresentationCss, parsePresentation, presentationForProfile, type P
 import { buildCompositionCss } from './composition.ts'
 import { compileComponentCss, parseComponentCss } from './component-css.ts'
 import {
-  CUSTOM_THEME_MAX_BLUR, CUSTOM_THEME_TOKENS, normalizeCustomThemeValue, parseCustomThemeJson, sanitizeCustomThemeText,
+  CUSTOM_THEME_MAX_BLUR, CUSTOM_THEME_TOKENS, DARK_PALETTE_NAMES, normalizeCustomThemeValue, parseCustomThemeJson, sanitizeCustomThemeText,
   type CustomThemeBackgroundMime, type CustomThemeToken, type CustomThemeTokens, type CustomThemeVariant,
 } from './contract.ts'
 
@@ -247,10 +247,10 @@ export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationP
 }
 
 /** Official cc-haha releases the look was checked against, by screenshot and computed style. */
-export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5']
+export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5', '0.7.8', '0.7.9']
 
 /** cc-haha's built-in palettes that sit on a dark ground. Others are found by measuring (see the manager). */
-export const CC_HAHA_DARK_PALETTES: readonly string[] = ['dark', 'ink-blue']
+export const CC_HAHA_DARK_PALETTES: readonly string[] = DARK_PALETTE_NAMES
 
 /* ── The stylesheet ────────────────────────────────────────────────── */
 

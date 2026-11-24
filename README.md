@@ -10,7 +10,7 @@
 **[在线主题库](https://cc-haha-skin.cc-haha-skin.workers.dev) · [主题工坊](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [安装（Windows 实测中）](#安装windows-实测中) · [English](README.en.md)**
 
 ![许可 MIT](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
-![cc-haha 0.7.3–0.7.5](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5-20233A?style=flat-square)
+![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
 ![Windows 实测中](https://img.shields.io/badge/Windows-%E5%AE%9E%E6%B5%8B%E4%B8%AD-A07B3E?style=flat-square)
 ![主题素材 CC0](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-CC0-7A5A26?style=flat-square)
 
@@ -36,16 +36,22 @@
 
 <img src="docs/images/official-themes-2026-11.webp" alt="九套官方主题的新会话示意界面对照，各自使用默认的浅色或深色" width="100%">
 
-<details>
-<summary><b>历史实机截图</b>（官方 cc-haha v0.7.4，通过换肤器打开；使用换图前的背景）</summary>
+<details open>
+<summary><b>Windows 实机截图</b>（官方 cc-haha v0.7.9，Windows 11，通过换肤器打开）</summary>
 
-| 纸本，浅色 | “主题”面板 |
+| 星穹书房 · 深色 | 樱庭画室 · 浅色 |
 | --- | --- |
-| <img src="docs/images/manager-ink-home-zh.webp" alt="纸本主题下的 cc-haha" width="480"> | <img src="docs/images/manager-panel-zh.webp" alt="左下角的主题面板" width="480"> |
+| <img src="docs/images/manager-astral-home-win-zh.webp" alt="Windows 11 上星穹书房主题的 cc-haha v0.7.9" width="480"> | <img src="docs/images/manager-sakura-home-win-zh.webp" alt="Windows 11 上樱庭画室主题的 cc-haha v0.7.9" width="480"> |
 
-<img src="docs/images/manager-harbor-chat-zh.webp" alt="夜港主题下的对话页" width="100%">
+| “主题”面板（夜港） | 夜港 · 对话页 |
+| --- | --- |
+| <img src="docs/images/manager-panel-win-zh.webp" alt="Windows 11 上左下角的主题面板" width="480"> | <img src="docs/images/manager-harbor-chat-win-zh.webp" alt="Windows 11 上夜港主题的对话页" width="480"> |
 
-这些是**官方 cc-haha v0.7.4**（没有任何修改）通过换肤器打开、在它自己的“主题”面板里选的主题，由 [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts) 拍摄；对话是测试用的示例，不代表最新花纹，也不是 Windows 实机验证的证据。每张图怎么来的见 [docs/screenshots.md](docs/screenshots.md)。
+<p align="center">
+  <img src="docs/images/readme/switch.webp" alt="在主题面板中连续切换星穹书房、樱庭画室与夜港三套主题的实机动画" width="720">
+</p>
+
+以上为**官方 cc-haha v0.7.9**（未修改原程序文件）在 Windows 11 隔离资料目录中通过换肤器打开后的真实截图与切换动图，对话为测试示例。Windows 安装程序界面仍在最终验收前夕，详见 [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) 与 [docs/screenshots.md](docs/screenshots.md)。
 
 </details>
 
@@ -107,7 +113,7 @@
 
 主题库和工坊现在就能在浏览器里用，做好的主题导出成 `.zip`。把主题装进 cc-haha 要用换肤器，它**还没有发布安装包**：Linux 已验证，Windows 安装器和安装脚本待真机验证，macOS 未测。下面是发布后的安装步骤。
 
-先安装**官方 cc-haha 0.7.3–0.7.5**。
+先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9）。
 
 1. **安装程序正在 Windows 实机测试，发布后在 [Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) 下载。**
 2. 先完全退出 cc-haha（包括托盘图标），运行安装程序，按提示安装。只装在你自己的用户目录，不需要管理员权限，安装过程不联网。
