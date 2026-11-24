@@ -106,7 +106,7 @@ try {
       }
     }
     await page.setViewportSize({ width: 900, height: 600 })
-    await page.waitForFunction(() => { const h = document.querySelector('#dockResize'); return +h.getAttribute('aria-valuenow') >= +h.getAttribute('aria-valuemin') && +h.getAttribute('aria-valuenow') <= +h.getAttribute('aria-valuemax') })
+    await page.waitForFunction(() => { const h = document.querySelector('#dockResize'); return h.getAttribute('aria-orientation') === 'horizontal' && +h.getAttribute('aria-valuenow') >= +h.getAttribute('aria-valuemin') && +h.getAttribute('aria-valuenow') <= +h.getAttribute('aria-valuemax') })
     assert.ok((await page.locator('.panel').boundingBox()).y + (await page.locator('.panel').boundingBox()).height <= 601, 'dock stays reachable on a short laptop display')
     await page.screenshot({ path: join(out, `studio-short-${lang}.png`) })
   }
