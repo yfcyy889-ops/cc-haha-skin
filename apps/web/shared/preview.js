@@ -503,8 +503,9 @@ function setEffects(cc, effects) {
     cc.style.removeProperty('--px'); cc.style.removeProperty('--py')
   }
   const refreshCustom = () => { if (cc.isConnected && cc._fx === fx) setEffects(cc, effects) }
-  const spec = { particles: buildPreviewParticles(p, refreshCustom), wind, parallax: 0 }
-  const spec2 = s2 ? { particles: buildPreviewParticles(s2, refreshCustom), wind, parallax: 0 } : null
+  const tone = cc.dataset.skinGround === 'light' ? 'light' : 'dark'
+  const spec = { particles: buildPreviewParticles(p, refreshCustom), wind, parallax: 0, tone }
+  const spec2 = s2 ? { particles: buildPreviewParticles(s2, refreshCustom), wind, parallax: 0, tone } : null
   fx.spec = spec
   fx.spec2 = spec2
   const canvas = cc.querySelector('.cc-fx')

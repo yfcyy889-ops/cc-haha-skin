@@ -88,24 +88,108 @@ export const PARTICLE_DEFAULTS: Readonly<Record<BuiltinParticleKind, Omit<Partic
   stars: { label: '星光', density: 0.55, speed: 0.3, size: 0.4, opacity: 0.9, color: '#FFF4D6' },
   fireflies: { label: '萤火', density: 0.4, speed: 0.3, size: 0.55, opacity: 0.9, color: '#E8F27A' },
   petals: { label: '花瓣', density: 0.4, speed: 0.4, size: 0.55, opacity: 0.85, color: '#F6B8C8' },
-  rain: { label: '细雨', density: 0.5, speed: 0.6, size: 0.4, opacity: 0.5, color: '#C9D8F0' },
-  bubbles: { label: '气泡', density: 0.35, speed: 0.3, size: 0.55, opacity: 0.6, color: '#BFE6F5' },
+  rain: { label: '细雨', density: 0.52, speed: 0.6, size: 0.45, opacity: 0.64, color: '#CFE0F8' },
+  bubbles: { label: '气泡', density: 0.38, speed: 0.3, size: 0.55, opacity: 0.74, color: '#BFE8FA' },
   embers: { label: '余烬', density: 0.4, speed: 0.4, size: 0.4, opacity: 0.85, color: '#FFB068' },
   leaves: { label: '落叶', density: 0.3, speed: 0.4, size: 0.6, opacity: 0.9, color: '#E2A04E' },
   sparkles: { label: '闪光', density: 0.4, speed: 0.35, size: 0.5, opacity: 0.85, color: '#FFE7A3' },
-  meteors: { label: '流星雨', density: 0.45, speed: 0.5, size: 0.5, opacity: 0.85, color: '#DCE8FF' },
-  aurora: { label: '极光', density: 0.5, speed: 0.3, size: 0.55, opacity: 0.75, color: '#6FF2C2' },
-  sunbeams: { label: '光柱', density: 0.4, speed: 0.25, size: 0.5, opacity: 0.7, color: '#FFF0C8' },
-  bokeh: { label: '光斑', density: 0.45, speed: 0.25, size: 0.55, opacity: 0.6, color: '#FFD9A0' },
-  lanterns: { label: '孔明灯', density: 0.4, speed: 0.3, size: 0.5, opacity: 0.9, color: '#FFB45E' },
+  meteors: { label: '流星雨', density: 0.45, speed: 0.5, size: 0.5, opacity: 0.88, color: '#E2EEFF' },
+  aurora: { label: '极光', density: 0.52, speed: 0.3, size: 0.55, opacity: 0.82, color: '#62F5C8' },
+  sunbeams: { label: '光柱', density: 0.42, speed: 0.25, size: 0.5, opacity: 0.78, color: '#FFF0C2' },
+  bokeh: { label: '光斑', density: 0.48, speed: 0.25, size: 0.55, opacity: 0.72, color: '#FFD89C' },
+  lanterns: { label: '孔明灯', density: 0.42, speed: 0.3, size: 0.52, opacity: 0.92, color: '#FFB04E' },
   butterflies: { label: '蝴蝶', density: 0.4, speed: 0.4, size: 0.5, opacity: 0.9, color: '#9FC8FF' },
-  mist: { label: '薄雾', density: 0.45, speed: 0.25, size: 0.6, opacity: 0.45, color: '#DCE6F2' },
-  dandelion: { label: '蒲公英', density: 0.38, speed: 0.35, size: 0.55, opacity: 0.85, color: '#F6F2E8' },
-  ripples: { label: '涟漪', density: 0.4, speed: 0.35, size: 0.55, opacity: 0.6, color: '#C5E2F2' },
-  feathers: { label: '羽毛', density: 0.32, speed: 0.3, size: 0.6, opacity: 0.88, color: '#FAF6F0' },
-  clouds: { label: '云影', density: 0.45, speed: 0.2, size: 0.65, opacity: 0.35, color: '#B8C6DA' },
-  cranes: { label: '纸鹤', density: 0.35, speed: 0.4, size: 0.55, opacity: 0.9, color: '#F2EDE4' },
+  mist: { label: '薄雾', density: 0.5, speed: 0.25, size: 0.6, opacity: 0.62, color: '#DDE9F7' },
+  dandelion: { label: '蒲公英', density: 0.4, speed: 0.35, size: 0.55, opacity: 0.88, color: '#FAF5E8' },
+  ripples: { label: '涟漪', density: 0.44, speed: 0.35, size: 0.55, opacity: 0.74, color: '#CBE6F8' },
+  feathers: { label: '羽毛', density: 0.34, speed: 0.3, size: 0.6, opacity: 0.9, color: '#FCF8F2' },
+  clouds: { label: '云影', density: 0.48, speed: 0.2, size: 0.65, opacity: 0.54, color: '#D4E0F0' },
+  cranes: { label: '纸鹤', density: 0.36, speed: 0.4, size: 0.52, opacity: 0.9, color: '#F5EFE6' },
 }
+
+export type AtmospherePreset = {
+  id: string
+  zh: string
+  en: string
+  noteZh: string
+  noteEn: string
+  accent: string
+  effects: SkinEffects
+}
+
+/** Eight curated master dual-layer atmosphere presets: one click fills primary, secondary, wind and subtle motion. */
+export const ATMOSPHERE_PRESETS: readonly AtmospherePreset[] = [
+  {
+    id: 'sakura-flurry', zh: '樱吹雪', en: 'Sakura Flurry', noteZh: '花瓣 · 光斑 · 轻风', noteEn: 'Petals · Bokeh · Breeze', accent: '#F6B8C8',
+    effects: {
+      particles: { kind: 'petals', density: 0.52, speed: 0.42, size: 0.55, opacity: 0.88, color: null, where: 'home' },
+      second: { kind: 'bokeh', density: 0.36, speed: 0.22, size: 0.5, opacity: 0.58, color: '#FFE0C8', where: 'home' },
+      wind: { strength: 0.65, direction: 0.35 },
+      motion: { drift: 0.22, parallax: 0.25 },
+    },
+  },
+  {
+    id: 'summer-fireflies', zh: '夏夜萤火', en: 'Summer Fireflies', noteZh: '萤火 · 星光 · 静夜', noteEn: 'Fireflies · Stars · Calm', accent: '#E8F27A',
+    effects: {
+      particles: { kind: 'fireflies', density: 0.5, speed: 0.3, size: 0.58, opacity: 0.94, color: null, where: 'home' },
+      second: { kind: 'stars', density: 0.48, speed: 0.28, size: 0.42, opacity: 0.85, color: null, where: 'home' },
+      motion: { drift: 0.18, parallax: 0.22 },
+    },
+  },
+  {
+    id: 'hearth-snow', zh: '寒夜炉火', en: 'Hearth & Snow', noteZh: '余烬 · 飘雪 · 暖意', noteEn: 'Embers · Snow · Warmth', accent: '#FFB068',
+    effects: {
+      particles: { kind: 'embers', density: 0.46, speed: 0.42, size: 0.45, opacity: 0.9, color: null, where: 'home' },
+      second: { kind: 'snow', density: 0.4, speed: 0.32, size: 0.48, opacity: 0.72, color: null, where: 'home' },
+      wind: { strength: 0.42, direction: 0.15 },
+      motion: { drift: 0.16, parallax: 0.2 },
+    },
+  },
+  {
+    id: 'misty-drizzle', zh: '江南烟雨', en: 'Misty Drizzle', noteZh: '细雨 · 涟漪 · 斜风', noteEn: 'Rain · Ripples · Wind', accent: '#8CC4E8',
+    effects: {
+      particles: { kind: 'rain', density: 0.56, speed: 0.62, size: 0.45, opacity: 0.68, color: null, where: 'home' },
+      second: { kind: 'ripples', density: 0.42, speed: 0.36, size: 0.56, opacity: 0.72, color: null, where: 'home' },
+      wind: { strength: 0.58, direction: 0.28 },
+      motion: { drift: 0.14, parallax: 0.18 },
+    },
+  },
+  {
+    id: 'polar-aurora', zh: '极夜星河', en: 'Polar Aurora', noteZh: '极光 · 流星雨 · 深空', noteEn: 'Aurora · Meteors · Sky', accent: '#62F5C8',
+    effects: {
+      particles: { kind: 'aurora', density: 0.6, speed: 0.34, size: 0.58, opacity: 0.85, color: null, where: 'home' },
+      second: { kind: 'meteors', density: 0.44, speed: 0.48, size: 0.52, opacity: 0.86, color: null, where: 'home' },
+      motion: { drift: 0.2, parallax: 0.25 },
+    },
+  },
+  {
+    id: 'ink-cranes', zh: '水墨归鹤', en: 'Ink Cranes', noteZh: '纸鹤 · 云影 · 远山', noteEn: 'Cranes · Clouds · Mist', accent: '#D8CFC2',
+    effects: {
+      particles: { kind: 'cranes', density: 0.42, speed: 0.38, size: 0.52, opacity: 0.9, color: null, where: 'home' },
+      second: { kind: 'clouds', density: 0.42, speed: 0.2, size: 0.62, opacity: 0.55, color: null, where: 'home' },
+      wind: { strength: 0.45, direction: 0.25 },
+      motion: { drift: 0.2, parallax: 0.18 },
+    },
+  },
+  {
+    id: 'lantern-night', zh: '花灯夜市', en: 'Lantern Night', noteZh: '孔明灯 · 闪光 · 暖灯', noteEn: 'Lanterns · Sparkles', accent: '#FFB04E',
+    effects: {
+      particles: { kind: 'lanterns', density: 0.5, speed: 0.32, size: 0.56, opacity: 0.94, color: null, where: 'home' },
+      second: { kind: 'sparkles', density: 0.36, speed: 0.34, size: 0.48, opacity: 0.78, color: '#FFE4A8', where: 'home' },
+      wind: { strength: 0.38, direction: 0.15 },
+      motion: { drift: 0.18, parallax: 0.22 },
+    },
+  },
+  {
+    id: 'meadow-breeze', zh: '秘境蝶林', en: 'Meadow Breeze', noteZh: '蝴蝶 · 蒲公英 · 微风', noteEn: 'Butterflies · Dandelion', accent: '#9FC8FF',
+    effects: {
+      particles: { kind: 'butterflies', density: 0.46, speed: 0.4, size: 0.54, opacity: 0.92, color: null, where: 'home' },
+      second: { kind: 'dandelion', density: 0.4, speed: 0.35, size: 0.56, opacity: 0.86, color: null, where: 'home' },
+      wind: { strength: 0.55, direction: 0.3 },
+      motion: { drift: 0.22, parallax: 0.25 },
+    },
+  },
+]
 
 const HEX = /^#[0-9A-Fa-f]{6}$/
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

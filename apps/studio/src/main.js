@@ -9,7 +9,7 @@ import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
-import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText } from './craft-ui.js';
+import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText } from './craft-ui.js';
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 
 /** The site is running on this computer, so its links only open here. */
@@ -611,6 +611,17 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
     return base;
   }
+  let hoverFxKind = null;
+  function previewEffectsNow() {
+    const base = effectsNow(true);
+    if (!hoverFxKind || !E.PARTICLE_DEFAULTS[hoverFxKind]) return base;
+    const d = E.PARTICLE_DEFAULTS[hoverFxKind];
+    return {
+      particles: { kind: hoverFxKind, density: Math.min(1, d.density + 0.14), speed: d.speed, size: d.size, opacity: Math.min(1, d.opacity + 0.1), color: null, where: 'always' },
+      ...(base.wind ? { wind: base.wind } : {}),
+      motion: base.motion,
+    };
+  }
   function paint(T) {
     const img = currentImg();
     const pres = resolvedPresentation();
@@ -618,7 +629,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.mode) } : null,
       radius: S.radius, order: HS.TOKEN_ORDER, presentation: pres, frameImageUrl: pres?.frame === 'custom' ? liveFrameAsset()?.url || null : null, variant: S.mode,
       style: S.style, syntax: S.style.syntax ? E.syntaxColors(T, S.mode) : null,
-      effects: effectsNow(true),
+      effects: previewEffectsNow(),
       stickers: S.stickers.filter(x => ASSETS.has(x.asset)).map(x => ({ ...x, url: ASSETS.get(x.asset).url })),
     });
     setScene(cc, view.scene);
@@ -1285,12 +1296,73 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       ...E.PARTICLE_KINDS.map(k => tile(k, t(E.PARTICLE_DEFAULTS[k].label), FX_GLYPHS[k] || '<circle cx="12" cy="12" r="4" fill="currentColor"/>', E.PARTICLE_DEFAULTS[k].color)),
       tile('custom', t(E.CUSTOM_PARTICLE_DEFAULTS.label), CUSTOM_FX_GLYPH, 'currentColor'),
     ].join('');
+    const atmosHead = $('#atmosHeading');
+    if (atmosHead && !atmosHead.textContent) {
+      atmosHead.textContent = atmosText.heading();
+      $('#atmosAside').textContent = atmosText.aside();
+      $('#atmosPresets')?.setAttribute('aria-label', atmosText.heading());
+    }
+    const atmosBox = $('#atmosPresets');
+    if (atmosBox && !atmosBox.childElementCount) {
+      atmosBox.innerHTML = E.ATMOSPHERE_PRESETS.map(pr => {
+        const p1 = pr.effects.particles?.kind || 'stars';
+        const p2 = pr.effects.second?.kind || '';
+        const c1 = E.PARTICLE_DEFAULTS[p1]?.color || pr.accent;
+        const c2 = p2 && E.PARTICLE_DEFAULTS[p2]?.color || '#FFFFFF';
+        return `<button type="button" class="atmos-card" data-atmos="${pr.id}" style="--atmos-ac:${pr.accent}" aria-pressed="false">`
+          + `<span class="atmos-icons" aria-hidden="true"><svg viewBox="0 0 24 24" style="color:${c1}">${FX_GLYPHS[p1] || ''}</svg>`
+          + (p2 ? `<svg class="sub" viewBox="0 0 24 24" style="color:${c2}">${FX_GLYPHS[p2] || ''}</svg>` : '')
+          + `</span><span class="atmos-meta"><b>${atmosText.name(pr)}</b><small>${atmosText.note(pr)}</small></span></button>`;
+      }).join('');
+      atmosBox.onclick = e => {
+        const b = e.target.closest('button[data-atmos]'); if (!b) return;
+        const preset = E.ATMOSPHERE_PRESETS.find(x => x.id === b.dataset.atmos); if (!preset) return;
+        hoverFxKind = null;
+        if (S.style.profile) S.style.customize = { ...S.style.customize, effects: true };
+        S.effects = {
+          particles: preset.effects.particles ? structuredClone(preset.effects.particles) : null,
+          second: preset.effects.second ? structuredClone(preset.effects.second) : null,
+          wind: preset.effects.wind ? structuredClone(preset.effects.wind) : null,
+          motion: preset.effects.motion ? structuredClone(preset.effects.motion) : { drift: 0, parallax: 0 },
+        };
+        secondOpen = Boolean(S.effects.second);
+        showScene('home');
+        commit();
+        toast(atmosText.applied(atmosText.name(preset)));
+      };
+    }
+    if (atmosBox) {
+      atmosBox.querySelectorAll('button[data-atmos]').forEach(b => {
+        const pr = E.ATMOSPHERE_PRESETS.find(x => x.id === b.dataset.atmos);
+        const match = Boolean(pr && p?.kind === pr.effects.particles?.kind && (s2?.kind || null) === (pr.effects.second?.kind || null));
+        b.setAttribute('aria-pressed', String(match));
+      });
+    }
     // the primary kinds
     const kinds = $('#fxKinds');
     if (!kinds.childElementCount) {
       kinds.innerHTML = kindTilesHtml();
+      const setHover = nextKind => {
+        const clean = nextKind && E.PARTICLE_DEFAULTS[nextKind] && nextKind !== (S.effects.particles?.kind || null) ? nextKind : null;
+        if (clean === hoverFxKind) return;
+        hoverFxKind = clean;
+        paint(tokens()[S.mode]);
+      };
+      kinds.addEventListener('pointerover', e => {
+        const b = e.target.closest('button[data-kind]');
+        if (b) setHover(b.dataset.kind || null);
+      });
+      kinds.addEventListener('pointerleave', () => setHover(null));
+      kinds.addEventListener('focusin', e => {
+        const b = e.target.closest('button[data-kind]');
+        if (b) setHover(b.dataset.kind || null);
+      });
+      kinds.addEventListener('focusout', e => {
+        if (!kinds.contains(e.relatedTarget)) setHover(null);
+      });
       kinds.onclick = e => {
         const b = e.target.closest('button'); if (!b) return;
+        hoverFxKind = null;
         const k = b.dataset.kind;
         if (!k) { S.effects.particles = null; S.effects.second = null; secondOpen = false; }
         else if (k === 'custom') {

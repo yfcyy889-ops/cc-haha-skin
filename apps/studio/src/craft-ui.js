@@ -20,3 +20,11 @@ export const ornText = {
   colorLabel: () => pick('纹样颜色', 'Ornament colour'),
   item: o => pick(o.zh, o.en),
 }
+
+export const atmosText = {
+  heading: () => pick('大师氛围套装', 'Atmosphere presets'),
+  aside: () => pick('一键双层动效与风场', 'Dual-layer & wind'),
+  name: p => pick(p.zh, p.en),
+  note: p => pick(p.noteZh, p.noteEn),
+  applied: name => pick(`已套用「${name}」双层氛围套装，随时可微调或撤销。`, `Applied “${name}” atmosphere preset.`),
+}

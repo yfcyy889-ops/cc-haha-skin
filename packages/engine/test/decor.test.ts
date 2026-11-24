@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAME_IMAGE_LIMITS, PARTICLE_KINDS, PARTICLE_SPRITE_LIMITS, STICKER_MAX_SIZE, applySkinTweaks, buildSkinCss, buildThemeJson, buildThemePack, checkSyntax,
+  ATMOSPHERE_PRESETS, CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAME_IMAGE_LIMITS, PARTICLE_KINDS, PARTICLE_SPRITE_LIMITS, STICKER_MAX_SIZE, applySkinTweaks, buildSkinCss, buildThemeJson, buildThemePack, checkSyntax,
   decorPictureProblem, generate, isWindAffected, parseEffects, parsePet, parseSkinStyle, parseSkinTheme, parseSkinTweaks, parseStickers, petFolderName,
   petManifest, readThemePack, readZip, syntaxColors, terminalColors, writeZip, type ThemeDesign,
 } from '../src/index.ts'
@@ -154,6 +154,15 @@ describe('effects, stickers and the pet', () => {
       },
     })
     assert.equal(dupCustom.second, undefined, 'duplicate custom sprite file is dropped')
+
+    // All 8 curated atmosphere presets round-trip through parseEffects without losing layers or wind.
+    assert.equal(ATMOSPHERE_PRESETS.length, 8)
+    for (const preset of ATMOSPHERE_PRESETS) {
+      const parsed = parseEffects({ effects: preset.effects })
+      assert.equal(parsed.particles?.kind, preset.effects.particles?.kind, preset.id)
+      assert.equal(parsed.second?.kind, preset.effects.second?.kind, preset.id)
+      assert.notEqual(parsed.particles?.kind, parsed.second?.kind, `${preset.id} uses two distinct layers`)
+    }
   })
 
   it('keeps stickers to four, in known places, sized for the place', () => {

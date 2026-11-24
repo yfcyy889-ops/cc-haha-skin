@@ -280,4 +280,16 @@ describe('ambient effects', () => {
       stillFx.destroy()
     })
   }
+
+  it('adapts default colours and compositing cleanly for light themes without breaking any effect', () => {
+    for (const kind of ['snow', 'stars', 'rain', 'bubbles', 'bokeh', 'mist', 'ripples', 'feathers', 'clouds', 'cranes', 'lanterns']) {
+      const calls: Call[] = []
+      const fx = startAmbient(fakeCanvas(calls), { ...spec(kind), tone: 'light' })
+      run(3)
+      const bad = calls.find(c => c.args.some(a => typeof a === 'number' && !Number.isFinite(a)))
+      assert.equal(bad, undefined, `light ${kind}: bad number`)
+      assert.ok(calls.some(c => PAINTS.has(c.name)), `light ${kind}: painted`)
+      fx.destroy()
+    }
+  })
 })

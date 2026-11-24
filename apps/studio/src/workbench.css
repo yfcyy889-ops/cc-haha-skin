@@ -168,6 +168,18 @@ html, body { height: 100%; }
 @media (prefers-reduced-motion: reduce) { button { transition: none !important; } }
 
 /* The effect picker: a small night-sky tile per effect, drawn in the effect's own colour. */
+.atmos-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.atmos-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 11px; background: linear-gradient(135deg, #21283c, #131826 78%); color: #efeae0; text-align: left; cursor: pointer; transition: border-color .16s, box-shadow .16s, transform .16s; }
+.atmos-card:hover { border-color: color-mix(in srgb, var(--atmos-ac, #d8b46c) 72%, rgba(255,255,255,.3)); box-shadow: 0 6px 18px -10px rgba(0, 0, 0, .55); }
+.atmos-card[aria-pressed="true"] { border-color: var(--atmos-ac, #d8b46c); box-shadow: 0 0 0 1px var(--atmos-ac, #d8b46c), inset 0 0 18px color-mix(in srgb, var(--atmos-ac, #d8b46c) 18%, transparent); }
+.atmos-icons { position: relative; display: inline-flex; align-items: center; width: 34px; height: 28px; flex: none; }
+.atmos-icons svg { width: 20px; height: 20px; overflow: visible; filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 65%, transparent)); }
+.atmos-icons .sub { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; opacity: .9; }
+.atmos-meta { min-width: 0; display: grid; gap: 2px; }
+.atmos-meta b { font-size: 12.5px; font-weight: 600; color: #f6f1e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atmos-meta small { font-size: 10.5px; color: rgba(235, 229, 218, .66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { .atmos-card { transition: none; } }
+
 .fx-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; }
 .fx-tile { display: grid; justify-items: center; gap: 5px; padding: 5px 5px 6px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--ink-2); font-size: 12px; line-height: 1.2; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
 .fx-tile:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); }

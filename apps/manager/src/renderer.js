@@ -420,6 +420,7 @@
       wind: e.wind || null,
       parallax: Number(e.parallax) || 0,
       intensity: typeof e.intensity === 'number' ? e.intensity : 1,
+      tone: html().dataset.skinGround === 'light' ? 'light' : 'dark',
     }
   }
 
@@ -433,6 +434,7 @@
       wind: e.wind || null,
       parallax: 0,
       intensity: typeof e.intensity === 'number' ? e.intensity : 1,
+      tone: html().dataset.skinGround === 'light' ? 'light' : 'dark',
     }
   }
 
