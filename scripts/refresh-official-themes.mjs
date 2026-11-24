@@ -41,7 +41,7 @@ export const LOOK = {
  * pet are drawn by scripts/art/decor.py.
  */
 const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
-const PROFILES = { dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid' }
+const PROFILES = { dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', press: 'paper', slate: 'line' }
 // Art direction belongs to the whole work: frame placement, type and material
 // are chosen together, rather than putting the same border over every picture.
 const PRESENTATIONS = {
@@ -52,6 +52,8 @@ const PRESENTATIONS = {
   sakura: { frame: 'lace', ornamentStrength: 0.52, material: 'linen', font: 'humanist', textSize: 15, lineHeight: 1.85, focus: 'right' },
   stardust: { frame: 'celestial', ornamentStrength: 0.62 },
   sunset: { frame: 'nouveau', ornamentStrength: 0.5 },
+  press: { frame: 'print', ornamentStrength: 0.52, material: 'parchment', font: 'serif', textSize: 16, codeSize: 13, lineHeight: 1.9, density: 'comfortable' },
+  slate: { frame: 'fret', ornamentStrength: 0.34, material: 'plain', font: 'humanist', textSize: 15, codeSize: 13, lineHeight: 1.8, density: 'compact' },
 }
 // One colour direction per work, used by every surface and semantic token.
 // Existing explicit hand-picked overrides remain intact. Pictures are unchanged.
@@ -102,6 +104,14 @@ export const DECOR = {
     style: { bubble: 'accent', glow: 0.5, ...FULL_STYLE },
     effects: { particles: { kind: 'sunbeams', density: 0.45, speed: 0.25, size: 0.55, opacity: 0.7, color: '#FFE0B0', where: 'home' }, motion: { drift: 0.4, parallax: 0.25 } },
   },
+  press: {
+    style: { bubble: 'outline', glow: 0, ...FULL_STYLE },
+    effects: { particles: null, motion: null },
+  },
+  slate: {
+    style: { bubble: 'tint', glow: 0, ...FULL_STYLE },
+    effects: { particles: null, motion: null },
+  },
 }
 
 /** Official themes added after the first five: created from these when their folder has no theme.json yet. */
@@ -110,6 +120,8 @@ export const NEW = {
   sakura: { name: '樱庭画室', mode: 'light', nh: 75, nc: 0.015, ah: 18, acc: 0.085, createdAt: '2026-10-27T00:00:00Z' },
   stardust: { name: '星河', mode: 'dark', nh: 285, nc: 0.012, ah: 52, acc: 0.09 },
   sunset: { name: '落日', mode: 'light', nh: 300, nc: 0.01, ah: 40, acc: 0.11 },
+  press: { name: '铅字书房', mode: 'light', nh: 78, nc: 0.012, ah: 28, acc: 0.095, noBackground: true, createdAt: '2026-11-24T00:00:00Z' },
+  slate: { name: '墨石护眼', mode: 'dark', nh: 245, nc: 0.01, ah: 176, acc: 0.09, noBackground: true, createdAt: '2026-11-24T00:00:00Z' },
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
@@ -117,16 +129,19 @@ export const VERSION = '1.7.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
 
-/** theme.json, manifest.json and LICENSE.txt for a new official theme whose picture is already painted. */
+/** theme.json, manifest.json and LICENSE.txt for a new official theme (with or without a background picture). */
 export async function create(dir, id, spec) {
   const design = {
     mode: spec.mode, nh: spec.nh, nc: spec.nc, ah: spec.ah, acc: spec.acc, radius: 1, overrides: { light: {}, dark: {} },
-    background: { fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.9, dark: 0.8 } },
+    background: spec.noBackground ? null : { fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.9, dark: 0.8 } },
     name: spec.name, author: 'cc-haha-skin', license: 'cc0', version: VERSION, remixOf: null,
   }
-  const files = await E.buildThemePack(design, { data: new Uint8Array(readFileSync(join(dir, 'background.webp'))), ext: 'webp' }, { createdAt: spec.createdAt ?? '2026-10-16T00:00:00Z', id })
+  const picture = spec.noBackground ? null : { data: new Uint8Array(readFileSync(join(dir, 'background.webp'))), ext: 'webp' }
+  const files = await E.buildThemePack(design, picture, { createdAt: spec.createdAt ?? '2026-10-16T00:00:00Z', id })
   for (const f of files) if (f.path === 'theme.json' || f.path === 'manifest.json') writeFileSync(join(dir, f.path), f.path === 'manifest.json' ? json(JSON.parse(new TextDecoder().decode(f.data))) : new TextDecoder().decode(f.data))
-  writeFileSync(join(dir, 'LICENSE.txt'), `「${spec.name}」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`)
+  writeFileSync(join(dir, 'LICENSE.txt'), spec.noBackground
+    ? `「${spec.name}」主题（纯配色与排版，不含背景图）由 cc-haha-skin 制作，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`
+    : `「${spec.name}」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`)
 }
 
 /** A theme's decoration in the shape a design holds it. */

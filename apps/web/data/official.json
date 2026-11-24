@@ -53,5 +53,17 @@
     "tags": ["海景", "暖色", "黄昏"],
     "description": "浅桃色海面、岬角灯塔与木栈道，光柱由应用绘制。",
     "en": {"name": "Sunset Sea", "tags": ["seascape", "warm", "dusk"], "description": "A pale peach sea, a headland lighthouse and a wooden boardwalk. Sunbeams are drawn by the app."}
+  },
+  "official-press": {
+    "publishedAt": "2026-11-24T00:00:00Z",
+    "tags": ["极简", "纸感", "排版", "护眼", "浅色"],
+    "description": "无背景图、零动效的纯色纸本排版。暖米纸面配朱砂强调色、衬线正文与宽松行高，专注长文阅读与审校。",
+    "en": {"name": "Letterpress", "tags": ["minimal", "paper", "typography", "reading", "light"], "description": "Pure-palette editorial typography with no background picture or motion. Warm paper tones, vermilion ink accents, serif prose and generous line height for long reading."}
+  },
+  "official-slate": {
+    "publishedAt": "2026-11-24T00:00:00Z",
+    "tags": ["极简", "护眼", "深色", "专注"],
+    "description": "无背景图、零动效的低眩光暗石配色。深蓝灰底配青碧强调色、紧凑间距与回纹细框，适合长时间写代码与夜间护眼。",
+    "en": {"name": "Slate Focus", "tags": ["minimal", "eye-care", "dark", "focus"], "description": "Low-glare dark slate palette with no background picture or motion. Deep blue-grey ground, calm jade accents, compact density and subtle fretwork borders for long coding sessions."}
   }
 }
