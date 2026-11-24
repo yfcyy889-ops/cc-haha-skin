@@ -197,4 +197,30 @@ describe('checked desktop presentation', () => {
     const off = feature.buildPresentationCss(feature.parsePresentation({ frame: 'custom', frameImage: 'frame.webp', ornamentStrength: 0 }), named)
     assert.doesNotMatch(off, /border-image-source|::after/)
   })
+
+  it('supports metallic, glow and flat ornament finishes plus checked ornament colour overrides', () => {
+    assert.ok(feature)
+    assert.equal(feature.defaultOrnamentFinish('filigree'), 'metallic')
+    assert.equal(feature.defaultOrnamentFinish('circuit'), 'glow')
+    assert.equal(feature.defaultOrnamentFinish('celestial'), 'glow')
+    assert.equal(feature.defaultOrnamentFinish('pixel'), 'glow')
+
+    // Invalid finish or non-hex colour is dropped cleanly without polluting defaults.
+    const bad = feature.parsePresentation({ frame: 'filigree', ornamentFinish: 'chrome', ornamentColor: 'red; background:url(x)' })
+    assert.equal('ornamentFinish' in bad, false)
+    assert.equal('ornamentColor' in bad, false)
+
+    const metallicCss = feature.buildPresentationCss(feature.parsePresentation({ frame: 'filigree', ornamentStrength: 0.9 }), parts)
+    assert.match(metallicCss, /linear-gradient\(128deg,/)
+    assert.match(metallicCss, /drop-shadow\(0 1px 1\.2px/)
+
+    const glowCss = feature.buildPresentationCss(feature.parsePresentation({ frame: 'circuit', ornamentStrength: 0.9, ornamentColor: '#5be3ea' }), parts)
+    assert.match(glowCss, /background-color: #5BE3EA;/)
+    assert.match(glowCss, /linear-gradient\(115deg, #5BE3EA/)
+    assert.match(glowCss, /drop-shadow\(0 0 2\.2px/)
+
+    const flatCss = feature.buildPresentationCss(feature.parsePresentation({ frame: 'filigree', ornamentFinish: 'flat', ornamentStrength: 0.8 }), parts)
+    assert.doesNotMatch(flatCss, /drop-shadow\(/)
+    assert.doesNotMatch(flatCss, /linear-gradient\(128deg,/)
+  })
 })

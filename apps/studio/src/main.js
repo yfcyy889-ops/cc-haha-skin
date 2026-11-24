@@ -9,6 +9,7 @@ import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
+import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText } from './craft-ui.js';
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 
 /** The site is running on this computer, so its links only open here. */
@@ -1042,9 +1043,10 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!box.childElementCount) {
       box.innerHTML = [...sel.options].map(o => {
         const kit = E.ornamentKit(o.value);
-        const art = kit ? `<i class="frame-art" style="-webkit-mask-image:${kit.divider.image.replace(/"/g, '&quot;')};mask-image:${kit.divider.image.replace(/"/g, '&quot;')}"></i>`
-          : o.value === 'custom' ? '<i class="frame-art none" style="border:1.5px dashed currentColor;border-radius:4px;opacity:.6"></i>'
-          : '<i class="frame-art none"></i>';
+        const maskImg = kit ? kit.header.image.replace(/"/g, '&quot;') : '';
+        const art = kit ? `<span class="frame-swatch" aria-hidden="true"><i class="frame-art" style="-webkit-mask-image:${maskImg};mask-image:${maskImg}"></i></span>`
+          : o.value === 'custom' ? '<span class="frame-swatch" aria-hidden="true"><i class="frame-art none" style="border:1.5px dashed rgba(242,217,157,.7);border-radius:4px;height:14px;width:42px"></i></span>'
+          : '<span class="frame-swatch" aria-hidden="true"><i class="frame-art none"></i></span>';
         return `<button type="button" class="frame-tile" data-frame="${o.value}">${art}<span>${o.textContent}</span></button>`;
       }).join('');
       box.onclick = e => {
@@ -1063,6 +1065,66 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       if (document.activeElement !== el) el.value = key === 'frame' && S.customFrame ? 'custom' : p[key];
       const out = $('#' + id + 'Out');
       if (out) out.textContent = key === 'ornamentStrength' ? Math.round(p[key] * 100) + '%' : key === 'lineHeight' ? fmt(p[key]) : p[key] + ' px';
+    }
+    const craftBox = $('#ornamentCraftBox');
+    if (craftBox) {
+      const showCraft = !S.customFrame && p.frame !== 'none' && p.frame !== 'custom';
+      craftBox.hidden = !showCraft;
+      if (showCraft) {
+        const finLabel = $('#ornFinishLabel');
+        if (finLabel && !finLabel.textContent) finLabel.textContent = ornText.finishLabel();
+        const finSeg = $('#ornFinishSeg');
+        if (finSeg && !finSeg.childElementCount) {
+          finSeg.setAttribute('aria-label', ornText.finishLabel());
+          finSeg.innerHTML = ORNAMENT_FINISH_OPTIONS.map(o => `<button type="button" data-finish="${o.id}" aria-pressed="false">${ornText.item(o)}</button>`).join('');
+          finSeg.onclick = e => {
+            const b = e.target.closest('button[data-finish]'); if (!b) return;
+            const next = { ...(resolvedPresentation() || presentationNow()) };
+            if (b.dataset.finish) next.ornamentFinish = b.dataset.finish;
+            else delete next.ornamentFinish;
+            S.presentation = E.parsePresentation(next);
+            commit();
+          };
+        }
+        const curFin = p.ornamentFinish || '';
+        finSeg?.querySelectorAll('button[data-finish]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.finish === curFin)));
+
+        const colLabel = $('#ornColorLabel');
+        if (colLabel && !colLabel.textContent) colLabel.textContent = ornText.colorLabel();
+        const colBox = $('#ornColorChips');
+        const T = tokens()[S.mode];
+        if (colBox && colBox.dataset.k !== T.ac) {
+          colBox.dataset.k = T.ac;
+          colBox.innerHTML = ORNAMENT_COLOR_SWATCHES.map(sw => `<button type="button" data-orn-color="${sw.value}"><i style="width:12px;height:12px;border-radius:50%;background:${sw.accent ? T.ac : sw.value};box-shadow:0 0 0 1px rgba(0,0,0,.18)"></i>${ornText.item(sw)}</button>`).join('')
+            + `<button type="button" class="swatch-custom" id="ornColorPick" style="width:28px;height:28px" title="${t('自选颜色')}" aria-label="${t('自选颜色')}"><span aria-hidden="true">+</span></button>`;
+          colBox.querySelectorAll('button[data-orn-color]').forEach(b => b.onclick = () => {
+            const next = { ...(resolvedPresentation() || presentationNow()) };
+            if (b.dataset.ornColor) next.ornamentColor = b.dataset.ornColor;
+            else delete next.ornamentColor;
+            S.presentation = E.parsePresentation(next);
+            commit();
+          });
+          const pickBtn = colBox.querySelector('#ornColorPick');
+          pickBtn.onclick = () => {
+            const cur = resolvedPresentation() || presentationNow();
+            picker.open({
+              anchor: pickBtn,
+              title: ornText.colorLabel(),
+              hex: cur.ornamentColor || tokens()[S.mode].ac,
+              onPreview: hex => { S.presentation = E.parsePresentation({ ...(resolvedPresentation() || presentationNow()), ornamentColor: hex }); render(); },
+              onCommit: hex => { S.presentation = E.parsePresentation({ ...(resolvedPresentation() || presentationNow()), ornamentColor: hex }); commit(); },
+            });
+          };
+        }
+        const curCol = p.ornamentColor || '';
+        const knownCol = ORNAMENT_COLOR_SWATCHES.some(sw => sw.value === curCol);
+        colBox?.querySelectorAll('button[data-orn-color]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ornColor === curCol)));
+        const pickBtn = colBox?.querySelector('#ornColorPick');
+        if (pickBtn) {
+          pickBtn.style.borderStyle = knownCol ? 'dashed' : 'solid';
+          pickBtn.style.boxShadow = !knownCol && curCol ? `inset 0 0 0 3px ${curCol}` : '';
+        }
+      }
     }
     const cbox = $('#frameCustomBox');
     if (cbox) {

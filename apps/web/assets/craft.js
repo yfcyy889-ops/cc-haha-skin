@@ -80,13 +80,13 @@ function frames(root, { buildPresentationCss, parsePresentation }, { FRAMES, orn
     project: '.orn-proj', nav: '.orn-nav', banner: '.orn-head', greeting: '.orn-greet',
   }
   chips.innerHTML = list.map(f => {
-    const art = ornamentKit(f)?.divider.image || 'none'
+    const art = ornamentKit(f)?.header.image || 'none'
     return `<button type="button" class="craft-chip" data-frame="${f}" aria-pressed="false"><span class="orn-glyph" style="--art:${art.replace(/"/g, '&quot;')}" aria-hidden="true"></span>${t(FRAME_WORDS[f] || f)}</button>`
   }).join('')
   let i = 0
   const show = n => {
     i = (n + list.length) % list.length
-    style.textContent = buildPresentationCss(parsePresentation({ frame: list[i], ornamentStrength: 0.95 }), parts, '#ornStage[data-skin]')
+    style.textContent = buildPresentationCss(parsePresentation({ frame: list[i], ornamentStrength: 1 }), parts, '#ornStage[data-skin]')
     root.querySelector('#ornNow').textContent = t(FRAME_WORDS[list[i]] || list[i])
     root.querySelector('#ornIndex').textContent = `${pad(i + 1)} / ${pad(list.length)}`
     chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.frame === list[i])))

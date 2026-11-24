@@ -204,7 +204,7 @@
 .craft-chip[aria-pressed="true"] { color: var(--c-ink); border-color: var(--c-brass); background: rgba(205, 168, 98, .13); }
 .craft-chip .glyph { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #2C3550, #141826); }
 .craft-chip .glyph svg { width: 15px; height: 15px; overflow: visible; }
-.craft-chip .orn-glyph { width: 40px; height: 13px; background: var(--c-brass); -webkit-mask: var(--art) center / contain no-repeat; mask: var(--art) center / contain no-repeat; }
+.craft-chip .orn-glyph { width: 48px; height: 14px; background: linear-gradient(120deg, #b8924d, #f4dea4 48%, #cda862); -webkit-mask: var(--art) center / contain no-repeat; mask: var(--art) center / contain no-repeat; filter: drop-shadow(0 0 2px rgba(244, 222, 164, .3)); }
 .craft-chip:focus-visible { outline: 2px solid var(--c-brass); outline-offset: 2px; }
 
 /* A small cc-haha for the ornaments, in a dark ink-and-brass theme. */
