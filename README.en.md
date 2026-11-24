@@ -128,7 +128,7 @@ Current alternative: download the [source ZIP](https://github.com/yfcyy889-ops/c
 - **Return to the original**: choose "Original cc-haha" or use your usual cc-haha icon.
 - **Uninstall**: Start menu → cc-haha-skin → Uninstall manager.
 
-macOS and Linux currently have no setup scripts and can run from the command line. Linux has been tested with official cc-haha; macOS is untested. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
+macOS and Linux include a per-user setup script (`apps/manager/unix/install.sh`, no `sudo`, zero changes to cc-haha) as well as direct command-line launch. Core manager flow has been tested with official cc-haha on Linux; native macOS testing is still pending. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
 
 ## What you can do
 

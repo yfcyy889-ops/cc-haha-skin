@@ -21,7 +21,8 @@
     "release": "node scripts/release.mjs",
     "deploy:cloudflare": "node scripts/deploy-cloudflare.mjs",
     "pack:manager": "node scripts/pack-manager.mjs",
-    "pack:windows": "node scripts/pack-windows.mjs"
+    "pack:windows": "node scripts/pack-windows.mjs",
+    "pack:unix": "node scripts/pack-unix.mjs"
   },
   "engines": {
     "node": ">=22.18"

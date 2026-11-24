@@ -70,7 +70,9 @@
       tabThemes: '主题', tabAppearance: '外观', tabSettings: '设置', searchThemes: '搜索主题名称、作者或风格', allThemes: '全部', favorites: '收藏', recent: '最近',
       favoriteAdd: '收藏「{name}」', favoriteRemove: '取消收藏「{name}」', noThemes: '没有匹配的主题。', currentTheme: '当前：{name}',
       appearanceEmpty: '先选择一个主题，再调整它的外观。', appearanceNote: '这些设置仅保存在本机。编辑后点击保存，主题包保持原样。',
-      ornamentTitle: '装饰与材质', readingTitle: '阅读', backgroundTitle: '聊天背景', frame: '边缘装饰', ornamentStrength: '装饰强度', material: '材质', font: '字体',
+      ornamentTitle: '装饰与材质', readingTitle: '阅读', backgroundTitle: '聊天背景', frame: '边缘装饰', ornamentStrength: '装饰强度', ornamentFinish: '纹样质感', ornamentColor: '纹样颜色', material: '材质', font: '字体',
+      finishAuto: '自动', finishMetallic: '鎏金浮雕', finishGlow: '星辉发光', finishFlat: '素雅线描',
+      colorAccent: '跟随强调色', colorGold: '暖鎏金', colorSilver: '冰银', colorCyan: '霓虹青', colorBlush: '樱粉',
       textSize: '正文字号', codeSize: '代码字号', lineHeight: '行高', density: '密度', workMode: '聊天页背景', focus: '背景焦点',
       frameNone: '无装饰', frameFiligree: '雕花角饰', frameBaroque: '巴洛克卷饰', frameLace: '蕾丝', frameBotanical: '植物线饰', frameNouveau: '新艺术藤线', frameWave: '青海波与云纹', frameCelestial: '星图', frameDeco: '几何饰线', frameCircuit: '电路', framePrint: '印刷线', frameFret: '回纹', frameCloud: '祥云', frameIcecrack: '冰裂', frameVine: '藤蔓', framePixel: '像素边', frameCustom: '自定义边框',
       materialPlain: '纯色', materialParchment: '纸张', materialLinen: '亚麻', materialBrushed: '拉丝', materialGlass: '玻璃',
@@ -140,7 +142,9 @@
       tabThemes: 'Themes', tabAppearance: 'Appearance', tabSettings: 'Settings', searchThemes: 'Search theme name, author or style', allThemes: 'All', favorites: 'Favorites', recent: 'Recent',
       favoriteAdd: 'Favorite “{name}”', favoriteRemove: 'Unfavorite “{name}”', noThemes: 'No matching themes.', currentTheme: 'Current: {name}',
       appearanceEmpty: 'Choose a theme to customize its appearance.', appearanceNote: 'Saved on this computer only. Click Save after editing; the theme pack stays as made.',
-      ornamentTitle: 'Ornaments & material', readingTitle: 'Reading', backgroundTitle: 'Chat background', frame: 'Edge ornament', ornamentStrength: 'Ornament strength', material: 'Material', font: 'Font',
+      ornamentTitle: 'Ornaments & material', readingTitle: 'Reading', backgroundTitle: 'Chat background', frame: 'Edge ornament', ornamentStrength: 'Ornament strength', ornamentFinish: 'Ornament finish', ornamentColor: 'Ornament colour', material: 'Material', font: 'Font',
+      finishAuto: 'Auto', finishMetallic: 'Gilt', finishGlow: 'Glow', finishFlat: 'Flat',
+      colorAccent: 'Accent colour', colorGold: 'Warm gold', colorSilver: 'Ice silver', colorCyan: 'Neon cyan', colorBlush: 'Sakura blush',
       textSize: 'Text size', codeSize: 'Code size', lineHeight: 'Line height', density: 'Density', workMode: 'Chat background', focus: 'Picture focus',
       frameNone: 'None', frameFiligree: 'Filigree', frameBaroque: 'Baroque scrolls', frameLace: 'Lace', frameBotanical: 'Botanical', frameNouveau: 'Art nouveau', frameWave: 'Waves and clouds', frameCelestial: 'Star chart', frameDeco: 'Geometric deco', frameCircuit: 'Circuit', framePrint: 'Print rules', frameFret: 'Fretwork', frameCloud: 'Ruyi clouds', frameIcecrack: 'Ice crack', frameVine: 'Climbing vine', framePixel: 'Pixel border', frameCustom: 'Custom border',
       materialPlain: 'Plain', materialParchment: 'Parchment', materialLinen: 'Linen', materialBrushed: 'Brushed', materialGlass: 'Glass',
@@ -1008,7 +1012,11 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       state.presentationDrafts.set(t.id, draft)
     }
     const change = (key, value) => {
-      draft.value[key] = value
+      if ((key === 'ornamentFinish' || key === 'ornamentColor') && !value) {
+        delete draft.value[key]
+      } else {
+        draft.value[key] = value
+      }
       if (key === 'frame') {
         if (value === 'custom' && lib.themePresentation?.frameImage) {
           draft.value.frameImage = lib.themePresentation.frameImage
@@ -1022,7 +1030,8 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       state.presentationErrors.delete(t.id)
     }
     const select = (key, title, options) => {
-      const input = el('select', { 'data-control': key, onchange: () => change(key, input.value) }, options.map(([value, label]) => el('option', { value, selected: draft.value[key] === value, text: w(label) })))
+      const cur = draft.value[key] ?? ''
+      const input = el('select', { 'data-control': key, onchange: () => change(key, input.value) }, options.map(([value, label]) => el('option', { value, selected: cur === value, text: label.startsWith('#') ? label : w(label) })))
       return el('label', { class: 'field' }, [el('span', { class: 'lab', text: w(title) }), input])
     }
     const range = (key, title, min, max, step, unit = '') => rangeField(w(title), draft.value[key], min, max, step,
@@ -1051,10 +1060,17 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     ])
     const frameChoices = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print', 'fret', 'cloud', 'icecrack', 'vine', 'pixel',
       ...(lib.themePresentation?.frame === 'custom' && lib.themePresentation.frameImage ? ['custom'] : [])]
+    const finishChoices = [['', 'finishAuto'], ['metallic', 'finishMetallic'], ['glow', 'finishGlow'], ['flat', 'finishFlat']]
+    const colorPresets = [['', 'colorAccent'], ['#D8B46C', 'colorGold'], ['#DCE6F5', 'colorSilver'], ['#5BE3EA', 'colorCyan'], ['#F2A8C2', 'colorBlush']]
+    const curOrnColor = draft.value.ornamentColor || ''
+    const colorChoices = curOrnColor && !colorPresets.some(([v]) => v.toLowerCase() === curOrnColor.toLowerCase())
+      ? [...colorPresets, [curOrnColor, curOrnColor.toUpperCase()]]
+      : colorPresets
     return el('section', { class: 'appearance', 'aria-label': w('tabAppearance') }, [
       el('p', { class: 'hint', text: w('appearanceNote') }),
       section('ornamentTitle', [
         grid([select('frame', 'frame', options('frame', frameChoices)), select('material', 'material', options('material', ['plain', 'parchment', 'linen', 'brushed', 'glass']))]),
+        grid([select('ornamentFinish', 'ornamentFinish', finishChoices), select('ornamentColor', 'ornamentColor', colorChoices)]),
         range('ornamentStrength', 'ornamentStrength', 0, 1, 0.05),
       ]),
       section('readingTitle', [

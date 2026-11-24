@@ -128,7 +128,7 @@
 - **回到原版**：选“原版 cc-haha”，或用平时的 cc-haha 图标打开。
 - **卸载**：开始菜单 → cc-haha-skin → 卸载换肤器。
 
-macOS 和 Linux 目前没有安装脚本，可从命令行运行；Linux 在官方 cc-haha 上测过，macOS 未测。命令与日志位置见[换肤器说明](apps/manager/#macos-和-linux)。
+macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零 `sudo`、不改原版文件），也可从命令行运行；Linux 已在官方 cc-haha 上实测核心流程，macOS 真机尚未实测。命令与日志位置见[换肤器说明](apps/manager/#macos-和-linux)。
 
 ## 能做什么
 

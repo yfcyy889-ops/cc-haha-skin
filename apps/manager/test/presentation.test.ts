@@ -149,6 +149,17 @@ describe('manager presentation settings', () => {
     assert.equal(lib.tweaks('official-dawn').presentation, undefined)
     assert.equal(lib.tweaks('official-dawn').surface, -0.1)
   })
+
+  it('validates optional ornamentFinish and ornamentColor strictly on personal presentation saves', () => {
+    const lib = fresh()
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentFinish: 'glow', ornamentColor: '#D8B46C' }).ok, true)
+    assert.equal(lib.tweaks('official-dawn').presentation?.ornamentFinish, 'glow')
+    assert.equal(lib.tweaks('official-dawn').presentation?.ornamentColor, '#D8B46C')
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentFinish: 'neon' as never }).ok, false)
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentColor: 'red' }).ok, false)
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentColor: '#12345' }).ok, false)
+    assert.equal(lib.tweaks('official-dawn').presentation?.ornamentFinish, 'glow')
+  })
 })
 
 describe('isolated manager presentation protocol', () => {

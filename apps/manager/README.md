@@ -73,7 +73,18 @@ cc-haha 版本不是 0.7.3、0.7.4、0.7.5、0.7.8 或 0.7.9 时，主题面板�
 
 ## macOS 和 Linux
 
-还没有安装脚本，可以从命令行运行（需要本仓库的文件）。用 cc-haha 自带的运行环境：
+可以使用用户级安装脚本（无需 `sudo`，不改动 cc-haha 安装目录，不联网；目前已完成静态与打包检查，macOS 真机尚未实测）：
+
+```bash
+# 从源码或解压 cc-haha-skin-unix-v<版本>.zip 后运行：
+bash apps/manager/unix/install.sh
+# 若 cc-haha 安装在自定义路径，可用 --app 指定：
+bash apps/manager/unix/install.sh --app "/path/to/claude-code-desktop"
+# 卸载（默认保留已导入的主题，加 --purge 一并清除）：
+bash apps/manager/unix/uninstall.sh
+```
+
+也可以直接从命令行运行（需要本仓库的文件），借用 cc-haha 自带的运行环境：
 
 ```bash
 # Linux（官方 .deb）

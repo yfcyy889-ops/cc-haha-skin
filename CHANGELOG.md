@@ -6,6 +6,12 @@
 
 ### 新增
 
+- **视觉精工全面升级（Phase 1–5）**：
+  - **首页与发现页**：首页首屏缩略图支持无图官方主题微缩界面卡（`press`/`slate`）、取消延迟占位并同步动效/花纹/图案真实计数；发现页默认按「推荐」排序，新增「特性」筛选（有动效 / 有花纹 / 有挂件 / 有桌宠）、卡片底部原地秒切浅/深色预览与 `IntersectionObserver` 懒挂载；全站补齐本地自托管 Open Graph / Twitter Card 元信息。
+  - **15 套边框花纹精工与质感引擎**：全面重绘 15 套边框纹样几何细节（多笔宽、实心宝石/花瓣/铆扣、底缘收口与像素边锐利折角）；`Presentation` 新增可选 `ornamentFinish`（`metallic` 鎏金浮雕 / `glow` 星辉发光 / `flat` 素雅线描）与 `ornamentColor`（`#RRGGBB`），工坊「03 部件」与桌面换肤器「外观」面板双向打通，且完全向后兼容既有主题包。
+  - **21 种实时动效质感与 8 套大师氛围套装**：全面升级极光、孔明灯、气泡、光斑、羽毛、纸鹤、细雨、涟漪、薄雾、云影、蒲公英、飘雪、流星雨、光柱等视觉表现；新增浅/深色主题自动粒子对比度适配（`AmbientSpec.tone`）与受限鼠标微风微互动（遵守系统“减少动态效果”）；工坊「04 装饰」新增 8 套一键双层大师氛围套装与悬停即时预览。
+  - **详情页、工坊效率与 12 种程序图案**：主题详情页新增「对比原版」交互分屏拉帘、主色一键复制 HEX 与可展开全部 61 个颜色变量表（含一键复制全部 CSS 变量）；工坊新增工具栏「按住对比原版」、「06 导出」实时导出前体检卡片，程序图案背景扩充至 12 种（新增弥散极光、地形等高线、和纸纤维、水磨石韵，4×3 对称排列）并支持「纹理疏密」与「换一种排列」。
+  - **macOS 与 Linux 用户级安装/卸载脚本**：新增 `apps/manager/unix/install.sh`、`apps/manager/unix/uninstall.sh` 与 `npm run pack:unix` 打包脚本，零 `sudo`、零修改原版 cc-haha 文件，支持自动探测宿主路径、创建用户级启动器与 Linux `cc-haha-skin://` 协议注册（已完成静态与打包回归测试，待真机环境实测）。
 - **站内 AI 直接生图后端适配与共享网关支持（默认关闭）**：新增 `apps/api/src/ai-generate.ts` 与 `POST /api/ai/jobs`、`GET /api/ai/jobs/:id`、`GET /api/ai/jobs/:id/image`，支持阿里云百炼异步（`bailian`）、火山方舟（`ark`）、OpenAI（`openai`）以及可与 MC 建设站（BlockForge Studio）共用的 OpenAI 兼容网关（`openai-compat`）；具备服务端固定构图提示词、原子单人/全站日配额、幂等防重复扣费、超时记 `unknown` 不盲目重试、SSRF/重定向/非图拦截、仅本人可读私有存储及删号联动清理。工坊 `#promptSheet` 按 `/api/health` 的 `aiGenerate` 能力标志自动显隐“站内直接生成”按钮与隐私提示，生成后直接载入画布提取配色并过可读性检查。补齐 `apps/api/test/ai-generate.test.ts` 全链路 Mock 测试与 [docs/ai-gateway-bridge.md](docs/ai-gateway-bridge.md) 配置文档（生产未填密钥前默认关闭）。
 - **新增 2 套无背景图极简官方主题（9 → 11）**：新增 `press`（铅字书房 / Letterpress，浅色暖纸面、衬线排版与宽松行高，适合长文阅读）和 `slate`（墨石护眼 / Slate Focus，深蓝灰低眩光、青碧强调色与紧凑间距，适合长时间编程），均无背景图、零动效，支持深浅双版、CC0 1.0 许可，并通过官方可读性与工坊全链路检查。
 - **受限部件 CSS 开放 4 个新安全部件（8 → 12）**：在既有 8 个部件基础上新增 `button`（普通操作按钮）、`popover`（普通弹出菜单）、`tab`（标签页）与 `scrollbar`（滚动条滑块），沿用同一套安全白名单属性与范围检查，严格排除审批框、对话框与高风险提示；并在 `scripts/check-desktop-presentation.mjs` 补充四类新部件的可点击性、可读性与审批隔离回归检查。

@@ -85,9 +85,17 @@ export function checkedPresentation(raw: unknown): { ok: true; presentation: Pre
   }
   const numbers: Record<string, readonly [number, number]> = { ornamentStrength: [0, 1], textSize: [13, 20], codeSize: [11, 18], lineHeight: [1.4, 2] }
   const keys = [...Object.keys(enums), ...Object.keys(numbers), 'css', ...(isCustomFrame ? ['frameImage', 'frameSlice'] : [])]
-  if (Object.keys(r).length !== keys.length || !Object.keys(r).every(k => keys.includes(k))) return { ok: false, reason: 'invalid-presentation' }
+  const optionalKeys = ['ornamentFinish', 'ornamentColor']
+  const allowedKeys = [...keys, ...optionalKeys]
+  if (!keys.every(k => k in r) || !Object.keys(r).every(k => allowedKeys.includes(k))) return { ok: false, reason: 'invalid-presentation' }
   for (const [key, values] of Object.entries(enums)) if (typeof r[key] !== 'string' || !values.includes(r[key] as string)) return { ok: false, reason: 'invalid-presentation' }
   for (const [key, [min, max]] of Object.entries(numbers)) if (typeof r[key] !== 'number' || !Number.isFinite(r[key]) || (r[key] as number) < min || (r[key] as number) > max) return { ok: false, reason: 'invalid-presentation' }
+  if ('ornamentFinish' in r && r.ornamentFinish !== undefined) {
+    if (typeof r.ornamentFinish !== 'string' || !['metallic', 'glow', 'flat'].includes(r.ornamentFinish)) return { ok: false, reason: 'invalid-presentation' }
+  }
+  if ('ornamentColor' in r && r.ornamentColor !== undefined) {
+    if (typeof r.ornamentColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(r.ornamentColor)) return { ok: false, reason: 'invalid-presentation' }
+  }
   if (isCustomFrame) {
     if (typeof r.frameImage !== 'string' || !FRAME_IMAGE_FILE.test(r.frameImage)) return { ok: false, reason: 'invalid-presentation' }
     if (!Array.isArray(r.frameSlice) || r.frameSlice.length !== 4 || !r.frameSlice.every(v => typeof v === 'number' && Number.isInteger(v) && v >= FRAME_SLICE_LIMITS.min && v <= FRAME_SLICE_LIMITS.max)) {
