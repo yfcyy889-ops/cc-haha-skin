@@ -2,13 +2,17 @@
 // its ornament families on a small cc-haha, and the studio's pattern backgrounds
 // drawn in the official themes' colours. Loaded only when the room comes near
 // the screen; everything here is decoration, so a failure leaves the static text.
-import { t, themeName } from './site.js'
+import { LANG, t, themeName } from './site.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 
 const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false }
 const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷', fret: '回纹', cloud: '祥云', icecrack: '冰裂', vine: '藤蔓', pixel: '像素边', custom: '自定义边框' }
 /** Which official theme lends its colours to each pattern. */
-const PATTERN_THEMES = { glow: 'official-sunset', damask: 'official-astral', seigaiha: 'official-aurora', lattice: 'official-ink', fans: 'official-harbor', floral: 'official-sakura', clouds: 'official-dawn', starchart: 'official-stardust' }
+const PATTERN_THEMES = {
+  glow: 'official-sunset', damask: 'official-astral', seigaiha: 'official-aurora', lattice: 'official-ink',
+  fans: 'official-harbor', floral: 'official-sakura', clouds: 'official-dawn', starchart: 'official-stardust',
+  mesh: 'official-aurora', contour: 'official-moss', washi: 'official-press', terrazzo: 'official-slate',
+}
 const pad = n => String(n).padStart(2, '0')
 
 export async function initCraft(root, catalog) {
@@ -99,8 +103,11 @@ function frames(root, { buildPresentationCss, parsePresentation }, { FRAMES, orn
 function backgrounds(root, { PATTERNS, paintPattern, patternColors }, catalog) {
   const grid = root.querySelector('#patGrid')
   if (!grid) return
+  const patCount = root.querySelector('#patCount')
+  if (patCount) patCount.textContent = String(PATTERNS.length)
+  const patTitle = p => (p.zh ? (LANG === 'en' ? p.en : p.zh) : t(p.label))
   const byId = new Map((catalog?.themes || []).map(e => [e.id, e]))
-  grid.innerHTML = PATTERNS.map(p => `<figure class="pat-tile"><canvas width="560" height="350" aria-hidden="true"></canvas><figcaption><b>${t(p.label)}</b><small></small></figcaption></figure>`).join('')
+  grid.innerHTML = PATTERNS.map(p => `<figure class="pat-tile"><canvas width="560" height="350" aria-hidden="true"></canvas><figcaption><b>${patTitle(p)}</b><small></small></figcaption></figure>`).join('')
   // One at a time, so drawing never holds up scrolling.
   PATTERNS.forEach((p, k) => setTimeout(() => {
     const entry = byId.get(PATTERN_THEMES[p.id])

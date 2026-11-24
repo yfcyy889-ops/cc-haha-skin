@@ -21,6 +21,10 @@
 .hue .dot { width: 8px; height: 8px; }
 .hue:hover { border-color: var(--ink-3); }
 .hue[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); font-weight: 600; }
+.feats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.feat { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 8px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--panel); font-size: 12.5px; color: var(--ink-2); white-space: nowrap; transition: border-color .15s var(--ease), color .15s var(--ease), background .15s var(--ease); }
+.feat:hover { border-color: var(--ink-3); color: var(--ink); }
+.feat[aria-pressed="true"] { border-color: var(--brass); color: var(--brass-ink); background: color-mix(in srgb, var(--brass) 10%, var(--panel)); box-shadow: 0 0 0 1px var(--brass); font-weight: 600; }
 .sort { margin-left: 0; }
 
 .library-results { min-width: 0; padding-bottom: 40px; }

@@ -1,5 +1,5 @@
 import * as E from '../engine/index.js'
-import { SCENES, W, mountPreview, setScene } from '../shared/preview.js'
+import { SCENES, W, mountPreview, paintPreview, setScene } from '../shared/preview.js'
 import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
@@ -66,20 +66,138 @@ function show(entry, catalog, extra = null) {
   $('#desc').hidden = !description
   $('#demoNote').hidden = entry.kind !== 'demo'
 
-  // preview
+  // preview + interactive "Compare original cc-haha" split curtain
   view.variant = entry.defaultVariant
+  view.comparing = false
+  view.split = 50
   $('#scenes').innerHTML = SCENES.map(([id, label]) => `<button type="button" data-scene="${id}">${t(label)}</button>`).join('')
+  const compareBtn = node('button', c('对比原版', 'Compare original'), { type: 'button', class: 'compare-toggle', id: 'compareOrig', 'aria-pressed': 'false' })
+  $('.d-bar').append(compareBtn)
   const frame = $('#frame')
   const cc = mountPreview(frame, { scene: view.scene, label: t('「{name}」套在 cc-haha 界面上的示意图', { name }) })
-  new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` }).observe(frame)
+  const origCache = { light: null, dark: null }
+  const origTokens = v => (origCache[v] ??= E.generate({ mode: v, nh: 250, nc: 0.004, ah: 24, acc: 0.11, boost: 0 }, v))
+  let origWrap = null, origCc = null, splitHandle = null, splitLabels = null
+  const syncScale = width => {
+    const sc = width / W
+    cc.style.transform = `scale(${sc})`
+    if (origCc) origCc.style.transform = `scale(${sc})`
+  }
+  new ResizeObserver(([it]) => syncScale(it.contentRect.width)).observe(frame)
+
+  const setSplit = pct => {
+    view.split = Math.max(6, Math.min(94, pct))
+    frame.style.setProperty('--split', view.split.toFixed(1) + '%')
+    if (splitHandle) splitHandle.setAttribute('aria-valuenow', String(Math.round(view.split)))
+  }
+
+  const ensureCompareUi = () => {
+    if (origWrap) return
+    origWrap = document.createElement('div')
+    origWrap.className = 'd-compare-orig'
+    origWrap.hidden = true
+    origCc = mountPreview(origWrap, { scene: view.scene, mini: true })
+    splitHandle = document.createElement('div')
+    splitHandle.className = 'd-compare-handle'
+    splitHandle.setAttribute('role', 'slider')
+    splitHandle.setAttribute('tabindex', '0')
+    splitHandle.setAttribute('aria-label', c('拖动对比原版与当前主题', 'Drag to compare original cc-haha and this theme'))
+    splitHandle.setAttribute('aria-valuemin', '6')
+    splitHandle.setAttribute('aria-valuemax', '94')
+    splitHandle.setAttribute('aria-valuenow', '50')
+    splitHandle.hidden = true
+    splitHandle.innerHTML = '<span class="d-compare-knob" aria-hidden="true">⇄</span>'
+    splitLabels = document.createElement('div')
+    splitLabels.className = 'd-compare-tags'
+    splitLabels.hidden = true
+    splitLabels.innerHTML = `<span class="tag-orig">${esc(c('原版 cc-haha', 'Original cc-haha'))}</span><span class="tag-skin">${esc(c('当前主题', 'This theme'))}</span>`
+    frame.append(origWrap, splitHandle, splitLabels)
+    let dragging = false
+    const moveTo = clientX => {
+      const r = frame.getBoundingClientRect()
+      if (!r.width) return
+      setSplit(((clientX - r.left) / r.width) * 100)
+    }
+    splitHandle.addEventListener('pointerdown', ev => {
+      dragging = true
+      splitHandle.setPointerCapture(ev.pointerId)
+      moveTo(ev.clientX)
+    })
+    splitHandle.addEventListener('pointermove', ev => { if (dragging) moveTo(ev.clientX) })
+    const stopDrag = () => { dragging = false }
+    splitHandle.addEventListener('pointerup', stopDrag)
+    splitHandle.addEventListener('pointercancel', stopDrag)
+    splitHandle.addEventListener('keydown', ev => {
+      if (ev.key === 'ArrowLeft') { ev.preventDefault(); setSplit(view.split - 5) }
+      else if (ev.key === 'ArrowRight') { ev.preventDefault(); setSplit(view.split + 5) }
+      else if (ev.key === 'Home') { ev.preventDefault(); setSplit(10) }
+      else if (ev.key === 'End') { ev.preventDefault(); setSplit(90) }
+    })
+    syncScale(frame.getBoundingClientRect().width || W)
+  }
+
+  // Expandable full 61-variable inspector below key colours
+  const allBox = document.createElement('details')
+  allBox.className = 'all-tokens'
+  allBox.id = 'allTokensBox'
+  allBox.innerHTML = `<summary><span class="at-title"></span><span class="at-badge" id="allTokensVariant"></span></summary>
+    <div class="at-body">
+      <div class="at-bar">
+        <span class="at-hint">${esc(c('点击任意颜色卡片即可复制色值', 'Click any token chip to copy its value'))}</span>
+        <button type="button" class="btn" id="copyCssVars">${esc(c('复制全部 CSS 变量', 'Copy all CSS variables'))}</button>
+      </div>
+      <div class="at-grid" id="allTokensGrid"></div>
+    </div>`
+  allBox.querySelector('.at-title').textContent = c('查看全部 {n} 个颜色变量', 'View all {n} colour variables', { n: order.length })
+  $('#pal').after(allBox)
+
   const paint = () => {
     paintEntry(cc, entry, view.variant, BASE, order)
     setScene(cc, view.scene)
+    if (view.comparing && origCc) {
+      paintPreview(origCc, origTokens(view.variant), { wall: null, radius: 1, order, style: null, presentation: null, variant: view.variant, syntax: null, effects: null, stickers: [] })
+      setScene(origCc, view.scene)
+    }
     $('#scenes').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scene === view.scene)))
     $('#variants').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view.variant)))
+    compareBtn.setAttribute('aria-pressed', String(view.comparing))
+    frame.classList.toggle('is-comparing', view.comparing)
+    if (origWrap) { origWrap.hidden = !view.comparing; splitHandle.hidden = !view.comparing; splitLabels.hidden = !view.comparing }
     const T = entry.tokens[view.variant]
-    $('#pal').innerHTML = KEY_COLORS.map(([k, label]) => `<div><i style="background:${T[k]}"></i><span>${label}</span><code>${T[k]}</code></div>`).join('')
+    const copyHint = c('点击复制色值', 'Click to copy')
+    $('#pal').innerHTML = KEY_COLORS.map(([k, label]) => `<button type="button" class="pal-chip" data-hex="${esc(T[k])}" title="${esc(copyHint)}"><i style="background:${T[k]}"></i><span>${label}</span><code>${esc(T[k])}</code></button>`).join('')
     $('#palNote').textContent = t(view.variant === 'dark' ? '当前是深色版。每个主题都带浅色、深色两版，cc-haha 跟随系统时自动切换。' : '当前是浅色版。每个主题都带浅色、深色两版，cc-haha 跟随系统时自动切换。')
+    $('#allTokensVariant').textContent = view.variant === 'dark' ? c('深色版', 'Dark') : c('浅色版', 'Light')
+    $('#allTokensGrid').innerHTML = order.map(k => {
+      const val = T[k] ?? ''
+      const swatch = /^(#|rgb|hsl)/i.test(val) ? val : /^\d+,\s*\d+,\s*\d+$/.test(val) ? `rgb(${val})` : 'var(--well)'
+      return `<button type="button" class="tok-pill" data-val="${esc(val)}" title="${esc(copyHint)}"><i style="background:${esc(swatch)}"></i><span class="tok-k">--cc-${esc(k)}</span><code class="tok-v">${esc(val)}</code></button>`
+    }).join('')
+  }
+  $('#pal').onclick = e => {
+    const b = e.target.closest('button[data-hex]'); if (!b) return
+    const hex = b.dataset.hex
+    copy(hex, c('已复制颜色 {hex}', 'Copied colour {hex}', { hex }))
+    b.classList.add('copied')
+    setTimeout(() => b.classList.remove('copied'), 900)
+  }
+  $('#allTokensGrid').onclick = e => {
+    const b = e.target.closest('button[data-val]'); if (!b) return
+    const val = b.dataset.val
+    copy(val, c('已复制 {val}', 'Copied {val}', { val }))
+    b.classList.add('copied')
+    setTimeout(() => b.classList.remove('copied'), 900)
+  }
+  $('#copyCssVars').onclick = () => {
+    const T = entry.tokens[view.variant]
+    const css = `:root {\n${order.map(k => `  --cc-${k}: ${T[k]};`).join('\n')}\n}\n`
+    copy(css, c('已复制全部 {n} 个 CSS 变量。', 'Copied all {n} CSS variables.', { n: order.length }))
+  }
+  compareBtn.onclick = () => {
+    ensureCompareUi()
+    view.comparing = !view.comparing
+    setSplit(view.split)
+    paint()
   }
   $('#scenes').onclick = e => { const b = e.target.closest('button'); if (b) { view.scene = b.dataset.scene; paint() } }
   $('#variants').onclick = e => { const b = e.target.closest('button'); if (b) { view.variant = b.dataset.v; paint() } }

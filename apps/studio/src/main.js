@@ -4,12 +4,12 @@ import { mountPreview, paintPreview, setScene, wallGeom, W, H, PAD } from '../..
 import * as D from '../../shared/drafts.js';
 import { LANG, langSwitch, pick, t, translatePage } from '../../shared/i18n.js';
 import { HSArt } from './art.js';
-import { PATTERNS, PATTERN_W, PATTERN_H, paintPattern, patternColors } from './patterns.js';
+import { PATTERNS, PATTERN_W, PATTERN_H, paintPattern, patternColors, patternTitle } from './patterns.js';
 import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
-import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText } from './craft-ui.js';
+import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText } from './craft-ui.js';
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 
 /** The site is running on this computer, so its links only open here. */
@@ -612,6 +612,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     return base;
   }
   let hoverFxKind = null;
+  let comparingOriginal = false;
+  const origStudioCache = { light: null, dark: null };
+  const studioOrigTokens = v => (origStudioCache[v] ??= HS.generate({ mode: v, nh: 250, nc: 0.004, ah: 24, acc: 0.11, boost: 0 }, v));
   function previewEffectsNow() {
     const base = effectsNow(true);
     if (!hoverFxKind || !E.PARTICLE_DEFAULTS[hoverFxKind]) return base;
@@ -623,6 +626,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     };
   }
   function paint(T) {
+    if (comparingOriginal) {
+      paintPreview(cc, studioOrigTokens(S.mode), {
+        wall: null, radius: 1, order: HS.TOKEN_ORDER, presentation: null, frameImageUrl: null, variant: S.mode,
+        style: null, syntax: null, effects: null, stickers: [],
+      });
+      setScene(cc, view.scene);
+      return;
+    }
     const img = currentImg();
     const pres = resolvedPresentation();
     paintPreview(cc, T, {
@@ -633,6 +644,24 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       stickers: S.stickers.filter(x => ASSETS.has(x.asset)).map(x => ({ ...x, url: ASSETS.get(x.asset).url })),
     });
     setScene(cc, view.scene);
+  }
+  const cmpBtn = $('#compareOrigBtn');
+  if (cmpBtn) {
+    cmpBtn.textContent = studioExtraText.compareOrig();
+    cmpBtn.title = studioExtraText.compareOrigTitle();
+    const setCompare = on => {
+      if (comparingOriginal === on) return;
+      comparingOriginal = on;
+      cmpBtn.setAttribute('aria-pressed', String(on));
+      paint(tokens()[S.mode]);
+    };
+    cmpBtn.addEventListener('pointerdown', e => { e.preventDefault(); setCompare(true); });
+    cmpBtn.addEventListener('pointerup', () => setCompare(false));
+    cmpBtn.addEventListener('pointerleave', () => setCompare(false));
+    cmpBtn.addEventListener('pointercancel', () => setCompare(false));
+    cmpBtn.addEventListener('blur', () => setCompare(false));
+    cmpBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setCompare(true); } });
+    cmpBtn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') setCompare(false); });
   }
 
   function renderCands() {
@@ -683,12 +712,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   /* ── pattern backgrounds (patterns.js), drawn from the current colours ── */
-  let patKey = null, patSeed = 1;
+  let patKey = null, patSeed = 1, patScale = 1;
+  const patDisplayName = p => (p?.zh ? pick(p.zh, p.en) : t(p?.label || ''));
   function renderPatterns() {
     const box = $('#pats'); if (!box) return;
     const T = tokens()[S.mode];
     if (!box.childElementCount) {
-      box.innerHTML = PATTERNS.map(p => `<button type="button" class="pat" data-pat="${p.id}"><canvas width="192" height="120"></canvas><small>${t(p.label)}</small></button>`).join('');
+      box.innerHTML = PATTERNS.map(p => `<button type="button" class="pat" data-pat="${p.id}"><canvas width="192" height="120"></canvas><small>${patDisplayName(p)}</small></button>`).join('');
       box.onclick = e => { const b = e.target.closest('[data-pat]'); if (b) usePattern(b.dataset.pat); };
     }
     const key = [T.bg, T.ac, T.s1, T.t1].join('|');
@@ -698,20 +728,36 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       box.querySelectorAll('.pat').forEach((b, i) => paintPattern(b.dataset.pat, b.querySelector('canvas'), colors, 7 + i, 2.6));
     }
     box.querySelectorAll('.pat').forEach(b => b.setAttribute('aria-pressed', String(S.tpl === 'pattern:' + b.dataset.pat)));
+    const ctrl = $('#patControls');
+    if (ctrl) {
+      const activePat = typeof S.tpl === 'string' && S.tpl.startsWith('pattern:') ? S.tpl.slice(8) : '';
+      ctrl.hidden = !activePat;
+      if (!ctrl.childElementCount) {
+        ctrl.innerHTML = `<div class="pat-scale-row"><label for="patScaleRange">${studioExtraText.patScale()}</label><output id="patScaleOut">100%</output></div>`
+          + `<div class="pat-ctrl-line"><input type="range" id="patScaleRange" min="0.7" max="1.6" step="0.05" value="1"><button type="button" class="btn" id="patReseedBtn">${studioExtraText.patReseed()}</button></div>`;
+        $('#patScaleRange').oninput = e => { patScale = parseFloat(e.target.value) || 1; $('#patScaleOut').textContent = Math.round(patScale * 100) + '%'; };
+        $('#patScaleRange').onchange = () => { const cur = typeof S.tpl === 'string' && S.tpl.startsWith('pattern:') ? S.tpl.slice(8) : ''; if (cur) usePattern(cur, false); };
+        $('#patReseedBtn').onclick = () => { const cur = typeof S.tpl === 'string' && S.tpl.startsWith('pattern:') ? S.tpl.slice(8) : ''; if (cur) usePattern(cur, true); };
+      }
+      const range = $('#patScaleRange');
+      if (range && document.activeElement !== range) { range.value = String(patScale); $('#patScaleOut').textContent = Math.round(patScale * 100) + '%'; }
+    }
   }
   /** Make the chosen pattern the picture, keeping the colours (it was drawn from them). */
-  async function usePattern(id) {
+  async function usePattern(id, advanceSeed = true) {
     const box = $('#pats'); box.setAttribute('aria-busy', 'true');
     try {
       const c = document.createElement('canvas'); c.width = PATTERN_W; c.height = PATTERN_H;
-      paintPattern(id, c, patternColors(tokens()[S.mode]), (patSeed = (patSeed * 7919 + 13) % 100003));
+      if (advanceSeed) patSeed = (patSeed * 7919 + 13) % 100003;
+      paintPattern(id, c, patternColors(tokens()[S.mode]), patSeed, patScale);
       const blob = await new Promise(res => c.toBlob(res, 'image/webp', 0.9));
       if (!blob) throw new Error(t('这张图没能处理，请换一张试试。'));
       const img = await imageFromBlob(blob);
       Object.assign(S, { img: img.key, useImage: true, tpl: 'pattern:' + id, fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.7, dark: 0.7 }, lift: { light: {}, dark: {} } });
       for (const v of ['light', 'dark']) fitRegions(v);
       commit();
-      toast(t('已生成「{name}」图案背景，配色保持不变。再点一次换一种排列。', { name: t(PATTERNS.find(p => p.id === id)?.label || id) }));
+      const patObj = PATTERNS.find(p => p.id === id);
+      toast(t('已生成「{name}」图案背景，配色保持不变。再点一次换一种排列。', { name: patObj ? patDisplayName(patObj) : id }));
     } catch (e) { toast(e.message); }
     box.removeAttribute('aria-busy');
   }
@@ -1018,6 +1064,69 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const link = $('#linkOut'); if (document.activeElement !== link || pending) link.value = pending ? '' : new URL('../theme/?code=' + encodeURIComponent(code), location.href).href;
     $$('#kitSeg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.kit === view.kit)));
     $('#kitOut').textContent = pending ? t(PENDING_CSS) : kitText();
+    renderExportReady(pending);
+  }
+
+  function renderExportReady(pending = hasPendingCss()) {
+    const box = $('#exportReady');
+    if (!box) return;
+    const groups = allChecks();
+    const fails = groups.reduce((n, g) => n + g.list.filter(c => !c.pass).length, 0);
+    const total = groups.reduce((n, g) => n + g.list.length, 0);
+    const img = currentImg();
+    const fx = effectsNow();
+    const fxLayers = (fx.particles ? 1 : 0) + (fx.second ? 1 : 0);
+    const pres = resolvedPresentation();
+    const hasFrame = Boolean(pres?.frame && pres.frame !== 'none');
+    const stCount = liveStickers().length;
+    const hasPet = Boolean(livePet());
+    const verOk = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(S.version || '1.0.0');
+    const visParts = [
+      img ? studioExtraText.bgPic(img.w, img.h) : studioExtraText.bgPlain(),
+      ...(fxLayers ? [studioExtraText.fxTag(fxLayers)] : []),
+      ...(hasFrame ? [studioExtraText.frameTag()] : []),
+      ...(stCount ? [studioExtraText.stickerTag(stCount)] : []),
+      ...(hasPet ? [studioExtraText.petTag()] : []),
+    ];
+    const overallState = pending ? 'bad' : (fails || !verOk) ? 'warn' : 'ok';
+    const overallLabel = pending ? studioExtraText.readyBlock() : (fails || !verOk) ? studioExtraText.readyWarn() : studioExtraText.readyOk();
+    const licText = LICENSES[E.licenseId(S.license) || 'remix'] || '';
+    const rows = [
+      {
+        state: fails ? 'warn' : 'ok',
+        label: studioExtraText.readLabel(),
+        detail: fails ? studioExtraText.readFail(fails, total) : studioExtraText.readPass(total),
+        act: fails ? { id: 'erInspectRead', text: studioExtraText.readFixBtn() } : null,
+      },
+      {
+        state: pending ? 'bad' : 'ok',
+        label: studioExtraText.cssLabel(),
+        detail: pending ? studioExtraText.cssPending() : studioExtraText.cssOk(Boolean(pres?.css)),
+        act: pending ? { id: 'erOpenParts', text: studioExtraText.cssGoBtn() } : null,
+      },
+      {
+        state: 'ok',
+        label: studioExtraText.bgLabel(),
+        detail: visParts.join(' · '),
+        act: null,
+      },
+      {
+        state: verOk ? 'ok' : 'warn',
+        label: studioExtraText.metaLabel(),
+        detail: verOk ? `${themeName()} · v${S.version || '1.0.0'} · ${licText}` : studioExtraText.metaBadVer(),
+        act: null,
+      },
+    ];
+    const iconFor = st => (st === 'ok' ? '✓' : st === 'bad' ? '✕' : '!');
+    box.dataset.state = overallState;
+    box.innerHTML = `<div class="er-head"><b>${studioExtraText.readyTitle()}</b><span class="er-pill">${overallLabel}</span></div>`
+      + `<ul class="er-list">${rows.map(r => `<li class="er-${r.state}"><span class="er-ic" aria-hidden="true">${iconFor(r.state)}</span><span class="er-txt"><b>${r.label}</b><small></small></span>${r.act ? `<button type="button" class="er-act" id="${r.act.id}">${r.act.text}</button>` : ''}</li>`).join('')}</ul>`;
+    const smalls = box.querySelectorAll('.er-list small');
+    rows.forEach((r, idx) => { if (smalls[idx]) smalls[idx].textContent = r.detail; });
+    const readBtn = box.querySelector('#erInspectRead');
+    if (readBtn) readBtn.onclick = () => openSheet(true);
+    const partsBtn = box.querySelector('#erOpenParts');
+    if (partsBtn) partsBtn.onclick = () => { view.tab = 'parts'; render(); };
   }
 
   function render() {

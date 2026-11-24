@@ -27,6 +27,8 @@ html, body { height: 100%; }
 .canvas-toolbar .seg button[aria-selected="true"] { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
 .focus-preview { font-size: 12px; padding: 5px 10px; border-color: var(--line); background: transparent; }
 .focus-preview > span:first-child { font-size: 17px; line-height: 1; }
+.compare-orig-btn { font-size: 12px; padding: 5px 11px; border-color: var(--line); background: transparent; user-select: none; -webkit-user-select: none; }
+.compare-orig-btn[aria-pressed="true"] { border-color: var(--brass); color: var(--brass-ink); background: color-mix(in srgb, var(--brass) 14%, var(--panel)); box-shadow: 0 0 0 1px var(--brass); }
 .stage { min-height: 0; border-radius: 11px; border: 1px solid var(--line); background-color: var(--well); background-image: radial-gradient(var(--line-2) .65px, transparent .65px); background-size: 14px 14px; }
 .stage .cc { border-radius: 10px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 18px 48px rgba(40, 32, 18, .2); }
 /* Palette candidates sit on the canvas toolbar as compact chips: the canvas keeps the height. */
@@ -207,4 +209,34 @@ html, body { height: 100%; }
 .pat:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); }
 .pat[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); color: var(--ink); }
 .pats[aria-busy] { cursor: progress; opacity: .7; }
+.pat-controls { display: grid; gap: 6px; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.pat-controls[hidden] { display: none; }
+.pat-scale-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ink-2); }
+.pat-scale-row output { font: 500 11.5px var(--f-mono); color: var(--ink-3); }
+.pat-ctrl-line { display: flex; align-items: center; gap: 10px; }
+.pat-ctrl-line input[type="range"] { flex: 1; min-width: 0; }
+.pat-ctrl-line .btn { flex: none; padding: 5px 10px; font-size: 11.5px; }
+
+/* Pre-export readiness checklist card */
+.export-ready { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 12px 13px; margin-bottom: 12px; display: grid; gap: 9px; }
+.export-ready[data-state="ok"] { border-color: color-mix(in srgb, var(--good, #2e7d4f) 38%, var(--line)); }
+.export-ready[data-state="warn"] { border-color: color-mix(in srgb, var(--warn, #b4741a) 48%, var(--line)); }
+.export-ready[data-state="bad"] { border-color: color-mix(in srgb, var(--bad, #b44334) 55%, var(--line)); }
+.er-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.er-head b { font-size: 13px; font-weight: 600; color: var(--ink); }
+.er-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--well); color: var(--ink-2); }
+.export-ready[data-state="ok"] .er-pill { background: color-mix(in srgb, var(--good, #2e7d4f) 14%, transparent); color: var(--good, #2e7d4f); }
+.export-ready[data-state="warn"] .er-pill { background: color-mix(in srgb, var(--warn, #b4741a) 15%, transparent); color: var(--warn, #b4741a); }
+.export-ready[data-state="bad"] .er-pill { background: color-mix(in srgb, var(--bad, #b44334) 15%, transparent); color: var(--bad, #b44334); }
+.er-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.er-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; gap: 7px; font-size: 12px; line-height: 1.45; }
+.er-ic { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; font-size: 11px; font-weight: 700; margin-top: 1px; }
+.er-ok .er-ic { background: color-mix(in srgb, var(--good, #2e7d4f) 15%, transparent); color: var(--good, #2e7d4f); }
+.er-warn .er-ic { background: color-mix(in srgb, var(--warn, #b4741a) 16%, transparent); color: var(--warn, #b4741a); }
+.er-bad .er-ic { background: color-mix(in srgb, var(--bad, #b44334) 16%, transparent); color: var(--bad, #b44334); }
+.er-txt { min-width: 0; display: grid; gap: 1px; }
+.er-txt b { font-size: 12px; font-weight: 600; color: var(--ink); }
+.er-txt small { font-size: 11.5px; color: var(--ink-3); overflow-wrap: anywhere; }
+.er-act { border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); border-radius: 7px; padding: 2px 8px; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.er-act:hover { border-color: var(--brass); color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .pat { transition: none; } }

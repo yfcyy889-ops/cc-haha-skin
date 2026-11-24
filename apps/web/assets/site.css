@@ -168,8 +168,12 @@ main { flex: 1 0 auto; }
 /* A work on the wall does not jump when looked at: its frame takes the brass line, and that is all. */
 .card-link:focus-visible { outline: none; }
 .card-link:focus-visible .card-shot { outline: 2px solid var(--brass); outline-offset: 12px; }
-.card-foot { display: flex; align-items: center; justify-content: flex-end; padding: 0 9px; }
-.card-install { border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); border-radius: 999px; padding: 4px 12px; font-size: 12px; line-height: 1.5; transition: border-color .18s var(--ease), color .18s var(--ease), background-color .18s var(--ease); }
+.card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 9px; }
+.card-tone { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); border-radius: 999px; padding: 4px 11px; font-size: 12px; line-height: 1.5; cursor: pointer; transition: border-color .18s var(--ease), color .18s var(--ease), background-color .18s var(--ease); }
+.card-tone:hover { border-color: color-mix(in srgb, var(--brass) 65%, var(--line)); color: var(--ink); }
+.card-tone[aria-pressed="true"] { border-color: var(--brass); color: var(--brass-ink); background: color-mix(in srgb, var(--brass) 10%, var(--panel)); font-weight: 600; }
+.card-tone .tone-dot { font-size: 12px; line-height: 1; }
+.card-install { margin-left: auto; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); border-radius: 999px; padding: 4px 12px; font-size: 12px; line-height: 1.5; transition: border-color .18s var(--ease), color .18s var(--ease), background-color .18s var(--ease); }
 .card-install:hover { border-color: color-mix(in srgb, var(--brass) 65%, var(--line)); color: var(--ink); background: color-mix(in srgb, var(--brass) 8%, var(--panel)); }
 .card-shot .cc { position: absolute; left: 0; top: 0; border-radius: 0; box-shadow: none; }
 .card-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: baseline; padding: 6px 9px 0; }

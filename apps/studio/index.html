@@ -370,6 +370,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <button role="tab" data-scene="review" aria-selected="false">审阅</button>
         </div>
         <button class="btn pick-preview-toggle" id="pickPreviewToggle" type="button" aria-pressed="true">点预览改颜色</button>
+        <button class="btn compare-orig-btn" id="compareOrigBtn" type="button" aria-pressed="false"></button>
         <button class="btn focus-preview" id="focusPreview" type="button" aria-pressed="false"><span aria-hidden="true">⛶</span><span id="focusPreviewLabel">专注预览</span></button>
       </div>
       <div class="stage" id="stage">
@@ -401,6 +402,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <div class="tpls" id="tpls"></div>
           <h4 class="sub-h">或者生成一张图案背景</h4>
           <div class="pats" id="pats" role="group" aria-label="图案背景"></div>
+          <div class="pat-controls" id="patControls" hidden></div>
           <p class="hint">按当前配色在浏览器里画出来；换了配色可以再点一次重新生成，每次排列都略有不同。</p>
         </div>
         <div class="sec" id="secFocus">
@@ -629,6 +631,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
         <div class="sec">
           <h3>保存与分享</h3>
+          <div class="export-ready" id="exportReady"></div>
           <p class="hint" id="presentationExportStatus" role="status" hidden></p>
           <button class="btn primary wide" id="dlZip"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-save"/></svg>下载主题包 .zip</button>
           <p class="hint" id="dlHint">包含浅色、深色两版颜色、背景图和装饰，可以再导入继续修改。</p>

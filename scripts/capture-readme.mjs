@@ -93,14 +93,14 @@ try {
     gridFx.forEach(f => f.setActive(false))
   })
   await page.locator('#capture').screenshot({ path: join(tmp, 'effects-grid.png') })
-  await page.setViewportSize({ width: 1280, height: 480 })
+  await page.setViewportSize({ width: 1280, height: 720 })
   await page.evaluate(async () => {
     gridFx.forEach(f => f.destroy())
     const { PATTERNS, patternColors, paintPattern } = await import('/studio/src/patterns.js')
-    const themes = { glow:'sunset', damask:'astral', seigaiha:'aurora', lattice:'ink', fans:'harbor', floral:'sakura', clouds:'dawn', starchart:'stardust' }
-    const en = ['Glow','Damask','Seigaiha','Ice lattice','Fans','Floral lines','Clouds','Star chart']
+    const themes = { glow:'sunset', damask:'astral', seigaiha:'aurora', lattice:'ink', fans:'harbor', floral:'sakura', clouds:'dawn', starchart:'stardust', mesh:'aurora', contour:'moss', washi:'press', terrazzo:'slate' }
+    const en = ['Glow','Damask','Seigaiha','Ice lattice','Fans','Floral lines','Clouds','Star chart','Mesh aura','Contour lines','Washi paper','Terrazzo']
     const host = document.querySelector('#capture'); host.style.gridTemplateColumns = 'repeat(4,1fr)'
-    host.innerHTML = PATTERNS.map((p,i) => `<figure class="pattern"><canvas width="600" height="400"></canvas><figcaption class="label"><b>${p.label}</b><small>${en[i]}</small></figcaption></figure>`).join('')
+    host.innerHTML = PATTERNS.map((p,i) => `<figure class="pattern"><canvas width="600" height="400"></canvas><figcaption class="label"><b>${p.zh || p.label}</b><small>${p.en || en[i]}</small></figcaption></figure>`).join('')
     PATTERNS.forEach((p,i) => { const item = catalog.themes.find(e => e.id === 'official-'+themes[p.id]); paintPattern(p.id,host.children[i].querySelector('canvas'),patternColors(item.tokens[item.defaultVariant]),11+i,1.7) })
   })
   await page.locator('#capture').screenshot({ path: join(tmp, 'patterns.png') })

@@ -480,6 +480,17 @@ const sizer = new ResizeObserver(items => {
     if (cc) cc.style.transform = `scale(${it.contentRect.width / W})`
   }
 })
+const lazyMounts = new WeakMap()
+const lazyObserver = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver(entries => {
+      for (const it of entries) {
+        if (!it.isIntersecting) continue
+        lazyObserver.unobserve(it.target)
+        const mount = lazyMounts.get(it.target)
+        if (mount) { lazyMounts.delete(it.target); mount() }
+      }
+    }, { rootMargin: '600px 0px' })
+  : null
 
 export function kindBadge(entry) {
   return entry.kind === 'official' ? `<span class="badge official">${t('官方')}</span>` : entry.kind === 'demo' ? `<span class="badge demo" title="${t('示例数据，不是真实投稿')}">${t('演示')}</span>`
@@ -527,19 +538,21 @@ export function triggerProtocolInstall(url, onNoResponse) {
   link.remove()
 }
 
-export function themeCard(entry, { base, order }) {
+export function themeCard(entry, { base, order, lazy = false }) {
   const card = document.createElement('article')
   card.className = 'card'
   const a = document.createElement('a')
   a.className = 'card-link'
   a.href = `${base}theme/?id=${encodeURIComponent(entry.id)}`
-  const v = entry.defaultVariant, T = entry.tokens[v]
+  let curVariant = entry.defaultVariant
+  const T = entry.tokens[curVariant]
   const group = profileGroup(entry.style?.profile)
   const language = group?.profiles.find(p => p.id === entry.style?.profile)
   // One line of who/what, then small tags: the picture is the card; the words only label it.
   const style = group ? `${LANG === 'en' ? group.en : group.name} · ${LANG === 'en' ? language.en : language.name}` : (entry.picture ? t('有背景图') : t('纯配色'))
   const who = entry.kind === 'official' ? '' : `${authorName(entry)} · `
-  const tags = [v === 'dark' ? t('深色') : t('浅色'), ...extrasOf(entry)]
+  const extraTags = extrasOf(entry)
+  const tags = [curVariant === 'dark' ? t('深色') : t('浅色'), ...extraTags]
   a.innerHTML = `<div class="card-shot"></div>
     <div class="card-meta">
       <b>${esc(themeName(entry))}</b>
@@ -549,14 +562,56 @@ export function themeCard(entry, { base, order }) {
     </div>`
   a.setAttribute('aria-label', `${themeName(entry)}${t('，')}${authorName(entry)}${entry.kind === 'demo' ? t('，演示数据') : entry.kind === 'official' ? t('，官方主题') : ''}`)
   const shot = a.querySelector('.card-shot')
-  const cc = mountPreview(shot, { scene: 'home', mini: true })
-  paintEntry(cc, entry, v, base, order)
-  sizer.observe(shot)
+  shot.style.background = `linear-gradient(115deg, ${T.s0} 0 18%, ${T.bg} 18% 100%)`
+  let cc = null
+  const ensureMounted = () => {
+    if (cc) return cc
+    lazyMounts.delete(shot)
+    lazyObserver?.unobserve(shot)
+    cc = mountPreview(shot, { scene: 'home', mini: true })
+    paintEntry(cc, entry, curVariant, base, order)
+    const width = shot.getBoundingClientRect().width
+    if (width > 0) cc.style.transform = `scale(${width / W})`
+    sizer.observe(shot)
+    return cc
+  }
+  if (lazy && lazyObserver) {
+    lazyMounts.set(shot, ensureMounted)
+    lazyObserver.observe(shot)
+    // Gentle background warmup so tall full-page renders never show empty placeholders.
+    setTimeout(() => { if (shot.isConnected && !cc) ensureMounted() }, 140)
+  } else {
+    ensureMounted()
+  }
   card.append(a)
+  const foot = document.createElement('div')
+  foot.className = 'card-foot'
+  const toneBtn = document.createElement('button')
+  toneBtn.type = 'button'
+  toneBtn.className = 'card-tone'
+  const syncToneBtn = () => {
+    const isDark = curVariant === 'dark'
+    const tok = entry.tokens[curVariant]
+    toneBtn.setAttribute('aria-pressed', String(curVariant !== entry.defaultVariant))
+    toneBtn.setAttribute('aria-label', LANG === 'en'
+      ? `Switch ${themeName(entry)} preview to ${isDark ? 'light' : 'dark'}`
+      : `切换「${themeName(entry)}」为${isDark ? '浅色' : '深色'}预览`)
+    toneBtn.innerHTML = `<span class="tone-dot" aria-hidden="true">${isDark ? '☾' : '☀'}</span><span>${isDark ? t('深色') : t('浅色')}</span>`
+    const swDots = a.querySelectorAll('.sw i')
+    if (swDots.length === 3) { swDots[0].style.background = tok.bg; swDots[1].style.background = tok.s1; swDots[2].style.background = tok.ac }
+    const firstTag = a.querySelector('.extras i')
+    if (firstTag) firstTag.textContent = isDark ? t('深色') : t('浅色')
+  }
+  syncToneBtn()
+  toneBtn.onclick = () => {
+    curVariant = curVariant === 'dark' ? 'light' : 'dark'
+    syncToneBtn()
+    const mounted = ensureMounted()
+    paintEntry(mounted, entry, curVariant, base, order)
+  }
+  foot.append(toneBtn)
   const installUrl = installProtocolUrl(entry)
   if (installUrl) {
-    const foot = document.createElement('div')
-    foot.className = 'card-foot'
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'card-install'
@@ -567,8 +622,8 @@ export function themeCard(entry, { base, order }) {
       toast(t('没反应？请先在“帮助 → 安装与恢复”装好换肤器，或点进详情页下载主题包。'))
     })
     foot.append(btn)
-    card.append(foot)
   }
+  card.append(foot)
   return card
 }
 
