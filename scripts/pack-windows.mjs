@@ -41,7 +41,7 @@ export function windowsVersion(version) {
 }
 
 /** Copy the payload into `dir`, keeping the repository layout. Returns the relative paths copied. */
-export function stagePayload(dir, repo = ROOT, extras = []) {
+export function stagePayload(dir, repo = ROOT, extras = [], version) {
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   const copied = []
@@ -57,6 +57,11 @@ export function stagePayload(dir, repo = ROOT, extras = []) {
   for (const p of [...PAYLOAD, ...extras]) {
     if (!existsSync(join(repo, p))) throw new Error(`missing from the repository: ${p}`)
     visit(p.split('/').join(sep))
+  }
+  if (version !== undefined) {
+    const metadata = join(dir, 'apps', 'manager', 'version.json')
+    const info = JSON.parse(readFileSync(metadata, 'utf8'))
+    writeFileSync(metadata, JSON.stringify({ ...info, version }, null, 2) + '\n')
   }
   return copied
 }
@@ -78,7 +83,7 @@ export function packWindows({ version, out = join(ROOT, 'dist', 'windows'), requ
 
   // The .zip: payload + the .cmd and licences at the top.
   const zipStage = join(out, 'stage-zip')
-  const files = stagePayload(zipStage, repo, ZIP_EXTRAS)
+  const files = stagePayload(zipStage, repo, ZIP_EXTRAS, version)
   const top = `cc-haha-skin-windows-v${version}`
   const zip = writeZip(files.map(f => ({ path: `${top}/${f}`, data: new Uint8Array(readFileSync(join(zipStage, f))) })))
   result.zip = join(out, `${top}.zip`)
@@ -89,7 +94,7 @@ export function packWindows({ version, out = join(ROOT, 'dist', 'windows'), requ
   // The installer.
   if (hasMakensis(makensis)) {
     const stage = join(out, 'stage-exe')
-    stagePayload(stage, repo)
+    stagePayload(stage, repo, [], version)
     result.exe = join(out, `cc-haha-skin-Setup-v${version}.exe`)
     execFileSync(makensis, ['-V2', '-INPUTCHARSET', 'UTF8', `-DVERSION=${version}`, `-DVERSION4=${v4}`, `-DPAYLOAD=${resolve(stage)}`, `-DOUTFILE=${resolve(result.exe)}`, join(INSTALLER, 'setup.nsi')], { stdio: 'inherit' })
     writeSum(result.exe)

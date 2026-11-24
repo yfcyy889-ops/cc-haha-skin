@@ -92,12 +92,18 @@ if (-not (Test-RunAsNode $Exe)) {
 # ── 2. Copy the manager, the engine and the official themes ─────────────────
 
 $PidFile = Join-Path $Home_ 'manager.pid'
+$Busy = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue |
+  Where-Object { $_.Path -eq $Exe } | Select-Object -First 1
 if (Test-Path -LiteralPath $PidFile) {
   $ManagerPid = 0
-  if ([int]::TryParse((Get-Content -LiteralPath $PidFile -Raw).Trim(), [ref]$ManagerPid) -and $ManagerPid -gt 0 -and (Get-Process -Id $ManagerPid -ErrorAction SilentlyContinue)) {
-    Say '请先完全退出 cc-haha（包括托盘图标），再运行安装。主题和设置会保留。' 'Quit cc-haha completely (including its tray icon), then run setup again. Themes and settings will be kept.' 'Warning' | Out-Null
-    exit 1
+  if (-not $Busy -and [int]::TryParse((Get-Content -LiteralPath $PidFile -Raw), [ref]$ManagerPid) -and $ManagerPid -gt 0) {
+    $Busy = Get-Process -Id $ManagerPid -ErrorAction SilentlyContinue
   }
+}
+if ($Busy) {
+  Log "installation stopped: cc-haha or its theme manager is running (PID $($Busy.Id))"
+  Say "请先完全退出 cc-haha（包括托盘图标），再运行安装。日志：$LogFile" "Quit cc-haha completely (including its tray icon), then run setup again. Log: $LogFile" 'Warning' | Out-Null
+  exit 1
 }
 if (Test-Path $App) { Remove-Item -Recurse -Force $App }
 $parts = @(

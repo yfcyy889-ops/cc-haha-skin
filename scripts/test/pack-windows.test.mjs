@@ -5,18 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { PAYLOAD, packWindows, stagePayload, windowsVersion } from '../pack-windows.mjs'
-
-/** The names in a zip's central directory (theme packs' readZip refuses archives this big, on purpose). */
-function zipNames(buf) {
-  const names = []
-  for (let i = 0; i + 46 <= buf.length; i++) {
-    if (buf.readUInt32LE(i) !== 0x02014b50) continue
-    const n = buf.readUInt16LE(i + 28), extra = buf.readUInt16LE(i + 30), note = buf.readUInt16LE(i + 32)
-    names.push(buf.subarray(i + 46, i + 46 + n).toString('utf8'))
-    i += 45 + n + extra + note
-  }
-  return names
-}
+import { PACK_LIMITS, readZip } from '../../packages/engine/src/pack.ts'
 
 describe('Windows downloads', () => {
   it('keeps release and manual version data out of the workflow shell source', () => {
@@ -52,13 +41,16 @@ describe('Windows downloads', () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
-  it('makes a .zip that starts from cc-haha-skin-setup.cmd', () => {
+  it('includes the setup command and the requested manager version in the .zip', async () => {
     const out = mkdtempSync(join(tmpdir(), 'pack-win-out-'))
     try {
       const r = packWindows({ version: '0.0.1-test.1', out, makensis: 'no-such-makensis' })
-      const names = zipNames(readFileSync(r.zip))
-      assert.ok(names.includes('cc-haha-skin-windows-v0.0.1-test.1/cc-haha-skin-setup.cmd'))
-      assert.ok(names.includes('cc-haha-skin-windows-v0.0.1-test.1/apps/manager/windows/install.ps1'))
+      const files = await readZip(readFileSync(r.zip), { ...PACK_LIMITS, maxEntries: 512 })
+      assert.ok(files.has('cc-haha-skin-setup.cmd'))
+      assert.ok(files.has('apps/manager/windows/install.ps1'))
+      const metadata = JSON.parse(new TextDecoder().decode(files.get('apps/manager/version.json')))
+      assert.equal(metadata.version, '0.0.1-test.1')
+      assert.equal(metadata.updateProtocol, 1)
       assert.ok(existsSync(r.zip + '.sha256'))
       assert.equal(r.exe, null)
       assert.throws(() => packWindows({ version: '0.0.1-test.1', out, makensis: 'no-such-makensis', requireExe: true }), /makensis/)
