@@ -10,6 +10,7 @@ import { newUserStatements } from './user-ids.ts'
 import { createCommunityMetrics, type RankingMetric, type RankingPeriod } from './community-metrics.ts'
 import { createCommunityContent, type ContentActor } from './community-content.ts'
 import { createAiReviewService } from './ai-review.ts'
+import { createAiGenerateService } from './ai-generate.ts'
 import { createUserAdmin } from './user-admin.ts'
 import { deleteLocalAccount, readAccountAssets, readAccountForDeletion } from './account-deletion.ts'
 import { directPublishStatement, readReviewRequired, setReviewRequired } from './review-settings.ts'
@@ -186,6 +187,9 @@ const health: Handler = async ctx => json({
   providers: ctx.auth.providers(),
   reviewRequired: await readReviewRequired(ctx.env.db),
   devLogin: ctx.env.config.devLogin && isLocalHost(ctx.request),
+  aiGenerate: !!ctx.env.config.aiImage,
+  aiProvider: ctx.env.config.aiImage?.provider ?? null,
+  aiAdminOnly: ctx.env.config.aiImage ? (ctx.env.config.aiImage.adminOnly ?? true) : true,
   limits: { uploadBytes: MAX_UPLOAD_BYTES },
 })
 
@@ -745,11 +749,37 @@ const auditLog: Handler = async ctx => {
   return json({ audit: rows })
 }
 
+/* ── handlers: in-site AI background generation (default OFF) ──────── */
+
+const aiGen = (ctx: Ctx) => createAiGenerateService({
+  db: ctx.env.db,
+  blobs: ctx.env.blobs,
+  config: ctx.env.config.aiImage,
+  fetchImpl: ctx.env.fetch,
+  now: () => ctx.now,
+  allowLocalHttp: !!ctx.env.config.allowLocalAiHttp,
+})
+
+const createAiJob: Handler = async ctx => {
+  const res = await aiGen(ctx).createJob(ctx.user, isAdmin(ctx), await readJson(ctx.request, 8 * 1024))
+  return json({ job: res.job }, res.status)
+}
+
+const getAiJob: Handler = async ctx => json({ job: await aiGen(ctx).getJob(ctx.user, ctx.params.id) })
+
+const getAiJobImage: Handler = async ctx => {
+  const img = await aiGen(ctx).getJobImage(ctx.user, ctx.params.id)
+  return bytes(img.data, img.contentType, { 'cache-control': 'private, no-store' })
+}
+
 /* ── routing ───────────────────────────────────────────────────────── */
 
 const ROUTES: Array<[string, string, Handler]> = [
   ['GET', '/api/admin/ai-review-bundle', aiReviewBundle],
   ['POST', '/api/admin/ai-review-advice', aiReviewAdvice],
+  ['POST', '/api/ai/jobs', createAiJob],
+  ['GET', '/api/ai/jobs/:id', getAiJob],
+  ['GET', '/api/ai/jobs/:id/image', getAiJobImage],
   ['GET', '/api/health', health],
   ['GET', '/api/me', me],
   ['POST', '/api/auth/dev', devLogin],

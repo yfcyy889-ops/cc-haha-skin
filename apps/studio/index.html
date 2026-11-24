@@ -675,7 +675,9 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   <div class="field"><span class="lab">明暗</span><div class="seg" id="promptMood" role="group" aria-label="明暗"><button type="button" data-v="light" aria-pressed="true">明亮</button><button type="button" data-v="dark" aria-pressed="false">夜色</button></div></div>
   <div class="field"><span class="lab">人物</span><div class="seg" id="promptPerson" role="group" aria-label="人物"><button type="button" data-v="none" aria-pressed="true">不要人物</button><button type="button" data-v="right" aria-pressed="false">右侧一位原创角色</button></div></div>
   <label class="field"><span class="lab">提示词</span><textarea id="promptOut" rows="9" readonly></textarea></label>
-  <div class="row"><button type="button" class="btn primary" id="promptCopy"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制提示词</button><button type="button" class="btn" id="promptLang">换成英文</button></div>
+  <div class="row"><button type="button" class="btn primary" id="promptGenBtn" hidden>站内直接生成</button><button type="button" class="btn primary" id="promptCopy"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制提示词</button><button type="button" class="btn" id="promptLang">换成英文</button></div>
+  <p class="hint" id="promptGenStatus" role="status" hidden></p>
+  <p class="hint" id="promptGenPrivacy" hidden>提示词会发送到本站配置的生图服务，生成结果仅暂存供你编辑，主动投稿并审核通过才会公开。</p>
   <p class="hint">建议横幅 16:10、至少 2560×1600，不要把飘雪或花瓣画死在图里（动效在“装饰”里实时叠加）。生成后拖进画布即可自动配色并查可读性；详见<a href="../help/#art-guide" target="_blank" rel="noopener">背景图构图指南</a>。</p>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

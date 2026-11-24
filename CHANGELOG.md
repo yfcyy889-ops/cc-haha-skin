@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **站内 AI 直接生图后端适配与共享网关支持（默认关闭）**：新增 `apps/api/src/ai-generate.ts` 与 `POST /api/ai/jobs`、`GET /api/ai/jobs/:id`、`GET /api/ai/jobs/:id/image`，支持阿里云百炼异步（`bailian`）、火山方舟（`ark`）、OpenAI（`openai`）以及可与 MC 建设站（BlockForge Studio）共用的 OpenAI 兼容网关（`openai-compat`）；具备服务端固定构图提示词、原子单人/全站日配额、幂等防重复扣费、超时记 `unknown` 不盲目重试、SSRF/重定向/非图拦截、仅本人可读私有存储及删号联动清理。工坊 `#promptSheet` 按 `/api/health` 的 `aiGenerate` 能力标志自动显隐“站内直接生成”按钮与隐私提示，生成后直接载入画布提取配色并过可读性检查。补齐 `apps/api/test/ai-generate.test.ts` 全链路 Mock 测试与 [docs/ai-gateway-bridge.md](docs/ai-gateway-bridge.md) 配置文档（生产未填密钥前默认关闭）。
 - **新增 2 套无背景图极简官方主题（9 → 11）**：新增 `press`（铅字书房 / Letterpress，浅色暖纸面、衬线排版与宽松行高，适合长文阅读）和 `slate`（墨石护眼 / Slate Focus，深蓝灰低眩光、青碧强调色与紧凑间距，适合长时间编程），均无背景图、零动效，支持深浅双版、CC0 1.0 许可，并通过官方可读性与工坊全链路检查。
 - **受限部件 CSS 开放 4 个新安全部件（8 → 12）**：在既有 8 个部件基础上新增 `button`（普通操作按钮）、`popover`（普通弹出菜单）、`tab`（标签页）与 `scrollbar`（滚动条滑块），沿用同一套安全白名单属性与范围检查，严格排除审批框、对话框与高风险提示；并在 `scripts/check-desktop-presentation.mjs` 补充四类新部件的可点击性、可读性与审批隔离回归检查。
 - **新增 6 种实时动效与 5 套边框花纹**：动效从 15 种扩充到 21 种，新增薄雾（`mist`）、蒲公英（`dandelion`）、涟漪（`ripples`）、羽毛（`feathers`）、云影（`clouds`）和纸鹤（`cranes`），均采用噪声驱动自然运动与风场联动；边框花纹从 10 套扩充到 15 套，新增回纹（`fret`）、祥云（`cloud`）、冰裂（`icecrack`）、藤蔓（`vine`）和像素边（`pixel`），同步更新工坊图标、桌面换肤器、双语 README 与重拍配图。

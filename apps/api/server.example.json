@@ -12,5 +12,12 @@
   "xClientSecret": "",
   "firebaseApiKey": "",
   "firebaseProjectId": "",
+  "aiImageProvider": "",
+  "aiImageApiKey": "",
+  "aiImageBaseUrl": "",
+  "aiImageModel": "",
+  "aiImageDailyUserLimit": 5,
+  "aiImageDailyGlobalLimit": 50,
+  "aiImageAdminOnly": true,
   "adminLogins": ["你的GitHub用户名"]
 }

@@ -3,6 +3,7 @@ import { migrateAuth } from './auth-service.ts'
 import { migrateMetrics } from './community-metrics.ts'
 import { migrateContent } from './community-content.ts'
 import { migrateAiReview } from './ai-review.ts'
+import { migrateAiGenerate } from './ai-generate.ts'
 import { migrateUserAdmin } from './user-admin.ts'
 import { migrateReviewSettings } from './review-settings.ts'
 
@@ -136,6 +137,7 @@ export async function migrate(db: Db): Promise<void> {
   await migrateMetrics(db)
   await migrateContent(db)
   await migrateAiReview(db)
+  await migrateAiGenerate(db)
   await migrateUserAdmin(db)
   await migrateReviewSettings(db)
 }

@@ -9,6 +9,7 @@ import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
+import { emailAuthHeaders } from '../../assets/firebase-client.js';
 
 /** The site is running on this computer, so its links only open here. */
 const LOCAL_SITE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -1915,6 +1916,94 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     try { await navigator.clipboard.writeText(out.value); } catch { out.select(); document.execCommand?.('copy'); }
     toast(t('已复制提示词。生成好图后拖进画布就行。'));
   };
+  let aiGenerating = false;
+  async function generateInSite() {
+    if (aiGenerating) return;
+    const btn = $('#promptGenBtn'), statusEl = $('#promptGenStatus');
+    const mood = prompt.mood ?? (S.mode === 'dark' ? 'dark' : 'light');
+    const hex = String(tokens()[S.mode].ac || '#6F8695').toUpperCase();
+    const idempotencyKey = `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const showStatus = msg => { statusEl.textContent = msg; statusEl.hidden = !msg; };
+    aiGenerating = true;
+    btn.disabled = true;
+    showStatus(t('正在提交生图请求…'));
+    try {
+      const url = '../api/ai/jobs';
+      const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', ...emailAuthHeaders(url) },
+        body: JSON.stringify({
+          subject: $('#promptSubject').value.trim(),
+          style: prompt.style,
+          mood,
+          person: prompt.person,
+          hex,
+          lang: prompt.lang,
+          idempotencyKey,
+        }),
+      });
+      const body = (res.headers.get('content-type') || '').includes('json') ? await res.json() : null;
+      if (!res.ok) {
+        const msg = res.status === 401
+          ? t('请先在站点登录后再使用站内直接生图。')
+          : body?.message ? t(body.message) : t('站内生图请求失败（{status}）。', { status: res.status });
+        showStatus(msg);
+        toast(msg);
+        return;
+      }
+      let job = body?.job;
+      const deadline = Date.now() + 90_000;
+      while (job && (job.status === 'queued' || job.status === 'running')) {
+        if (Date.now() > deadline) {
+          const msg = t('等待生图结果超时，请稍后重试或复制提示词到外部绘图工具。');
+          showStatus(msg);
+          toast(msg);
+          return;
+        }
+        showStatus(t('正在生成背景图，请稍候…'));
+        await new Promise(r => setTimeout(r, 1500));
+        const pollUrl = `../api/ai/jobs/${encodeURIComponent(job.id)}`;
+        const pollRes = await fetch(pollUrl, { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(pollUrl) });
+        const pollBody = (pollRes.headers.get('content-type') || '').includes('json') ? await pollRes.json() : null;
+        if (!pollRes.ok) {
+          const msg = pollBody?.message ? t(pollBody.message) : t('站内生图请求失败（{status}）。', { status: pollRes.status });
+          showStatus(msg);
+          toast(msg);
+          return;
+        }
+        job = pollBody?.job;
+      }
+      if (!job || job.status !== 'succeeded' || !job.imageUrl) {
+        const msg = job?.errorMessage ? t(job.errorMessage) : t('站内生图请求失败（{status}）。', { status: 502 });
+        showStatus(msg);
+        toast(msg);
+        return;
+      }
+      const imgUrl = '../' + job.imageUrl;
+      const imgRes = await fetch(imgUrl, { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(imgUrl) });
+      if (!imgRes.ok) {
+        const msg = t('已生成背景图，但载入失败。');
+        showStatus(msg);
+        toast(msg);
+        return;
+      }
+      const blob = await imgRes.blob();
+      const ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png';
+      await takeFile(new File([blob], `ai-background.${ext}`, { type: blob.type || 'image/png' }));
+      showStatus('');
+      openPrompt(false);
+      toast(t('已生成背景图并载入画布，可继续调整配色和可读性。'));
+    } catch {
+      const msg = t('站内生图请求失败（{status}）。', { status: 0 });
+      showStatus(msg);
+      toast(msg);
+    } finally {
+      aiGenerating = false;
+      btn.disabled = false;
+    }
+  }
+  $('#promptGenBtn').onclick = generateInSite;
   $$('#startRow .start').forEach(b => b.onclick = () => {
     const k = b.dataset.start;
     if (k === 'pick') $('#pick').click();
@@ -1969,6 +2058,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   fetch('../api/health', { cache: 'no-store' }).then(r => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null)).then(h => {
     if (!h || h.api !== 1) return;
     $('#toSubmit').hidden = false;
+    if (h.aiGenerate) {
+      $('#promptGenBtn').hidden = false;
+      $('#promptGenPrivacy').hidden = false;
+      $('#promptCopy').classList.remove('primary');
+    }
     $('#toSubmit').onclick = async () => {
       if (!canExport()) return;
       const left = allChecks().reduce((n, g) => n + g.list.filter(c => !c.pass).length, 0);

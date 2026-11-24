@@ -22,6 +22,27 @@ export interface Blobs {
   delete(key: string): Promise<void>
 }
 
+export type AiImageProvider = 'bailian' | 'ark' | 'openai' | 'openai-compat'
+
+export type AiImageConfig = {
+  /** Provider family; omitting disables in-site AI image generation completely. */
+  provider: AiImageProvider
+  /** Server-side secret API key. Never logged or exposed to clients. */
+  apiKey: string
+  /** Optional model override; defaults per provider. */
+  model?: string
+  /** OpenAI-compatible base URL (only used for provider: 'openai-compat', e.g. shared BlockForge Studio relay). */
+  baseUrl?: string
+  /** Daily job cap per authenticated user (default 5). */
+  dailyLimitPerUser?: number
+  /** Global daily job cap across all users (default 50). */
+  dailyLimitGlobal?: number
+  /** Restrict generation to site admins during staged rollout (default true). */
+  adminOnly?: boolean
+  /** Extra HTTPS hostnames allowed when downloading upstream temporary image URLs. */
+  imageHostAllowlist?: string[]
+}
+
 export type Config = {
   /** GitHub OAuth app. Without both, GitHub login is simply not offered. */
   githubClientId?: string
@@ -41,6 +62,10 @@ export type Config = {
   secret: string
   /** The site's public origin. OAuth requires an HTTPS origin outside localhost. */
   publicOrigin?: string
+  /** Optional server-side AI background generation config. Absent = disabled (default OFF). */
+  aiImage?: AiImageConfig
+  /** Allow loopback HTTP for openai-compat gateways in local Node dev/test only (always false on Workers). */
+  allowLocalAiHttp?: boolean
 }
 
 export type Env = {
