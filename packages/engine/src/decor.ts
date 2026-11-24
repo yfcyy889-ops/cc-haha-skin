@@ -50,7 +50,12 @@ export type Particles = {
 /** The picture slowly moving (`drift`) and leaning toward the pointer (`parallax`), 0–1 each. */
 export type Motion = { drift: number; parallax: number }
 
-export type SkinEffects = { particles: Particles | null; motion: Motion | null }
+/** Wind affecting falling and rising particles: strength 0–1 (default 0.5), direction -1 (left) to +1 (right, default 0). */
+export type Wind = { strength: number; direction: number }
+export const DEFAULT_WIND: Readonly<Wind> = { strength: 0.5, direction: 0 }
+export const WIND_AFFECTED_KINDS: readonly ParticleKind[] = ['snow', 'petals', 'leaves', 'rain', 'embers', 'lanterns', 'bubbles']
+
+export type SkinEffects = { particles: Particles | null; second?: Particles | null; wind?: Wind | null; motion: Motion | null }
 
 export const NO_EFFECTS: SkinEffects = { particles: null, motion: null }
 
@@ -93,11 +98,32 @@ export function parseParticles(raw: unknown): Particles | null {
   }
 }
 
+export function parseWind(raw: unknown): Wind | null {
+  if (!isRecord(raw)) return null
+  const strength = r3(num(raw.strength, 0, 1, DEFAULT_WIND.strength))
+  const direction = r3(num(raw.direction, -1, 1, DEFAULT_WIND.direction))
+  if (strength === DEFAULT_WIND.strength && direction === DEFAULT_WIND.direction) return null
+  return { strength, direction }
+}
+
 export function parseEffects(theme: unknown): SkinEffects {
   const e = isRecord(theme) && isRecord(theme.effects) ? theme.effects : {}
   const m = isRecord(e.motion) ? e.motion : null
   const motion = m ? { drift: num(m.drift, 0, 1, 0), parallax: num(m.parallax, 0, 1, 0) } : null
-  return { particles: parseParticles(e.particles), motion: motion && (motion.drift > 0 || motion.parallax > 0) ? motion : null }
+  const particles = parseParticles(e.particles)
+  const rawSecond = parseParticles(e.second)
+  const second = particles && rawSecond && rawSecond.kind !== particles.kind ? rawSecond : null
+  const wind = particles ? parseWind(e.wind) : null
+  return {
+    particles,
+    ...(second ? { second } : {}),
+    ...(wind ? { wind } : {}),
+    motion: motion && (motion.drift > 0 || motion.parallax > 0) ? motion : null,
+  }
+}
+
+function particlesJson(p: Particles): Record<string, unknown> {
+  return { kind: p.kind, density: r3(p.density), speed: r3(p.speed), size: r3(p.size), opacity: r3(p.opacity), color: p.color, where: p.where }
 }
 
 /** The effects as theme.json stores them, or `null` when there are none. */
@@ -105,8 +131,10 @@ export function effectsJson(fx: SkinEffects | null | undefined): Record<string, 
   if (!fx || (!fx.particles && !fx.motion)) return null
   const out: Record<string, unknown> = {}
   if (fx.particles) {
-    const p = fx.particles
-    out.particles = { kind: p.kind, density: r3(p.density), speed: r3(p.speed), size: r3(p.size), opacity: r3(p.opacity), color: p.color, where: p.where }
+    out.particles = particlesJson(fx.particles)
+    if (fx.second && fx.second.kind !== fx.particles.kind) out.second = particlesJson(fx.second)
+    const wind = parseWind(fx.wind)
+    if (wind) out.wind = { strength: r3(wind.strength), direction: r3(wind.direction) }
   }
   if (fx.motion) out.motion = { drift: r3(fx.motion.drift), parallax: r3(fx.motion.parallax) }
   return out

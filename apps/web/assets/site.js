@@ -454,8 +454,11 @@ export function paintEntry(cc, entry, variant, base, order, mediaUrls = null) {
 /** Short words for what a theme adds beyond colours and a picture (动效 · 挂件 · 桌宠). */
 export function extrasOf(entry) {
   const out = []
-  if (entry.effects?.particles) out.push(t(PARTICLE_WORDS[entry.effects.particles.kind] ?? '动效'))
-  else if (entry.effects?.motion) out.push(t('画面微动'))
+  if (entry.effects?.particles) {
+    const first = t(PARTICLE_WORDS[entry.effects.particles.kind] ?? '动效')
+    const second = entry.effects.second ? t(PARTICLE_WORDS[entry.effects.second.kind] ?? '') : ''
+    out.push(second ? `${first} + ${second}` : first)
+  } else if (entry.effects?.motion) out.push(t('画面微动'))
   if (entry.stickers?.length) out.push(t('{n} 个挂件', { n: entry.stickers.length }))
   if (entry.pet) out.push(t('桌宠'))
   return out

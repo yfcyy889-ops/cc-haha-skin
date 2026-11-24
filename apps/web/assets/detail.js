@@ -198,8 +198,11 @@ function effectFact(entry) {
   const d = p && E.PARTICLE_DEFAULTS[p.kind]
   if (!d) return null
   const glyph = FX_GLYPHS[p.kind] ? `<span class="fx-badge" style="color:${esc(p.color || d.color)}" aria-hidden="true"><svg viewBox="0 0 24 24">${FX_GLYPHS[p.kind]}</svg></span>` : ''
-  const where = p.where === 'always' ? t('新会话和对话页都有') : t('只在新会话页')
-  return [t('动效'), `${glyph}${t(d.label)} · ${where}${entry.effects.motion ? ' · ' + t('画面微动') : ''}`]
+  const s2 = entry.effects?.second
+  const d2 = s2 && E.PARTICLE_DEFAULTS[s2.kind]
+  const label = d2 ? `${t(d.label)} + ${t(d2.label)}` : t(d.label)
+  const where = p.where === 'always' || s2?.where === 'always' ? t('新会话和对话页都有') : t('只在新会话页')
+  return [t('动效'), `${glyph}${label} · ${where}${entry.effects.motion ? ' · ' + t('画面微动') : ''}`]
 }
 
 /** The ornament family, drawn: the divider it puts under the greeting. */

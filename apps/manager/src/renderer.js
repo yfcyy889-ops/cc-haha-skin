@@ -376,21 +376,45 @@
   /* ── Effects in the air (engine: ambient.ts) ───────────────────── */
 
   let fx = null // { canvas, ambient, maxFps }
+  let fx2 = null // { canvas, ambient, maxFps } — optional second layer behind primary
 
   function fxSpec() {
     const e = state.effects || {}
-    return { particles: e.particles || null, parallax: Number(e.parallax) || 0, intensity: typeof e.intensity === 'number' ? e.intensity : 1 }
+    return {
+      particles: e.particles || null,
+      wind: e.wind || null,
+      parallax: Number(e.parallax) || 0,
+      intensity: typeof e.intensity === 'number' ? e.intensity : 1,
+    }
+  }
+
+  function fx2Spec() {
+    const e = state.effects || {}
+    const s = e.second || null
+    if (!s || !e.particles || s.kind === e.particles.kind) return null
+    return {
+      particles: { kind: s.kind, density: s.density, speed: s.speed, size: s.size, opacity: s.opacity, color: s.color || null },
+      wind: e.wind || null,
+      parallax: 0,
+      intensity: typeof e.intensity === 'number' ? e.intensity : 1,
+    }
   }
 
   function renderFx() {
     const spec = fxSpec()
+    const spec2 = fx2Spec()
     const maxFps = state.effects?.smooth ? 60 : 30
-    const want = !state.off && state.id && Ambient && html().hasAttribute('data-skin-look') && (spec.particles || spec.parallax > 0) && document.body
-    if (!want) {
+    const baseOk = !state.off && state.id && Ambient && html().hasAttribute('data-skin-look') && document.body
+    const want = baseOk && (spec.particles || spec.parallax > 0)
+    const want2 = baseOk && Boolean(spec2?.particles)
+    if (!want && !want2) {
       if (fx) { fx.ambient.destroy(); fx.canvas.remove(); fx = null }
+      if (fx2) { fx2.ambient.destroy(); fx2.canvas.remove(); fx2 = null }
       return
     }
-    if (!fx) {
+    if (!want) {
+      if (fx) { fx.ambient.destroy(); fx.canvas.remove(); fx = null }
+    } else if (!fx) {
       const canvas = document.createElement('canvas')
       canvas.id = FX_ID
       canvas.setAttribute('aria-hidden', 'true')
@@ -407,6 +431,29 @@
         fx.ambient.update(spec)
       }
     }
+    if (!want2) {
+      if (fx2) { fx2.ambient.destroy(); fx2.canvas.remove(); fx2 = null }
+    } else if (!fx2) {
+      const canvas = document.createElement('canvas')
+      canvas.id = FX_ID + '-2'
+      canvas.setAttribute('aria-hidden', 'true')
+      canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;transition:opacity .6s ease;'
+      if (fx?.canvas?.isConnected) fx.canvas.before(canvas)
+      else document.body.appendChild(canvas)
+      fx2 = { canvas, ambient: Ambient.startAmbient(canvas, spec2, { maxRatio: 1, maxFps }), maxFps }
+    } else {
+      if (!fx2.canvas.isConnected) {
+        if (fx?.canvas?.isConnected) fx.canvas.before(fx2.canvas)
+        else document.body.appendChild(fx2.canvas)
+      }
+      if (fx2.maxFps !== maxFps) {
+        fx2.ambient.destroy()
+        fx2.ambient = Ambient.startAmbient(fx2.canvas, spec2, { maxRatio: 1, maxFps })
+        fx2.maxFps = maxFps
+      } else {
+        fx2.ambient.update(spec2)
+      }
+    }
     fxActivity()
   }
 
@@ -419,12 +466,19 @@
 
   /** Nothing moves while the window is in the background; effects meant for the new-session page rest during a conversation. */
   function fxActivity() {
-    const idle = document.hidden || !document.hasFocus()
+    const idle = document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus())
     if (state.id) html().toggleAttribute('data-skin-idle', idle)
-    if (!fx) return
-    const away = state.effects && state.effects.where !== 'always' && working()
-    fx.canvas.style.opacity = away ? '0' : '1'
-    fx.ambient.setActive(!idle && !away)
+    const busy = working()
+    if (fx) {
+      const away = state.effects && state.effects.where !== 'always' && busy
+      fx.canvas.style.opacity = away ? '0' : '1'
+      fx.ambient.setActive(!idle && !away)
+    }
+    if (fx2) {
+      const away2 = state.effects?.second?.where !== 'always' && busy
+      fx2.canvas.style.opacity = away2 ? '0' : '1'
+      fx2.ambient.setActive(!idle && !away2)
+    }
   }
 
   /* ── Stickers ──────────────────────────────────────────────────── */
@@ -1299,7 +1353,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       send({ t: 'hello', lang: lang() })
       let queued = false
       const reflow = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placeButton() }) }
-      window.addEventListener('resize', () => { fx?.ambient.resize(); reflow() })
+      window.addEventListener('resize', () => { fx?.ambient.resize(); fx2?.ambient.resize(); reflow() })
       new MutationObserver(reflow).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'class', 'style', 'inert', 'hidden'] })
       for (const ev of ['focus', 'blur']) window.addEventListener(ev, () => fxActivity())
       document.addEventListener('visibilitychange', () => fxActivity())

@@ -542,7 +542,7 @@ export function applySkinTweaks(theme: SkinTheme, tweaks: SkinTweaks): SkinTheme
   const presentation = tweaks.presentation ?? (tweaks.profile ? presentationForProfile(tweaks.profile) : theme.presentation ?? (theme.style.profile ? presentationForProfile(theme.style.profile) : undefined))
   if (presentation) out.presentation = presentation
   if (!tweaks.motion) out.effects.motion = null
-  if (tweaks.effects <= 0) out.effects.particles = null
+  if (tweaks.effects <= 0) { out.effects.particles = null; delete out.effects.second }
   if (theme.look) {
     const d = tweaks.surface
     const lift = (r: SkinRegions): SkinRegions => {

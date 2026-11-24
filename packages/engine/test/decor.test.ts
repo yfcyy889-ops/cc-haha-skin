@@ -106,6 +106,28 @@ describe('effects, stickers and the pet', () => {
     assert.equal(fx.particles?.density, 1); assert.equal(fx.particles?.color, null); assert.equal(fx.particles?.where, 'home')
     assert.equal(fx.motion, null, 'no motion when both are zero')
     assert.equal(parseEffects({ effects: { particles: { kind: 'fire' } } }).particles, null)
+
+    // Second layer & wind: distinct kind kept, duplicate kind dropped, wind clamped and omitted at defaults.
+    const layered = parseEffects({
+      effects: {
+        particles: { kind: 'aurora', density: 0.4, speed: 0.3, size: 0.5, opacity: 0.7, color: null, where: 'home' },
+        second: { kind: 'snow', density: 0.5, speed: 0.4, size: 0.5, opacity: 0.8, color: '#ffffff', where: 'always' },
+        wind: { strength: 2.5, direction: -3 },
+      },
+    })
+    assert.equal(layered.second?.kind, 'snow')
+    assert.equal(layered.second?.color, '#FFFFFF')
+    assert.equal(layered.second?.where, 'always')
+    assert.deepEqual(layered.wind, { strength: 1, direction: -1 })
+    const sameKind = parseEffects({
+      effects: {
+        particles: { kind: 'snow' },
+        second: { kind: 'snow' },
+        wind: { strength: 0.5, direction: 0 },
+      },
+    })
+    assert.equal(sameKind.second, undefined, 'same kind as primary is dropped')
+    assert.equal(sameKind.wind, undefined, 'default wind is omitted')
   })
 
   it('keeps stickers to four, in known places, sized for the place', () => {
@@ -187,7 +209,8 @@ describe('someone’s own adjustments', () => {
     assert.ok(parsed.ok)
     if (!parsed.ok) return
     const t = parsed.theme
-    const less = applySkinTweaks(t, { surface: -0.2, glass: 4, effects: 0, motion: false, stickers: false })
+    t.effects.second = { kind: 'stars', density: 0.4, speed: 0.3, size: 0.4, opacity: 0.8, color: null, where: 'home' }
+    const less = applySkinTweaks(t, { surface: -0.2, glass: 4, effects: 0, smooth: false, motion: false, stickers: false })
     for (const v of ['light', 'dark'] as const) {
       const a = t.look!.regions[v], b = less.look!.regions[v]
       assert.equal(b.col, a.col, 'the reading column keeps its surface')
@@ -197,6 +220,7 @@ describe('someone’s own adjustments', () => {
     }
     assert.equal(less.look!.glass, 4)
     assert.equal(less.effects.particles, null)
+    assert.equal(less.effects.second, undefined)
     assert.equal(less.effects.motion, null)
     assert.deepEqual(less.stickers, [])
     const more = applySkinTweaks(t, { ...DEFAULT_TWEAKS, surface: 0.2 })

@@ -456,7 +456,7 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
     extras.style = { ...(st.profile ? { profile: st.profile } : {}), ...(st.customize ? { customize: st.customize } : {}), bubble: st.bubble, glow: st.glow, accentActive: st.accentActive, details: st.details, syntax: Boolean(st.syntax), terminal: Boolean(st.terminal) }
   }
   const fx = parseEffects(t)
-  if (fx.particles || fx.motion) extras.effects = fx
+  if (fx.particles || fx.second || fx.wind || fx.motion) extras.effects = fx
   const stickerList = parseStickers(t)
   const stickers = stickerList.map(s => decorPicture(files, s.file, STICKER_PICTURE_LIMITS))
   if (stickerList.length) extras.stickers = stickerList.map(({ file, ...rest }) => ({ ...rest, ext: file.endsWith('.png') ? 'png' : 'webp' }))

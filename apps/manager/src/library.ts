@@ -444,6 +444,7 @@ export class Library {
     const theme = applySkinTweaks(t.theme, tweaks)
     const look = Boolean(t.picture && theme.look)
     const p = theme.effects.particles
+    const s2 = p && theme.effects.second && theme.effects.second.kind !== p.kind ? theme.effects.second : null
     return {
       id: t.entry.id,
       css: buildSkinCss(theme, parts),
@@ -452,6 +453,8 @@ export class Library {
       picture: look ? { sha256: t.picture!.sha256, mimeType: t.picture!.mimeType } : null,
       effects: {
         particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color } : null,
+        second: s2 ? { kind: s2.kind, density: s2.density, speed: s2.speed, size: s2.size, opacity: s2.opacity, color: s2.color, where: s2.where } : null,
+        wind: theme.effects.wind ?? null,
         where: p?.where ?? 'home',
         parallax: look ? (theme.effects.motion?.parallax ?? 0) : 0,
         intensity: tweaks.effects,

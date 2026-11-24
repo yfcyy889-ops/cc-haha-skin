@@ -439,6 +439,22 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
             <div class="field"><label for="fxOpacity">明显程度<output id="fxOpacityOut"></output></label><input type="range" id="fxOpacity" min="0.1" max="1" step="0.01"><div class="ends"><span>若隐若现</span><span>清楚</span></div></div>
             <div class="field"><span class="lab">颜色</span><div class="chips" id="fxColors"></div></div>
             <label class="check"><input type="checkbox" id="fxAlways"><span>聊天时也显示<br><small>不勾就只在新会话页出现，读对话时不打扰</small></span></label>
+            <div class="row"><button type="button" class="btn" id="fxSecondToggle">再加一种</button></div>
+            <div class="sub-fields" id="fxSecondBox" hidden>
+              <div class="field"><span class="lab">第二层动效（叠在主层后方）</span><div class="fx-kinds" id="fx2Kinds" role="group" aria-label="第二层动效"></div></div>
+              <div id="fx2Controls" hidden>
+                <div class="field"><label for="fx2Density">数量<output id="fx2DensityOut"></output></label><input type="range" id="fx2Density" min="0" max="1" step="0.01"></div>
+                <div class="field"><label for="fx2Speed">速度<output id="fx2SpeedOut"></output></label><input type="range" id="fx2Speed" min="0" max="1" step="0.01"></div>
+                <div class="field"><label for="fx2Size">大小<output id="fx2SizeOut"></output></label><input type="range" id="fx2Size" min="0" max="1" step="0.01"></div>
+                <div class="field"><label for="fx2Opacity">明显程度<output id="fx2OpacityOut"></output></label><input type="range" id="fx2Opacity" min="0.1" max="1" step="0.01"></div>
+                <div class="field"><span class="lab">颜色</span><div class="chips" id="fx2Colors"></div></div>
+                <label class="check"><input type="checkbox" id="fx2Always"><span>聊天时也显示</span></label>
+              </div>
+            </div>
+            <div class="sub-fields" id="fxWindBox" hidden>
+              <div class="field"><label for="fxWindStrength">风力<output id="fxWindStrengthOut"></output></label><input type="range" id="fxWindStrength" min="0" max="1" step="0.02"><div class="ends"><span>无风</span><span>强风</span></div></div>
+              <div class="field"><label for="fxWindDir">风向<output id="fxWindDirOut"></output></label><input type="range" id="fxWindDir" min="-1" max="1" step="0.05"><div class="ends"><span>向左吹</span><span>自然</span><span>向右吹</span></div></div>
+            </div>
           </div>
         </div>
         <div class="sec" id="secMotion">

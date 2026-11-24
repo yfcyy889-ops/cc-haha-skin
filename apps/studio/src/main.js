@@ -57,7 +57,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     // presentation is optional: absent means the selected profile's recipe.
     // Raw CSS is saved separately, and only the explicit Apply action commits it.
     cssDraft: '',
-    effects: { particles: null, motion: { drift: 0, parallax: 0 } },
+    effects: { particles: null, second: null, wind: null, motion: { drift: 0, parallax: 0 } },
     stickers: [],   // { asset, anchor, layer, size, x, y, opacity, where, flip }; asset is a key of ASSETS
     pet: null,      // { asset, name, description }
   };
@@ -154,7 +154,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       TPL_DECOR.set(id, {
         style: e.style ? { ...PLAIN_STYLE, ...e.style } : { ...PLAIN_STYLE },
         ...(e.presentation ? { presentation: E.parsePresentation(e.presentation) } : {}),
-        effects: { particles: e.effects?.particles ? { ...e.effects.particles } : null, motion: e.effects?.motion ? { ...e.effects.motion } : { drift: 0, parallax: 0 } },
+        effects: {
+          particles: e.effects?.particles ? { ...e.effects.particles } : null,
+          second: e.effects?.second ? { ...e.effects.second } : null,
+          wind: e.effects?.wind ? { ...e.effects.wind } : null,
+          motion: e.effects?.motion ? { ...e.effects.motion } : { drift: 0, parallax: 0 },
+        },
         stickers,
         pet: petAsset ? { asset: petAsset.key, name: e.pet.name, description: e.pet.description || '' } : null,
         name: (LANG === 'en' && e.en?.name) || e.name,
@@ -174,7 +179,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function applyDecor(id) {
     const d = TPL_DECOR.get(id);
     delete S.presentation; S.cssDraft = '';
-    if (!d) { S.effects = { particles: null, motion: { drift: 0, parallax: 0 } }; S.stickers = []; S.pet = null; return; }
+    if (!d) { S.effects = { particles: null, second: null, wind: null, motion: { drift: 0, parallax: 0 } }; S.stickers = []; S.pet = null; return; }
     S.style = { ...d.style }; S.effects = structuredClone(d.effects); S.stickers = structuredClone(d.stickers); S.pet = d.pet ? { ...d.pet } : null;
     if (d.presentation) { S.presentation = structuredClone(d.presentation); S.cssDraft = S.presentation.css; }
   }
@@ -391,7 +396,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       delete st.presentation;
       st.cssDraft = typeof rec.state?.cssDraft === 'string' ? rec.state.cssDraft : '';
     }
-    st.effects = { particles: E.parseParticles(st.effects?.particles), motion: { drift: num01(st.effects?.motion?.drift), parallax: num01(st.effects?.motion?.parallax) } };
+    const parsedP = E.parseParticles(st.effects?.particles);
+    const parsedS2 = E.parseParticles(st.effects?.second);
+    st.effects = {
+      particles: parsedP,
+      second: parsedP && parsedS2 && parsedS2.kind !== parsedP.kind ? parsedS2 : null,
+      wind: parsedP ? E.parseWind(st.effects?.wind) : null,
+      motion: { drift: num01(st.effects?.motion?.drift), parallax: num01(st.effects?.motion?.parallax) },
+    };
     // Pictures kept with the draft come back; a sticker whose picture is gone is dropped.
     for (const [key, blob] of Object.entries(rec.assets || {})) {
       if (ASSETS.has(key) || !(blob instanceof Blob)) continue;
@@ -716,7 +728,15 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function effectsNow() {
     const m = S.effects.motion;
     const motion = currentImg() && m && (m.drift > 0 || m.parallax > 0) ? { drift: m.drift, parallax: m.parallax } : null;
-    return { particles: S.effects.particles ? { ...S.effects.particles } : null, motion };
+    const particles = S.effects.particles ? { ...S.effects.particles } : null;
+    const second = particles && S.effects.second && S.effects.second.kind !== particles.kind ? { ...S.effects.second } : null;
+    const wind = particles ? E.parseWind(S.effects.wind) : null;
+    return {
+      particles,
+      ...(second ? { second } : {}),
+      ...(wind ? { wind } : {}),
+      motion,
+    };
   }
   function themeJson(bgFile) { return E.buildThemeJson(design(), bgFile); }
   function shareCode() { return HS.encodeCode({ ...inputs(), radius: S.radius }, S.ov); }
@@ -924,21 +944,27 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   let decorKey = null;
+  let secondOpen = false;
   function renderDecor() {
     const p = S.effects.particles, img = currentImg();
-    // the kinds
+    if (!p) { S.effects.second = null; secondOpen = false; }
+    else if (S.effects.second && S.effects.second.kind === p.kind) S.effects.second = null;
+    const s2 = p ? (S.effects.second || null) : null;
+    if (s2) secondOpen = true;
+    const tile = (k, label, glyph, color) => `<button type="button" class="fx-tile" data-kind="${k}"><span class="fx-glyph" aria-hidden="true" style="color:${color}"><svg viewBox="0 0 24 24">${glyph}</svg></span><span class="fx-name">${label}</span></button>`;
+    // the primary kinds
     const kinds = $('#fxKinds');
     if (!kinds.childElementCount) {
-      const tile = (k, label, glyph, color) => `<button type="button" class="fx-tile" data-kind="${k}"><span class="fx-glyph" aria-hidden="true" style="color:${color}"><svg viewBox="0 0 24 24">${glyph}</svg></span><span class="fx-name">${label}</span></button>`;
       kinds.innerHTML = [tile('', t('不要'), '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>', 'rgba(255,255,255,.55)'),
         ...E.PARTICLE_KINDS.map(k => tile(k, t(E.PARTICLE_DEFAULTS[k].label), FX_GLYPHS[k] || '<circle cx="12" cy="12" r="4" fill="currentColor"/>', E.PARTICLE_DEFAULTS[k].color))].join('');
       kinds.onclick = e => {
         const b = e.target.closest('button'); if (!b) return;
         const k = b.dataset.kind;
-        if (!k) S.effects.particles = null;
+        if (!k) { S.effects.particles = null; S.effects.second = null; secondOpen = false; }
         else {
           const d = E.PARTICLE_DEFAULTS[k], old = S.effects.particles;
           S.effects.particles = { kind: k, density: d.density, speed: d.speed, size: d.size, opacity: d.opacity, color: null, where: old ? old.where : 'home' };
+          if (S.effects.second?.kind === k) S.effects.second = null;
           if (S.effects.particles.where === 'home') showScene('home');
         }
         commit();
@@ -946,28 +972,80 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
     kinds.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.kind || null) === (p ? p.kind : null))));
     $('#fxMore').hidden = !p;
-    if (p) {
-      const set = (id, v, txt) => { const el = $('#' + id); if (document.activeElement !== el) el.value = v; $('#' + id + 'Out').textContent = txt; };
-      set('fxDensity', p.density, Math.round(p.density * 100) + '%'); set('fxSpeed', p.speed, Math.round(p.speed * 100) + '%');
-      set('fxSize', p.size, Math.round(p.size * 100) + '%'); set('fxOpacity', p.opacity, Math.round(p.opacity * 100) + '%');
-      $('#fxAlways').checked = p.where === 'always';
+    const set = (id, v, txt) => { const el = $('#' + id); if (document.activeElement !== el) el.value = v; $('#' + id + 'Out').textContent = txt; };
+    const paintColorChips = (boxId, pickId, target) => {
       const T = tokens()[S.mode];
-      const colors = [[null, t('原色'), E.PARTICLE_DEFAULTS[p.kind].color], [T.ac.toUpperCase(), t('强调色'), T.ac], ['#FFFFFF', t('白'), '#FFFFFF'], ['#FFD08A', t('暖金'), '#FFD08A'], ['#BFE6F5', t('冰蓝'), '#BFE6F5']];
-      const box = $('#fxColors');
-      const ck = p.kind + '|' + T.ac;
+      const colors = [[null, t('原色'), E.PARTICLE_DEFAULTS[target.kind].color], [T.ac.toUpperCase(), t('强调色'), T.ac], ['#FFFFFF', t('白'), '#FFFFFF'], ['#FFD08A', t('暖金'), '#FFD08A'], ['#BFE6F5', t('冰蓝'), '#BFE6F5']];
+      const box = $('#' + boxId);
+      const ck = target.kind + '|' + T.ac;
       if (box.dataset.k !== ck) {
         box.dataset.k = ck;
         box.innerHTML = colors.map(([v, label, show]) => `<button data-color="${v || ''}"><i style="width:12px;height:12px;border-radius:50%;background:${show};box-shadow:0 0 0 1px rgba(0,0,0,.18)"></i>${label}</button>`).join('')
-          + `<label class="swatch-custom" style="width:28px;height:28px" title="${t('自选颜色')}"><span aria-hidden="true">+</span><input type="color" id="fxPick" aria-label="${t('自选颜色')}"></label>`;
-        box.querySelectorAll('button').forEach(b => b.onclick = () => { S.effects.particles.color = b.dataset.color || null; commit(); });
-        const pick = box.querySelector('#fxPick');
-        pick.oninput = () => { S.effects.particles.color = pick.value.toUpperCase(); render(); };
+          + `<label class="swatch-custom" style="width:28px;height:28px" title="${t('自选颜色')}"><span aria-hidden="true">+</span><input type="color" id="${pickId}" aria-label="${t('自选颜色')}"></label>`;
+        box.querySelectorAll('button').forEach(b => b.onclick = () => {
+          const obj = boxId === 'fxColors' ? S.effects.particles : S.effects.second;
+          if (obj) { obj.color = b.dataset.color || null; commit(); }
+        });
+        const pick = box.querySelector('#' + pickId);
+        pick.oninput = () => {
+          const obj = boxId === 'fxColors' ? S.effects.particles : S.effects.second;
+          if (obj) { obj.color = pick.value.toUpperCase(); render(); }
+        };
         pick.onchange = () => commit();
       }
-      const known = colors.some(([v]) => (v || null) === p.color);
-      box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.color || null) === p.color)));
-      const pick = box.querySelector('#fxPick'); if (pick && document.activeElement !== pick) pick.value = (p.color || E.PARTICLE_DEFAULTS[p.kind].color).toLowerCase();
-      pick.parentElement.style.borderStyle = known ? 'dashed' : 'solid';
+      const known = colors.some(([v]) => (v || null) === target.color);
+      box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.color || null) === target.color)));
+      const pick = box.querySelector('#' + pickId); if (pick && document.activeElement !== pick) pick.value = (target.color || E.PARTICLE_DEFAULTS[target.kind].color).toLowerCase();
+      if (pick) pick.parentElement.style.borderStyle = known ? 'dashed' : 'solid';
+    };
+    if (p) {
+      set('fxDensity', p.density, Math.round(p.density * 100) + '%'); set('fxSpeed', p.speed, Math.round(p.speed * 100) + '%');
+      set('fxSize', p.size, Math.round(p.size * 100) + '%'); set('fxOpacity', p.opacity, Math.round(p.opacity * 100) + '%');
+      $('#fxAlways').checked = p.where === 'always';
+      paintColorChips('fxColors', 'fxPick', p);
+
+      // second effect layer
+      const toggle = $('#fxSecondToggle');
+      toggle.textContent = s2 ? t('移除第二层') : secondOpen ? t('收起第二层') : t('再加一种');
+      $('#fxSecondBox').hidden = !secondOpen && !s2;
+      const kinds2 = $('#fx2Kinds');
+      if (!kinds2.childElementCount) {
+        kinds2.innerHTML = [tile('', t('不要'), '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>', 'rgba(255,255,255,.55)'),
+          ...E.PARTICLE_KINDS.map(k => tile(k, t(E.PARTICLE_DEFAULTS[k].label), FX_GLYPHS[k] || '<circle cx="12" cy="12" r="4" fill="currentColor"/>', E.PARTICLE_DEFAULTS[k].color))].join('');
+        kinds2.onclick = e => {
+          const b = e.target.closest('button'); if (!b || b.disabled) return;
+          const k = b.dataset.kind;
+          if (!k) { S.effects.second = null; secondOpen = false; }
+          else if (S.effects.particles && k !== S.effects.particles.kind) {
+            const d = E.PARTICLE_DEFAULTS[k], old = S.effects.second;
+            S.effects.second = { kind: k, density: Math.min(d.density, 0.45), speed: d.speed, size: d.size, opacity: d.opacity, color: null, where: old ? old.where : S.effects.particles.where };
+            if (S.effects.second.where === 'home') showScene('home');
+          }
+          commit();
+        };
+      }
+      kinds2.querySelectorAll('button').forEach(b => {
+        const k = b.dataset.kind || null;
+        b.disabled = Boolean(k && k === p.kind);
+        b.setAttribute('aria-pressed', String(k === (s2 ? s2.kind : null)));
+      });
+      $('#fx2Controls').hidden = !s2;
+      if (s2) {
+        set('fx2Density', s2.density, Math.round(s2.density * 100) + '%'); set('fx2Speed', s2.speed, Math.round(s2.speed * 100) + '%');
+        set('fx2Size', s2.size, Math.round(s2.size * 100) + '%'); set('fx2Opacity', s2.opacity, Math.round(s2.opacity * 100) + '%');
+        $('#fx2Always').checked = s2.where === 'always';
+        paintColorChips('fx2Colors', 'fx2Pick', s2);
+      }
+
+      // wind controls (shown only when either active layer responds to wind)
+      const hasWindKind = E.WIND_AFFECTED_KINDS.includes(p.kind) || Boolean(s2 && E.WIND_AFFECTED_KINDS.includes(s2.kind));
+      $('#fxWindBox').hidden = !hasWindKind;
+      if (hasWindKind) {
+        const w = S.effects.wind || E.DEFAULT_WIND;
+        set('fxWindStrength', w.strength, Math.round(w.strength * 100) + '%');
+        const dirLabel = Math.abs(w.direction) < 0.05 ? t('自然') : w.direction < 0 ? t('向左 {n}%', { n: Math.round(-w.direction * 100) }) : t('向右 {n}%', { n: Math.round(w.direction * 100) });
+        set('fxWindDir', w.direction, dirLabel);
+      }
     }
     // motion
     $('#secMotion').hidden = !img;
@@ -1092,6 +1170,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const kinds = E.PARTICLE_KINDS.filter(k => k !== S.effects.particles?.kind);
     const kind = pick(kinds), d = E.PARTICLE_DEFAULTS[kind];
     S.effects.particles = { kind, density: r(0.25, 0.55), speed: r(0.2, 0.5), size: r(0.35, 0.65), opacity: d.opacity, color: Math.random() < 0.3 ? tokens()[S.mode].ac.toUpperCase() : null, where: S.effects.particles?.where || 'home' };
+    if (S.effects.second?.kind === kind) S.effects.second = null;
     if (currentImg()) S.effects.motion = { drift: r(0.2, 0.5), parallax: r(0.15, 0.4) };
     const bubble = pick(Object.keys(BUBBLES).filter(b => b !== 'plain' && b !== S.style.bubble));
     S.style = { ...S.style, bubble, glow: r(0.3, 0.7), accentActive: true, details: true, syntax: true, terminal: true };
@@ -1170,7 +1249,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
     if (d.style) next.style = { ...PLAIN_STYLE, ...d.style };
     if (d.presentation) { next.presentation = E.parsePresentation(d.presentation); next.cssDraft = next.presentation.css; }
-    next.effects = { particles: d.effects?.particles ? { ...d.effects.particles } : null, motion: d.effects?.motion ? { ...d.effects.motion } : { drift: 0, parallax: 0 } };
+    next.effects = {
+      particles: d.effects?.particles ? { ...d.effects.particles } : null,
+      second: d.effects?.second ? { ...d.effects.second } : null,
+      wind: d.effects?.wind ? { ...d.effects.wind } : null,
+      motion: d.effects?.motion ? { ...d.effects.motion } : { drift: 0, parallax: 0 },
+    };
     next.stickers = [];
     for (const [i, st] of (d.stickers || []).entries()) {
       const pic = pack.stickers[i]; if (!pic) continue;
@@ -1310,6 +1394,27 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     el.addEventListener('change', () => commit());
   }
   $('#fxAlways').onchange = e => { if (S.effects.particles) { S.effects.particles.where = e.target.checked ? 'always' : 'home'; commit(); } };
+  $('#fxSecondToggle').onclick = () => {
+    if (S.effects.second) { S.effects.second = null; secondOpen = false; commit(); }
+    else { secondOpen = !secondOpen; renderDecor(); }
+  };
+  for (const [id, key] of [['fx2Density', 'density'], ['fx2Speed', 'speed'], ['fx2Size', 'size'], ['fx2Opacity', 'opacity']]) {
+    const el = $('#' + id);
+    el.addEventListener('input', () => { if (S.effects.second) { S.effects.second[key] = Number(el.value); render(); } });
+    el.addEventListener('change', () => commit());
+  }
+  $('#fx2Always').onchange = e => { if (S.effects.second) { S.effects.second.where = e.target.checked ? 'always' : 'home'; commit(); } };
+  for (const [id, key] of [['fxWindStrength', 'strength'], ['fxWindDir', 'direction']]) {
+    const el = $('#' + id);
+    el.addEventListener('input', () => {
+      S.effects.wind = { ...E.DEFAULT_WIND, ...(S.effects.wind || {}), [key]: Number(el.value) };
+      render();
+    });
+    el.addEventListener('change', () => {
+      S.effects.wind = E.parseWind(S.effects.wind);
+      commit();
+    });
+  }
   for (const [id, key] of [['mvDrift', 'drift'], ['mvParallax', 'parallax']]) {
     const el = $('#' + id);
     el.addEventListener('input', () => { S.effects.motion = { drift: 0, parallax: 0, ...S.effects.motion, [key]: Number(el.value) }; render(); });

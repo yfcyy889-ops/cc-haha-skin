@@ -49,13 +49,17 @@ export function applyUiProfile(theme: SkinTheme, requested: UiProfile | null = t
   const floor = custom.surface ? 0 : profile === 'quiet' ? 0.96 : profile === 'paper' ? 0.92 : profile === 'terminal' ? 0.94 : 0
   const regions = (r: SkinRegions): SkinRegions => floor ? { ...r, home: Math.max(r.home, floor), amb: Math.max(r.amb, floor), side: Math.max(r.side, floor), col: Math.max(r.col, floor), comp: Math.max(r.comp, floor) } : { ...r }
   const particles = theme.effects.particles
+  const second = theme.effects.second
+  const cap = (p: NonNullable<typeof particles>) => ({ ...p, density: Math.min(p.density, profile === 'glass' ? 0.24 : 0.6), where: 'home' as const })
   return {
     ...theme,
     style: resolveProfileStyle({ ...theme.style, profile, customize: custom }),
     look: theme.look ? { ...theme.look, glass: custom.surface ? theme.look.glass : flat ? 0 : Math.max(theme.look.glass, profile === 'glass' ? 20 : 16),
       regions: { light: regions(theme.look.regions.light), dark: regions(theme.look.regions.dark) } } : null,
     effects: custom.effects ? theme.effects : still ? { particles: null, motion: null } : {
-      particles: particles ? { ...particles, density: Math.min(particles.density, profile === 'glass' ? 0.24 : 0.6), where: 'home' } : profile === 'vivid' || profile === 'neon' ? { kind: profile === 'neon' ? 'stars' : 'sparkles', density: 0.32, speed: 0.22, size: 0.3, opacity: 0.65, color: null, where: 'home' } : null,
+      particles: particles ? cap(particles) : profile === 'vivid' || profile === 'neon' ? { kind: profile === 'neon' ? 'stars' : 'sparkles', density: 0.32, speed: 0.22, size: 0.3, opacity: 0.65, color: null, where: 'home' } : null,
+      ...(particles && second ? { second: cap(second) } : {}),
+      ...(theme.effects.wind ? { wind: theme.effects.wind } : {}),
       motion: theme.look ? theme.effects.motion : null,
     },
     stickers: custom.stickers ? theme.stickers : still ? [] : theme.stickers,

@@ -211,4 +211,46 @@ describe('ambient effects', () => {
       assert.ok(Math.abs(fast - slow * 2.8) < 1e-8, 'the next frame uses the selected speed, from 0.5 to 1.4 times the base pace')
     } finally { Math.random = random }
   })
+
+  it('negative wind direction moves petals leftward on average', () => {
+    const random = Math.random
+    const meanVelX = (direction: number) => {
+      let seed = 987654321
+      Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+      frames = []; now = 1000
+      const calls: Call[] = []
+      const s = { ...spec('petals', { density: 0.8, speed: 0.5 }), wind: { strength: 0.8, direction } }
+      const fx = startAmbient(fakeCanvas(calls), s)
+      try {
+        run(1) // let vx settle into the wind
+        calls.length = 0
+        run(2)
+        // Split recorded calls by clearRect into rendered frames, extract petal x positions from setTransform.
+        const perFrame: number[][] = []
+        for (const c of calls) {
+          if (c.name === 'clearRect') perFrame.push([])
+          else if (c.name === 'setTransform' && perFrame.length && (Number(c.args[4]) !== 0 || Number(c.args[5]) !== 0)) {
+            perFrame[perFrame.length - 1].push(Number(c.args[4]))
+          }
+        }
+        let sum = 0, count = 0
+        for (let f = 1; f < perFrame.length; f++) {
+          const prev = perFrame[f - 1], curr = perFrame[f]
+          if (prev.length !== curr.length || prev.length < 5) continue
+          for (let i = 0; i < curr.length; i++) {
+            const dx = curr[i] - prev[i]
+            if (Math.abs(dx) < 30) { sum += dx; count++ }
+          }
+        }
+        assert.ok(count >= 20, `expected matched petal steps, got ${count}`)
+        return sum / count
+      } finally { fx.destroy() }
+    }
+    try {
+      const left = meanVelX(-1)
+      const right = meanVelX(1)
+      assert.ok(left < -0.5, `expected negative per-frame x drift for direction -1, got ${left}`)
+      assert.ok(right > 0.5, `expected positive per-frame x drift for direction +1, got ${right}`)
+    } finally { Math.random = random }
+  })
 })

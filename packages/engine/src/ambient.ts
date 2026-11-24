@@ -46,8 +46,17 @@ export type AmbientParticles = {
   color: string | null
 }
 
+export type AmbientWind = {
+  /** 0 (calm) to 1 (strong), default 0.5. */
+  strength: number
+  /** -1 (blowing left) to +1 (blowing right), default 0. */
+  direction: number
+}
+
 export type AmbientSpec = {
   particles: AmbientParticles | null
+  /** Optional wind override for wind-affected kinds (snow, petals, leaves, rain, embers, lanterns, bubbles). */
+  wind?: AmbientWind | null
   /** 0–1: how far the picture leans toward the pointer. */
   parallax: number
   /** 0–1: a multiplier the person sets in the manager (1 = as the theme says). */
@@ -217,8 +226,21 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   const pick = (list: number[]) => list[Math.floor(Math.random() * list.length)]
   const kind = () => current.particles?.kind ?? ''
   const strength = () => Math.max(0, Math.min(1, current.intensity ?? 1))
-  /** The wind at a place, px/s to the right: the tide plus gust fronts crossing from the left. */
-  const wind = (x: number, y: number) => tide * 16 + noise2((x - t * 70) / 520, y / 380 + t * 0.05) * 30
+  const windStrength = () => {
+    const v = current.wind?.strength
+    return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5
+  }
+  const windDirection = () => {
+    const v = current.wind?.direction
+    return typeof v === 'number' && Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0
+  }
+  /** The wind at a place, px/s to the right: the tide plus gust fronts, scaled by wind strength and biased by direction. */
+  const wind = (x: number, y: number) => {
+    const scale = windStrength() * 2
+    const dir = windDirection()
+    const front = dir < 0 ? x + t * 70 : x - t * 70
+    return (tide * 16 + noise2(front / 520, y / 380 + t * 0.05) * 30) * scale + dir * 40
+  }
   /** A place in the window, likelier where this session's density field is high: loose drifts, not an even sprinkle. */
   function scatter(): [number, number] {
     for (let i = 0; i < 4; i++) {
@@ -430,9 +452,9 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         if (anywhere) [p.x, p.y] = scatter()
         else {
           // From a bough above the window, or already in the air upwind; closer together when a gust is passing.
-          if (Math.random() < 0.28) { p.x = -24; p.y = rnd(-10, h * 0.6) }
+          if (Math.random() < 0.28) { p.x = windDirection() < 0 ? w + 24 : -24; p.y = rnd(-10, h * 0.6) }
           else { p.x = w * (pick(sources) + bell() * 0.2); p.y = -16 }
-          p.wait = wind(w * 0.3, 0) > 14 ? rnd(0, 0.9) : rnd(0.3, 4.5)
+          p.wait = Math.abs(wind(w * 0.3, 0)) > 14 ? rnd(0, 0.9) : rnd(0.3, 4.5)
         }
         break
       }
@@ -596,7 +618,9 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     /** How much of the way to go this frame, for something easing toward a value at `rate` a second. */
     const ease = (rate: number) => Math.min(1, dt * rate)
     tide = noise(t * 0.05 + 3.1) * 0.7 + noise(t * 0.013 + 9.7) * 0.5
-    slant = 0.06 + tide * 0.1
+    const wScale = windStrength() * 2
+    const wDir = windDirection()
+    slant = (0.06 + tide * 0.1) * wScale + wDir * 0.18
     appear = Math.min(1, appear + dt / 0.9)
     // What a slowly moving camera would do to lights far behind the glass.
     const camX = noise(t * 0.05 + 2.3) * 6, camY = noise(t * 0.04 + 8.1) * 3.5
@@ -641,8 +665,9 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         case 'petals':
         case 'leaves': {
           const air = wind(p.x, p.y) * (0.7 + 0.7 * p.z)
-          p.vx += (p.u + air - p.vx) * ease(2.2)
-          const held = 1 - 0.3 * Math.max(0, Math.min(1, air / 36)) // a gust holds it up for a moment
+          const driftU = p.u * (wDir < 0 ? -1 : 1) * (wScale === 0 ? 0.25 : 1)
+          p.vx += (driftU + air - p.vx) * ease(2.2)
+          const held = 1 - 0.3 * Math.max(0, Math.min(1, Math.abs(air) / 36)) // a gust holds it up for a moment
           if (p.life === 1) {
             // Tumbling: over and over, sliding off downwind and falling faster.
             p.turn += p.spin * dt; p.rot += p.spin * 0.35 * dt
