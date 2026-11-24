@@ -163,6 +163,7 @@ function entry(row: EntryRow) {
     readability: s.readability,
     style: s.style ?? null,
     presentation: s.presentation ?? null,
+    ...(s.frameImage ? { frameImage: { url: mediaUrl(s.frameImage.key), w: s.frameImage.w, h: s.frameImage.h } } : {}),
     syntax: s.syntax ?? null,
     effects: s.effects ? {
       ...s.effects,

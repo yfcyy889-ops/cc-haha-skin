@@ -1484,4 +1484,13 @@ export default {
   "已设为自定义粒子，并去掉了纯色底。想要原图可以撤销一步。": "Set as custom particle with the plain backdrop removed. Undo to keep the original.",
   "已设为自定义粒子。": "Set as custom particle.",
   "{file} 尺寸或格式不符合粒子图要求（PNG/WebP，不超过 256×256、200 KB）。": "{file} does not meet the custom particle image rules (static PNG/WebP, max 256×256, 200 KB).",
+  "上传边框图": "Upload border image",
+  "仅限静态 PNG 或 WebP（≤512×512、≤300 KB），按九宫格贴在输入框边缘，不压文字。": "Static PNG or WebP only (≤512×512, ≤300 KB), applied as a 9-slice border along the composer edge without covering text.",
+  "上切片": "Top slice",
+  "右切片": "Right slice",
+  "下切片": "Bottom slice",
+  "左切片": "Left slice",
+  "自定义边框仅支持 PNG 或 WebP，不支持 SVG。": "Custom border frames only accept PNG or WebP (SVG is not supported).",
+  "已换上自定义边框图，可调整四边切片宽度。": "Custom border image applied; adjust the four slice widths below.",
+  "{file} 尺寸或格式不符合边框图要求（PNG/WebP，不超过 512×512、300 KB）。": "{file} does not meet the custom border image rules (static PNG/WebP, max 512×512, 300 KB).",
 }

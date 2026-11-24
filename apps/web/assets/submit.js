@@ -91,7 +91,7 @@ async function usePack(blob, label) {
     ...(d.effects.second ? { second: attachSprite(d.effects.second) } : {}),
   } : null
   paintPreview(cc, tokens[d.mode], {
-    wall, radius: d.radius, order: E.TOKEN_ORDER, presentation: d.presentation ?? null, variant: d.mode,
+    wall, radius: d.radius, order: E.TOKEN_ORDER, presentation: d.presentation ?? null, frameImageUrl: read.frameImage ? blobUrl(read.frameImage) : null, variant: d.mode,
     style: d.style ?? null, syntax: d.style?.syntax ? E.syntaxColors(tokens[d.mode], d.mode) : null, effects: previewEffects, stickers,
   })
   const extras = []

@@ -236,7 +236,7 @@ export function heroScrim(home) {
  * `presentation` uses the engine contract (or the profile recipe when absent).
  * `variant` selects light/dark author rules, inferred from tokens when absent.
  */
-export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens), style = null, syntax = null, effects = null, stickers = null, presentation = null, variant = null } = {}) {
+export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens), style = null, syntax = null, effects = null, stickers = null, presentation = null, variant = null, frameImageUrl = null } = {}) {
   const rawRegions = wall ? previewRegions(wall.alphas) : { col: 1, amb: 1, home: 1, side: 1, comp: 1, scrim: 0 }
   const presented = applyUiProfile({ variants: { light: tokens, dark: tokens }, style: { ...parseSkinStyle({ style }), radius },
     look: wall ? { picture: { file: 'preview', mimeType: 'image/png', focusX: wall.fx, focusY: wall.fy, zoom: wall.zoom, blur: wall.blur }, hero: { title: null, subtitle: null }, regions: { light: rawRegions, dark: rawRegions }, glass: wall.glass ?? 16, workBlur: wall.workBlur ?? 6 } : null,
@@ -252,6 +252,8 @@ export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Obje
   cc.dataset.profile = style.profile || ''
   const st = cc.style
   st.setProperty('--skin-radius', style.radius)
+  if (frameImageUrl && state.presentation?.frame === 'custom') st.setProperty('--skin-frame-image', `url(${JSON.stringify(String(frameImageUrl))})`)
+  else st.removeProperty('--skin-frame-image')
   for (const k of order) st.setProperty('--cc-' + k, tokens[k])
   st.setProperty('--s0-rgb', rgbOf(tokens.s0)); st.setProperty('--bd-rgb', rgbOf(tokens.bd))
   st.setProperty('--r', style.radius)
@@ -423,7 +425,7 @@ export function destroyPreview(cc) {
   for (const { img } of cc._stickers || []) img.onload = null
   cc._stickers = null; cc._stickersKey = null
   cc.querySelector('.cc-stk-back')?.replaceChildren(); cc.querySelector('.cc-stk-front')?.replaceChildren()
-  for (const key of ['--skin-focus-x', '--skin-focus-surface', '--px', '--py']) cc.style.removeProperty(key)
+  for (const key of ['--skin-focus-x', '--skin-focus-surface', '--skin-frame-image', '--px', '--py']) cc.style.removeProperty(key)
   delete cc.dataset.ccPreview; delete cc.dataset.skinGround
 }
 

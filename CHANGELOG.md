@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **自定义九宫格边框花纹**：`presentation.frame` 新增 `"custom"`，支持上传静态 PNG/WebP（16–512 像素、≤300 KB，拒绝 SVG / 动图 / EXIF）作为输入框九宫格边框图（包内 `frame.png` / `frame.webp`），并支持 `frameSlice`（上/右/下/左 4–64 px 整数切片）与 `ornamentStrength` 宽度控制；仅在输入框边缘生效、不覆盖文字，工坊、主题包、社区预览与桌面换肤器全链路打通。
 - **自定义粒子图动效**：`theme.json.effects.particles` 与 `second` 新增 `kind: "custom"`，支持上传静态 PNG/WebP（16–256 像素、≤200 KB，无 EXIF/动图）作为自定义粒子贴图（包内 `particle.*` / `particle-2.*`），并在 `fall`（飘落）、`rise`（上升）、`float`（漂浮）三种运动方式间切换；支持自动去纯色底、风场联动、主层与第二层独立叠加，工坊预览、草稿、主题包、社区投稿页及桌面换肤器全链路打通。
 - **背景图 AI 生图构图指南与提示词生成器增强**：工坊“用 AI 生一张”新增“极简纹理”画风及“不要把飘雪/花瓣/雨丝/光斑画死在静态图里（留给实时动效叠加）”负面约束；帮助页新增“背景图构图指南”章节（含分区表、避坑原则、改词速查与四步工坊验收，中英文同步），并新增 [docs/background-art-guide.md](docs/background-art-guide.md) 独立参考文档及 `scripts/test/prompt.test.mjs` 单元测试。
 - **主题工坊十角色调色盘、共用页内取色器与点预览改色**：

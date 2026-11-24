@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { homedir } from 'node:os'
 import { join, posix, resolve, win32 } from 'node:path'
 import {
-  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAMES, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks, presentationForProfile,
+  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAME_IMAGE_FILE, FRAME_SLICE_LIMITS, FRAMES, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks, presentationForProfile,
   parseSkinTheme, parseSkinTweaks, parsePresentation, parseComponentCss, petFolderName, petManifest, readThemePack, readZip,
   type CcHahaParts, type Presentation, type SkinTheme, type SkinTweaks,
 } from '../../../packages/engine/src/index.ts'
@@ -47,6 +47,8 @@ export type LoadedTheme = {
   pet: (Asset & { ext: 'png' | 'webp' }) | null
   /** Optional custom particle sprite images keyed by pack filename. */
   particleSprites?: Record<string, Asset>
+  /** Optional custom 9-slice composer border image. */
+  frameImage?: Asset | null
 }
 
 /** When to wear which theme, by the clock of this computer. */
@@ -75,16 +77,23 @@ function themeIds(raw: unknown, max: number): string[] {
 export function checkedPresentation(raw: unknown): { ok: true; presentation: Presentation } | { ok: false; reason: string } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, reason: 'invalid-presentation' }
   const r = raw as Record<string, unknown>
+  const isCustomFrame = r.frame === 'custom'
   const enums: Record<string, readonly string[]> = {
-    frame: FRAMES,
+    frame: isCustomFrame ? ['custom'] : FRAMES,
     material: ['plain', 'parchment', 'linen', 'brushed', 'glass'], font: ['system', 'serif', 'humanist', 'mono'],
     density: ['comfortable', 'compact'], workMode: ['ambient', 'full', 'off'], focus: ['theme', 'left', 'right', 'auto'],
   }
   const numbers: Record<string, readonly [number, number]> = { ornamentStrength: [0, 1], textSize: [13, 20], codeSize: [11, 18], lineHeight: [1.4, 2] }
-  const keys = [...Object.keys(enums), ...Object.keys(numbers), 'css']
+  const keys = [...Object.keys(enums), ...Object.keys(numbers), 'css', ...(isCustomFrame ? ['frameImage', 'frameSlice'] : [])]
   if (Object.keys(r).length !== keys.length || !Object.keys(r).every(k => keys.includes(k))) return { ok: false, reason: 'invalid-presentation' }
   for (const [key, values] of Object.entries(enums)) if (typeof r[key] !== 'string' || !values.includes(r[key] as string)) return { ok: false, reason: 'invalid-presentation' }
   for (const [key, [min, max]] of Object.entries(numbers)) if (typeof r[key] !== 'number' || !Number.isFinite(r[key]) || (r[key] as number) < min || (r[key] as number) > max) return { ok: false, reason: 'invalid-presentation' }
+  if (isCustomFrame) {
+    if (typeof r.frameImage !== 'string' || !FRAME_IMAGE_FILE.test(r.frameImage)) return { ok: false, reason: 'invalid-presentation' }
+    if (!Array.isArray(r.frameSlice) || r.frameSlice.length !== 4 || !r.frameSlice.every(v => typeof v === 'number' && Number.isInteger(v) && v >= FRAME_SLICE_LIMITS.min && v <= FRAME_SLICE_LIMITS.max)) {
+      return { ok: false, reason: 'invalid-presentation' }
+    }
+  }
   if (typeof r.css !== 'string' || r.css.length > 8192) return { ok: false, reason: 'invalid-component-css' }
   const css = parseComponentCss(r.css)
   if (!css.ok) return { ok: false, reason: 'invalid-component-css' }
@@ -156,6 +165,7 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
   const picture = read.picture ? asset(read.picture) : null
   const particleSprites: Record<string, Asset> = {}
   for (const [file, pic] of Object.entries(read.particleSprites || {})) particleSprites[file] = asset(pic)
+  const frameImage = read.frameImage ? asset(read.frameImage) : null
   const fx = parsed.theme.effects
   return {
     theme: parsed.theme,
@@ -163,6 +173,7 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
     stickers: read.stickers.map(asset),
     pet: read.pet && parsed.theme.pet ? { ...asset(read.pet), ext: read.pet.file.endsWith('.png') ? 'png' : 'webp' } : null,
     particleSprites,
+    frameImage,
     entry: {
       id,
       name: read.info?.name || read.design.name || id,
@@ -439,7 +450,7 @@ export class Library {
     for (const e of await this.list()) {
       const t = await this.get(e.id)
       if (!t) continue
-      for (const a of [t.picture, ...t.stickers, ...Object.values(t.particleSprites || {})]) if (a?.sha256 === sha) return a
+      for (const a of [t.picture, t.frameImage ?? null, ...t.stickers, ...Object.values(t.particleSprites || {})]) if (a?.sha256 === sha) return a
     }
     return null
   }
@@ -457,6 +468,7 @@ export class Library {
       presentation: theme.presentation ?? (theme.style.profile ? presentationForProfile(theme.style.profile) : DEFAULT_PRESENTATION),
       hero: `${parts.heroTitle}, ${parts.heroSubtitle}`,
       picture: look ? { sha256: t.picture!.sha256, mimeType: t.picture!.mimeType } : null,
+      frameImage: t.frameImage ? { sha256: t.frameImage.sha256, mimeType: t.frameImage.mimeType } : null,
       effects: {
         particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color, ...(p.kind === 'custom' ? { habit: p.habit ?? 'fall', spriteSha256: spriteSha(p) } : {}) } : null,
         second: s2 ? { kind: s2.kind, density: s2.density, speed: s2.speed, size: s2.size, opacity: s2.opacity, color: s2.color, where: s2.where, ...(s2.kind === 'custom' ? { habit: s2.habit ?? 'fall', spriteSha256: spriteSha(s2) } : {}) } : null,

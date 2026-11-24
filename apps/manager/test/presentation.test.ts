@@ -71,8 +71,14 @@ describe('manager presentation messages', () => {
       { ...msg, presentation: { ...presentation, frame: 'unknown' } },
       { ...msg, presentation: { ...presentation, css: 1 } },
       { ...msg, presentation: { ...presentation, extra: true } },
+      { ...msg, presentation: { ...presentation, frame: 'custom' } },
+      { ...msg, presentation: { ...presentation, frame: 'custom', frameImage: 'frame.svg', frameSlice: [16, 16, 16, 16] } },
+      { ...msg, presentation: { ...presentation, frame: 'custom', frameImage: 'frame.png', frameSlice: [2, 16, 16, 16] } },
+      { ...msg, presentation: { ...presentation, frame: 'custom', frameImage: 'frame.png', frameSlice: [16.5, 16, 16, 16] } },
       { ...msg, extra: true },
     ]) assert.equal(parsePageMessage(JSON.stringify(bad)), null, JSON.stringify(bad))
+    const customMsg = { t: 'presentation', id: 'official-dawn', presentation: { ...presentation, frame: 'custom', frameImage: 'frame.png', frameSlice: [16, 20, 16, 20] } }
+    assert.deepEqual(parsePageMessage(JSON.stringify(customMsg)), customMsg)
   })
 
   it('rejects unsafe and oversized component CSS before settings can change', () => {

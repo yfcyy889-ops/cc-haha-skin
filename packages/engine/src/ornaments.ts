@@ -16,7 +16,14 @@
  */
 
 export const FRAMES = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print'] as const
-export type Frame = (typeof FRAMES)[number]
+export type BuiltinFrame = (typeof FRAMES)[number]
+export type Frame = BuiltinFrame | 'custom'
+export type FrameSlice = [number, number, number, number]
+
+export const FRAME_IMAGE_LIMITS = { bytes: 300 * 1024, minSide: 16, maxSide: 512 } as const
+export const FRAME_IMAGE_FILE = /^frame\.(png|webp)$/
+export const FRAME_SLICE_LIMITS = { min: 4, max: 64 } as const
+export const DEFAULT_FRAME_SLICE: readonly [number, number, number, number] = [24, 24, 24, 24]
 
 export type OrnamentLayer = { image: string; position: string; size: string; repeat?: 'repeat-x' | 'repeat-y' }
 /** Bands (px) along each edge where a component's drawings may show. */
@@ -282,14 +289,14 @@ function print(): OrnamentKit {
   }
 }
 
-const KITS: Record<Exclude<Frame, 'none'>, () => OrnamentKit> = { filigree, baroque, lace, botanical, nouveau, wave, celestial, deco, circuit, print }
+const KITS: Record<Exclude<BuiltinFrame, 'none'>, () => OrnamentKit> = { filigree, baroque, lace, botanical, nouveau, wave, celestial, deco, circuit, print }
 const cache = new Map<string, OrnamentKit>()
 
 /** The drawings for one family, or `null` for none. */
 export function ornamentKit(frame: string): OrnamentKit | null {
   if (!Object.hasOwn(KITS, frame)) return null
   let kit = cache.get(frame)
-  if (!kit) { kit = KITS[frame as Exclude<Frame, 'none'>](); cache.set(frame, kit) }
+  if (!kit) { kit = KITS[frame as Exclude<BuiltinFrame, 'none'>](); cache.set(frame, kit) }
   return kit
 }
 

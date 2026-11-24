@@ -450,6 +450,7 @@ export function paintEntry(cc, entry, variant, base, order, mediaUrls = null) {
     order,
     style: entry.style ?? null,
     presentation: entry.presentation ?? null,
+    frameImageUrl: entry.frameImage?.url ? resolve(base + entry.frameImage.url) : null,
     variant,
     syntax: entry.syntax?.[variant] ?? null,
     effects,

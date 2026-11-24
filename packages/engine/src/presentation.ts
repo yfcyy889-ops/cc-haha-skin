@@ -1,10 +1,14 @@
 import type { UiProfile } from './profiles.ts'
-import { FRAMES, bandClip, ornamentKit, type Frame, type OrnamentLayer } from './ornaments.ts'
+import { DEFAULT_FRAME_SLICE, FRAME_IMAGE_FILE, FRAME_SLICE_LIMITS, FRAMES, bandClip, ornamentKit, type Frame, type FrameSlice, type OrnamentLayer } from './ornaments.ts'
 
 /** Checked values only; DOM selectors belong to the version adapter, never a pack. */
 export type Presentation = {
-  /** An ornament family (ornaments.ts). */
+  /** An ornament family (ornaments.ts), or `'custom'` for a user 9-slice border image on the composer. */
   frame: Frame
+  /** For `frame === 'custom'`: pack filename (`frame.png` or `frame.webp`, static PNG/WebP ≤512×512, ≤300 KB). */
+  frameImage?: string
+  /** For `frame === 'custom'`: 9-slice widths [top, right, bottom, left] in integer px (4–64). */
+  frameSlice?: FrameSlice
   ornamentStrength: number
   material: 'plain' | 'parchment' | 'linen' | 'brushed' | 'glass'
   font: 'system' | 'serif' | 'humanist' | 'mono'
@@ -50,12 +54,25 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const number = (value: unknown, min: number, max: number, fallback: number): number => typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback
 const choice = <T extends string>(value: unknown, options: readonly T[], fallback: T): T => options.includes(value as T) ? value as T : fallback
 
+function parseFrameSlice(raw: unknown): FrameSlice {
+  if (!Array.isArray(raw) || raw.length !== 4) return [...DEFAULT_FRAME_SLICE]
+  const { min, max } = FRAME_SLICE_LIMITS
+  return [
+    Math.round(number(raw[0], min, max, DEFAULT_FRAME_SLICE[0])),
+    Math.round(number(raw[1], min, max, DEFAULT_FRAME_SLICE[1])),
+    Math.round(number(raw[2], min, max, DEFAULT_FRAME_SLICE[2])),
+    Math.round(number(raw[3], min, max, DEFAULT_FRAME_SLICE[3])),
+  ]
+}
+
 /** Normalise a presentation object directly, without mutating it or its defaults. */
 export function parsePresentation(raw: unknown): Presentation {
   const value = isRecord(raw) ? raw : {}
   const d = DEFAULT_PRESENTATION
+  const isCustom = value.frame === 'custom' && typeof value.frameImage === 'string' && FRAME_IMAGE_FILE.test(value.frameImage)
   return {
-    frame: choice(value.frame, FRAMES, d.frame),
+    frame: isCustom ? 'custom' : choice(value.frame, FRAMES, d.frame),
+    ...(isCustom ? { frameImage: value.frameImage as string, frameSlice: parseFrameSlice(value.frameSlice) } : {}),
     ornamentStrength: number(value.ornamentStrength, 0, 1, d.ornamentStrength),
     material: choice(value.material, ['plain', 'parchment', 'linen', 'brushed', 'glass'], d.material),
     font: choice(value.font, ['system', 'serif', 'humanist', 'mono'], d.font),
@@ -165,7 +182,30 @@ ${scope(reading)} :is(p, li, blockquote):not([role="dialog"] *):not([data-testid
     }
   }
 
-  const kit = p.frame !== 'none' && p.ornamentStrength > 0 ? ornamentKit(p.frame) : null
+  if (p.frame === 'custom' && p.frameImage && p.ornamentStrength > 0) {
+    const s = p.frameSlice ?? DEFAULT_FRAME_SLICE
+    const bw = Math.round((6 + 18 * p.ornamentStrength) * 10) / 10
+    const sel = scope(parts.composer)
+    out.push(`/* custom: 9-slice border-image along the composer edges only. */
+${sel} {
+  position: relative;
+}
+${sel}::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: ${bw}px solid transparent;
+  border-image-source: var(--skin-frame-image, none);
+  border-image-slice: ${s[0]} ${s[1]} ${s[2]} ${s[3]};
+  border-image-width: ${bw}px;
+  border-image-repeat: round;
+  opacity: ${f3(0.95 * p.ornamentStrength)};
+}`)
+  }
+
+  const kit = p.frame !== 'none' && p.frame !== 'custom' && p.ornamentStrength > 0 ? ornamentKit(p.frame) : null
   if (kit) {
     // Each part gets its family's composed set of drawings, painted in the accent and
     // clipped to thin bands along its edges, so nothing is ever drawn over its content.

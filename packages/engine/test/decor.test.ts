@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  CC_HAHA_PARTS, DEFAULT_TWEAKS, PARTICLE_KINDS, PARTICLE_SPRITE_LIMITS, STICKER_MAX_SIZE, applySkinTweaks, buildSkinCss, buildThemeJson, buildThemePack, checkSyntax,
+  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAME_IMAGE_LIMITS, PARTICLE_KINDS, PARTICLE_SPRITE_LIMITS, STICKER_MAX_SIZE, applySkinTweaks, buildSkinCss, buildThemeJson, buildThemePack, checkSyntax,
   decorPictureProblem, generate, isWindAffected, parseEffects, parsePet, parseSkinStyle, parseSkinTheme, parseSkinTweaks, parseStickers, petFolderName,
   petManifest, readThemePack, readZip, syntaxColors, terminalColors, writeZip, type ThemeDesign,
 } from '../src/index.ts'
@@ -258,6 +258,38 @@ describe('effects, stickers and the pet', () => {
     )
     const missingMap = await readZip(writeZip(files.filter(f => f.path !== 'manifest.json' && f.path !== 'particle-2.png')))
     await assert.rejects(readThemePack(missingMap), /particle-2\.png/)
+  })
+
+  it('packs, validates and reads back a custom 9-slice border frame image', async () => {
+    const framePng = png(128, 128)
+    const d = design({
+      stickers: [],
+      pet: null,
+      presentation: { ...DEFAULT_PRESENTATION, frame: 'custom', frameImage: 'frame.png', frameSlice: [16, 20, 16, 20], ornamentStrength: 0.8 },
+    })
+    const files = await buildThemePack(d, { data: WEBP, ext: 'webp' }, {
+      createdAt: '2026-11-24T00:00:00Z',
+      frameImage: { data: framePng },
+    })
+    assert.ok(files.some(f => f.path === 'frame.png'))
+    const read = await readThemePack(await readZip(writeZip(files)))
+    assert.equal(read.design.presentation?.frame, 'custom')
+    assert.equal(read.design.presentation?.frameImage, 'frame.png')
+    assert.deepEqual(read.design.presentation?.frameSlice, [16, 20, 16, 20])
+    assert.deepEqual(read.frameImage?.data, framePng)
+
+    // Oversized (>512px) or missing custom frame image is refused.
+    assert.equal(decorPictureProblem(png(600, 64), 'frame.png', FRAME_IMAGE_LIMITS), 'size')
+    await assert.rejects(
+      buildThemePack(d, { data: WEBP, ext: 'webp' }, { createdAt: 'x', frameImage: { data: png(600, 64) } }),
+      /边框图/,
+    )
+    await assert.rejects(
+      buildThemePack(d, { data: WEBP, ext: 'webp' }, { createdAt: 'x' }),
+      /frame\.png/,
+    )
+    const missingFrame = await readZip(writeZip(files.filter(f => f.path !== 'manifest.json' && f.path !== 'frame.png')))
+    await assert.rejects(readThemePack(missingFrame), /frame\.png/)
   })
 })
 

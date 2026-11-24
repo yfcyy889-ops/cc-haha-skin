@@ -69,7 +69,7 @@ function watermark(profile: UiProfile, family: Family, frame: Presentation['fram
     wave: { position: 'right bottom', size: '200px 300px', opacity: .1, paths: seigaiha() },
     celestial: { position: 'center', size: '220px 330px', opacity: .12, paths: '<circle cx="120" cy="180" r="92"/><circle cx="120" cy="180" r="62" stroke-dasharray="2 6"/><path d="M28 180H212M120 88V272"/><path d="M66 118L102 148L150 134L178 170L160 224L118 236" stroke-dasharray="1 0"/><circle cx="66" cy="118" r="3"/><circle cx="102" cy="148" r="2"/><circle cx="150" cy="134" r="4"/><circle cx="178" cy="170" r="2.5"/><circle cx="160" cy="224" r="3"/><circle cx="118" cy="236" r="2"/><path d="M196 92A20 20 0 1 0 196 132A15 15 0 1 1 196 92Z"/>' },
   }
-  const art = frame === 'none' ? null : placements[frame]
+  const art = frame === 'none' || frame === 'custom' ? null : placements[frame]
   if (!art) return null
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360"><g fill="none" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${art.paths || MARKS[family]}</g></svg>`
   return { ...art, image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }

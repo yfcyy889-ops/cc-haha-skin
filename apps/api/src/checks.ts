@@ -52,6 +52,8 @@ export type Summary = {
   effects?: SkinEffects | null
   /** Optional custom particle sprites keyed by pack filename (`particle.png`, `particle-2.webp`). */
   particleSprites?: Record<string, { key: string; w: number; h: number }>
+  /** Optional custom 9-slice composer border image (`frame.png` / `frame.webp`). */
+  frameImage?: { key: string; w: number; h: number } | null
   /** Each sticker as the design places it, with where its picture is kept (`media/<sha256>.<ext>`). */
   stickers?: Array<DesignSticker & { key: string; w: number; h: number }>
   pet?: { name: string; description: string | null; key: string; w: number; h: number } | null
@@ -170,7 +172,15 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     media.push({ key, data: pic.data, mimeType: pic.mimeType })
     particleSprites[file] = { key, w: scan.w, h: scan.h }
   }
-  if (stickers.length || pet || Object.keys(particleSprites).length) {
+  let frameImage: Summary['frameImage'] = null
+  if (pack.frameImage) {
+    const scan = scanPicture(pack.frameImage.data)
+    const ext = pack.frameImage.mimeType === 'image/webp' ? 'webp' : 'png'
+    const key = `media/${await sha256Hex(pack.frameImage.data)}.${ext}`
+    media.push({ key, data: pack.frameImage.data, mimeType: pack.frameImage.mimeType })
+    frameImage = { key, w: scan.w, h: scan.h }
+  }
+  if (stickers.length || pet || Object.keys(particleSprites).length || frameImage) {
     add('decor', '挂件和桌宠的图片格式、尺寸正确', true, 'info', withDetail(pet ? '{stickers} 个挂件，1 只桌宠' : '{stickers} 个挂件', { stickers: stickers.length }))
     add('decor-review', '挂件和桌宠的图片内容', true, 'info', '和背景图一样，请审核时看一眼图片内容。')
   }
@@ -203,6 +213,7 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     syntax: d.style?.syntax ? { light: syntaxColors(tokens.light, 'light'), dark: syntaxColors(tokens.dark, 'dark') } : null,
     effects: d.effects ?? null,
     ...(Object.keys(particleSprites).length ? { particleSprites } : {}),
+    ...(frameImage ? { frameImage } : {}),
     stickers,
     pet,
   }

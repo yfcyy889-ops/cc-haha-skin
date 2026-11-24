@@ -10,6 +10,7 @@ import { SKIN_MAX_SCRIM, heroScrim } from './skin.ts'
 import { BUBBLE_STYLES, parseSkinStyle, syntaxColors, terminalColors, type BubbleStyle } from './style.ts'
 import { parseUiProfile } from './profiles.ts'
 import { parsePresentation, type Presentation } from './presentation.ts'
+import { FRAME_IMAGE_LIMITS } from './ornaments.ts'
 import { parseComponentCss } from './component-css.ts'
 
 /**
@@ -231,6 +232,8 @@ export type PackOptions = {
   pet?: { data: Uint8Array } | null
   /** Optional custom particle sprite images keyed by pack filename (e.g. `particle.png`, `particle-2.webp`). */
   particleSprites?: Record<string, { data: Uint8Array }>
+  /** Optional custom 9-slice composer border image (PNG/WebP ≤512×512, ≤300 KB). */
+  frameImage?: { data: Uint8Array } | null
   createdWith?: string
   /** Defaults to `hs-` and the first 12 hex digits of theme.json's SHA-256. */
   id?: string
@@ -274,6 +277,14 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
       if (problem) throw new ThemeFileError('bad-picture', '{file} 尺寸或格式不符合粒子图要求（PNG/WebP，不超过 256×256、200 KB）。', { file: layer.sprite })
       content.push({ path: layer.sprite, data })
     }
+  }
+  if (design.presentation?.frame === 'custom' && design.presentation.frameImage) {
+    const file = design.presentation.frameImage
+    const data = options.frameImage?.data
+    if (!data) throw new ThemeFileError('bad-picture', '主题包里缺少 {file}。', { file })
+    const problem = decorPictureProblem(data, file, FRAME_IMAGE_LIMITS)
+    if (problem) throw new ThemeFileError('bad-picture', '{file} 尺寸或格式不符合边框图要求（PNG/WebP，不超过 512×512、300 KB）。', { file })
+    content.push({ path: file, data })
   }
   const id = options.id && isCustomThemeId(options.id) ? options.id : 'hs-' + (await sha256Hex(theme)).slice(0, 12)
   const en = options.lang === 'en'
@@ -357,6 +368,8 @@ export type ReadPack = {
   pet: { file: string; data: Uint8Array; mimeType: 'image/png' | 'image/webp' } | null
   /** Decoded custom particle sprite files keyed by their filename in the pack (`particle.png`, `particle-2.webp`, etc.). */
   particleSprites: Record<string, { file: string; data: Uint8Array; mimeType: 'image/png' | 'image/webp' }>
+  /** Decoded custom 9-slice composer border image when `presentation.frame === 'custom'`. */
+  frameImage: { file: string; data: Uint8Array; mimeType: 'image/png' | 'image/webp' } | null
   remixAllowed: boolean
 }
 
@@ -460,11 +473,15 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
 
   // Sections added after the first version of the format.
   const extras: Pick<ThemeDesign, 'style' | 'effects' | 'stickers' | 'pet' | 'presentation'> = {}
+  let frameImage: ReadPack['frameImage'] = null
   if (t.presentation !== undefined) {
     if (!isRecord(t.presentation)) throw new ThemeFileError('not-a-theme', 'theme.json 读不懂：{reason}', { reason: 'presentation 必须为对象 / presentation must be an object' })
     const checked = parseComponentCss(t.presentation.css === undefined ? '' : t.presentation.css)
     if (!checked.ok) throw new ThemeFileError('not-a-theme', 'theme.json 读不懂：{reason}', { reason: checked.reason })
     extras.presentation = parsePresentation(t.presentation)
+    if (extras.presentation.frame === 'custom' && extras.presentation.frameImage) {
+      frameImage = decorPicture(files, extras.presentation.frameImage, FRAME_IMAGE_LIMITS)
+    }
   }
   if (isRecord(t.style) || isRecord(t.syntax) || isRecord(t.terminal)) {
     const st = parseSkinStyle(t)
@@ -512,7 +529,7 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
     }
   }
 
-  return { design, info, picture, stickers, pet, particleSprites, remixAllowed: allowsRemix(rawLicense) }
+  return { design, info, picture, stickers, pet, particleSprites, frameImage, remixAllowed: allowsRemix(rawLicense) }
 }
 
 /** Every bubble style, for pages that offer them. */

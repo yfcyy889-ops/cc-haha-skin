@@ -212,6 +212,15 @@ bg-rgb s1-rgb t1-rgb t2-rgb bd2-rgb ac-rgb er-rgb scrim-rgb
 
 用 cc-haha 0.7 自己的“单张图片”桌宠格式：换肤器在用户同意后把它写进 `<CLAUDE_CONFIG_DIR 或 ~/.claude>/cc-haha/pets/theme-<主题 id>/`（`pet.json` 和图片），cc-haha 自己读取、检查、让它动起来。换肤器不会改动别的桌宠，也不会覆盖不是它放进去的文件夹。图片：PNG 或 WebP，静态，32–2048 像素，不超过 4 MB。`name` 最多 40 个字。
 
+### presentation（可选：部件外观与自定义边框）
+
+控制边缘纹样、表面材质、阅读排版、聊天背景模式、图片焦点与受限部件 CSS（详见 [桌面部件与外观](desktop-presentation.md)）。当 `presentation.frame` 为 `"custom"` 时，额外支持两项九宫格自定义边框字段：
+
+| 字段 | 规则 |
+| --- | --- |
+| `frameImage` | 包内文件名，只能是 `frame.png` 或 `frame.webp`（不接受 SVG）；静态图、16–512 像素、≤300 KB、无拍摄信息 |
+| `frameSlice` | `[上, 右, 下, 左]` 四个整数像素值，各在 4–64 之间（默认 `[24, 24, 24, 24]`）；通过 `border-image` 仅贴在输入框外沿，宽度由 `ornamentStrength` 控制，不遮挡文字且不画侧栏/标题/分隔花饰 |
+
 ### 其他字段
 
 `inputs`、`overrides` 记录工坊里的生成参数和手动改过的颜色，用来“重新打开接着改”。`shape.radiusScale`（0.4–1.6）是圆角的倍数，换肤器按它调整 cc-haha 的圆角。

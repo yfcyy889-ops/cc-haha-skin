@@ -58,6 +58,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     // presentation is optional: absent means the selected profile's recipe.
     // Raw CSS is saved separately, and only the explicit Apply action commits it.
     cssDraft: '',
+    customFrame: false,
+    frameAsset: null,
+    frameSlice: [24, 24, 24, 24],
     effects: { particles: null, second: null, wind: null, motion: { drift: 0, parallax: 0 } },
     stickers: [],   // { asset, anchor, layer, size, x, y, opacity, where, flip }; asset is a key of ASSETS
     pet: null,      // { asset, name, description }
@@ -241,7 +244,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   /** Apply a template's decorations (the official theme's own), or clear them for the plain template. */
   function applyDecor(id) {
     const d = TPL_DECOR.get(id);
-    delete S.presentation; S.cssDraft = '';
+    delete S.presentation; S.cssDraft = ''; S.customFrame = false; S.frameAsset = null; S.frameSlice = [...E.DEFAULT_FRAME_SLICE];
     if (!d) { S.effects = { particles: null, second: null, wind: null, motion: { drift: 0, parallax: 0 } }; S.stickers = []; S.pet = null; return; }
     S.style = { ...d.style }; S.effects = structuredClone(d.effects); S.stickers = structuredClone(d.stickers); S.pet = d.pet ? { ...d.pet } : null;
     if (d.presentation) { S.presentation = structuredClone(d.presentation); S.cssDraft = S.presentation.css; }
@@ -484,6 +487,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     };
     st.stickers = (Array.isArray(st.stickers) ? st.stickers : []).filter(x => x && ASSETS.has(x.asset)).slice(0, E.STICKER_LIMITS.count);
     st.pet = st.pet && ASSETS.has(st.pet.asset) ? { asset: st.pet.asset, name: String(st.pet.name || ''), description: String(st.pet.description || '') } : null;
+    st.frameAsset = typeof st.frameAsset === 'string' && ASSETS.has(st.frameAsset) ? st.frameAsset : null;
+    st.frameSlice = Array.isArray(st.frameSlice) && st.frameSlice.length === 4
+      ? st.frameSlice.map(v => Math.round(HS.clamp(Number(v) || 24, E.FRAME_SLICE_LIMITS.min, E.FRAME_SLICE_LIMITS.max)))
+      : [...E.DEFAULT_FRAME_SLICE];
+    st.customFrame = Boolean(st.customFrame || (st.presentation?.frame === 'custom' && st.frameAsset));
     return st;
   }
   const num01 = x => (typeof x === 'number' && isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
@@ -491,6 +499,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     return [
       ...S.stickers.map(x => x.asset),
       ...(S.pet ? [S.pet.asset] : []),
+      ...(S.frameAsset ? [S.frameAsset] : []),
       ...(S.effects.particles?.kind === 'custom' && S.effects.particles.asset ? [S.effects.particles.asset] : []),
       ...(S.effects.second?.kind === 'custom' && S.effects.second.asset ? [S.effects.second.asset] : []),
     ];
@@ -584,11 +593,23 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   /* ── rendering ───────────────────────────────────────── */
+  const liveFrameAsset = () => (S.frameAsset && ASSETS.has(S.frameAsset) ? ASSETS.get(S.frameAsset) : null);
+  function resolvedPresentation() {
+    if (!S.presentation && !S.customFrame) return undefined;
+    const base = S.presentation ? E.parsePresentation(S.presentation) : E.presentationForProfile(S.style.profile);
+    if (S.customFrame) {
+      const a = liveFrameAsset();
+      if (a) return E.parsePresentation({ ...base, frame: 'custom', frameImage: `frame.${a.ext}`, frameSlice: S.frameSlice });
+      return E.parsePresentation({ ...base, frame: 'none' });
+    }
+    return base;
+  }
   function paint(T) {
     const img = currentImg();
+    const pres = resolvedPresentation();
     paintPreview(cc, T, {
       wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.mode) } : null,
-      radius: S.radius, order: HS.TOKEN_ORDER, presentation: S.presentation, variant: S.mode,
+      radius: S.radius, order: HS.TOKEN_ORDER, presentation: pres, frameImageUrl: pres?.frame === 'custom' ? liveFrameAsset()?.url || null : null, variant: S.mode,
       style: S.style, syntax: S.style.syntax ? E.syntaxColors(T, S.mode) : null,
       effects: effectsNow(true),
       stickers: S.stickers.filter(x => ASSETS.has(x.asset)).map(x => ({ ...x, url: ASSETS.get(x.asset).url })),
@@ -891,12 +912,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   /** The theme as the engine sees it (packages/engine/src/theme-file.ts). */
   function design() {
     const img = currentImg();
+    const pres = resolvedPresentation();
     return {
       mode: S.mode, nh: S.nh, nc: S.nc, ah: S.ah, acc: S.acc, radius: S.radius, overrides: S.ov,
       background: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, read: { ...S.read }, lift: structuredClone(S.lift) } : null,
       name: themeName(), author: S.author.trim(), license: E.licenseId(S.license) || 'remix', version: S.version || '1.0.0', remixOf: S.remixOf,
       ...(isPlainStyle(S.style) ? {} : { style: { ...S.style } }),
-      ...(S.presentation ? { presentation: structuredClone(S.presentation) } : {}),
+      ...(pres ? { presentation: structuredClone(pres) } : {}),
       effects: effectsNow(),
       stickers: liveStickers().map(({ asset, ...rest }) => ({ ...rest, ext: ASSETS.get(asset).ext })),
       pet: livePet() ? { name: petName(), description: S.pet.description.trim() || null, ext: ASSETS.get(S.pet.asset).ext } : null,
@@ -1002,7 +1024,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!box.childElementCount) {
       box.innerHTML = [...sel.options].map(o => {
         const kit = E.ornamentKit(o.value);
-        const art = kit ? `<i class="frame-art" style="-webkit-mask-image:${kit.divider.image.replace(/"/g, '&quot;')};mask-image:${kit.divider.image.replace(/"/g, '&quot;')}"></i>` : '<i class="frame-art none"></i>';
+        const art = kit ? `<i class="frame-art" style="-webkit-mask-image:${kit.divider.image.replace(/"/g, '&quot;')};mask-image:${kit.divider.image.replace(/"/g, '&quot;')}"></i>`
+          : o.value === 'custom' ? '<i class="frame-art none" style="border:1.5px dashed currentColor;border-radius:4px;opacity:.6"></i>'
+          : '<i class="frame-art none"></i>';
         return `<button type="button" class="frame-tile" data-frame="${o.value}">${art}<span>${o.textContent}</span></button>`;
       }).join('');
       box.onclick = e => {
@@ -1010,16 +1034,35 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         sel.value = b.dataset.frame; sel.dispatchEvent(new Event('change', { bubbles: true }));
       };
     }
-    box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.frame === p.frame)));
+    const activeFrame = S.customFrame ? 'custom' : p.frame;
+    box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.frame === activeFrame)));
   }
   function renderPresentation() {
-    const p = presentationNow(), pending = hasPendingCss();
+    const p = resolvedPresentation() || E.presentationForProfile(S.style.profile), pending = hasPendingCss();
     renderFrameTiles(p);
     for (const [id, key] of Object.entries(PRESENTATION_FIELDS)) {
       const el = $('#' + id); if (!el) continue;
-      if (document.activeElement !== el) el.value = p[key];
+      if (document.activeElement !== el) el.value = key === 'frame' && S.customFrame ? 'custom' : p[key];
       const out = $('#' + id + 'Out');
       if (out) out.textContent = key === 'ornamentStrength' ? Math.round(p[key] * 100) + '%' : key === 'lineHeight' ? fmt(p[key]) : p[key] + ' px';
+    }
+    const cbox = $('#frameCustomBox');
+    if (cbox) {
+      cbox.hidden = !S.customFrame;
+      if (S.customFrame) {
+        const a = liveFrameAsset();
+        const th = $('#frameThumb');
+        th.hidden = !a;
+        if (a && th.src !== a.url) th.src = a.url;
+        $('#framePick').textContent = a ? t('换一张图') : t('上传边框图');
+        const sl = S.frameSlice || E.DEFAULT_FRAME_SLICE;
+        for (let i = 0; i < 4; i++) {
+          const el = $('#frameSlice' + i);
+          if (el && document.activeElement !== el) el.value = sl[i];
+          const out = $('#frameSlice' + i + 'Out');
+          if (out) out.textContent = sl[i] + ' px';
+        }
+      }
     }
     const editor = $('#componentCss');
     if (editor && document.activeElement !== editor) editor.value = S.cssDraft;
@@ -1043,7 +1086,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   function startProfile(profile) {
     S.style.profile = profile; delete S.style.customize;
-    delete S.presentation; S.cssDraft = '';
+    delete S.presentation; S.cssDraft = ''; S.customFrame = false; S.frameAsset = null;
     commit();
   }
 
@@ -1051,11 +1094,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const ANCHORS = { hero: '标题上方', composer: '输入框上沿', corner: '右下角', 'corner-left': '左下角', sidebar: '侧栏底部（水印）' };
   const PRESET_WORDS = { ink: '纸鹤', harbor: '灯笼', stardust: '月亮' };
   function newAssetKey() { return 'user:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-  const limitsFor = kind => (kind === 'pet' ? E.PET_PICTURE_LIMITS : kind === 'particle' ? E.PARTICLE_SPRITE_LIMITS : E.STICKER_PICTURE_LIMITS);
+  const limitsFor = kind => (kind === 'pet' ? E.PET_PICTURE_LIMITS : kind === 'particle' ? E.PARTICLE_SPRITE_LIMITS : kind === 'frame' ? E.FRAME_IMAGE_LIMITS : E.STICKER_PICTURE_LIMITS);
   function canvasBytes(c, type, q) {
     return new Promise(res => c.toBlob(async b => res(b ? { type: b.type, data: new Uint8Array(await b.arrayBuffer()) } : null), type, q));
   }
-  /** A sticker, particle sprite or pet picture from a canvas: PNG (keeps transparency), WebP when PNG is too big; checked like the site checks it. */
+  /** A sticker, particle sprite, border frame or pet picture from a canvas: PNG (keeps transparency), WebP when PNG is too big; checked like the site checks it. */
   async function assetFromCanvas(c, kind) {
     const L = limitsFor(kind);
     let out = await canvasBytes(c, 'image/png'), ext = 'png';
@@ -1071,6 +1114,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   /** Redraw a picture someone chose, which drops what a camera writes into it and keeps it small. */
   async function decorFromBlob(blob, kind) {
+    if (kind === 'frame' && (blob.type === 'image/svg+xml' || /\.svg$/i.test(blob.name || ''))) throw new Error(t('自定义边框仅支持 PNG 或 WebP，不支持 SVG。'));
     if (blob.type && !blob.type.startsWith('image/')) throw new Error(t('这不是图片文件，请选 PNG、WebP 或 JPG。'));
     if (blob.size > 20 * 1024 * 1024) throw new Error(t('图片超过 20 MB，请先缩小再试。'));
     let src;
@@ -1079,7 +1123,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight;
     const L = limitsFor(kind);
     if (Math.min(sw, sh) < L.minSide) throw new Error(t('图片太小了，至少要 {n}×{n} 像素。', { n: L.minSide }));
-    const maxSide = kind === 'pet' ? 768 : kind === 'particle' ? E.PARTICLE_SPRITE_LIMITS.maxSide : 640;
+    const maxSide = kind === 'pet' ? 768 : kind === 'particle' ? E.PARTICLE_SPRITE_LIMITS.maxSide : kind === 'frame' ? E.FRAME_IMAGE_LIMITS.maxSide : 640;
     const s = Math.min(1, maxSide / Math.max(sw, sh));
     const c = document.createElement('canvas'); c.width = Math.max(L.minSide, Math.round(sw * s)); c.height = Math.max(L.minSide, Math.round(sh * s));
     c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
@@ -1468,11 +1512,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         particleSprites[E.particleSpriteFileName(slot, a.ext)] = { data: a.data };
       }
     }
-    const files = await E.buildThemePack(design(), img ? pictureOf(img) : null, {
+    const d = design();
+    const frameImg = d.presentation?.frame === 'custom' && liveFrameAsset() ? { data: liveFrameAsset().data } : null;
+    const files = await E.buildThemePack(d, img ? pictureOf(img) : null, {
       createdAt: new Date().toISOString(), lang: LANG,
       stickers: liveStickers().map(x => ({ data: ASSETS.get(x.asset).data })),
       pet: livePet() ? { data: ASSETS.get(S.pet.asset).data } : null,
       ...(Object.keys(particleSprites).length ? { particleSprites } : {}),
+      ...(frameImg ? { frameImage: frameImg } : {}),
     });
     return makeZip(files);
   }
@@ -1508,7 +1555,17 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         lift: { light: { ...(d.background.lift?.light || {}) }, dark: { ...(d.background.lift?.dark || {}) } } });
     }
     if (d.style) next.style = { ...PLAIN_STYLE, ...d.style };
-    if (d.presentation) { next.presentation = E.parsePresentation(d.presentation); next.cssDraft = next.presentation.css; }
+    if (d.presentation) {
+      next.presentation = E.parsePresentation(d.presentation);
+      next.cssDraft = next.presentation.css;
+      if (next.presentation.frame === 'custom' && pack.frameImage) {
+        const ext = pack.frameImage.mimeType === 'image/webp' ? 'webp' : 'png';
+        const a = await addAsset(newAssetKey(), pack.frameImage.data, ext);
+        next.frameAsset = a.key;
+        next.frameSlice = [...(next.presentation.frameSlice || E.DEFAULT_FRAME_SLICE)];
+        next.customFrame = true;
+      }
+    }
     const restorePackLayer = async layer => {
       if (!layer) return null;
       if (layer.kind !== 'custom') return { ...layer };
@@ -1666,22 +1723,65 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   // Graphical parts are committed immediately; they leave the raw CSS draft alone.
   for (const [id, key] of Object.entries(PRESENTATION_FIELDS)) {
     const el = $('#' + id); if (!el) continue;
-    const update = () => { S.presentation = E.parsePresentation({ ...presentationNow(), [key]: el.type === 'range' ? Number(el.value) : el.value }); commit(); };
+    const update = () => {
+      const val = el.type === 'range' ? Number(el.value) : el.value;
+      if (key === 'frame') {
+        if (val === 'custom') {
+          S.customFrame = true;
+          const base = presentationNow();
+          const a = liveFrameAsset();
+          S.presentation = a
+            ? E.parsePresentation({ ...base, frame: 'custom', frameImage: `frame.${a.ext}`, frameSlice: S.frameSlice })
+            : E.parsePresentation({ ...base, frame: 'none' });
+          commit();
+          return;
+        }
+        S.customFrame = false;
+      }
+      const base = resolvedPresentation() || presentationNow();
+      S.presentation = E.parsePresentation({ ...base, [key]: val });
+      commit();
+    };
     el.addEventListener(el.type === 'range' ? 'input' : 'change', update);
     if (el.type === 'range') el.addEventListener('change', update);
+  }
+  $('#framePick')?.addEventListener('click', () => $('#frameFile')?.click());
+  $('#frameFile')?.addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const { asset } = await decorFromBlob(f, 'frame');
+      S.frameAsset = asset.key;
+      S.customFrame = true;
+      S.presentation = E.parsePresentation({ ...presentationNow(), frame: 'custom', frameImage: `frame.${asset.ext}`, frameSlice: S.frameSlice });
+      commit();
+      toast(t('已换上自定义边框图，可调整四边切片宽度。'));
+    } catch (err) { toast(err.message); }
+  });
+  for (let i = 0; i < 4; i++) {
+    const el = $('#frameSlice' + i); if (!el) continue;
+    const applySlice = isCommit => {
+      S.frameSlice = [...(S.frameSlice || E.DEFAULT_FRAME_SLICE)];
+      S.frameSlice[i] = Math.round(Number(el.value));
+      if (S.customFrame && liveFrameAsset()) {
+        S.presentation = E.parsePresentation({ ...presentationNow(), frame: 'custom', frameImage: `frame.${liveFrameAsset().ext}`, frameSlice: S.frameSlice });
+      }
+      if (isCommit) commit(); else render();
+    };
+    el.addEventListener('input', () => applySlice(false));
+    el.addEventListener('change', () => applySlice(true));
   }
   $('#componentCss')?.addEventListener('input', e => { S.cssDraft = e.target.value; commit(); });
   $('#applyComponentCss')?.addEventListener('click', () => {
     const checked = E.parseComponentCss(S.cssDraft);
     if (!checked.ok) { renderPresentation(); toast(checked.reason); return; }
-    S.presentation = E.parsePresentation({ ...presentationNow(), css: S.cssDraft });
+    S.presentation = E.parsePresentation({ ...(resolvedPresentation() || presentationNow()), css: S.cssDraft });
     commit(); toast(t('部件 CSS 已应用。'));
   });
   $('#resetPresentation')?.addEventListener('click', () => {
-    delete S.presentation; S.cssDraft = ''; commit(); toast(t('已恢复部件配方，可撤销。'));
+    delete S.presentation; S.cssDraft = ''; S.customFrame = false; S.frameAsset = null; S.frameSlice = [...E.DEFAULT_FRAME_SLICE]; commit(); toast(t('已恢复部件配方，可撤销。'));
   });
   // interface details
-  $('#profileOriginal').onclick = () => { delete S.style.profile; delete S.presentation; S.cssDraft = ''; commit(); };
+  $('#profileOriginal').onclick = () => { delete S.style.profile; delete S.presentation; S.cssDraft = ''; S.customFrame = false; S.frameAsset = null; commit(); };
   $$('#bubbleSeg button').forEach(b => b.onclick = () => { S.style.customize = { ...S.style.customize, bubble: true }; S.style.bubble = b.dataset.bubble; showScene('chat'); commit(); });
   { const g = $('#glow'); g.addEventListener('input', () => { S.style.customize = { ...S.style.customize, glow: true }; S.style.glow = Number(g.value); render(); }); g.addEventListener('change', () => commit()); }
   for (const [id, key, scene] of [['stAccentActive', 'accentActive', 'chat'], ['stSyntax', 'syntax', 'chat'], ['stTerminal', 'terminal', null], ['stDetails', 'details', null]]) {

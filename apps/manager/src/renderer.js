@@ -30,6 +30,7 @@
     id: null, // the theme on the page (a hovered one while previewing)
     css: '',
     picture: null, // { sha256, mimeType }
+    frameImage: null, // { sha256, mimeType }
     presentation: null, // effective checked appearance, including background mode and focus
     focusCache: new Map(), // sha256 → Promise<local pixel analysis | null>
     focusKey: null,
@@ -71,7 +72,7 @@
       appearanceEmpty: '先选择一个主题，再调整它的外观。', appearanceNote: '这些设置仅保存在本机。编辑后点击保存，主题包保持原样。',
       ornamentTitle: '装饰与材质', readingTitle: '阅读', backgroundTitle: '聊天背景', frame: '边缘装饰', ornamentStrength: '装饰强度', material: '材质', font: '字体',
       textSize: '正文字号', codeSize: '代码字号', lineHeight: '行高', density: '密度', workMode: '聊天页背景', focus: '背景焦点',
-      frameNone: '无装饰', frameFiligree: '雕花角饰', frameBaroque: '巴洛克卷饰', frameLace: '蕾丝', frameBotanical: '植物线饰', frameNouveau: '新艺术藤线', frameWave: '青海波与云纹', frameCelestial: '星图', frameDeco: '几何饰线', frameCircuit: '电路', framePrint: '印刷线',
+      frameNone: '无装饰', frameFiligree: '雕花角饰', frameBaroque: '巴洛克卷饰', frameLace: '蕾丝', frameBotanical: '植物线饰', frameNouveau: '新艺术藤线', frameWave: '青海波与云纹', frameCelestial: '星图', frameDeco: '几何饰线', frameCircuit: '电路', framePrint: '印刷线', frameCustom: '自定义边框',
       materialPlain: '纯色', materialParchment: '纸张', materialLinen: '亚麻', materialBrushed: '拉丝', materialGlass: '玻璃',
       fontSystem: '系统字体', fontSerif: '衬线', fontHumanist: '人文无衬线', fontMono: '等宽', densityComfortable: '舒适', densityCompact: '紧凑',
       modeAmbient: '柔和遮罩', modeFull: '完整背景', modeOff: '关闭', focusTheme: '跟随主题', focusLeft: '偏左', focusRight: '偏右', focusAuto: '自动（本机分析）',
@@ -141,7 +142,7 @@
       appearanceEmpty: 'Choose a theme to customize its appearance.', appearanceNote: 'Saved on this computer only. Click Save after editing; the theme pack stays as made.',
       ornamentTitle: 'Ornaments & material', readingTitle: 'Reading', backgroundTitle: 'Chat background', frame: 'Edge ornament', ornamentStrength: 'Ornament strength', material: 'Material', font: 'Font',
       textSize: 'Text size', codeSize: 'Code size', lineHeight: 'Line height', density: 'Density', workMode: 'Chat background', focus: 'Picture focus',
-      frameNone: 'None', frameFiligree: 'Filigree', frameBaroque: 'Baroque scrolls', frameLace: 'Lace', frameBotanical: 'Botanical', frameNouveau: 'Art nouveau', frameWave: 'Waves and clouds', frameCelestial: 'Star chart', frameDeco: 'Geometric deco', frameCircuit: 'Circuit', framePrint: 'Print rules',
+      frameNone: 'None', frameFiligree: 'Filigree', frameBaroque: 'Baroque scrolls', frameLace: 'Lace', frameBotanical: 'Botanical', frameNouveau: 'Art nouveau', frameWave: 'Waves and clouds', frameCelestial: 'Star chart', frameDeco: 'Geometric deco', frameCircuit: 'Circuit', framePrint: 'Print rules', frameCustom: 'Custom border',
       materialPlain: 'Plain', materialParchment: 'Parchment', materialLinen: 'Linen', materialBrushed: 'Brushed', materialGlass: 'Glass',
       fontSystem: 'System', fontSerif: 'Serif', fontHumanist: 'Humanist', fontMono: 'Monospace', densityComfortable: 'Comfortable', densityCompact: 'Compact',
       modeAmbient: 'Soft reading veil', modeFull: 'Full picture', modeOff: 'Off', focusTheme: 'Theme original', focusLeft: 'Left', focusRight: 'Right', focusAuto: 'Auto (analyzed locally)',
@@ -258,6 +259,7 @@
       h.removeAttribute('data-skin-look')
       h.removeAttribute('data-skin-idle')
       h.style.removeProperty('--skin-wall')
+      h.style.removeProperty('--skin-frame-image')
       renderBackgroundFocus(null)
       const s = document.getElementById(STYLE_ID)
       if (s) s.textContent = ''
@@ -277,6 +279,9 @@
       h.removeAttribute('data-skin-look')
       h.style.removeProperty('--skin-wall')
     }
+    const frameUrl = state.frameImage && state.pictures.get(state.frameImage.sha256)
+    if (frameUrl) h.style.setProperty('--skin-frame-image', `url("${frameUrl}")`)
+    else h.style.removeProperty('--skin-frame-image')
     renderBackgroundFocus(url)
     renderFx()
     renderStickers()
@@ -364,6 +369,7 @@
     state.id = msg.id || null
     state.css = msg.css || ''
     state.picture = msg.picture || null
+    state.frameImage = msg.frameImage || null
     state.presentation = msg.presentation && typeof msg.presentation === 'object' ? msg.presentation : null
     state.hero = typeof msg.hero === 'string' ? msg.hero : null
     state.effects = msg.effects && typeof msg.effects === 'object' ? msg.effects : null
@@ -374,6 +380,7 @@
     render()
     placeHero()
     if (state.picture) pictureUrl(state.picture.sha256).then(render)
+    if (state.frameImage) pictureUrl(state.frameImage.sha256).then(render)
     if (state.library && !msg.preview) { state.library.current = state.id; drawPanel() }
   }
 
@@ -998,7 +1005,20 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       draft = { value: { ...lib.presentation }, dirty: false }
       state.presentationDrafts.set(t.id, draft)
     }
-    const change = (key, value) => { draft.value[key] = value; draft.dirty = true; state.presentationErrors.delete(t.id) }
+    const change = (key, value) => {
+      draft.value[key] = value
+      if (key === 'frame') {
+        if (value === 'custom' && lib.themePresentation?.frameImage) {
+          draft.value.frameImage = lib.themePresentation.frameImage
+          draft.value.frameSlice = lib.themePresentation.frameSlice || [24, 24, 24, 24]
+        } else {
+          delete draft.value.frameImage
+          delete draft.value.frameSlice
+        }
+      }
+      draft.dirty = true
+      state.presentationErrors.delete(t.id)
+    }
     const select = (key, title, options) => {
       const input = el('select', { 'data-control': key, onchange: () => change(key, input.value) }, options.map(([value, label]) => el('option', { value, selected: draft.value[key] === value, text: w(label) })))
       return el('label', { class: 'field' }, [el('span', { class: 'lab', text: w(title) }), input])
@@ -1027,10 +1047,12 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       el('summary', { text: w('advancedCss') }), el('p', { class: 'hint', text: w('cssHelp') }), css,
       el('button', { class: 'chip', type: 'button', text: w('cssReset'), onclick: () => { change('css', lib.themePresentation?.css || ''); drawPanel() } }),
     ])
+    const frameChoices = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print',
+      ...(lib.themePresentation?.frame === 'custom' && lib.themePresentation.frameImage ? ['custom'] : [])]
     return el('section', { class: 'appearance', 'aria-label': w('tabAppearance') }, [
       el('p', { class: 'hint', text: w('appearanceNote') }),
       section('ornamentTitle', [
-        grid([select('frame', 'frame', options('frame', ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print'])), select('material', 'material', options('material', ['plain', 'parchment', 'linen', 'brushed', 'glass']))]),
+        grid([select('frame', 'frame', options('frame', frameChoices)), select('material', 'material', options('material', ['plain', 'parchment', 'linen', 'brushed', 'glass']))]),
         range('ornamentStrength', 'ornamentStrength', 0, 1, 0.05),
       ]),
       section('readingTitle', [
@@ -1388,7 +1410,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
   /* ── Start ─────────────────────────────────────────────────────── */
 
   if (INITIAL && INITIAL.id) {
-    state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null; state.hero = INITIAL.hero || null
+    state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null; state.frameImage = INITIAL.frameImage || null; state.hero = INITIAL.hero || null
     state.presentation = INITIAL.presentation || null
     state.effects = INITIAL.effects || null; state.stickers = INITIAL.stickers || []; state.pet = INITIAL.pet || null; state.parts = INITIAL.parts || null
   }
@@ -1401,6 +1423,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     if (isPet()) { state.off = true; render(); return }
     render()
     if (state.picture) pictureUrl(state.picture.sha256).then(render)
+    if (state.frameImage) pictureUrl(state.frameImage.sha256).then(render)
     new MutationObserver(() => {
       if (isPet()) { state.off = true; host?.remove(); ui = null; render(); return }
       render()
