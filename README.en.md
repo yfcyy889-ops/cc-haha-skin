@@ -184,7 +184,7 @@ Choose ornaments, materials and reading settings in the studio's Components tab.
 
 The pack format is described in [docs/theme-format.md](docs/theme-format.md).
 
-**Not implemented yet:** Live2D, a new layout runtime, character outfit switching, or installing from the website in one click. The current workflow is to export a theme ZIP and import it through the manager; zipping an arbitrary project folder does not make it runnable. You can use your own picture, colours and restricted component settings without starting from a preset. See [component appearance](docs/desktop-presentation.md#自定义作品规划未实现) and the [roadmap](ROADMAP.md).
+**Not implemented yet:** Live2D, a new layout runtime, or character outfit switching (one-click `cc-haha-skin://` installation from the website is implemented and activates once the first Windows installer is released). Zipping an arbitrary project folder does not make it runnable; you can use your own picture, ten-role palette and restricted component settings without starting from a preset. See [component appearance](docs/desktop-presentation.md#自定义作品规划未实现) and the [roadmap](ROADMAP.md).
 
 ## FAQ
 

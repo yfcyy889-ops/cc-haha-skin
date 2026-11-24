@@ -790,15 +790,19 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const dock = document.querySelector('[data-testid="sidebar-settings-dock"]')
     const r = version?.getBoundingClientRect()
     const d = dock?.getBoundingClientRect()
+    const vw = document.documentElement.clientWidth || window.innerWidth
+    const vh = document.documentElement.clientHeight || window.innerHeight
+    const width = b.offsetWidth || 70
     let left, top
     if (r && d && r.width > 0 && d.width > 120) {
-      const width = b.offsetWidth || 70
       left = Math.max(d.left + 96, r.left - width - 6)
       top = d.top + (d.height - 28) / 2
     } else {
       left = 12
-      top = window.innerHeight - 40
+      top = vh - 40
     }
+    left = Math.max(8, Math.min(left, vw - width - 8))
+    top = Math.max(8, Math.min(top, vh - 36))
     b.style.left = `${Math.round(left)}px`
     b.style.top = `${Math.round(top)}px`
     if (ui.panel) placePanel()
@@ -807,10 +811,14 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
   function placePanel() {
     const b = ui.btn.getBoundingClientRect()
     const p = ui.panel
-    const left = Math.max(8, Math.min(b.left - 10, window.innerWidth - p.offsetWidth - 8))
+    const vw = document.documentElement.clientWidth || window.innerWidth
+    const vh = document.documentElement.clientHeight || window.innerHeight
+    const left = Math.max(8, Math.min(b.left - 10, vw - p.offsetWidth - 8))
+    const bottom = Math.max(8, Math.min(Math.max(8, vh - 96), vh - b.top + 8))
+    const maxH = Math.max(80, Math.min(700, vh - bottom - 8))
     p.style.left = `${Math.round(left)}px`
-    p.style.bottom = `${Math.round(window.innerHeight - b.top + 8)}px`
-    p.style.maxHeight = `${Math.max(80, Math.min(700, b.top - 16))}px`
+    p.style.bottom = `${Math.round(bottom)}px`
+    p.style.maxHeight = `${Math.round(maxH)}px`
   }
 
   function togglePanel(open = !state.panelOpen) {

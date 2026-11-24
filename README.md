@@ -184,7 +184,7 @@ macOS 和 Linux 目前没有安装脚本，可从命令行运行；Linux 在官�
 
 主题包格式见 [docs/theme-format.md](docs/theme-format.md)。
 
-**尚未实现的能力：** Live2D、全新布局运行器、人物一键换装，以及从网站一键装进桌面版。当前是导出主题 ZIP 后在换肤器里导入，不能把任意作品文件夹压成 ZIP 后直接运行。自己的图片、配色和受限部件外观可以自由制作，不必从预设开始。见[自定义作品的边界](docs/desktop-presentation.md#自定义作品规划未实现)和 [ROADMAP](ROADMAP.md)。
+**尚未实现的能力：** Live2D、全新布局运行器与人物一键换装（网站“装进 cc-haha”一键安装协议已实现并待发布首个 Windows 安装包后启用）。当前不能把任意作品文件夹压成 ZIP 后直接运行；自己的图片、配色、十角色调色盘和受限部件外观可以自由制作，不必从预设开始。见[自定义作品的边界](docs/desktop-presentation.md#自定义作品规划未实现)和 [ROADMAP](ROADMAP.md)。
 
 ## 常见问题
 
