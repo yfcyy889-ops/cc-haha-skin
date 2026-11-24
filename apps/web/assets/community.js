@@ -27,15 +27,24 @@ export async function mountSocial(entry, base) {
   let liked = false, favorited = false
   const paint = value => {
     liked = Boolean(value.liked)
+    const count = value.likes || 0
+    const label = c(liked ? '已点赞 · {n}' : '点赞 · {n}', liked ? 'Liked · {n}' : 'Like · {n}', { n: count })
     like.setAttribute('aria-pressed', String(liked))
-    like.textContent = c(liked ? '已点赞 · {n}' : '点赞 · {n}', liked ? 'Liked · {n}' : 'Like · {n}', { n: value.likes || 0 })
+    like.setAttribute('aria-label', label)
+    like.title = label
+    const num = like.querySelector('.ic-n')
+    if (num) num.textContent = String(count)
+    else like.textContent = label
     stats.textContent = c('{likes} 赞 · {downloads} 下载 · {views} 浏览', '{likes} likes · {downloads} downloads · {views} views', value)
     stats.hidden = false
   }
   const paintFavorite = on => {
     favorited = on
+    const label = c(on ? '已收藏' : '收藏', on ? 'Saved' : 'Save')
     favorite.setAttribute('aria-pressed', String(on))
-    favorite.textContent = c(on ? '已收藏' : '收藏', on ? 'Saved' : 'Save')
+    favorite.setAttribute('aria-label', label)
+    favorite.title = label
+    if (!favorite.querySelector('svg')) favorite.textContent = label
   }
   try {
     const initial = await api(base, `api/themes/${encodeURIComponent(entry.id)}/stats`)
@@ -57,10 +66,12 @@ export async function mountSocial(entry, base) {
     try { paintFavorite((await api(base, `api/themes/${encodeURIComponent(entry.id)}/favorite`, { method: favorited ? 'DELETE' : 'PUT' })).favorited) }
     catch (error) { toast(error.message) } finally { favorite.disabled = false }
   }
-  const add = button(c('加入合集', 'Add to collection'), async () => {
+  const addLabel = c('加入合集', 'Add to collection')
+  const add = button('', async () => {
     const user = await requireLogin(base)
     if (user) await collectionPicker(entry.id, base, user.id)
-  }, { id: 'addCollection' })
+  }, { id: 'addCollection', class: 'icon-act', 'aria-label': addLabel, title: addLabel })
+  add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5a2 2 0 0 1 2-2h4.2l2 2h6.8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z"/><path d="M12 10.5v5M9.5 13h5"/></svg>'
   row.append(add)
   if (entry.kind === 'official') document.querySelector('#download').addEventListener('click', () => {
     // Community ZIP responses count their own downloads; never count them here.

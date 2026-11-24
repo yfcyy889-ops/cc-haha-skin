@@ -85,9 +85,12 @@ function show(entry, catalog, extra = null) {
   $('#variants').onclick = e => { const b = e.target.closest('button'); if (b) { view.variant = b.dataset.v; paint() } }
   paint()
 
-  // actions
+  // actions (3-tier hierarchy: primary install/download → secondary download+remix → compact icon toolbar)
   const installBtn = $('#installApp')
   const installHint = $('#installHint')
+  const secondaryRow = $('#secondaryRow')
+  const dl = $('#download')
+  const remix = $('#remix')
   const installUrl = installProtocolUrl(entry)
   if (installBtn && installUrl) {
     installBtn.hidden = false
@@ -98,12 +101,12 @@ function show(entry, catalog, extra = null) {
         if (installHint) installHint.hidden = false
       })
     }
-  } else if (installBtn) {
-    installBtn.hidden = true
-  }
-  const remix = $('#remix')
-  if (installBtn && !installBtn.hidden) {
-    remix.classList.remove('primary', 'big')
+  } else {
+    if (installBtn) installBtn.hidden = true
+    // Without one-click install (e.g. theme-code or demo preview), promote Download .zip as Tier 1 primary.
+    dl.classList.add('primary', 'big')
+    secondaryRow.before(dl)
+    secondaryRow.classList.add('single')
   }
   const remixOk = entry.kind === 'code' || entry.license?.remix
   if (remixOk) {
@@ -117,7 +120,6 @@ function show(entry, catalog, extra = null) {
     $('#remixWhy').hidden = false
     $('#remixWhy').textContent = t('作者选择了“{license}”，所以不能以它为起点再发布。可以下载自用。', { license: t(entry.license.label) })
   }
-  const dl = $('#download')
   dl.download = fileName(entry.name)
   if (entry.pack) dl.href = BASE + entry.pack.url
   else dl.onclick = async ev => {
@@ -231,7 +233,11 @@ function community(entry, extra) {
     if (!(await getMe(BASE))) { openLogin(BASE, t('举报需要登录，这样审核员有问题时可以找到你。')); return }
     reportDialog(entry)
   }
-  if (extra.mine) $('#socialRow').insertAdjacentHTML('beforeend', `<a class="btn" href="${BASE}submit/?theme=${encodeURIComponent(entry.id)}">${t('投新版本')}</a>`)
+  if (extra.mine) {
+    const ownerRow = $('#ownerRow')
+    ownerRow.hidden = false
+    ownerRow.innerHTML = `<a class="btn" href="${BASE}submit/?theme=${encodeURIComponent(entry.id)}">${t('投新版本')}</a>`
+  }
   const stats = popularity(entry)
   $('#stats').hidden = !stats
   $('#stats').textContent = stats
