@@ -72,7 +72,7 @@
       appearanceEmpty: '先选择一个主题，再调整它的外观。', appearanceNote: '这些设置仅保存在本机。编辑后点击保存，主题包保持原样。',
       ornamentTitle: '装饰与材质', readingTitle: '阅读', backgroundTitle: '聊天背景', frame: '边缘装饰', ornamentStrength: '装饰强度', material: '材质', font: '字体',
       textSize: '正文字号', codeSize: '代码字号', lineHeight: '行高', density: '密度', workMode: '聊天页背景', focus: '背景焦点',
-      frameNone: '无装饰', frameFiligree: '雕花角饰', frameBaroque: '巴洛克卷饰', frameLace: '蕾丝', frameBotanical: '植物线饰', frameNouveau: '新艺术藤线', frameWave: '青海波与云纹', frameCelestial: '星图', frameDeco: '几何饰线', frameCircuit: '电路', framePrint: '印刷线', frameCustom: '自定义边框',
+      frameNone: '无装饰', frameFiligree: '雕花角饰', frameBaroque: '巴洛克卷饰', frameLace: '蕾丝', frameBotanical: '植物线饰', frameNouveau: '新艺术藤线', frameWave: '青海波与云纹', frameCelestial: '星图', frameDeco: '几何饰线', frameCircuit: '电路', framePrint: '印刷线', frameFret: '回纹', frameCloud: '祥云', frameIcecrack: '冰裂', frameVine: '藤蔓', framePixel: '像素边', frameCustom: '自定义边框',
       materialPlain: '纯色', materialParchment: '纸张', materialLinen: '亚麻', materialBrushed: '拉丝', materialGlass: '玻璃',
       fontSystem: '系统字体', fontSerif: '衬线', fontHumanist: '人文无衬线', fontMono: '等宽', densityComfortable: '舒适', densityCompact: '紧凑',
       modeAmbient: '柔和遮罩', modeFull: '完整背景', modeOff: '关闭', focusTheme: '跟随主题', focusLeft: '偏左', focusRight: '偏右', focusAuto: '自动（本机分析）',
@@ -142,7 +142,7 @@
       appearanceEmpty: 'Choose a theme to customize its appearance.', appearanceNote: 'Saved on this computer only. Click Save after editing; the theme pack stays as made.',
       ornamentTitle: 'Ornaments & material', readingTitle: 'Reading', backgroundTitle: 'Chat background', frame: 'Edge ornament', ornamentStrength: 'Ornament strength', material: 'Material', font: 'Font',
       textSize: 'Text size', codeSize: 'Code size', lineHeight: 'Line height', density: 'Density', workMode: 'Chat background', focus: 'Picture focus',
-      frameNone: 'None', frameFiligree: 'Filigree', frameBaroque: 'Baroque scrolls', frameLace: 'Lace', frameBotanical: 'Botanical', frameNouveau: 'Art nouveau', frameWave: 'Waves and clouds', frameCelestial: 'Star chart', frameDeco: 'Geometric deco', frameCircuit: 'Circuit', framePrint: 'Print rules', frameCustom: 'Custom border',
+      frameNone: 'None', frameFiligree: 'Filigree', frameBaroque: 'Baroque scrolls', frameLace: 'Lace', frameBotanical: 'Botanical', frameNouveau: 'Art nouveau', frameWave: 'Waves and clouds', frameCelestial: 'Star chart', frameDeco: 'Geometric deco', frameCircuit: 'Circuit', framePrint: 'Print rules', frameFret: 'Fretwork', frameCloud: 'Ruyi clouds', frameIcecrack: 'Ice crack', frameVine: 'Climbing vine', framePixel: 'Pixel border', frameCustom: 'Custom border',
       materialPlain: 'Plain', materialParchment: 'Parchment', materialLinen: 'Linen', materialBrushed: 'Brushed', materialGlass: 'Glass',
       fontSystem: 'System', fontSerif: 'Serif', fontHumanist: 'Humanist', fontMono: 'Monospace', densityComfortable: 'Comfortable', densityCompact: 'Compact',
       modeAmbient: 'Soft reading veil', modeFull: 'Full picture', modeOff: 'Off', focusTheme: 'Theme original', focusLeft: 'Left', focusRight: 'Right', focusAuto: 'Auto (analyzed locally)',
@@ -1047,7 +1047,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       el('summary', { text: w('advancedCss') }), el('p', { class: 'hint', text: w('cssHelp') }), css,
       el('button', { class: 'chip', type: 'button', text: w('cssReset'), onclick: () => { change('css', lib.themePresentation?.css || ''); drawPanel() } }),
     ])
-    const frameChoices = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print',
+    const frameChoices = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print', 'fret', 'cloud', 'icecrack', 'vine', 'pixel',
       ...(lib.themePresentation?.frame === 'custom' && lib.themePresentation.frameImage ? ['custom'] : [])]
     return el('section', { class: 'appearance', 'aria-label': w('tabAppearance') }, [
       el('p', { class: 'hint', text: w('appearanceNote') }),

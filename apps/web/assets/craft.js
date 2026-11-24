@@ -6,7 +6,7 @@ import { t, themeName } from './site.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 
 const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false }
-const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷' }
+const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷', fret: '回纹', cloud: '祥云', icecrack: '冰裂', vine: '藤蔓', pixel: '像素边', custom: '自定义边框' }
 /** Which official theme lends its colours to each pattern. */
 const PATTERN_THEMES = { glow: 'official-sunset', damask: 'official-astral', seigaiha: 'official-aurora', lattice: 'official-ink', fans: 'official-harbor', floral: 'official-sakura', clouds: 'official-dawn', starchart: 'official-stardust' }
 const pad = n => String(n).padStart(2, '0')

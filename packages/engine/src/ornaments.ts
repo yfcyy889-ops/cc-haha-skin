@@ -15,7 +15,7 @@
  * so no drawing ever sits over text. The drawings are sized in CSS pixels.
  */
 
-export const FRAMES = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print'] as const
+export const FRAMES = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print', 'fret', 'cloud', 'icecrack', 'vine', 'pixel'] as const
 export type BuiltinFrame = (typeof FRAMES)[number]
 export type Frame = BuiltinFrame | 'custom'
 export type FrameSlice = [number, number, number, number]
@@ -289,7 +289,115 @@ function print(): OrnamentKit {
   }
 }
 
-const KITS: Record<Exclude<BuiltinFrame, 'none'>, () => OrnamentKit> = { filigree, baroque, lace, botanical, nouveau, wave, celestial, deco, circuit, print }
+function fret(): OrnamentKit {
+  // Traditional Chinese key-fret meander (回纹): continuous interlocking right angles.
+  const tile = '<path d="M0 8H6V2H18V6H12V4H15M18 8H22"/>'
+  const corner = '<path d="M1 14V1H14V6H6V10H10V4"/>'
+  return {
+    sidebar: [
+      layer(22, 10, tile, 'left top', 'repeat-x', 0.85),
+      rail(22, '<path d="M2 2H6.5V10H3V6H5M6.5 14H2V20H6.5" stroke-width=".8"/>'),
+    ],
+    sidebarBand: band(10, 9, 0, 0),
+    composer: [
+      layer(22, 9, tile, 'left top', 'repeat-x', 0.8),
+      layer(22, 9, flipY(9, tile), 'left bottom', 'repeat-x', 0.8),
+      ...corners(16, 16, corner),
+    ],
+    composerBand: band(10, 10, 10, 10),
+    reserveTop: 0,
+    header: piece(108, 10, `${sym(108, '<path d="M44 2H34V8H24V4H29M20 5H8"/>')}<rect x="49" y="2" width="10" height="6"/><rect x="52" y="4" width="4" height="2"/>`, 0.85),
+    divider: piece(216, 12, `${sym(216, '<path d="M92 3H80V9H68V5H74M64 6H20V3H14V9H24"/>')}<rect x="102" y="2" width="12" height="8"/><rect x="105" y="4.5" width="6" height="3"/>`, 0.85),
+  }
+}
+
+function cloud(): OrnamentKit {
+  // Auspicious ruyi clouds (祥云): double-scroll cloud heads and trailing mist tails.
+  const corner = '<path d="M2 9C2 4.5 5.5 2 9.5 3.4C11.5 0.8 17 1.2 18 4.4C20.5 2.6 25 3.6 24.4 6.8C23.8 9 20.5 9.2 19.6 7.4"/><path d="M9.5 3.4C11 5.2 9.8 7.2 7.8 6.8"/>' + thin('M25 6.8H52', 0.7) + dot(52, 6.8, 0.9)
+  const crest = sym(164, '<path d="M82 8.5C78 8.5 76 5.2 78.5 3.2C80.5 1.6 82 2.4 82 4"/><path d="M77.5 6.2C73 2 65 2.2 62.5 5.6C60.5 8 63.5 9.5 65.2 7.8"/>' + thin('M61 6.4H16', 0.65) + dot(12, 6.4, 0.9))
+  return {
+    sidebar: [
+      layer(188, 10, sym(188, '<path d="M94 8C90 3 82 2.4 79 5.8C77 8 80 9.4 82 7.8"/>' + thin('M77 6.6H20', 0.7)), 'center bottom', undefined, 0.85),
+      layer(9, 44, '<path d="M6.5 0V14C2.4 15 1.8 20.5 5.4 22C1.8 23.5 2.4 29 6.5 30V44"/>' + dot(3.4, 22, 0.85), 'right top', 'repeat-y', 0.85),
+    ],
+    sidebarBand: band(0, 9, 10, 0),
+    composer: [layer(164, 10, crest, 'center top', undefined, 0.85), ...corners(54, 10, corner)],
+    composerBand: band(10, 10, 10, 10),
+    reserveTop: 0,
+    header: piece(96, 10, sym(96, '<path d="M48 8.2C44 8.2 41.5 5 43.8 2.8C45.5 1.2 48 2 48 4"/><path d="M42.5 6C38 2.4 32 3 30 6"/>' + thin('M28 6H10', 0.65)), 0.85),
+    divider: piece(214, 14, sym(214, '<path d="M107 10C102 4 93 2.5 89 6.5C87 8.8 90 10.6 92 8.8"/><path d="M88 7.5C82 4.2 75 4.6 72 7.8"/>' + thin('M70 7.8H18', 0.65) + dot(14, 7.8, 1)), 0.85),
+  }
+}
+
+function icecrack(): OrnamentKit {
+  // Classical Chinese ice-crack lattice (冰裂): crisp polygonal crystal facets along the rim.
+  const shard = '<path d="M0 8L18 2L38 7L60 1L84 6L106 2L126 8L144 3"/><path d="M18 2L28 9M60 1L52 9M84 6L96 9M106 2L114 9"/>' + thin('M38 7L46 1M126 8L134 1', 0.65)
+  const cap = '<path d="M1 9L11 2L24 7L33 1"/><path d="M11 2L16 9M24 7L29 9"/>'
+  return {
+    sidebar: [
+      layer(144, 10, shard, 'left bottom', undefined, 0.85),
+      layer(9, 52, '<path d="M6.5 0L2 14L7 27L2.5 40L6.5 52"/><path d="M2 14L8.5 18M7 27L1 31M2.5 40L8.5 44"/>', 'right top', 'repeat-y', 0.8),
+    ],
+    sidebarBand: band(0, 9, 10, 0),
+    composer: [
+      layer(144, 10, shard, 'left top', undefined, 0.85),
+      layer(144, 10, flipXY(144, 10, shard), 'right bottom', undefined, 0.85),
+      layer(34, 10, cap, 'right top', undefined, 0.85),
+    ],
+    composerBand: band(10, 10, 10, 10),
+    reserveTop: 0,
+    header: piece(92, 10, '<path d="M6 5L22 2L36 8L46 2L56 8L70 2L86 5"/><path d="M22 2L28 9M46 2V9M70 2L64 9"/>', 0.8),
+    divider: piece(212, 14, '<path d="M14 7L42 2L66 11L94 3L106 11L118 3L146 11L170 2L198 7"/><path d="M42 2L52 12M94 3L86 12M118 3L126 12M170 2L160 12"/>', 0.8),
+  }
+}
+
+function vine(): OrnamentKit {
+  // Intertwining climbing vine (藤蔓): flowing double stems with spiral tendrils and berries.
+  const runner = '<path d="M0 5C14 1 28 9 42 5C56 1 70 9 84 5"/><path d="M14 3.5C16 1 20 1 21 3C19 5 16 5 14 3.5Z" fill="white" stroke="none"/><path d="M56 3.5C58 1 62 1 63 3C61 5 58 5 56 3.5Z" fill="white" stroke="none"/>' + thin('M30 6.5C32 9 36 8.6 36.5 6.4', 0.7) + dot(72, 7.6, 1)
+  return {
+    sidebar: [
+      layer(168, 10, '<path d="M4 7C30 2 58 8 84 4C110 8 138 2 164 7"/>' + fill('M42 4.5C45 1.2 51 1 53 3.2C50 5.6 45 5.8 42 4.5Z') + fill('M126 4.5C123 1.2 117 1 115 3.2C118 5.6 123 5.8 126 4.5Z') + dot(84, 7.6, 1.1), 'left top', undefined, 0.85),
+      layer(9, 60, '<path d="M6 0C2.2 10 8.2 20 5 30C2.2 40 8.2 50 6 60"/>' + fill('M4.5 14C1 12 1 8 3 6.5C5 8.5 5.5 11.5 4.5 14Z') + dot(3.2, 44, 1), 'right top', 'repeat-y', 0.85),
+    ],
+    sidebarBand: band(10, 9, 0, 0),
+    composer: [
+      layer(84, 10, runner, 'left top', 'repeat-x', 0.8),
+      layer(84, 10, flipY(10, runner), 'right bottom', 'repeat-x', 0.8),
+    ],
+    composerBand: band(10, 10, 10, 10),
+    reserveTop: 0,
+    header: piece(94, 10, sym(94, '<path d="M47 5C39 1.5 31 8.5 23 5C17 2.8 12 4 8 6"/>' + fill('M34 4C36 1.2 41 1 42.5 3C40 5.2 36 5.4 34 4Z') + dot(18, 7.5, 0.9)), 0.8),
+    divider: piece(218, 14, `${sym(218, '<path d="M100 7C86 2 72 12 58 7C44 2 30 11 16 7"/>' + fill('M78 6C81 2.2 87 2 89 4.5C86 7.4 81 7.6 78 6Z') + fill('M38 6C41 2.4 46 2.2 48 4.4') + dot(58, 10.6, 1))}${ring(109, 7, 3.2, 0.8)}${dot(109, 7, 1.1)}`, 0.85),
+  }
+}
+
+function pixel(): OrnamentKit {
+  // Crisp stepped retro-pixel borders (像素边): pure 2px pixel blocks, zero curves.
+  const px = (x: number, y: number, w = 2, h = 2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="white" stroke="none"/>`
+  const hRun = px(0, 2, 4, 2) + px(4, 4, 4, 2) + px(8, 2, 4, 2) + px(12, 4, 4, 2)
+  const vRun = px(4, 0, 2, 4) + px(2, 4, 2, 4) + px(4, 8, 2, 4) + px(2, 12, 2, 4)
+  const corner = px(0, 0, 10, 2) + px(0, 2, 2, 8) + px(4, 4, 4, 2) + px(12, 0, 4, 2) + px(18, 0, 2, 2) + px(0, 8, 2, 2)
+  return {
+    sidebar: [
+      layer(16, 8, hRun, 'left top', 'repeat-x', 0.5),
+      layer(8, 16, vRun, 'right top', 'repeat-y', 0.5),
+    ],
+    sidebarBand: band(8, 8, 0, 0),
+    composer: [
+      layer(16, 8, hRun, 'left bottom', 'repeat-x', 0.5),
+      ...corners(24, 10, corner),
+    ],
+    composerBand: band(10, 10, 10, 10),
+    reserveTop: 0,
+    header: piece(88, 10, px(42, 2, 4, 2) + px(40, 4, 8, 2) + px(42, 6, 4, 2) + px(10, 4, 26, 2) + px(52, 4, 26, 2) + px(4, 4, 2, 2) + px(82, 4, 2, 2), 0.5),
+    divider: piece(204, 12, px(100, 2, 4, 2) + px(98, 4, 8, 4) + px(100, 8, 4, 2) + px(24, 5, 68, 2) + px(112, 5, 68, 2) + px(16, 5, 4, 2) + px(184, 5, 4, 2) + px(10, 5, 2, 2) + px(192, 5, 2, 2), 0.5),
+  }
+}
+
+const KITS: Record<Exclude<BuiltinFrame, 'none'>, () => OrnamentKit> = {
+  filigree, baroque, lace, botanical, nouveau, wave, celestial, deco, circuit, print,
+  fret, cloud, icecrack, vine, pixel,
+}
 const cache = new Map<string, OrnamentKit>()
 
 /** The drawings for one family, or `null` for none. */

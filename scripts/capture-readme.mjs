@@ -55,7 +55,7 @@ try {
   await page.evaluate(async () => {
     window.ambient = await import('/engine/ambient.js')
     window.decor = await import('/engine/decor.js')
-    window.names = { snow:['飘雪','Snow'], petals:['花瓣','Petals'], leaves:['落叶','Leaves'], rain:['细雨','Rain'], stars:['星光','Stars'], meteors:['流星雨','Meteor shower'], aurora:['极光','Aurora'], sunbeams:['光柱','Sunbeams'], bokeh:['光斑','Bokeh'], sparkles:['闪光','Sparkles'], fireflies:['萤火','Fireflies'], lanterns:['孔明灯','Sky lanterns'], bubbles:['气泡','Bubbles'], embers:['余烬','Embers'], butterflies:['蝴蝶','Butterflies'] }
+    window.names = { snow:['飘雪','Snow'], petals:['花瓣','Petals'], leaves:['落叶','Leaves'], rain:['细雨','Rain'], feathers:['羽毛','Feathers'], stars:['星光','Stars'], meteors:['流星雨','Meteor shower'], aurora:['极光','Aurora'], sunbeams:['光柱','Sunbeams'], bokeh:['光斑','Bokeh'], sparkles:['闪光','Sparkles'], fireflies:['萤火','Fireflies'], mist:['薄雾','Mist'], clouds:['云影','Clouds'], ripples:['涟漪','Ripples'], lanterns:['孔明灯','Sky lanterns'], bubbles:['气泡','Bubbles'], embers:['余烬','Embers'], dandelion:['蒲公英','Dandelion'], butterflies:['蝴蝶','Butterflies'], cranes:['纸鹤','Paper cranes'] }
     window.catalog = await (await fetch('/data/catalog.json')).json()
     const theme = catalog.themes.find(e => e.id === 'official-astral')
     window.background = '/' + theme.picture.url
@@ -82,12 +82,12 @@ try {
   }
   frameCount = index
   console.log(`Captured ${index} engine frames (20 fps, ${index / 20} seconds)`)
-  await page.setViewportSize({ width: 1280, height: 586 })
+  await page.setViewportSize({ width: 1400, height: 600 })
   await page.evaluate(() => {
     fx.destroy()
     const host = document.querySelector('#capture')
-    host.className = 'grid'; host.style.gridTemplateColumns = 'repeat(5,1fr)'
-    host.innerHTML = decor.PARTICLE_KINDS.map(k => `<figure><div class="fx" style="height:142px;background-image:url('${background}')"><canvas data-kind="${k}"></canvas></div><figcaption class="label">${label(k)}</figcaption></figure>`).join('')
+    host.className = 'grid'; host.style.gridTemplateColumns = 'repeat(7,1fr)'
+    host.innerHTML = decor.PARTICLE_KINDS.map(k => `<figure><div class="fx" style="height:132px;background-image:url('${background}')"><canvas data-kind="${k}"></canvas></div><figcaption class="label">${label(k)}</figcaption></figure>`).join('')
     window.gridFx = [...host.querySelectorAll('canvas')].map(c => ambient.startAmbient(c, spec(c.dataset.kind), { maxRatio:1 }))
     advance(12)
     gridFx.forEach(f => f.setActive(false))
@@ -116,7 +116,7 @@ try {
     const style=document.createElement('style'); style.textContent='.cc,.cc *{transition:none!important;animation:none!important}.cc-scene[data-scene="home"] .cc-comp{height:124px!important;width:680px!important}'; document.head.append(style)
     await document.fonts.ready
   })
-  const ornamentNames = { filigree:['卷草','Filigree'], baroque:['巴洛克','Baroque'], lace:['蕾丝','Lace'], botanical:['植物','Botanical'], nouveau:['新艺术','Art nouveau'], wave:['青海波','Seigaiha'], celestial:['星图','Celestial'], deco:['几何','Art deco'], circuit:['电路','Circuit'], print:['印刷','Print'] }
+  const ornamentNames = { filigree:['卷草','Filigree'], baroque:['巴洛克','Baroque'], lace:['蕾丝','Lace'], botanical:['植物','Botanical'], nouveau:['新艺术','Art nouveau'], wave:['青海波','Seigaiha'], celestial:['星图','Celestial'], deco:['几何','Art deco'], circuit:['电路','Circuit'], print:['印刷','Print'], fret:['回纹','Fretwork'], cloud:['祥云','Ruyi clouds'], icecrack:['冰裂','Ice crack'], vine:['藤蔓','Vine'], pixel:['像素边','Pixel'] }
   for (const frame of Object.keys(ornamentNames)) {
     await page.evaluate(frame => {
       ornEntry.presentation={frame,ornamentStrength:1,material:'plain'}
@@ -126,12 +126,12 @@ try {
     const clip = await page.locator('.cc-scene[data-scene="home"] .cc-comp').boundingBox()
     await page.screenshot({ path:join(tmp,`orn-${frame}.png`), clip })
   }
-  await page.setViewportSize({width:1280,height:1080})
+  await page.setViewportSize({width:1380,height:1120})
   await page.evaluate(async names => {
     preview.destroyPreview(cc)
     document.querySelector('link[href="/shared/preview.css"]').remove()
-    const host=document.querySelector('#capture'); host.className='grid'; host.style='grid-template-columns:repeat(2,1fr)'
-    host.innerHTML=Object.entries(names).map(([id,n])=>`<figure class="orn"><figcaption class="label"><b>${n[0]}</b><small>${n[1]}</small></figcaption><img style="display:block;width:100%;height:142px;object-fit:contain" src="/readme-image/orn-${id}.png"></figure>`).join('')
+    const host=document.querySelector('#capture'); host.className='grid'; host.style='grid-template-columns:repeat(3,1fr)'
+    host.innerHTML=Object.entries(names).map(([id,n])=>`<figure class="orn"><figcaption class="label"><b>${n[0]}</b><small>${n[1]}</small></figcaption><img style="display:block;width:100%;height:120px;object-fit:contain" src="/readme-image/orn-${id}.png"></figure>`).join('')
     await Promise.all([...host.querySelectorAll('img')].map(img=>img.decode()))
   },ornamentNames)
   await page.locator('#capture').screenshot({ path: join(tmp, 'ornaments.png') })

@@ -471,7 +471,7 @@ export function extrasOf(entry) {
   return out
 }
 
-const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光', meteors: '流星雨', aurora: '极光', sunbeams: '光柱', bokeh: '光斑', lanterns: '孔明灯', butterflies: '蝴蝶', custom: '自定义粒子' }
+const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光', meteors: '流星雨', aurora: '极光', sunbeams: '光柱', bokeh: '光斑', lanterns: '孔明灯', butterflies: '蝴蝶', mist: '薄雾', dandelion: '蒲公英', ripples: '涟漪', feathers: '羽毛', clouds: '云影', cranes: '纸鹤', custom: '自定义粒子' }
 
 /* ── cards ─────────────────────────────────────────────────── */
 const sizer = new ResizeObserver(items => {

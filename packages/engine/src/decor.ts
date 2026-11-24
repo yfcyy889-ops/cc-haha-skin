@@ -19,15 +19,15 @@ import { scanPicture, type ImageKind } from './image.ts'
 
 export const PARTICLE_KINDS = [
   // falling
-  'snow', 'petals', 'leaves', 'rain',
+  'snow', 'petals', 'leaves', 'rain', 'feathers',
   // in the night sky
   'stars', 'meteors', 'aurora',
-  // light
-  'sunbeams', 'bokeh', 'sparkles', 'fireflies',
-  // rising
-  'lanterns', 'bubbles', 'embers',
+  // light & atmosphere
+  'sunbeams', 'bokeh', 'sparkles', 'fireflies', 'mist', 'clouds', 'ripples',
+  // rising & drifting
+  'lanterns', 'bubbles', 'embers', 'dandelion',
   // alive
-  'butterflies',
+  'butterflies', 'cranes',
 ] as const
 export type BuiltinParticleKind = (typeof PARTICLE_KINDS)[number]
 export type ParticleKind = BuiltinParticleKind | 'custom'
@@ -68,7 +68,7 @@ export type Motion = { drift: number; parallax: number }
 /** Wind affecting falling and rising particles: strength 0–1 (default 0.5), direction -1 (left) to +1 (right, default 0). */
 export type Wind = { strength: number; direction: number }
 export const DEFAULT_WIND: Readonly<Wind> = { strength: 0.5, direction: 0 }
-export const WIND_AFFECTED_KINDS: readonly BuiltinParticleKind[] = ['snow', 'petals', 'leaves', 'rain', 'embers', 'lanterns', 'bubbles']
+export const WIND_AFFECTED_KINDS: readonly BuiltinParticleKind[] = ['snow', 'petals', 'leaves', 'rain', 'feathers', 'embers', 'lanterns', 'bubbles', 'dandelion', 'mist', 'clouds', 'cranes']
 
 export function isWindAffected(p: Pick<Particles, 'kind' | 'habit'> | null | undefined): boolean {
   if (!p) return false
@@ -99,6 +99,12 @@ export const PARTICLE_DEFAULTS: Readonly<Record<BuiltinParticleKind, Omit<Partic
   bokeh: { label: '光斑', density: 0.45, speed: 0.25, size: 0.55, opacity: 0.6, color: '#FFD9A0' },
   lanterns: { label: '孔明灯', density: 0.4, speed: 0.3, size: 0.5, opacity: 0.9, color: '#FFB45E' },
   butterflies: { label: '蝴蝶', density: 0.4, speed: 0.4, size: 0.5, opacity: 0.9, color: '#9FC8FF' },
+  mist: { label: '薄雾', density: 0.45, speed: 0.25, size: 0.6, opacity: 0.45, color: '#DCE6F2' },
+  dandelion: { label: '蒲公英', density: 0.38, speed: 0.35, size: 0.55, opacity: 0.85, color: '#F6F2E8' },
+  ripples: { label: '涟漪', density: 0.4, speed: 0.35, size: 0.55, opacity: 0.6, color: '#C5E2F2' },
+  feathers: { label: '羽毛', density: 0.32, speed: 0.3, size: 0.6, opacity: 0.88, color: '#FAF6F0' },
+  clouds: { label: '云影', density: 0.45, speed: 0.2, size: 0.65, opacity: 0.35, color: '#B8C6DA' },
+  cranes: { label: '纸鹤', density: 0.35, speed: 0.4, size: 0.55, opacity: 0.9, color: '#F2EDE4' },
 }
 
 const HEX = /^#[0-9A-Fa-f]{6}$/

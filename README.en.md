@@ -61,11 +61,11 @@ Captured on **Windows 11** running the unmodified **official cc-haha v0.7.9** in
 | --- | --- |
 | The whole interface changes, not just what is behind it | One theme sets cc-haha's 61 colour variables (a light and a dark set), bubbles and composer, code and terminal colours, ornamental borders, type and density; drop in a picture and get three palettes from it |
 | Text stays readable in any skin | 14–27 readability rules per palette, each checked; with a picture, contrast is measured on the picture's own pixels behind the text, and anything that fails is fixed in one click; approval dialogs and high-risk prompts stay clear in every theme |
-| The picture is alive without getting in the way | 15 ambient effects share one wind and each keeps its own time; they stop when cc-haha is in the background, hold a single frame under “reduce motion”, and can stay on the new-session page only |
+| The picture is alive without getting in the way | 21 ambient effects share one wind and each keeps its own time (plus custom particle sprites and two-layer stacking); they stop when cc-haha is in the background, hold a single frame under “reduce motion”, and can stay on the new-session page only |
 | Safe to put on, easy to take off | cc-haha's files are never changed; the manager talks over a pipe and opens no network port; everything in a pack is validated, with no scripts and no arbitrary CSS; the original is one click away |
 | Make your own | A studio in the browser with four ways to start (your picture, an official theme, an AI image prompt, a pattern background); drafts are kept on your machine, and an exported `.zip` opens again for more editing |
 
-## 15 ambient effects
+## 21 ambient effects
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme/effects-grid.webp">
@@ -73,13 +73,13 @@ Captured on **Windows 11** running the unmodified **official cc-haha v0.7.9** in
 </picture>
 
 <details>
-<summary>View all 15 effects (static)</summary>
+<summary>View all 21 effects (static)</summary>
 
-<img src="docs/images/readme/effects-grid.webp" alt="All fifteen ambient effects in a static five-column, three-row grid" width="100%">
+<img src="docs/images/readme/effects-grid.webp" alt="All twenty-one ambient effects in a static seven-column, three-row grid" width="100%">
 
 </details>
 
-Snow, petals, leaves, rain, stars, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, sky lanterns, bubbles, embers and butterflies.
+Snow, petals, leaves, rain, feathers, stars, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes — plus your own PNG/WebP particle sprites and two-layer stacking.
 
 They move the way the real things do, not each on a sine wave of its own: the whole window shares one wind, and petals lean together when a gust crosses it; a petal rocks from side to side as it falls, slowest at each end of the swing; a firefly is dark for seconds, flashes once, and sets its neighbours off; an ember leaves the fire fast, slows in the air that carries it, and cools from white through orange to dull red; meteors all fly from one radiant. Everything is drawn in depth, and the nearest petals, leaves and butterflies fall slightly out of focus.
 
@@ -93,9 +93,9 @@ Family → design → theme → personal tweaks. Materials, edges, bubbles, comp
 
 ## Ornamental borders and pattern backgrounds
 
-<img src="docs/images/readme/ornaments.webp" alt="10 ornament sets on the same composer: filigree, baroque, lace, botanical, art nouveau, waves, star chart, geometric, circuit and print" width="100%">
+<img src="docs/images/readme/ornaments.webp" alt="15 ornament sets on the same composer: filigree, baroque, lace, botanical, art nouveau, waves, star chart, geometric, circuit, print, fretwork, ruyi clouds, ice crack, vine and pixel border" width="100%">
 
-10 ornament sets live in a thin band along each component's edge and never cover text. Without a suitable picture, choose from 8 pattern backgrounds drawn in your colours.
+15 ornament sets live in a thin band along each component's edge and never cover text (plus custom PNG/WebP 9-slice composer border frames). Without a suitable picture, choose from 8 pattern backgrounds drawn in your colours.
 
 <img src="docs/images/readme/patterns.webp" alt="8 pattern backgrounds: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds and a star chart" width="100%">
 

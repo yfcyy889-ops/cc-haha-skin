@@ -324,9 +324,18 @@ ${rail}.sidebar-session-row--active { border-radius: 3px 12px 3px 12px; }`)
   letter-spacing: .04em;
 }
 ${rail}.sidebar-session-row--active { border-radius: 10px; box-shadow: inset 2px 0 0 var(--cc-ac), 0 0 14px ${transparent('--cc-ac', 16)}; }`)
-    } else if (p.frame === 'deco') {
+    } else if (p.frame === 'deco' || p.frame === 'fret') {
       out.push(`${label} { border-block: 2px double ${accent}; border-radius: 0; background-image: linear-gradient(90deg, transparent, ${transparent('--cc-ac', 7)}, transparent); letter-spacing: .065em; }
 ${rail}.sidebar-session-row--active { border-radius: 0; box-shadow: inset 2px 0 0 var(--cc-ac), inset -2px 0 0 ${accent}; }`)
+    } else if (p.frame === 'cloud' || p.frame === 'vine') {
+      out.push(`${label} { border-radius: 14px 4px 14px 4px; border-inline-start: 2px solid ${accent}; background-image: linear-gradient(100deg, ${transparent('--cc-ac', 12)}, transparent 65%); }
+${rail}.sidebar-session-row--active { border-radius: 4px 12px 4px 12px; }`)
+    } else if (p.frame === 'icecrack') {
+      out.push(`${label} { border: 1px solid ${accent}; border-radius: 2px; background-image: linear-gradient(125deg, ${transparent('--cc-ac', 10)}, transparent 58%); letter-spacing: .04em; }
+${rail}.sidebar-session-row--active { border-radius: 2px; box-shadow: inset 2px 0 0 var(--cc-ac); }`)
+    } else if (p.frame === 'pixel') {
+      out.push(`${label} { border: 2px solid ${accent}; border-radius: 0; letter-spacing: .05em; }
+${rail}.sidebar-session-row--active { border-radius: 0; box-shadow: inset 3px 0 0 var(--cc-ac); }`)
     }
     if (p.frame === 'print' || p.frame === 'filigree' || p.frame === 'baroque') {
       out.push(`${scope(parts.code)} {
