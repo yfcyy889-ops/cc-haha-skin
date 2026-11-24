@@ -156,7 +156,7 @@ function show(entry, catalog, extra = null) {
     frameFact(entry),
     decorFact(entry),
     [t('可读性'), `<span class="${allPass ? 'ok' : ''}">${t('浅色 {lp}/{lt} · 深色 {dp}/{dt}', { lp: r.light.pass, lt: r.light.total, dp: r.dark.pass, dt: r.dark.total })}</span><br><small style="color:var(--ink-3)">${entry.picture ? t('按 cc-haha 的规则：小字 4.5:1，控件边框 3:1；背景上的文字在工坊里按图片像素另测') : t('按 cc-haha 的规则：小字 4.5:1，控件边框 3:1')}</small>`],
-    [t('适用于'), t('cc-haha 0.7 起的 61 个颜色变量')],
+    [t('适用于'), c('cc-haha 0.7.3 – 0.7.9 的 61 个颜色变量', '61 colour variables (cc-haha 0.7.3 – 0.7.9)')],
     entry.pack && ['SHA-256', `<span class="mono" title="${entry.pack.sha256}">${entry.pack.sha256.slice(0, 16)}…</span>`],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
   if (extra) community(entry, extra)

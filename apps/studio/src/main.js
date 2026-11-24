@@ -2,7 +2,7 @@
 import * as E from '../../engine/index.js';
 import { mountPreview, paintPreview, setScene, wallGeom, W, H, PAD } from '../../shared/preview.js';
 import * as D from '../../shared/drafts.js';
-import { LANG, langSwitch, t, translatePage } from '../../shared/i18n.js';
+import { LANG, langSwitch, pick, t, translatePage } from '../../shared/i18n.js';
 import { HSArt } from './art.js';
 import { PATTERNS, PATTERN_W, PATTERN_H, paintPattern, patternColors } from './patterns.js';
 import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
@@ -33,17 +33,22 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   translatePage();
+  if ($('#stageNote')) $('#stageNote').textContent = pick('示意界面，颜色对应 cc-haha 0.7.9 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.9's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
   $('#langSwitch')?.insertAdjacentHTML('afterbegin', langSwitch('navlink'));
   const K = 8;
   const REGIONS = { side: { x0: 0, x1: 27, y0: 5, y1: 95 }, tabs: { x0: 27, x1: 100, y0: 1, y1: 5 }, chat: { x0: 43, x1: 133, y0: 7, y1: 80 }, home: { x0: 56, x1: 119, y0: 31, y1: 52 } };
   const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, t(l.label)]));
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
   const TEMPLATES = [
+    { id: 'astral', label: t('星穹书房') }, { id: 'sakura', label: t('樱庭画室') },
     { id: 'dawn', label: t('晨山') }, { id: 'harbor', label: t('夜港') }, { id: 'ink', label: t('纸本') },
     { id: 'moss', label: t('苔原') }, { id: 'aurora', label: t('极光') }, { id: 'stardust', label: t('星河') }, { id: 'sunset', label: t('落日') },
+    { id: 'press', label: 'Letterpress', officialPlain: { mode: 'light', nh: 78, nc: 0.012, ah: 28, acc: 0.095 } },
+    { id: 'slate', label: 'Slate Focus', officialPlain: { mode: 'dark', nh: 245, nc: 0.01, ah: 176, acc: 0.09 } },
     { id: 'plain', label: t('纯色'), plain: { mode: 'light', nh: 200, nc: 0.012, ah: 196, acc: 0.095 } },
   ];
-  const TEMPLATE_IDS = new Set(TEMPLATES.filter(x => !x.plain).map(x => x.id));
+  const TEMPLATE_IDS = new Set(TEMPLATES.filter(x => !x.plain && !x.officialPlain).map(x => x.id));
+  const OFFICIAL_TEMPLATE_IDS = new Set(TEMPLATES.filter(x => !x.plain).map(x => x.id));
   /** The official themes' own pictures (scripts/art/paint.py), loaded once at start; see preloadTemplates. */
   const TPL_PICS = new Map();
   /** The official themes' decorations (from the catalog), with their pictures in ASSETS. */
@@ -204,7 +209,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     try { const res = await fetch('../data/catalog.json'); if (!res.ok) return; catalog = await res.json(); } catch { return; }
     await Promise.all(catalog.themes.filter(e => e.kind === 'official').map(async e => {
       const id = e.id.replace(/^official-/, '');
-      if (!TEMPLATE_IDS.has(id)) return;
+      if (!OFFICIAL_TEMPLATE_IDS.has(id)) return;
       const fetchAsset = async (key, url) => {
         try {
           const res = await fetch('../' + url); if (!res.ok) return null;
@@ -639,12 +644,24 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!box.childElementCount) {
       for (const tpl of TEMPLATES) {
         const b = document.createElement('button'); b.className = 'tpl'; b.dataset.tpl = tpl.id;
-        const thumb = tpl.plain ? null : templateImage(tpl.id).thumb;
-        const bg = thumb ? `background-image:url(${thumb})` : `background:linear-gradient(135deg, ${HS.hex(HS.lch(0.95, 0.02, 196))}, ${HS.hex(HS.lch(0.62, 0.09, 196))})`;
-        b.innerHTML = `<span style="${bg}"></span><small>${tpl.label}${tpl.plain ? ' · ' + t('不用图') : ''}</small>`;
+        const plainSpec = tpl.officialPlain || tpl.plain;
+        const thumb = plainSpec ? null : templateImage(tpl.id).thumb;
+        const plainT = plainSpec ? HS.generate(plainSpec, plainSpec.mode) : null;
+        const bg = thumb
+          ? `background-image:url(${thumb})`
+          : `background:linear-gradient(115deg, ${plainT.s0} 0 28%, ${plainT.bg} 28% 76%, ${plainT.ac} 76% 100%)`;
+        const label = TPL_DECOR.get(tpl.id)?.name || tpl.label;
+        b.innerHTML = `<span style="${bg}"></span><small>${label}${tpl.plain ? ' · ' + t('不用图') : ''}</small>`;
         b.onclick = () => {
-          if (tpl.plain) { S.useImage = false; S.img = null; S.tpl = 'plain'; applyDecor('plain'); applyCandidate({ id: 'soft', ...tpl.plain, mode: S.mode }); }
-          else useImage(templateImage(tpl.id), tpl.id);
+          if (tpl.officialPlain) {
+            S.useImage = false; S.img = null; S.tpl = tpl.id;
+            applyDecor(tpl.id);
+            applyCandidate({ id: 'soft', ...tpl.officialPlain });
+          } else if (tpl.plain) {
+            S.useImage = false; S.img = null; S.tpl = 'plain';
+            applyDecor('plain');
+            applyCandidate({ id: 'soft', ...tpl.plain, mode: S.mode });
+          } else useImage(templateImage(tpl.id), tpl.id);
           commit();
         };
         box.appendChild(b);

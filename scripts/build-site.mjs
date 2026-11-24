@@ -39,6 +39,33 @@ const notDocs = src => !src.endsWith(`${sep}README.md`)
 cpSync(join(root, 'apps/web'), out, { recursive: true, filter: src => notDocs(src) && !src.includes(`${sep}apps${sep}web${sep}data`) })
 cpSync(join(root, 'apps/studio'), join(out, 'studio'), { recursive: true, filter: src => notDocs(src) && !src.includes(`${sep}apps${sep}studio${sep}engine`) })
 
+// Inject consistent Open Graph & Twitter Card tags into every built HTML page (local asset only, no third-party requests).
+function injectSocialMeta(relPath, assetPrefix) {
+  const full = join(out, relPath)
+  let html = readFileSync(full, 'utf8')
+  const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/)
+  const descMatch = html.match(/<meta\s+name="description"\s+content="([^"]+)"/)
+  const ogTitle = titleMatch ? titleMatch[1] : 'cc-haha-skin'
+  const ogDesc = descMatch ? descMatch[1] : 'cc-haha 主题下载与在线工坊：背景画、61 个颜色变量、21 种动效与 15 套边框花纹。'
+  const ogImg = `${assetPrefix}assets/social-preview.png`
+  const block = [
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="cc-haha-skin">`,
+    `<meta property="og:title" content="${ogTitle}" translate="no">`,
+    `<meta property="og:description" content="${ogDesc}" translate="no">`,
+    `<meta property="og:image" content="${ogImg}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:image" content="${ogImg}">`,
+  ].join('\n')
+  if (!html.includes('property="og:image"')) html = html.replace('</head>', `${block}\n</head>`)
+  if (relPath === 'index.html') html = html.replace('src="assets/gallery/modern.jpg" width="1200" height="760" loading="lazy"', 'src="assets/gallery/modern.jpg" width="1200" height="760" decoding="async"')
+  writeFileSync(full, html)
+}
+for (const [rel, prefix] of [
+  ['index.html', ''], ['themes/index.html', '../'], ['theme/index.html', '../'], ['help/index.html', '../'],
+  ['studio/index.html', '../'], ['submit/index.html', '../'], ['me/index.html', '../'], ['author/index.html', '../'], ['collections/index.html', '../'],
+]) injectSocialMeta(rel, prefix)
+
 /* ── catalog ───────────────────────────────────────────────────────── */
 const readJson = p => JSON.parse(readFileSync(p, 'utf8'))
 const official = readJson(join(root, 'apps/web/data/official.json'))

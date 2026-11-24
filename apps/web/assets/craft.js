@@ -39,6 +39,8 @@ function effects(root, startAmbient, { PARTICLE_KINDS, PARTICLE_DEFAULTS }) {
   const canvas = root.querySelector('#fxCanvas'), chips = root.querySelector('#fxChips')
   if (!canvas || !chips) return
   const kinds = [...PARTICLE_KINDS]
+  const fxCount = root.querySelector('#fxCount')
+  if (fxCount) fxCount.textContent = String(kinds.length)
   // A little livelier than a theme's defaults: this is a showcase, not a work page.
   const spec = kind => {
     const d = PARTICLE_DEFAULTS[kind]
@@ -67,6 +69,8 @@ function frames(root, { buildPresentationCss, parsePresentation }, { FRAMES, orn
   const stage = root.querySelector('#ornStage'), chips = root.querySelector('#ornChips')
   if (!stage || !chips) return
   const list = FRAMES.filter(f => f !== 'none')
+  const ornCount = root.querySelector('#ornCount')
+  if (ornCount) ornCount.textContent = String(list.length)
   const style = document.createElement('style')
   style.dataset.craft = 'ornaments'
   document.head.appendChild(style)
