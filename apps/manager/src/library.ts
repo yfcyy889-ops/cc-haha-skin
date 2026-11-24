@@ -455,6 +455,7 @@ export class Library {
         where: p?.where ?? 'home',
         parallax: look ? (theme.effects.motion?.parallax ?? 0) : 0,
         intensity: tweaks.effects,
+        smooth: tweaks.smooth,
       },
       stickers: theme.stickers.map((s, i) => ({
         sha256: t.stickers[i]?.sha256 ?? '', mimeType: t.stickers[i]?.mimeType ?? 'image/png',

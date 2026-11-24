@@ -84,7 +84,7 @@
       unverified: '这个 cc-haha 版本（{version}）还没核对过，背景效果可能不完整；颜色不受影响。',
       noPicture: '纯配色', light: '浅色', dark: '深色', fx: '动效', stickers: '挂件', pet: '桌宠',
       tweaks: '我的微调', tweaksFor: '只改你这台电脑上的「{name}」，主题本身不变', surface: '背景', surfaceLess: '更通透', surfaceMore: '更清楚',
-      glass: '毛玻璃', effects: '动效强度', effectsOff: '关', motion: '背景缓缓移动、跟随鼠标', showStickers: '显示挂件', reset: '恢复主题原样',
+      glass: '毛玻璃', effects: '动效强度', effectsOff: '关', smoothMotion: '流畅动效（60 帧）', motion: '背景缓缓移动、跟随鼠标', showStickers: '显示挂件', reset: '恢复主题原样',
       schedule: '按时间切换', scheduleOn: '白天、夜晚自动换主题', day: '白天', night: '夜晚', from: '从',
       petHas: '这个主题附带桌宠「{name}」', petPut: '放进 cc-haha', petDone: '已放进 cc-haha 的桌宠里：在 cc-haha 设置的桌宠里选「{name}」。',
       petIn: '已放进 cc-haha，在设置的桌宠里可以选它', shortcut: 'Alt+Shift+T 打开或关上这里',
@@ -154,7 +154,7 @@
       unverified: 'This cc-haha version ({version}) has not been checked yet; the picture may not show everywhere. Colours are not affected.',
       noPicture: 'Colours only', light: 'Light', dark: 'Dark', fx: 'Effects', stickers: 'Stickers', pet: 'Pet',
       tweaks: 'My adjustments', tweaksFor: 'Only “{name}” on this computer changes; the theme itself stays as it is', surface: 'Background', surfaceLess: 'More picture', surfaceMore: 'Clearer',
-      glass: 'Frosted glass', effects: 'Effects', effectsOff: 'Off', motion: 'Let the picture drift and follow the pointer', showStickers: 'Show stickers', reset: 'Back to the theme as made',
+      glass: 'Frosted glass', effects: 'Effects', effectsOff: 'Off', smoothMotion: 'Smooth motion (60 fps)', motion: 'Let the picture drift and follow the pointer', showStickers: 'Show stickers', reset: 'Back to the theme as made',
       schedule: 'By the clock', scheduleOn: 'Switch themes for day and night', day: 'Day', night: 'Night', from: 'from',
       petHas: 'This theme comes with a desktop pet, “{name}”', petPut: 'Add to cc-haha', petDone: 'Added to cc-haha’s pets: pick “{name}” under pets in cc-haha’s settings.',
       petIn: 'Added to cc-haha; pick it under pets in the settings', shortcut: 'Alt+Shift+T opens or closes this',
@@ -375,7 +375,7 @@
 
   /* ── Effects in the air (engine: ambient.ts) ───────────────────── */
 
-  let fx = null // { canvas, ambient }
+  let fx = null // { canvas, ambient, maxFps }
 
   function fxSpec() {
     const e = state.effects || {}
@@ -384,6 +384,7 @@
 
   function renderFx() {
     const spec = fxSpec()
+    const maxFps = state.effects?.smooth ? 60 : 30
     const want = !state.off && state.id && Ambient && html().hasAttribute('data-skin-look') && (spec.particles || spec.parallax > 0) && document.body
     if (!want) {
       if (fx) { fx.ambient.destroy(); fx.canvas.remove(); fx = null }
@@ -395,10 +396,16 @@
       canvas.setAttribute('aria-hidden', 'true')
       canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;transition:opacity .6s ease;'
       document.body.appendChild(canvas)
-      fx = { canvas, ambient: Ambient.startAmbient(canvas, spec, { parallaxTarget: html() }) }
+      fx = { canvas, ambient: Ambient.startAmbient(canvas, spec, { parallaxTarget: html(), maxFps }), maxFps }
     } else {
       if (!fx.canvas.isConnected) document.body.appendChild(fx.canvas)
-      fx.ambient.update(spec)
+      if (fx.maxFps !== maxFps) {
+        fx.ambient.destroy()
+        fx.ambient = Ambient.startAmbient(fx.canvas, spec, { parallaxTarget: html(), maxFps })
+        fx.maxFps = maxFps
+      } else {
+        fx.ambient.update(spec)
+      }
     }
     fxActivity()
   }
@@ -825,6 +832,8 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     }
     if (t.particles) {
       box.append(rangeField(w('effects'), cur.effects, 0, 1, 0.05, Object.assign((v, done) => commit({ effects: v }, done), { format: v => (v <= 0 ? w('effectsOff') : `${Math.round(v * 100)}%`) })))
+      const sm = el('input', { type: 'checkbox', 'data-control': 'tweak-smooth', checked: Boolean(cur.smooth), onchange: () => commit({ smooth: sm.checked }, true) })
+      box.append(el('label', { class: 'check' }, [sm, el('span', { text: w('smoothMotion') })]))
     }
     if (t.motion) {
       const c = el('input', { type: 'checkbox', checked: cur.motion, onchange: () => commit({ motion: c.checked }, true) })

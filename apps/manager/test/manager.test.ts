@@ -197,16 +197,20 @@ describe('theme library', () => {
     const lib = fresh()
     writeFileSync(lib.settingsFile, JSON.stringify({ version: 1, current: 'official-dawn' }))
     assert.equal(lib.current(), 'official-dawn')
-    assert.deepEqual(lib.tweaks('official-dawn'), { surface: 0, glass: null, effects: 1, motion: true, stickers: true })
-    lib.setTweaks('official-dawn', { surface: -0.1, effects: 0.5 })
+    assert.deepEqual(lib.tweaks('official-dawn'), { surface: 0, glass: null, effects: 1, smooth: false, motion: true, stickers: true })
+    lib.setTweaks('official-dawn', { surface: -0.1, effects: 0.5, smooth: true })
     lib.setSchedule({ on: true, day: 'official-dawn', night: 'official-harbor', dayAt: '06:30', nightAt: '25:00' })
     lib.setCurrent('official-harbor')
     const s = lib.settings()
     assert.equal(s.current, 'official-harbor')
     assert.equal(s.tweaks['official-dawn'].surface, -0.1)
+    assert.equal(s.tweaks['official-dawn'].smooth, true)
     assert.deepEqual(s.schedule, { on: true, day: 'official-dawn', night: 'official-harbor', dayAt: '06:30', nightAt: '19:00' })
+    const dawn = (await lib.get('official-dawn'))!
+    assert.equal(Library.payload(dawn, undefined, lib.tweaks('official-dawn')).effects.smooth, true)
     lib.setTweaks('official-dawn', {})
     assert.equal(lib.settings().tweaks['official-dawn'], undefined, 'back to the theme as made: nothing kept')
+    assert.equal(Library.payload(dawn, undefined, lib.tweaks('official-dawn')).effects.smooth, false)
     // The payload follows the tweaks.
     lib.setTweaks('official-ink', { effects: 0, stickers: false })
     const ink = (await lib.get('official-ink'))!

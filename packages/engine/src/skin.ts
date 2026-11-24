@@ -506,11 +506,13 @@ export type SkinTweaks = {
   glass: number | null
   /** 0 turns the effects off; 1 is the theme as made. */
   effects: number
+  /** Raise particle effects from 30 fps to 60 fps (off by default to save power). */
+  smooth: boolean
   motion: boolean
   stickers: boolean
 }
 
-export const DEFAULT_TWEAKS: SkinTweaks = { surface: 0, glass: null, effects: 1, motion: true, stickers: true }
+export const DEFAULT_TWEAKS: SkinTweaks = { surface: 0, glass: null, effects: 1, smooth: false, motion: true, stickers: true }
 
 export function parseSkinTweaks(raw: unknown): SkinTweaks {
   const r = isRecord(raw) ? raw : {}
@@ -521,12 +523,13 @@ export function parseSkinTweaks(raw: unknown): SkinTweaks {
     surface: Math.round(num(r.surface, -0.2, 0.2, 0) * 100) / 100,
     glass: typeof r.glass === 'number' && Number.isFinite(r.glass) ? Math.round(clamp(r.glass, 0, SKIN_LIMITS.glass)) : null,
     effects: Math.round(num(r.effects, 0, 1, 1) * 100) / 100,
+    smooth: r.smooth === true,
     motion: r.motion !== false,
     stickers: r.stickers !== false,
   }
 }
 
-export const isDefaultTweaks = (t: SkinTweaks) => !t.presentation && !t.profile && t.surface === 0 && t.glass === null && t.effects === 1 && t.motion && t.stickers
+export const isDefaultTweaks = (t: SkinTweaks) => !t.presentation && !t.profile && t.surface === 0 && t.glass === null && t.effects === 1 && !t.smooth && t.motion && t.stickers
 
 /**
  * A theme with someone's adjustments applied. Readability never goes below the

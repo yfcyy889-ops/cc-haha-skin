@@ -178,7 +178,8 @@ describe('effects, stickers and the pet', () => {
 describe('someone’s own adjustments', () => {
   it('read in range, and default to the theme as made', () => {
     assert.deepEqual(parseSkinTweaks(null), DEFAULT_TWEAKS)
-    assert.deepEqual(parseSkinTweaks({ surface: -9, glass: 99, effects: 2, motion: false, stickers: 'no' }), { surface: -0.2, glass: 32, effects: 1, motion: false, stickers: true })
+    assert.deepEqual(parseSkinTweaks({ surface: -9, glass: 99, effects: 2, smooth: true, motion: false, stickers: 'no' }), { surface: -0.2, glass: 32, effects: 1, smooth: true, motion: false, stickers: true })
+    assert.equal(parseSkinTweaks({ smooth: 'yes' }).smooth, false)
   })
 
   it('open only the regions without running text, and switch effects, motion and stickers off', () => {
