@@ -6,6 +6,7 @@
 
 ### 新增
 
+- **受限部件 CSS 开放 4 个新安全部件（8 → 12）**：在既有 8 个部件基础上新增 `button`（普通操作按钮）、`popover`（普通弹出菜单）、`tab`（标签页）与 `scrollbar`（滚动条滑块），沿用同一套安全白名单属性与范围检查，严格排除审批框、对话框与高风险提示；并在 `scripts/check-desktop-presentation.mjs` 补充四类新部件的可点击性、可读性与审批隔离回归检查。
 - **新增 6 种实时动效与 5 套边框花纹**：动效从 15 种扩充到 21 种，新增薄雾（`mist`）、蒲公英（`dandelion`）、涟漪（`ripples`）、羽毛（`feathers`）、云影（`clouds`）和纸鹤（`cranes`），均采用噪声驱动自然运动与风场联动；边框花纹从 10 套扩充到 15 套，新增回纹（`fret`）、祥云（`cloud`）、冰裂（`icecrack`）、藤蔓（`vine`）和像素边（`pixel`），同步更新工坊图标、桌面换肤器、双语 README 与重拍配图。
 - **自定义九宫格边框花纹**：`presentation.frame` 新增 `"custom"`，支持上传静态 PNG/WebP（16–512 像素、≤300 KB，拒绝 SVG / 动图 / EXIF）作为输入框九宫格边框图（包内 `frame.png` / `frame.webp`），并支持 `frameSlice`（上/右/下/左 4–64 px 整数切片）与 `ornamentStrength` 宽度控制；仅在输入框边缘生效、不覆盖文字，工坊、主题包、社区预览与桌面换肤器全链路打通。
 - **自定义粒子图动效**：`theme.json.effects.particles` 与 `second` 新增 `kind: "custom"`，支持上传静态 PNG/WebP（16–256 像素、≤200 KB，无 EXIF/动图）作为自定义粒子贴图（包内 `particle.*` / `particle-2.*`），并在 `fall`（飘落）、`rise`（上升）、`float`（漂浮）三种运动方式间切换；支持自动去纯色底、风场联动、主层与第二层独立叠加，工坊预览、草稿、主题包、社区投稿页及桌面换肤器全链路打通。

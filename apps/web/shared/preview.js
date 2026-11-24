@@ -272,6 +272,7 @@ const PRESENTATION_PARTS = {
   sidebar: '.cc-side', header: '.cc-head, .cc-tabs', composer: '.cc-comp',
   message: '.cc-md, .cc-user', code: '.cc-code, .cc-code pre, .cc-md code, .cc-diff',
   starter: '.cc-sugs span', project: '.cc-proj', nav: '.cc-nav a, .cc-sess li',
+  button: '.cc-send, .cc-pill', popover: '.cc-pop', tab: '.cc-tabs, .cc-tabs span', scrollbar: '.cc-flow',
   reading: '.cc-md, .cc-user', input: '.cc-ph',
   banner: '.cc-head', greeting: '.cc-home > p',
 }

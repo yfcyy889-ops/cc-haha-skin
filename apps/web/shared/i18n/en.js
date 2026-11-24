@@ -267,7 +267,7 @@ export default {
   "部件 CSS": "Component CSS",
   "仅支持部件名与受控属性。检查通过后点“应用”，才会改变预览。": "Use named parts and supported properties. Check the CSS, then apply it to the preview.",
   "CSS 草稿": "CSS draft",
-  "部件：sidebar、header、composer、message、code、starter、project、nav。可加 light 或 dark 前缀。": "Parts: sidebar, header, composer, message, code, starter, project, nav. Add a light or dark prefix if needed.",
+  "部件：sidebar、header、composer、message、code、starter、project、nav、button、popover、tab、scrollbar。可加 light 或 dark 前缀。": "Parts: sidebar, header, composer, message, code, starter, project, nav, button, popover, tab, scrollbar. Add a light or dark prefix if needed.",
   "应用 CSS": "Apply CSS",
   "未应用的 CSS 会保存在草稿中，并暂停导出、复制和投稿。": "Unapplied CSS stays in the draft. Apply or clear changes before exporting, copying or submitting.",
   "CSS 尚未应用，请先应用或清空改动。": "CSS changes are not applied. Apply or clear them first.",

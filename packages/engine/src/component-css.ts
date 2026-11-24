@@ -13,7 +13,7 @@
  * normal/italic, four generic font families, small nonnegative letter spacing,
  * and normal/tabular numerals. Shadow alpha is limited to 0.25.
  */
-export const COMPONENT_PARTS = ['sidebar', 'header', 'composer', 'message', 'code', 'starter', 'project', 'nav'] as const
+export const COMPONENT_PARTS = ['sidebar', 'header', 'composer', 'message', 'code', 'starter', 'project', 'nav', 'button', 'popover', 'tab', 'scrollbar'] as const
 export type ComponentPart = typeof COMPONENT_PARTS[number]
 export type ComponentCssRule = {
   part: ComponentPart
@@ -123,7 +123,7 @@ export function parseComponentCss(raw: unknown): ParseResult {
   }
   const source = raw.trim()
   const rules: ComponentCssRule[] = []
-  const pattern = /[ \t\r\n]*(?:(light|dark)[ \t\r\n]+)?(sidebar|header|composer|message|code|starter|project|nav)(:(?:hover|focus-within))?[ \t\r\n]*\{([^{}]*)\}/y
+  const pattern = /[ \t\r\n]*(?:(light|dark)[ \t\r\n]+)?(sidebar|header|composer|message|code|starter|project|nav|button|popover|tab|scrollbar)(:(?:hover|focus-within))?[ \t\r\n]*\{([^{}]*)\}/y
   let cursor = 0, total = 0
   while (cursor < source.length) {
     if (rules.length >= MAX_RULES) return { ok: false, reason: '部件 CSS 最多 32 条规则 / Component CSS is limited to 32 rules.' }
@@ -198,8 +198,15 @@ export function compileComponentCss(source: unknown, selectors: Partial<Record<C
     const selector = adapterSelector(raw)
     if (!selector) return ''
     const ground = rule.variant ? `[data-skin-ground="${rule.variant}"]` : ''
-    const target = `${root}${ground} :is(${selector})${rule.state}`
     const declarations = rule.declarations.map(({ property, value }) => `${property}: ${value} !important;`).join(' ')
+    if (rule.part === 'scrollbar') {
+      const target = rule.state === ':focus-within'
+        ? `${root}${ground} :is(${selector}):focus-within::-webkit-scrollbar-thumb`
+        : `${root}${ground} :is(${selector})::-webkit-scrollbar-thumb${rule.state}`
+      output.push(`${target} { ${declarations} }`)
+      continue
+    }
+    const target = `${root}${ground} :is(${selector})${rule.state}`
     const codeVariables = rule.part === 'code' ? rule.declarations.flatMap(({ property, value }) =>
       property === 'font-size' ? [`--code-viewer-font-size: ${value};`] : property === 'font-family' ? [`--font-mono: ${value};`] : []).join(' ') : ''
     output.push(`${target} { ${codeVariables ? codeVariables + ' ' : ''}${declarations} }`)

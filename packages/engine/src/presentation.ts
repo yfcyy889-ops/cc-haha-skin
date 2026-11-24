@@ -36,6 +36,10 @@ export type PresentationParts = {
   starter: string
   project: string
   nav: string
+  button?: string
+  popover?: string
+  tab?: string
+  scrollbar?: string
   reading?: string
   input?: string
   /** The session header alone (not tab bars): a fleuron sits on its lower edge. */

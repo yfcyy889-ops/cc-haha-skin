@@ -230,7 +230,7 @@ export const onScreen = (selector: string): string => `${selector}:not([inert] *
 
 /** Part names are mapped by application code; authors never supply DOM selectors. */
 export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationParts {
-  const safe = ':not([role="dialog"] *):not([data-testid*="approval"] *)'
+  const safe = ':not([role="dialog"]):not([role="dialog"] *):not([role="alert"]):not([role="alert"] *):not([data-testid*="approval"]):not([data-testid*="approval"] *):not([data-testid*="risk"]):not([data-testid*="risk"] *)'
   return {
     sidebar: p.sidebar,
     header: p.sessionHeader,
@@ -242,6 +242,10 @@ export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationP
     starter: p.starters,
     project: `${p.sidebar} [data-testid^="sidebar-project-group-"] > div > button[aria-expanded]`,
     nav: `${p.sidebar} [data-sidebar-session-id] > button, ${p.sidebar} button[class~="group/nav"]`,
+    button: `${p.composer} button${safe}, ${p.homeComposer} button${safe}, ${p.sessionHeader} button${safe}`,
+    popover: `[role="menu"]${safe}, [data-radix-popper-content-wrapper] > div${safe}, [data-testid*="popover"]${safe}`,
+    tab: `${p.tabBar} [role="tab"]${safe}, ${p.tabBar} button${safe}, [role="tablist"] [role="tab"]${safe}`,
+    scrollbar: `${p.scrollArea}${safe}, ${p.sidebar} .projects${safe}, ${p.sidebar} [class*="overflow-y"]${safe}`,
     banner: p.sessionHeader,
     greeting: p.heroSubtitle,
   }
