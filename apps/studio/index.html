@@ -153,14 +153,76 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .swatch { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(0,0,0,.12); padding: 0; }
 .swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
-.swatch-custom { position: relative; width: 30px; height: 30px; border-radius: 8px; border: 1.5px dashed var(--line-2); display: grid; place-items: center; color: var(--ink-3); overflow: hidden; }
-.swatch-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.swatch-custom { position: relative; width: 30px; height: 30px; border-radius: 8px; border: 1.5px dashed var(--line-2); background: var(--panel); display: grid; place-items: center; color: var(--ink-3); overflow: hidden; padding: 0; }
+.swatch-custom:hover { border-color: var(--accent); color: var(--ink); }
+
+/* ── Palette roles & custom colour picker (Task 4e) ─── */
+.role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.role-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; }
+.role-card.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 6%, var(--panel)); }
+.role-head { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 8px; align-items: center; }
+.role-swatch { width: 36px; height: 36px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); padding: 0; cursor: pointer; flex: none; }
+.role-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.role-meta { min-width: 0; }
+.role-name { display: block; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-card.mod .role-name::after { content: " ●"; color: var(--accent); }
+.role-hex { display: block; font: 11px/1.3 var(--f-mono); color: var(--ink-3); }
+.role-warn { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 6px; background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); font-size: 11px; }
+.role-warn button { border: 1px solid var(--bad); background: var(--panel); color: var(--bad); border-radius: 5px; padding: 1px 6px; font-size: 11px; font-weight: 600; }
+.role-acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.role-acts button { flex: 1 1 auto; border: 1px solid var(--line); background: var(--well); color: var(--ink-2); border-radius: 6px; padding: 3px 5px; font-size: 11px; white-space: nowrap; }
+.role-acts button:hover:not(:disabled) { border-color: var(--line-2); color: var(--ink); }
+.role-acts button:disabled { opacity: .45; cursor: default; }
+.hsl-fold { border: 1px solid var(--line); border-radius: 10px; background: var(--well); padding: 0 12px; min-width: 0; align-self: start; }
+.hsl-fold > summary { cursor: pointer; padding: 9px 0; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.hsl-fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.hsl-fold-body { display: flex; flex-direction: column; gap: 14px; padding-bottom: 12px; }
+
+.pick-preview-toggle { font-size: 12px; padding: 5px 10px; border-color: var(--line); background: transparent; }
+.pick-preview-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.stage[data-pick-preview="true"] .cc { cursor: pointer; }
+.stage[data-pick-preview="true"] .cc .cc-send:hover,
+.stage[data-pick-preview="true"] .cc .cc-side:hover,
+.stage[data-pick-preview="true"] .cc .cc-comp:hover,
+.stage[data-pick-preview="true"] .cc .cc-md:hover,
+.stage[data-pick-preview="true"] .cc .cc-user:hover,
+.stage[data-pick-preview="true"] .cc .cc-head:hover,
+.stage[data-pick-preview="true"] .cc .cc-tabs:hover,
+.stage[data-pick-preview="true"] .cc .cc-code:hover { outline: 2px dashed var(--cc-ac, #c96442); outline-offset: -2px; }
+.stage[data-wall-sampling="true"] .cc { cursor: crosshair !important; }
+
+.cp-pop { position: fixed; z-index: 40; width: min(304px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto;
+  padding: 12px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink); box-shadow: 0 18px 48px rgba(0,0,0,.28); display: flex; flex-direction: column; gap: 10px; }
+.cp-pop[hidden] { display: none; }
+.cp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cp-title { font-size: 13px; font-weight: 600; }
+.cp-close { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-3); display: grid; place-items: center; }
+.cp-close:hover { background: var(--well); color: var(--ink); }
+.cp-sv { position: relative; width: 100%; height: 144px; border-radius: 8px; overflow: hidden; cursor: crosshair; touch-action: none; border: 1px solid rgba(0,0,0,.12); }
+.cp-sv:focus-visible, .cp-hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-sv-white { position: absolute; inset: 0; background: linear-gradient(90deg, #fff, transparent); pointer-events: none; }
+.cp-sv-black { position: absolute; inset: 0; background: linear-gradient(0deg, #000, transparent); pointer-events: none; }
+.cp-sv-dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); transform: translate(-50%, -50%); pointer-events: none; }
+.cp-hue { position: relative; width: 100%; height: 14px; border-radius: 99px; cursor: pointer; touch-action: none;
+  background: linear-gradient(90deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000); border: 1px solid rgba(0,0,0,.12); }
+.cp-hue-thumb { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #222; box-shadow: 0 1px 3px rgba(0,0,0,.3); transform: translate(-50%, -50%); pointer-events: none; }
+.cp-row { display: flex; gap: 8px; align-items: center; }
+.cp-preview { width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); flex: none; }
+.cp-hex { flex: 1 1 90px; min-width: 0; font: 13px var(--f-mono); text-transform: uppercase; padding: 6px 8px; }
+.cp-eye { flex: none; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--well); color: var(--ink); font-size: 12px; white-space: nowrap; }
+.cp-eye:hover { border-color: var(--accent); }
+.cp-rows { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.cp-srow { display: flex; flex-direction: column; gap: 4px; }
+.cp-srow-lab { font-size: 11px; color: var(--ink-3); }
+.cp-srow-sw { display: flex; flex-wrap: wrap; gap: 5px; }
+.cp-sw { width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgba(0,0,0,.16); padding: 0; cursor: pointer; }
+.cp-sw:hover { transform: scale(1.1); }
+.cp-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .tokens { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .tok { display: grid; grid-template-columns: 22px minmax(0, 1fr) 84px 22px; gap: 8px; align-items: center; padding: 5px 8px; border-top: 1px solid var(--line); font: 12px var(--f-mono); }
 .tok:first-child { border-top: 0; }
-.tok .chip { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(0,0,0,.12); position: relative; overflow: hidden; }
-.tok .chip input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
+.tok .chip { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(0,0,0,.12); padding: 0; cursor: pointer; }
 .tok .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tok.mod .nm::after { content: " ●"; color: var(--accent); }
 .tok input[type="text"] { padding: 3px 6px; font: 12px var(--f-mono); }
@@ -303,6 +365,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <button role="tab" data-scene="chat" aria-selected="true">会话</button>
           <button role="tab" data-scene="review" aria-selected="false">审阅</button>
         </div>
+        <button class="btn pick-preview-toggle" id="pickPreviewToggle" type="button" aria-pressed="true">点预览改颜色</button>
         <button class="btn focus-preview" id="focusPreview" type="button" aria-pressed="false"><span aria-hidden="true">⛶</span><span id="focusPreviewLabel">专注预览</span></button>
       </div>
       <div class="stage" id="stage">
@@ -360,16 +423,27 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       </div>
 
       <div class="pbody" data-tab="more" id="tools-more" role="tabpanel" aria-labelledby="phase-more" hidden>
-        <div class="sec">
-          <h3>底色</h3>
-          <div class="field"><label for="nh">色相<output id="nhOut"></output></label><input type="range" class="hue" id="nh" min="0" max="359" step="1"></div>
-          <div class="field"><label for="nc">浓淡<output id="ncOut"></output></label><input type="range" id="nc" min="0" max="0.035" step="0.001"><div class="ends"><span>近乎中性</span><span>明显带色</span></div></div>
+        <div class="sec" id="rolePaletteSec">
+          <h3>调色盘<span class="aside" id="roleVariant"></span></h3>
+          <p class="hint">按角色选任意颜色，主色逐字保留，同类派生变量自动跟随；只改当前编辑的浅色或深色版。</p>
+          <div class="role-grid" id="rolePalette"></div>
+          <button type="button" class="btn" id="resetAllRoles">全部恢复自动</button>
         </div>
-        <div class="sec">
-          <h3>强调色</h3>
-          <div class="field"><label for="ah">色相<output id="ahOut"></output></label><input type="range" class="hue" id="ah" min="0" max="359" step="1"></div>
-          <div class="field"><label for="acc">浓度<output id="accOut"></output></label><input type="range" id="acc" min="0.03" max="0.2" step="0.005"></div>
-        </div>
+        <details class="hsl-fold" id="hslFold">
+          <summary>按色相和浓度调</summary>
+          <div class="hsl-fold-body">
+            <div class="sec">
+              <h3>底色</h3>
+              <div class="field"><label for="nh">色相<output id="nhOut"></output></label><input type="range" class="hue" id="nh" min="0" max="359" step="1"></div>
+              <div class="field"><label for="nc">浓淡<output id="ncOut"></output></label><input type="range" id="nc" min="0" max="0.035" step="0.001"><div class="ends"><span>近乎中性</span><span>明显带色</span></div></div>
+            </div>
+            <div class="sec">
+              <h3>强调色</h3>
+              <div class="field"><label for="ah">色相<output id="ahOut"></output></label><input type="range" class="hue" id="ah" min="0" max="359" step="1"></div>
+              <div class="field"><label for="acc">浓度<output id="accOut"></output></label><input type="range" id="acc" min="0.03" max="0.2" step="0.005"></div>
+            </div>
+          </div>
+        </details>
         <div class="sec">
           <h3>形状</h3>
           <div class="field"><label for="radius">圆角<output id="radiusOut"></output></label><input type="range" id="radius" min="0.4" max="1.6" step="0.05"><div class="ends"><span>利落</span><span>圆润</span></div></div>

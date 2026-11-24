@@ -107,7 +107,7 @@ Start from **your own picture**, **an official theme**, **an AI image prompt** o
 
 In-site AI creation can use an image-generation API. We reviewed Alibaba Cloud Model Studio, Volcano Engine Ark and OpenAI; a provider, budget and supported region still need to be chosen before enabling it. Keys stay on the server, and generated pictures can be refined with the studio's colors, components and effects. See the [API research and integration proposal (Chinese)](docs/research/2026-10-31-ai-theme-apis.md).
 
-A picture gets three palettes, a pixel-level readability check with one-click fixes, and exports as a `.zip` you can reopen and keep editing. Pictures are processed in your browser and never uploaded.
+A picture gets three palettes, a pixel-level readability check with one-click fixes, and exports as a `.zip` you can reopen and keep editing. In “Tune”, a ten-role palette, shared in-page colour picker and click-to-recolour preview let you pick any hex verbatim while follower tokens follow automatically. Pictures are processed in your browser and never uploaded.
 
 ## Install (Windows testing in progress)
 
@@ -134,7 +134,7 @@ macOS and Linux currently have no setup scripts and can run from the command lin
 
 - **Appearance**: cc-haha's 61 colour variables (light and dark), a full-window picture with frosted glass, five bubble styles, composer glow, code and terminal colours, fonts and sizes, ornamental borders, effects, up to four stickers and a desktop pet.
 - **Readability**: 14 base rules per light/dark variant, plus 4 pixel checks when a background picture is present and 9 code checks when syntax colours are enabled. With both enabled, that is 27 per variant, 54 in total; the count follows your settings. One-click fixes are available.
-- **Making**: a bilingual studio, several drafts saved on your device, theme codes and share links, "Create from this" with credit to the original author.
+- **Making**: a bilingual studio with a ten-role palette, shared colour picker and click-to-recolour preview (independent light/dark variants with live contrast flags), several drafts saved on your device, theme codes and share links, "Create from this" with credit to the original author.
 - **Component customisation**: validated component CSS with restricted components, properties and values, applied before export with the pack; arbitrary CSS is not supported.
 - **Community**: submissions, automatic checks, human review, likes, favourites, view and download statistics, daily/weekly/monthly/all-time rankings, comments, follows and collections. Email/password, Google, GitHub and X sign-in are implemented; each needs its own configuration, and enabled methods appear in the sign-in dialog. Email users must verify their address before submitting work or interacting.
 

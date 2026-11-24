@@ -84,7 +84,7 @@
       unverified: '这个 cc-haha 版本（{version}）还没核对过，背景效果可能不完整；颜色不受影响。',
       noPicture: '纯配色', light: '浅色', dark: '深色', fx: '动效', stickers: '挂件', pet: '桌宠',
       tweaks: '我的微调', tweaksFor: '只改你这台电脑上的「{name}」，主题本身不变', surface: '背景', surfaceLess: '更通透', surfaceMore: '更清楚',
-      glass: '毛玻璃', effects: '动效强度', effectsOff: '关', smoothMotion: '流畅动效（60 帧）', motion: '背景缓缓移动、跟随鼠标', showStickers: '显示挂件', reset: '恢复主题原样',
+      glass: '毛玻璃', effects: '动效强度', effectsOff: '关', smoothMotion: '流畅动效（60 帧）', accent: '强调色', accentDefault: '默认', motion: '背景缓缓移动、跟随鼠标', showStickers: '显示挂件', reset: '恢复主题原样',
       schedule: '按时间切换', scheduleOn: '白天、夜晚自动换主题', day: '白天', night: '夜晚', from: '从',
       petHas: '这个主题附带桌宠「{name}」', petPut: '放进 cc-haha', petDone: '已放进 cc-haha 的桌宠里：在 cc-haha 设置的桌宠里选「{name}」。',
       petIn: '已放进 cc-haha，在设置的桌宠里可以选它', shortcut: 'Alt+Shift+T 打开或关上这里',
@@ -154,7 +154,7 @@
       unverified: 'This cc-haha version ({version}) has not been checked yet; the picture may not show everywhere. Colours are not affected.',
       noPicture: 'Colours only', light: 'Light', dark: 'Dark', fx: 'Effects', stickers: 'Stickers', pet: 'Pet',
       tweaks: 'My adjustments', tweaksFor: 'Only “{name}” on this computer changes; the theme itself stays as it is', surface: 'Background', surfaceLess: 'More picture', surfaceMore: 'Clearer',
-      glass: 'Frosted glass', effects: 'Effects', effectsOff: 'Off', smoothMotion: 'Smooth motion (60 fps)', motion: 'Let the picture drift and follow the pointer', showStickers: 'Show stickers', reset: 'Back to the theme as made',
+      glass: 'Frosted glass', effects: 'Effects', effectsOff: 'Off', smoothMotion: 'Smooth motion (60 fps)', accent: 'Accent colour', accentDefault: 'Default', motion: 'Let the picture drift and follow the pointer', showStickers: 'Show stickers', reset: 'Back to the theme as made',
       schedule: 'By the clock', scheduleOn: 'Switch themes for day and night', day: 'Day', night: 'Night', from: 'from',
       petHas: 'This theme comes with a desktop pet, “{name}”', petPut: 'Add to cc-haha', petDone: 'Added to cc-haha’s pets: pick “{name}” under pets in cc-haha’s settings.',
       petIn: 'Added to cc-haha; pick it under pets in the settings', shortcut: 'Alt+Shift+T opens or closes this',
@@ -673,6 +673,10 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
 .chip { justify-self: start; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; font-size: 12.5px; }
 .chip:hover { border-color: var(--cc-bd-strong, #bbb); }
 .chip.primary { background: var(--cc-ac, #c96442); color: var(--cc-on-ac, #fff); border-color: transparent; }
+.accent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.accent-dot { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(0,0,0,.18); padding: 0; cursor: pointer; }
+.accent-dot[aria-pressed="true"] { outline: 2px solid var(--cc-t1, #222); outline-offset: 2px; }
+.accent-hex { width: 82px; height: 26px; padding: 0 6px; border: 1px solid var(--cc-bd2, #ccc); border-radius: 6px; background: var(--cc-s2, #fafafa); font: 11.5px ui-monospace, Consolas, monospace; text-transform: uppercase; }
 .petrow { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--cc-bd, #e5e5e5); font-size: 12.5px; }
 .petrow span { flex: 1; min-width: 0; }
 .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 14px 6px; border-top: 1px solid var(--cc-bd, #e5e5e5); }
@@ -879,6 +883,29 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const box = el('div', { class: 'box' }, [el('p', { class: 'hint', text: w('tweaksFor', { name: themeName(t) }) })])
     const cur = { ...tw }
     const commit = (patch, now) => { Object.assign(cur, patch); sendTweak(t.id, cur, now) }
+    const accentPresets = ['#C96442', '#2E7D6F', '#3A6EA5', '#7C5BB5', '#B56B8A', '#A8792A']
+    const accentHex = el('input', {
+      type: 'text', class: 'accent-hex', 'data-control': 'tweak-accent-hex', maxlength: '7',
+      value: cur.accent || '', placeholder: '#RRGGBB', 'aria-label': w('accent'),
+      onchange: () => {
+        const v = accentHex.value.trim()
+        if (!v) { delete cur.accent; sendTweak(t.id, cur, true); return }
+        if (/^#[0-9a-f]{6}$/i.test(v)) commit({ accent: v.toUpperCase() }, true)
+        else accentHex.value = cur.accent || ''
+      },
+    })
+    box.append(el('div', { class: 'field' }, [
+      el('span', { class: 'lab' }, [el('span', { text: w('accent') }), el('span', { text: cur.accent || w('accentDefault') })]),
+      el('div', { class: 'accent-row' }, [
+        ...accentPresets.map(hex => el('button', {
+          type: 'button', class: 'accent-dot', style: `background:${hex}`, 'data-control': `tweak-accent-${hex.slice(1)}`,
+          'aria-label': `${w('accent')} ${hex}`, 'aria-pressed': String(cur.accent === hex),
+          onclick: () => commit({ accent: hex }, true),
+        })),
+        accentHex,
+        cur.accent ? el('button', { class: 'chip', type: 'button', text: w('accentDefault'), onclick: () => { delete cur.accent; sendTweak(t.id, cur, true) } }) : null,
+      ]),
+    ]))
     if (t.hasPicture) {
       box.append(rangeField(w('surface'), cur.surface, -0.2, 0.2, 0.02, Object.assign((v, done) => commit({ surface: v }, done), { format: v => (v > 0 ? '+' : '') + Math.round(v * 100) }), [w('surfaceLess'), w('surfaceMore')]))
       const g = cur.glass ?? (typeof t.glass === 'number' ? t.glass : 16)
@@ -1139,8 +1166,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       body.append(list)
     } else if (state.tab === 'appearance') {
       if (chosen && lib.tweaks) {
-        body.append(profilesSection(chosen, lib.tweaks), appearanceSection(chosen, lib))
-        if (chosen.hasPicture || chosen.particles || chosen.motion || chosen.stickers) body.append(tweaksSection(chosen, lib.tweaks))
+        body.append(profilesSection(chosen, lib.tweaks), appearanceSection(chosen, lib), tweaksSection(chosen, lib.tweaks))
       } else body.append(el('p', { class: 'empty', text: w('appearanceEmpty') }))
     } else {
       if (lib && (lib.themes || []).length) body.append(scheduleSection(lib))

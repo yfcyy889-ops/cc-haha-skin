@@ -1,4 +1,5 @@
-import { clamp } from './color.ts'
+import { clamp, hex, parseHex, toLch, triplet } from './color.ts'
+import { applyRole } from './roles.ts'
 import { parseEffects, parsePet, parseStickers, type SkinEffects, type Sticker, type ThemePet } from './decor.ts'
 import { buildStyleCss, parseSkinStyle, type SkinStyle } from './style.ts'
 import { applyUiProfile, parseUiProfile, profileCss, type UiProfile } from './profiles.ts'
@@ -500,6 +501,8 @@ ${selector}::after {
 export type SkinTweaks = {
   presentation?: Presentation
   profile?: UiProfile | null
+  /** Optional local accent colour override (#RRGGBB), applied via applyRole without altering the pack. */
+  accent?: string
   /** −0.2 (more picture, on the regions without running text only) to +0.2 (more surface everywhere). */
   surface: number
   /** Frosted-glass blur, px, or `null` for the theme's own. */
@@ -517,9 +520,12 @@ export const DEFAULT_TWEAKS: SkinTweaks = { surface: 0, glass: null, effects: 1,
 export function parseSkinTweaks(raw: unknown): SkinTweaks {
   const r = isRecord(raw) ? raw : {}
   const presentation = isRecord(r.presentation) && parseComponentCss(r.presentation.css === undefined ? '' : r.presentation.css).ok ? parsePresentation(r.presentation) : undefined
+  const accentRgb = typeof r.accent === 'string' ? parseHex(r.accent) : null
+  const accent = accentRgb ? hex(accentRgb) : undefined
   return {
     ...(presentation ? { presentation } : {}),
     ...(parseUiProfile(r.profile) ? { profile: parseUiProfile(r.profile)! } : {}),
+    ...(accent ? { accent } : {}),
     surface: Math.round(num(r.surface, -0.2, 0.2, 0) * 100) / 100,
     glass: typeof r.glass === 'number' && Number.isFinite(r.glass) ? Math.round(clamp(r.glass, 0, SKIN_LIMITS.glass)) : null,
     effects: Math.round(num(r.effects, 0, 1, 1) * 100) / 100,
@@ -529,7 +535,7 @@ export function parseSkinTweaks(raw: unknown): SkinTweaks {
   }
 }
 
-export const isDefaultTweaks = (t: SkinTweaks) => !t.presentation && !t.profile && t.surface === 0 && t.glass === null && t.effects === 1 && !t.smooth && t.motion && t.stickers
+export const isDefaultTweaks = (t: SkinTweaks) => !t.presentation && !t.profile && !t.accent && t.surface === 0 && t.glass === null && t.effects === 1 && !t.smooth && t.motion && t.stickers
 
 /**
  * A theme with someone's adjustments applied. Readability never goes below the
@@ -538,7 +544,25 @@ export const isDefaultTweaks = (t: SkinTweaks) => !t.presentation && !t.profile 
  */
 export function applySkinTweaks(theme: SkinTheme, tweaks: SkinTweaks): SkinTheme {
   theme = applyUiProfile(theme, tweaks.profile ?? theme.style.profile ?? null)
-  const out: SkinTheme = { ...theme, effects: { ...theme.effects }, stickers: tweaks.stickers ? theme.stickers : [] }
+  const out: SkinTheme = {
+    ...theme,
+    variants: { light: { ...theme.variants.light }, dark: { ...theme.variants.dark } },
+    effects: { ...theme.effects },
+    stickers: tweaks.stickers ? theme.stickers : [],
+  }
+  const accentRgb = tweaks.accent ? parseHex(tweaks.accent) : null
+  if (accentRgb) {
+    const chosen = hex(accentRgb)
+    for (const v of ['light', 'dark'] as const) {
+      const bg = parseHex(out.variants[v].bg)
+      const ac = parseHex(out.variants[v].ac)
+      const [, nc = 0.01, nh = 80] = bg ? toLch(bg) : []
+      const [, acc = 0.12, ah = 38] = ac ? toLch(ac) : []
+      const ov = applyRole({ mode: v, nh, nc: clamp(nc, 0, 0.04), ah, acc: clamp(acc, 0.02, 0.2), boost: theme.look ? 1 : 0 }, v, { light: {}, dark: {} }, 'ac', chosen)
+      Object.assign(out.variants[v], ov[v])
+      out.variants[v]['ac-rgb'] = triplet(accentRgb)
+    }
+  }
   const presentation = tweaks.presentation ?? (tweaks.profile ? presentationForProfile(tweaks.profile) : theme.presentation ?? (theme.style.profile ? presentationForProfile(theme.style.profile) : undefined))
   if (presentation) out.presentation = presentation
   if (!tweaks.motion) out.effects.motion = null

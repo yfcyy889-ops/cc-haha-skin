@@ -8,6 +8,7 @@ import { PATTERNS, PATTERN_W, PATTERN_H, paintPattern, patternColors } from './p
 import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
+import { createColorPicker } from './picker.js';
 
 /** The site is running on this computer, so its links only open here. */
 const LOCAL_SITE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -64,7 +65,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const PLAIN_STYLE = DEFAULT_STATE.style;
 
   let S = structuredClone(DEFAULT_STATE);
-  const view = { scene: 'chat', tab: 'basic', kit: 'vscode', focus: false };
+  const view = { scene: 'chat', tab: 'basic', kit: 'vscode', focus: false, pickPreview: true };
   const IMGS = new Map();          // key -> {key,url,thumb,w,h,el,clusters,cands}
   const TPL_CANVAS = new Map();
   const hist = { stack: [], i: -1 };
@@ -74,6 +75,68 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   cc.id = 'cc';
   let dbOk = false;
   let draft = { id: null, createdAt: null };   // the draft being edited
+
+  function pickFromWall() {
+    return new Promise(resolve => {
+      const s = sampleWall();
+      if (!s) { resolve(null); return; }
+      const stageEl = $('#stage');
+      stageEl.dataset.wallSampling = 'true';
+      toast(t('点击预览里的背景图取色，按 Esc 取消。'));
+      const done = hex => {
+        delete stageEl.dataset.wallSampling;
+        document.removeEventListener('pointerdown', onDown, true);
+        document.removeEventListener('keydown', onKey, true);
+        resolve(hex);
+      };
+      const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+      const onDown = e => {
+        e.preventDefault(); e.stopPropagation();
+        if (!cc.contains(e.target)) { done(null); return; }
+        const r = cc.getBoundingClientRect();
+        const x = HS.clamp((e.clientX - r.left) / r.width, 0, 1) * W;
+        const y = HS.clamp((e.clientY - r.top) / r.height, 0, 1) * H;
+        const sx = HS.clamp(Math.round(s.off + x / K), 0, s.w - 1);
+        const sy = HS.clamp(Math.round(s.off + y / K), 0, Math.round((H + 2 * PAD) / K) - 1);
+        const i = (sy * s.w + sx) * 4;
+        done(HS.hex([s.d[i] / 255, s.d[i + 1] / 255, s.d[i + 2] / 255]));
+      };
+      document.addEventListener('pointerdown', onDown, true);
+      document.addEventListener('keydown', onKey, true);
+    });
+  }
+  const picker = createColorPicker({
+    getContext: () => {
+      const img = currentImg();
+      const T = tokens()[S.mode];
+      return {
+        imageColors: img ? img.clusters.map(c => ({ hex: c.hex, tip: c.hex })) : [],
+        roleColors: E.PALETTE_ROLES.map(r => ({ hex: T[r.primary], tip: t(r.label) })),
+        accentHex: T.ac,
+        hasWall: Boolean(img),
+      };
+    },
+    pickFromWall,
+  });
+  function openRolePicker(roleId, anchor) {
+    const role = E.getPaletteRole(roleId);
+    const curHex = tokens()[S.mode][role.primary];
+    picker.open({
+      anchor,
+      title: `${t(role.label)} (--cc-${role.primary})`,
+      hex: curHex,
+      onPreview: hex => {
+        S.ov = E.applyRole(inputs(), S.mode, S.ov, roleId, hex);
+        tokCache.key = null;
+        render();
+      },
+      onCommit: hex => {
+        S.ov = E.applyRole(inputs(), S.mode, S.ov, roleId, hex);
+        tokCache.key = null;
+        commit();
+      },
+    });
+  }
 
   /* ── helpers ─────────────────────────────────────────── */
   const enc = new TextEncoder();
@@ -614,18 +677,34 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         const col = HS.hex(HS.lch(dark ? 0.667 : 0.505, o.acc, o.h));
         b.style.background = col; b.title = t('用这个颜色做强调色'); b.setAttribute('aria-label', t('强调色 {color}', { color: col }));
         b.dataset.h = o.h; b.dataset.acc = o.acc;
-        b.onclick = () => { S.ah = o.h; S.acc = o.acc; commit(); };
+        b.onclick = () => { S.ah = o.h; S.acc = o.acc; S.ov = E.resetRole(S.ov, S.mode, 'ac'); tokCache.key = null; commit(); };
         box.appendChild(b);
       }
-      const lab = document.createElement('label'); lab.className = 'swatch-custom'; lab.title = t('自选颜色');
-      lab.innerHTML = `<span aria-hidden="true">+</span><input type="color" id="pickColor" aria-label="${t('自选强调色')}">`;
-      box.appendChild(lab);
-      const inp = lab.querySelector('input');
-      inp.oninput = () => { const [, C, h] = HS.toLch(HS.parseHex(inp.value)); S.ah = h; S.acc = HS.clamp(C, 0.03, 0.2); render(); };
-      inp.onchange = () => commit();
+      const pickBtn = document.createElement('button');
+      pickBtn.type = 'button';
+      pickBtn.className = 'swatch-custom';
+      pickBtn.id = 'pickColor';
+      pickBtn.title = t('自选颜色');
+      pickBtn.setAttribute('aria-label', t('自选强调色'));
+      pickBtn.innerHTML = '<span aria-hidden="true">+</span>';
+      pickBtn.onclick = () => {
+        const applyBasicAccent = hex => {
+          const [, C, h] = HS.toLch(HS.parseHex(hex));
+          S.ah = h; S.acc = HS.clamp(C, 0.03, 0.2);
+          S.ov = E.resetRole(S.ov, S.mode, 'ac');
+          tokCache.key = null;
+        };
+        picker.open({
+          anchor: pickBtn,
+          title: t('强调色'),
+          hex: tokens()[S.mode].ac,
+          onPreview: hex => { applyBasicAccent(hex); render(); },
+          onCommit: hex => { applyBasicAccent(hex); commit(); },
+        });
+      };
+      box.appendChild(pickBtn);
     }
-    box.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.h - S.ah) < 0.6 && Math.abs(+b.dataset.acc - S.acc) < 0.002)));
-    const inp = $('#pickColor'); if (inp && document.activeElement !== inp) inp.value = tokens()[S.mode].ac.toLowerCase();
+    box.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(!E.roleIsModified(S.ov, S.mode, 'ac') && Math.abs(+b.dataset.h - S.ah) < 0.6 && Math.abs(+b.dataset.acc - S.acc) < 0.002)));
   }
 
   function syncControls() {
@@ -649,6 +728,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     $('#focusPreview').setAttribute('aria-pressed', String(view.focus));
     $('#focusPreviewLabel').textContent = t(view.focus ? '返回编辑' : '专注预览');
     $('#focusPreview').title = t(view.focus ? '按 Esc 返回编辑' : '放大预览，保留当前编辑');
+    $('#pickPreviewToggle').setAttribute('aria-pressed', String(view.pickPreview));
+    $('#stage').dataset.pickPreview = String(view.pickPreview);
     $('#undo').disabled = hist.i <= 0; $('#redo').disabled = hist.i >= hist.stack.length - 1;
   }
 
@@ -674,6 +755,83 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     $('#fixAll').hidden = !fails;
   }
 
+  function renderRoles() {
+    const box = $('#rolePalette');
+    if (!box) return;
+    const T = tokens()[S.mode];
+    $('#roleVariant').textContent = S.mode === 'dark' ? t('正在编辑深色版') : t('正在编辑浅色版');
+    const fails = HS.check(T).filter(r => !r.pass);
+    if (!box.childElementCount) {
+      for (const role of E.PALETTE_ROLES) {
+        const card = document.createElement('div');
+        card.className = 'role-card';
+        card.dataset.role = role.id;
+        card.innerHTML = `
+          <div class="role-head">
+            <button type="button" class="role-swatch" aria-label="${t('选择{role}颜色', { role: t(role.label) })}"></button>
+            <div class="role-meta">
+              <span class="role-name">${t(role.label)}</span>
+              <span class="role-hex"></span>
+            </div>
+          </div>
+          <div class="role-warn" hidden>
+            <span class="role-warn-text"></span>
+            <button type="button" data-role-fix="${role.id}">${t('修复')}</button>
+          </div>
+          <div class="role-acts">
+            <button type="button" data-role-sync="${role.id}" title="${t('把色相和浓度同步到另一明暗版')}">${t('同步到另一版')}</button>
+            <button type="button" data-role-reset="${role.id}">${t('恢复自动')}</button>
+          </div>
+        `;
+        const sw = card.querySelector('.role-swatch');
+        sw.onclick = () => openRolePicker(role.id, sw);
+        card.querySelector('[data-role-fix]').onclick = () => {
+          const { tokens: fixed, changed } = HS.repair(tokens()[S.mode], S.mode);
+          if (!changed.length) { toast(t('没有需要调整的地方。')); return; }
+          for (const k of changed) S.ov[S.mode][k] = fixed[k];
+          tokCache.key = null;
+          commit();
+          toast(t('已修复 {n} 处对比度。', { n: changed.length }));
+        };
+        card.querySelector('[data-role-sync]').onclick = () => {
+          S.ov = E.syncRoleToOtherVariant(inputs(), S.mode, S.ov, role.id);
+          tokCache.key = null;
+          commit();
+          toast(t('已将「{role}」同步到{variant}。', { role: t(role.label), variant: S.mode === 'dark' ? t('浅色版') : t('深色版') }));
+        };
+        card.querySelector('[data-role-reset]').onclick = () => {
+          S.ov = E.resetRole(S.ov, S.mode, role.id);
+          tokCache.key = null;
+          commit();
+        };
+        box.appendChild(card);
+      }
+    }
+    for (const card of box.children) {
+      const id = card.dataset.role;
+      const role = E.getPaletteRole(id);
+      const hex = T[role.primary];
+      const mod = E.roleIsModified(S.ov, S.mode, id);
+      const rSet = new Set(E.roleTokens(id));
+      const bad = fails.filter(r => rSet.has(r.fg) || r.bg.some(b => rSet.has(b)));
+      card.classList.toggle('mod', mod);
+      card.classList.toggle('bad', bad.length > 0);
+      const sw = card.querySelector('.role-swatch');
+      sw.style.background = hex;
+      sw.title = `${t(role.label)} ${hex}`;
+      card.querySelector('.role-hex').textContent = hex;
+      const warn = card.querySelector('.role-warn');
+      warn.hidden = !bad.length;
+      if (bad.length) {
+        const worst = bad.reduce((a, b) => (a.ratio < b.ratio ? a : b));
+        warn.querySelector('.role-warn-text').textContent = t('对比度不足 {ratio}', { ratio: fmt(worst.ratio, 1) });
+      }
+      card.querySelector('[data-role-reset]').disabled = !mod;
+    }
+    const anyMod = Object.keys(S.ov[S.mode] || {}).length > 0;
+    $('#resetAllRoles').disabled = !anyMod;
+  }
+
   const EDITABLE = HS.TOKEN_ORDER.filter(k => !k.startsWith('shadow') && !k.endsWith('-rgb'));
   function renderTokens() {
     const T = tokens()[S.mode], ov = S.ov[S.mode], box = $('#tokens');
@@ -681,13 +839,21 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!box.childElementCount) {
       for (const k of EDITABLE) {
         const row = document.createElement('div'); row.className = 'tok'; row.dataset.k = k;
-        row.innerHTML = `<span class="chip"><input type="color" aria-label="${t('{k} 颜色', { k })}"></span><span class="nm">--cc-${k}</span><input type="text" spellcheck="false" aria-label="--cc-${k}"><button class="rs" title="${t('恢复自动值')}" aria-label="${t('恢复 {k}', { k })}">↺</button>`;
-        const [color, text] = row.querySelectorAll('input');
-        const setV = v => { const p = HS.parseHex(v); if (!p) { toast(t('请输入 6 位十六进制颜色，例如 #1C5961')); render(); return; } S.ov[S.mode][k] = HS.hex(p); commit(); };
-        color.oninput = () => { S.ov[S.mode][k] = color.value.toUpperCase(); render(); };
-        color.onchange = () => commit();
+        row.innerHTML = `<button type="button" class="chip" aria-label="${t('{k} 颜色', { k })}"></button><span class="nm">--cc-${k}</span><input type="text" spellcheck="false" aria-label="--cc-${k}"><button class="rs" title="${t('恢复自动值')}" aria-label="${t('恢复 {k}', { k })}">↺</button>`;
+        const chip = row.querySelector('.chip');
+        const text = row.querySelector('input[type="text"]');
+        const setV = v => { const p = HS.parseHex(v); if (!p) { toast(t('请输入 6 位十六进制颜色，例如 #1C5961')); render(); return; } S.ov[S.mode][k] = HS.hex(p); tokCache.key = null; commit(); };
+        chip.onclick = () => {
+          picker.open({
+            anchor: chip,
+            title: `--cc-${k}`,
+            hex: tokens()[S.mode][k],
+            onPreview: hex => { S.ov[S.mode][k] = hex; tokCache.key = null; render(); },
+            onCommit: hex => { S.ov[S.mode][k] = hex; tokCache.key = null; commit(); },
+          });
+        };
         text.onchange = () => setV(text.value);
-        row.querySelector('.rs').onclick = () => { delete S.ov[S.mode][k]; commit(); };
+        row.querySelector('.rs').onclick = () => { delete S.ov[S.mode][k]; tokCache.key = null; commit(); };
         box.appendChild(row);
       }
     }
@@ -697,9 +863,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       row.hidden = q && !k.includes(q);
       row.classList.toggle('mod', k in ov);
       row.querySelector('.chip').style.background = T[k];
-      const [color, text] = row.querySelectorAll('input');
+      const text = row.querySelector('input[type="text"]');
       if (document.activeElement !== text) text.value = T[k];
-      if (document.activeElement !== color) color.value = T[k].toLowerCase();
       row.querySelector('.rs').disabled = !(k in ov);
     }
     $('#jsonView').textContent = hasPendingCss() ? t(PENDING_CSS) : JSON.stringify(themeJson(currentImg() ? 'background.(webp|png|jpg)' : null), null, 2);
@@ -772,6 +937,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     syncControls(); renderTemplates(); renderFocus(); renderSwatches(); renderCands(); renderChecks();
     renderPresentation();
     if (view.tab === 'adv') renderTokens();
+    if (view.tab === 'more') renderRoles();
     if (view.tab === 'basic' || view.tab === 'more') renderStyle();
     if (view.tab === 'basic') renderPatterns();
     if (view.tab === 'decor') renderDecor();
@@ -980,23 +1146,33 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const ck = target.kind + '|' + T.ac;
       if (box.dataset.k !== ck) {
         box.dataset.k = ck;
-        box.innerHTML = colors.map(([v, label, show]) => `<button data-color="${v || ''}"><i style="width:12px;height:12px;border-radius:50%;background:${show};box-shadow:0 0 0 1px rgba(0,0,0,.18)"></i>${label}</button>`).join('')
-          + `<label class="swatch-custom" style="width:28px;height:28px" title="${t('自选颜色')}"><span aria-hidden="true">+</span><input type="color" id="${pickId}" aria-label="${t('自选颜色')}"></label>`;
-        box.querySelectorAll('button').forEach(b => b.onclick = () => {
+        box.innerHTML = colors.map(([v, label, show]) => `<button type="button" data-color="${v || ''}"><i style="width:12px;height:12px;border-radius:50%;background:${show};box-shadow:0 0 0 1px rgba(0,0,0,.18)"></i>${label}</button>`).join('')
+          + `<button type="button" class="swatch-custom" id="${pickId}" style="width:28px;height:28px" title="${t('自选颜色')}" aria-label="${t('自选颜色')}"><span aria-hidden="true">+</span></button>`;
+        box.querySelectorAll('button[data-color]').forEach(b => b.onclick = () => {
           const obj = boxId === 'fxColors' ? S.effects.particles : S.effects.second;
           if (obj) { obj.color = b.dataset.color || null; commit(); }
         });
         const pick = box.querySelector('#' + pickId);
-        pick.oninput = () => {
-          const obj = boxId === 'fxColors' ? S.effects.particles : S.effects.second;
-          if (obj) { obj.color = pick.value.toUpperCase(); render(); }
+        pick.onclick = () => {
+          const getObj = () => (boxId === 'fxColors' ? S.effects.particles : S.effects.second);
+          const obj = getObj();
+          if (!obj) return;
+          picker.open({
+            anchor: pick,
+            title: t('动效颜色'),
+            hex: obj.color || E.PARTICLE_DEFAULTS[obj.kind].color,
+            onPreview: hex => { const cur = getObj(); if (cur) { cur.color = hex; render(); } },
+            onCommit: hex => { const cur = getObj(); if (cur) { cur.color = hex; commit(); } },
+          });
         };
-        pick.onchange = () => commit();
       }
       const known = colors.some(([v]) => (v || null) === target.color);
-      box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.color || null) === target.color)));
-      const pick = box.querySelector('#' + pickId); if (pick && document.activeElement !== pick) pick.value = (target.color || E.PARTICLE_DEFAULTS[target.kind].color).toLowerCase();
-      if (pick) pick.parentElement.style.borderStyle = known ? 'dashed' : 'solid';
+      box.querySelectorAll('button[data-color]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.color || null) === target.color)));
+      const pick = box.querySelector('#' + pickId);
+      if (pick) {
+        pick.style.borderStyle = known ? 'dashed' : 'solid';
+        pick.style.boxShadow = !known && target.color ? `inset 0 0 0 3px ${target.color}` : '';
+      }
     };
     if (p) {
       set('fxDensity', p.density, Math.round(p.density * 100) + '%'); set('fxSpeed', p.speed, Math.round(p.speed * 100) + '%');
@@ -1363,6 +1539,36 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const orientPhases = () => $('.ptabs').setAttribute('aria-orientation', compactWorkbench.matches ? 'horizontal' : 'vertical');
   compactWorkbench.addEventListener('change', orientPhases); orientPhases();
   $('#focusPreview').onclick = () => { view.focus = !view.focus; render(); };
+  $('#pickPreviewToggle').onclick = () => { view.pickPreview = !view.pickPreview; if (!view.pickPreview) picker.close({ restoreFocus: false }); render(); };
+  $('#resetAllRoles').onclick = () => { S.ov = E.resetAllRoles(S.ov, S.mode); tokCache.key = null; commit(); };
+
+  function roleFromPreviewClick(target, event) {
+    if (!(target instanceof Element)) return null;
+    if (target.closest('.cc-send, .cc-perm .acts .p, .cc-chip.ac')) return 'ac';
+    if (target.closest('.cc-chip.ok, .cc-dl.add, .cc-diff-h .a, .dot.ok')) return 'ok';
+    if (target.closest('.cc-chip.wn, .cc-dl.mark, .cc-perm-h .tri')) return 'wn';
+    if (target.closest('.cc-chip.er, .cc-dl.del, .cc-diff-h .d, .cc-perm .acts .o')) return 'er';
+    if (target.closest('.cc-chip.info')) return 'info';
+    if (target.closest('.cc-chip.teal')) return 'teal';
+    if (target.closest('.cc-md, .cc-user, .cc-think, .cc-run, .cc-foot, .cc-home h2, .cc-home p, .cc-home-mark, .cc-head h3, .cc-head p, .cc-brand b, .cc-nav a, .cc-sess li span, .cc-proj')) return 't1';
+    const comp = target.closest('.cc-comp');
+    if (comp) {
+      const r = comp.getBoundingClientRect();
+      const edge = 8;
+      if (event && (event.clientX - r.left <= edge || r.right - event.clientX <= edge || event.clientY - r.top <= edge || r.bottom - event.clientY <= edge)) return 'bd';
+      return 'bg';
+    }
+    if (target.closest('.cc-tabs, .cc-search, .cc-pill, .cc-sugs span, .cc-code-h, .cc-diff-h, .cc-perm, .cc-head')) return 'bd';
+    if (target.closest('.cc-side, .cc-main, .cc-scene, .cc-home, .cc-flow, .cc-col, .cc-code, .cc-diff, .cc-wall')) return 'bg';
+    return 'bg';
+  }
+  cc.addEventListener('click', e => {
+    if (!view.pickPreview || picker.isWallSampling()) return;
+    const roleId = roleFromPreviewClick(e.target, e);
+    if (!roleId) return;
+    e.stopPropagation();
+    openRolePicker(roleId, e.target instanceof Element ? e.target : cc);
+  });
   // Graphical parts are committed immediately; they leave the raw CSS draft alone.
   for (const [id, key] of Object.entries(PRESENTATION_FIELDS)) {
     const el = $('#' + id); if (!el) continue;

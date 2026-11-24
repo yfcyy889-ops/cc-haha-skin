@@ -23,7 +23,7 @@ export type TokenOverrides = Partial<Record<CustomThemeToken, string>>
 
 export const TOKEN_ORDER: readonly CustomThemeToken[] = CUSTOM_THEME_TOKENS
 
-type LchTokens = Partial<Record<CustomThemeToken, Lch>>
+export type LchTokens = Partial<Record<CustomThemeToken, Lch>>
 
 /**
  * [lightness, multiple of the neutral chroma] for every neutral token,
@@ -49,7 +49,7 @@ const STATUS_CHROMA: Record<Variant, Record<keyof typeof STATUS, number>> = {
   dark: { ok: 0.088, wn: 0.12, er: 0.15, info: 0.1 },
 }
 
-function lchTokens(inp: ThemeInputs, variant: Variant): LchTokens {
+export function lchTokens(inp: ThemeInputs, variant: Variant): LchTokens {
   const dark = variant === 'dark'
   const T: LchTokens = {}
   const { nh, ah } = inp
