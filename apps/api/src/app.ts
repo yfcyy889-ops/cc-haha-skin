@@ -249,14 +249,14 @@ const getTheme: Handler = async ctx => {
     return json({ removed: { reason: t.removed_reason, at: t.removed_at }, name: row.name, author: row.owner_login }, 410)
   }
   if (t.status !== 'listed') throw new HttpError(404, 'not-found', '找不到这个主题。')
-  const versions = await ctx.env.db.all<{ version: string; reviewed_at: string; pack_bytes: number }>(
-    "SELECT version, reviewed_at, pack_bytes FROM versions WHERE theme_id = ? AND status = 'approved' ORDER BY id DESC", id)
+  const versions = await ctx.env.db.all<{ version: string; reviewed_at: string; pack_bytes: number; pack_sha256: string }>(
+    "SELECT version, reviewed_at, pack_bytes, pack_sha256 FROM versions WHERE theme_id = ? AND status = 'approved' ORDER BY id DESC", id)
   const favorited = ctx.user ? !!(await ctx.env.db.get('SELECT 1 AS x FROM favorites WHERE user_id = ? AND theme_id = ?', ctx.user.id, id)) : false
   const derived = await ctx.env.db.all<{ id: string; name: string }>(
     "SELECT t.id, v.name FROM themes t JOIN versions v ON v.id = t.current_version_id WHERE t.status = 'listed' AND v.remix_of LIKE ?", `%"id":"${id}"%`)
   return json({
     theme: entry(row),
-    versions: versions.map(v => ({ version: v.version, publishedAt: v.reviewed_at, bytes: v.pack_bytes, url: `api/themes/${id}/versions/${v.version}/pack` })),
+    versions: versions.map(v => ({ version: v.version, publishedAt: v.reviewed_at, bytes: v.pack_bytes, sha256: v.pack_sha256, url: `api/themes/${id}/versions/${v.version}/pack` })),
     remixes: derived,
     favorited,
     mine: ctx.user?.id === t.owner_id,

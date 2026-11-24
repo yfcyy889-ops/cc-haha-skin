@@ -297,7 +297,10 @@ describe('finding cc-haha', () => {
   })
 
   it('reads its options and passes the rest to cc-haha', () => {
-    assert.deepEqual(parseArgs(['--app', '/a', '--data-dir', '/d', '--trace', '--', '--lang=zh-CN']), { app: '/a', dataDir: '/d', official: null, trace: true, passthrough: ['--lang=zh-CN'] })
+    assert.deepEqual(parseArgs(['--app', '/a', '--data-dir', '/d', '--trace', '--', '--lang=zh-CN']), { app: '/a', dataDir: '/d', official: null, trace: true, passthrough: ['--lang=zh-CN'], protocolUris: [] })
     assert.deepEqual(parseArgs(['C:\\project']).passthrough, ['C:\\project'])
+    const withUri = parseArgs(['--', 'cc-haha-skin://install?id=official-dawn&v=1.7.0', '--lang=en'])
+    assert.deepEqual(withUri.passthrough, ['--lang=en'])
+    assert.deepEqual(withUri.protocolUris, ['cc-haha-skin://install?id=official-dawn&v=1.7.0'])
   })
 })

@@ -1,6 +1,6 @@
 import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, setScene } from '../shared/preview.js'
-import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast } from './site.js'
+import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 import { mountSocial } from './community.js'
@@ -86,7 +86,25 @@ function show(entry, catalog, extra = null) {
   paint()
 
   // actions
+  const installBtn = $('#installApp')
+  const installHint = $('#installHint')
+  const installUrl = installProtocolUrl(entry)
+  if (installBtn && installUrl) {
+    installBtn.hidden = false
+    installBtn.dataset.installUri = installUrl
+    installBtn.onclick = () => {
+      if (installHint) installHint.hidden = true
+      triggerProtocolInstall(installUrl, () => {
+        if (installHint) installHint.hidden = false
+      })
+    }
+  } else if (installBtn) {
+    installBtn.hidden = true
+  }
   const remix = $('#remix')
+  if (installBtn && !installBtn.hidden) {
+    remix.classList.remove('primary', 'big')
+  }
   const remixOk = entry.kind === 'code' || entry.license?.remix
   if (remixOk) {
     remix.href = entry.kind === 'code' ? `${BASE}studio/#code=${encodeURIComponent(entry.code)}` : `${BASE}studio/?theme=${encodeURIComponent(entry.id)}`

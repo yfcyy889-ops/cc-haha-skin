@@ -240,7 +240,7 @@ console.log('Keyboard')
   let reached = false
   for (let i = 0; i < 40 && !reached; i++) {
     await page.keyboard.press('Tab')
-    reached = await page.evaluate(() => document.activeElement.classList.contains('card'))
+    reached = await page.evaluate(() => document.activeElement.classList.contains('card') || document.activeElement.classList.contains('card-link'))
   }
   ok(reached, 'Tab reaches the theme cards')
   await page.keyboard.press('Enter')

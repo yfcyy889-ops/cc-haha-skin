@@ -17,6 +17,23 @@ function isolatedScript(path) {
     assert.ok(source.includes(lookup), path + ' ' + folder)
     source = source.replaceAll(lookup, '$env:Fixture' + folder)
   }
+  const registerFn = /function Register-Protocol\(\[string\]\$launcherPath\) \{[\s\S]*?\r?\n\}/
+  if (registerFn.test(source)) {
+    assert.match(source, /HKCU:\\Software\\Classes\\cc-haha-skin/)
+    assert.match(source, /'URL Protocol'/)
+    assert.match(source, /shell\\open\\command/)
+    assert.match(source, /"\{0\}" "%1"/)
+    source = source.replace(registerFn, `function Register-Protocol([string]$launcherPath) {
+  Set-Content -LiteralPath $env:FixtureProtocol -Encoding UTF8 -Value ('"{0}" "%1"' -f $launcherPath)
+}`)
+  }
+  const unregisterFn = /function Unregister-Protocol \{[\s\S]*?\r?\n\}/
+  if (unregisterFn.test(source)) {
+    assert.match(source, /HKCU:\\Software\\Classes\\cc-haha-skin/)
+    source = source.replace(unregisterFn, `function Unregister-Protocol {
+  Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $env:FixtureProtocol
+}`)
+  }
   source = source.replaceAll('HKCU:\\Software\\', 'Z:\\unused\\').replaceAll('HKLM:\\Software\\', 'Z:\\unused\\')
   const dialog = /\[System\.Windows\.Forms\.MessageBox\]::Show\([^\r\n]*?\)(?=\s*(?:\}|\r?$))/gm
   assert.equal(source.match(dialog)?.length, 1)
@@ -39,7 +56,7 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     const env = { ...process.env, LOCALAPPDATA: join(fixture, '本地 数据'),
       ProgramFiles: join(fixture, '程序 文件'), 'ProgramFiles(x86)': join(fixture, '程序 x86'),
       FixtureDesktop: join(fixture, '桌面'), FixturePrograms: join(fixture, '开始 菜单'),
-      FixtureDialogs: join(fixture, 'dialogs.txt'), FixtureKeep: 'Yes' }
+      FixtureDialogs: join(fixture, 'dialogs.txt'), FixtureProtocol: join(fixture, 'protocol.txt'), FixtureKeep: 'Yes' }
     for (const folder of [env.LOCALAPPDATA, env.ProgramFiles, env.FixtureDesktop, env.FixturePrograms]) {
       mkdirSync(folder, { recursive: true })
     }
@@ -51,13 +68,19 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
       cpSync(join(root, path), join(repo, path), { recursive: true })
     }
     const setup = join(repo, 'apps/manager/windows/install.ps1')
+    const ps = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
+    const run = (args) => execFileSync(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-STA', ...args], { env, windowsHide: true, encoding: 'utf8', timeout: 25000 })
+    // Verify unmodified install.ps1 and uninstall.ps1 parse with zero PowerShell syntax errors.
+    for (const scriptPath of [setup, join(repo, 'apps/manager/windows/uninstall.ps1')]) {
+      env.FixtureParse = scriptPath
+      const parseErrs = run(['-Command', "$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($env:FixtureParse, [ref]$null, [ref]$e); $e.Count"]).trim()
+      assert.equal(parseErrs, '0', scriptPath)
+    }
     isolatedScript(setup)
     isolatedScript(join(repo, 'apps/manager/windows/uninstall.ps1'))
     const manager = join(env.LOCALAPPDATA, 'cc-haha-skin')
     const launcher = join(manager, 'cc-haha-skin.exe')
-    const ps = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
-    const run = (args) => execFileSync(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-      '-STA', ...args], { env, windowsHide: true, encoding: 'utf8', timeout: 25000 })
     const install = () => run(['-File', setup, '-Quiet'])
     const uninstall = () => run(['-File', join(manager, 'uninstall.ps1')])
     env.FixtureHost = host
@@ -80,6 +103,7 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     execFileSync(process.env.ComSpec, ['/d', '/c', 'cc-haha-skin-setup.cmd', '-Quiet'],
       { cwd: repo, env, windowsHide: true, timeout: 25000 })
     assert.ok(existsSync(launcher))
+    assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" "%1"`)
     const readShortcut = (folder, target) => {
       env.FixtureLinkFolder = folder
       env.FixtureTarget = target
@@ -106,11 +130,14 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     uninstall()
     assert.equal(existsSync(menu), false)
     assert.equal(existsSync(launcher), false)
+    assert.equal(existsSync(env.FixtureProtocol), false)
     assert.equal(readFileSync(saved, 'utf8'), 'retained theme')
     assert.equal(readFileSync(settings, 'utf8'), '{"lang":"zh"}')
     install()
+    assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" "%1"`)
     env.FixtureKeep = 'No'
     uninstall()
+    assert.equal(existsSync(env.FixtureProtocol), false)
     assert.equal(existsSync(manager), false)
     assert.equal(existsSync(menu), false)
     assert.equal(run(['-Command', '@(Get-ChildItem -LiteralPath $env:FixtureDesktop -Filter *.lnk).Count']).trim(), '0')

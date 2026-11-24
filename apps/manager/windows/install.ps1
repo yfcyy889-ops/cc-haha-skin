@@ -161,6 +161,19 @@ New-Shortcut (Join-Path $menu "$Name.lnk") $Launcher '' "$Exe,0" $desc
 New-Shortcut (Join-Path $menu ((W '卸载换肤器' 'Uninstall the manager') + '.lnk')) "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -STA -File `"$(Join-Path $Home_ 'uninstall.ps1')`"" "$env:SystemRoot\System32\shell32.dll,31" (W '卸载 cc-haha-skin 换肤器' 'Uninstall the cc-haha-skin manager')
 Log 'shortcuts created'
 
+# ── 5. Protocol handler (cc-haha-skin://) ─────────────────────────────────
+
+function Register-Protocol([string]$launcherPath) {
+  $key = 'HKCU:\Software\Classes\cc-haha-skin'
+  $cmd = Join-Path $key 'shell\open\command'
+  New-Item -Path $cmd -Force | Out-Null
+  Set-Item -Path $key -Value 'URL:cc-haha-skin Protocol'
+  New-ItemProperty -Path $key -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
+  Set-Item -Path $cmd -Value ('"{0}" "%1"' -f $launcherPath)
+}
+Register-Protocol $Launcher
+Log 'protocol handler registered: cc-haha-skin://'
+
 if ($Quiet) { exit 0 }
 $answer = Say ("装好了。`n`n以后点桌面上的「$Name」打开 cc-haha，左下角「主题」里可以换主题、导入主题包。平时那个 cc-haha 图标照旧是原版。`n`n现在打开吗？（请先退出正在运行的 cc-haha）") ("Done.`n`nFrom now on, open cc-haha with '$Name' on the desktop; 'Themes' at the bottom left switches themes and imports packs. The usual cc-haha icon still opens the original.`n`nOpen it now? (Quit any running cc-haha first.)") 'Information' 'YesNo'
 if ($answer -eq 'Yes') { Start-Process -FilePath $Launcher }

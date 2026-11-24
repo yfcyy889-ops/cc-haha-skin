@@ -75,8 +75,9 @@
       <ol>
         <li>在 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/releases" rel="noopener">GitHub Releases</a> 下载 <code>cc-haha-skin-Setup.exe</code>，双击运行。它会找到你装的 cc-haha，在桌面和开始菜单放一个“cc-haha（主题版）”。只装在你自己的用户目录，不需要管理员权限，不联网。</li>
         <li>Windows 可能提示“Windows 已保护你的电脑”：这是因为安装程序还没有代码签名。点“更多信息”→“仍要运行”即可；不放心的话，可以用同一页上的 <code>cc-haha-skin-windows.zip</code>，解压后双击 <code>cc-haha-skin-setup.cmd</code>，效果相同。</li>
-        <li>以后点“cc-haha（主题版）”打开 cc-haha，在左下角“主题”里选一个主题，或者“导入主题包…”。</li>
+        <li>以后点“cc-haha（主题版）”打开 cc-haha，在左下角“主题”里选一个主题、选“导入主题包…”，或者直接在网站上点“装进 cc-haha”一键传入换肤器确认安装。</li>
       </ol>
+      <p>Windows 安装脚本会为当前用户注册 <code>cc-haha-skin://</code> 协议（<code>HKCU\Software\Classes\cc-haha-skin</code>），并在卸载时移除。协议链接只传递主题编号与版本号，绝不接受任意下载网址；换肤器只从固定官方站点拉取、核对 SHA-256 并走完整安全校验，且必须由你在面板里点击“安装并启用”后才会切换主题。</p>
       <p>点“cc-haha（主题版）”之前，先完全退出正在运行的 cc-haha（包括托盘里的图标）。目前只有 Windows 的安装脚本；macOS 和 Linux 上可以从命令行运行，macOS 还没有测过。</p>
       <p>换肤器和 cc-haha 之间用一条只有它们俩能用的管道通信，不开网络端口，同一台电脑上的其他程序连不进来。详见<a id="managerLink" rel="noopener">换肤器说明</a>。</p>
       <p>另外，我们给 cc-haha 准备了一份<a id="patchLink" rel="noopener">原生支持自定义主题的提议</a>；如果被接受，以后不用换肤器也能导入主题。</p>
@@ -105,7 +106,7 @@
         <li>草稿（包括图片）存在这个浏览器的本地数据库里，只有你自己能看到。清除浏览器的网站数据会删掉它们，所以重要的作品请下载主题包备份。</li>
         <li>无痕窗口里的草稿会在关闭窗口后消失；在禁止本地存储的浏览器里保存不了，工坊会提示你。</li>
         <li>主题码和分享链接只含配色参数，不含图片、名字或作者。</li>
-        <li>换肤器只在你的电脑上运行，不联网。导入的主题和设置存在 <code>%LOCALAPPDATA%\cc-haha-skin</code>。</li>
+        <li>换肤器只在你的电脑上运行，默认不联网；仅在你主动检查更新或点击网站“装进 cc-haha”一键安装时访问固定官方源。导入的主题和设置存在 <code>%LOCALAPPDATA%\cc-haha-skin</code>。</li>
         <li>浏览和制作不用 Cookie，网站不做统计；登录后用一个 Cookie 记住登录状态。字体由本站自己提供，打开页面不会向其他网站发请求。</li>
       </ul>
     </section>
@@ -135,7 +136,7 @@
           <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st wip">测试版</span></td><td>已在官方 cc-haha 0.7.3–0.7.5（Linux）与 0.7.8–0.7.9（Windows 隔离实测）上核对；Windows 安装程序界面等待最终验收；macOS 没有测试环境</td></tr>
           <tr><td>cc-haha 原生支持</td><td><span class="st wip">提议</span></td><td>原型补丁，未合并；能不能合并由 cc-haha 的维护者决定</td></tr>
           <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">待开通</span></td><td>后端已部署上线，配置好 GitHub 登录后开放；在自己电脑上用 <code>npm run dev</code> 可以先走完整个流程</td></tr>
-          <tr><td>一键从网站装进 cc-haha</td><td><span class="st wip">开发中</span></td><td>网站上点“装进 cc-haha”，由换肤器接收并核对后安装</td></tr>
+          <tr><td>一键从网站装进 cc-haha</td><td><span class="st ok">可用（测试版）</span></td><td>网站上点“装进 cc-haha”，通过 <code>cc-haha-skin://</code> 协议由换肤器从官方站点拉取、校验 SHA-256 并在面板确认后安装</td></tr>
         </tbody>
       </table></div>
     </section>

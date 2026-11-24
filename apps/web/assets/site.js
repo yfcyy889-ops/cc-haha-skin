@@ -487,9 +487,41 @@ export const authorName = entry => pick(entry.author, entry.en?.author) || t('�
 /** The dev-mode backend names people “x（开发模式）”; show that part in the page's language. */
 export const displayName = user => (user.name || user.login).replace(/（开发模式）$/, t('（开发模式）'))
 
+export function installProtocolUrl(entry) {
+  if (!entry?.id || !entry.pack || !['official', 'community'].includes(entry.kind)) return null
+  const params = new URLSearchParams({ id: entry.id })
+  if (entry.version) params.set('v', entry.version)
+  return `cc-haha-skin://install?${params.toString()}`
+}
+
+export function triggerProtocolInstall(url, onNoResponse) {
+  let reacted = false
+  const mark = () => { reacted = true; cleanup() }
+  const onVis = () => { if (document.hidden) mark() }
+  const cleanup = () => {
+    window.removeEventListener('blur', mark)
+    document.removeEventListener('visibilitychange', onVis)
+    clearTimeout(timer)
+  }
+  window.addEventListener('blur', mark)
+  document.addEventListener('visibilitychange', onVis)
+  const timer = setTimeout(() => {
+    cleanup()
+    if (!reacted) onNoResponse?.()
+  }, 1500)
+  const link = document.createElement('a')
+  link.href = url
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
 export function themeCard(entry, { base, order }) {
+  const card = document.createElement('article')
+  card.className = 'card'
   const a = document.createElement('a')
-  a.className = 'card'
+  a.className = 'card-link'
   a.href = `${base}theme/?id=${encodeURIComponent(entry.id)}`
   const v = entry.defaultVariant, T = entry.tokens[v]
   const group = profileGroup(entry.style?.profile)
@@ -510,7 +542,24 @@ export function themeCard(entry, { base, order }) {
   const cc = mountPreview(shot, { scene: 'home', mini: true })
   paintEntry(cc, entry, v, base, order)
   sizer.observe(shot)
-  return a
+  card.append(a)
+  const installUrl = installProtocolUrl(entry)
+  if (installUrl) {
+    const foot = document.createElement('div')
+    foot.className = 'card-foot'
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'card-install'
+    btn.dataset.installUri = installUrl
+    btn.textContent = t('装进 cc-haha')
+    btn.setAttribute('aria-label', t('把「{name}」装进 cc-haha', { name: themeName(entry) }))
+    btn.onclick = () => triggerProtocolInstall(installUrl, () => {
+      toast(t('没反应？请先在“帮助 → 安装与恢复”装好换肤器，或点进详情页下载主题包。'))
+    })
+    foot.append(btn)
+    card.append(foot)
+  }
+  return card
 }
 
 /**

@@ -51,6 +51,8 @@
     presentationDrafts: new Map(),
     presentationErrors: new Map(),
     presentationPending: null,
+    installPrompt: null,
+    installBusy: false,
     off: false, // pet window: nothing here
     open: { tweaks: false, schedule: false, updates: false },
   }
@@ -99,11 +101,27 @@
       updateError: '更新未完成，现有版本仍可使用。请重试或用本地更新包测试。',
       updatePrivate: '无法读取 GitHub 更新。私有仓库需本机已有并已登录的 GitHub CLI；也可能是网络暂不可用。',
       updateNoAsset: '这个 Release 尚未包含合格的换肤器更新包和校验和。', updateFailedStart: '上次更新未完成或已恢复旧版，可查看日志。',
+      installTitle: '从网页安装主题', installSwitchTitle: '切换到官方主题', installAuthor: '作者', installVersion: '版本',
+      installSource: '来源', installSize: '大小', installReadability: '可读性', installReadabilityVal: '浅色 {lp}/{lt} · 深色 {dp}/{dt}',
+      installRequiresWarn: '这个主题要求换肤器 {version} 或更高版本，当前版本可能无法完整显示。',
+      installAction: '安装并启用', installSwitchAction: '切换并启用', installReplaceAction: '更新并启用',
+      installInstalling: '正在安装…', installDone: '已安装并启用「{name}」', installSwitched: '已启用「{name}」',
       errors: {
         'not-a-zip': '这不是 .zip 文件，或者文件已损坏。',
         'unsafe-archive': '主题包里有不安全的内容（链接、奇怪的文件名或过大的文件），没有导入。',
-        'too-large': '主题包超过 32 MB。',
+        'too-large': '主题包超过大小限制，没有导入。',
         'checksum-mismatch': '主题包里的文件和清单对不上，可能下载不完整或被改过。',
+        'sha256-mismatch': '下载的主题包 SHA-256 校验和不匹配，没有安装。',
+        'origin-not-allowed': '来源站点不在官方白名单中，已拒绝安装。',
+        'cross-origin-redirect': '下载时跳转到非官方站点，已拒绝安装。',
+        'not-found': '找不到这个已审核的主题版本（可能未过审或已下架）。',
+        'version-mismatch': '请求的主题版本与官方目录不一致。',
+        'bad-metadata': '站点返回的主题元数据不完整或格式无效。',
+        timeout: '下载主题包超时（30 秒），请稍后重试。',
+        network: '无法连接到官方主题站，请检查网络后重试。',
+        'http-error': '主题站暂时无法提供下载，请稍后重试。',
+        expired: '这条安装请求已失效，请在网页重新点击“装进 cc-haha”。',
+        'apply-failed': '应用主题失败，已自动恢复之前的主题。',
         'no-theme-json': '主题包里没有 theme.json，不像是 cc-haha-skin 主题包。',
         'bad-json': '主题包里的 JSON 格式有误。',
         'not-a-theme': 'theme.json 读不懂，可能不是 cc-haha-skin 的主题。',
@@ -153,11 +171,27 @@
       updateError: 'The update did not complete. The current version remains usable. Retry or test a local update package.',
       updatePrivate: 'GitHub updates could not be read. Private repositories need an existing signed-in GitHub CLI, or the network may be unavailable.',
       updateNoAsset: 'This release does not include a valid manager update package and checksum yet.', updateFailedStart: 'The previous update failed or was rolled back. See the logs for details.',
+      installTitle: 'Install theme from site', installSwitchTitle: 'Switch to official theme', installAuthor: 'Author', installVersion: 'Version',
+      installSource: 'Source', installSize: 'Size', installReadability: 'Readability', installReadabilityVal: 'Light {lp}/{lt} · Dark {dp}/{dt}',
+      installRequiresWarn: 'This theme asks for manager {version} or newer; some details may not show in this build.',
+      installAction: 'Install & apply', installSwitchAction: 'Switch & apply', installReplaceAction: 'Update & apply',
+      installInstalling: 'Installing…', installDone: 'Installed and applied “{name}”', installSwitched: 'Applied “{name}”',
       errors: {
         'not-a-zip': 'This is not a .zip file, or it is damaged.',
         'unsafe-archive': 'The pack holds something unsafe (a link, an odd file name or an oversized file) and was not imported.',
-        'too-large': 'The pack is larger than 32 MB.',
+        'too-large': 'The pack exceeds the size limit and was not imported.',
         'checksum-mismatch': 'The files in the pack do not match its manifest; it may be incomplete or altered.',
+        'sha256-mismatch': 'The downloaded pack failed SHA-256 verification and was not installed.',
+        'origin-not-allowed': 'The source site is not on the allowlist; installation was refused.',
+        'cross-origin-redirect': 'The download redirected to another origin and was refused.',
+        'not-found': 'This approved theme version could not be found (it may be unapproved or removed).',
+        'version-mismatch': 'The requested theme version does not match the catalog.',
+        'bad-metadata': 'The site returned incomplete or invalid theme metadata.',
+        timeout: 'Downloading the theme pack timed out (30 s). Please try again.',
+        network: 'Could not reach the theme site. Check your connection and try again.',
+        'http-error': 'The theme site returned an error. Please try again later.',
+        expired: 'This install request expired. Click “Install in cc-haha” on the site again.',
+        'apply-failed': 'Could not apply the theme; restored your previous theme.',
         'no-theme-json': 'The pack has no theme.json; it does not look like a cc-haha-skin theme pack.',
         'bad-json': 'The pack has malformed JSON.',
         'not-a-theme': 'theme.json could not be read; it may not be a cc-haha-skin theme.',
@@ -615,6 +649,15 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
 .confirm .actions { display: flex; gap: 8px; justify-content: flex-end; }
 .confirm .act { padding: 0 12px; }
 .confirm .danger { background: var(--cc-er, #c33); color: #fff; border-color: transparent; }
+.install-card { margin: 10px 12px 4px; padding: 12px; border-radius: 12px; border: 1px solid var(--cc-ac-border, #c96442); background: var(--cc-ac-soft, #fbeee8); display: grid; gap: 8px; }
+.install-card h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+.install-card .install-name { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.install-card dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; font-size: 12px; }
+.install-card dt { color: var(--cc-t3, #666); white-space: nowrap; }
+.install-card dd { margin: 0; color: var(--cc-t1, #222); overflow-wrap: anywhere; }
+.install-card .install-warn { padding: 6px 8px; border-radius: 6px; background: var(--cc-wn-soft, #fff4e0); color: var(--cc-wn-ink, #7a4b00); font-size: 11.5px; }
+.install-card .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px; }
+.install-card .act { padding: 4px 12px; }
 @media (prefers-reduced-motion: no-preference) { .panel { animation: rise .14s ease-out; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 `
@@ -978,6 +1021,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     }))))
     const body = el('div', { class: 'panel-body', id: 'skin-panel-content', role: 'tabpanel', tabindex: '0', 'aria-labelledby': `skin-tab-${state.tab}` })
     panel.append(body)
+    if (state.installPrompt) body.append(installPromptCard(state.installPrompt))
     if (lib && !lib.verified && lib.version) body.append(el('div', { class: 'note', text: w('unverified', { version: lib.version }) }))
     const current = lib ? lib.current : state.id
     const chosen = (lib?.themes || []).find(t => t.id === current)
@@ -1073,6 +1117,45 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     send({ t: 'use', id })
   }
 
+  function fmtBytes(n) {
+    return n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+  }
+
+  function installPromptCard(p) {
+    const title = p.isOfficial && p.existing ? w('installSwitchTitle') : w('installTitle')
+    const actLabel = state.installBusy
+      ? w('installInstalling')
+      : p.isOfficial && p.existing
+        ? w('installSwitchAction')
+        : p.existing
+          ? w('installReplaceAction')
+          : w('installAction')
+    const rows = [
+      p.author ? [w('installAuthor'), p.author] : null,
+      [w('installVersion'), p.version + (p.license ? ` · ${p.license}` : '')],
+      [w('installSize'), fmtBytes(p.bytes)],
+      p.readability ? [w('installReadability'), w('installReadabilityVal', { lp: p.readability.light.pass, lt: p.readability.light.total, dp: p.readability.dark.pass, dt: p.readability.dark.total })] : null,
+      [w('installSource'), p.sourceUrl],
+    ].filter(Boolean)
+    const dl = el('dl', {}, rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]))
+    return el('section', { class: 'install-card', role: 'alertdialog', 'aria-label': title, 'data-control': 'install-prompt' }, [
+      el('h3', { text: title }),
+      el('div', { class: 'install-name', text: p.name }),
+      dl,
+      p.requiresWarning ? el('div', { class: 'install-warn', text: w('installRequiresWarn', { version: p.requiresManager }) }) : null,
+      el('div', { class: 'actions' }, [
+        el('button', {
+          class: 'act', type: 'button', 'data-control': 'install-cancel', text: w('cancel'), disabled: state.installBusy,
+          onclick: () => { send({ t: 'install-cancel', requestId: p.requestId }); state.installPrompt = null; drawPanel() },
+        }),
+        el('button', {
+          class: 'act primary', type: 'button', 'data-control': 'install-confirm', text: actLabel, disabled: state.installBusy,
+          onclick: () => { state.installBusy = true; drawPanel(); send({ t: 'install-confirm', requestId: p.requestId }) },
+        }),
+      ]),
+    ])
+  }
+
   function askRemove(t) {
     ui.confirm = el('div', { class: 'confirm', role: 'alertdialog' }, [
       el('div', { text: w('confirmRemove', { name: themeName(t) }) }),
@@ -1131,8 +1214,26 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
         if (msg.update && typeof msg.update === 'object') state.update = msg.update
         drawPanel()
         break
+      case 'install-prompt':
+        if (msg.prompt && typeof msg.prompt === 'object') {
+          state.installPrompt = msg.prompt
+          state.installBusy = false
+          state.tab = 'themes'
+          if (!state.panelOpen) togglePanel(true)
+          else drawPanel()
+        }
+        break
+      case 'install-clear':
+        state.installPrompt = null
+        state.installBusy = false
+        drawPanel()
+        break
       case 'result':
-        if (msg.op === 'presentation') {
+        if (msg.op === 'protocol-install') {
+          state.installBusy = false
+          if (msg.ok) toast(w(msg.replaced ? 'installSwitched' : 'installDone', { name: msg.name }))
+          else toast(msg.message && lang() === 'zh' ? msg.message : w('errors.' + msg.code), true)
+        } else if (msg.op === 'presentation') {
           const pending = state.presentationPending
           const id = pending?.id
           state.presentationPending = null

@@ -22,7 +22,7 @@
      2. 确认这个 cc-haha 允许换肤器借用它的运行环境；
      3. 把换肤器的文件复制到 `%LOCALAPPDATA%\cc-haha-skin`；
      4. 用 Windows 自带的编译器生成一个小启动程序 `cc-haha-skin.exe`；
-     5. 在桌面和开始菜单放一个 **“cc-haha（主题版）”**。
+     5. 在桌面和开始菜单放一个 **“cc-haha（主题版）”**，并为当前用户注册 `cc-haha-skin://` 协议（`HKCU\Software\Classes\cc-haha-skin`），用于从网站一键传给换肤器确认安装（卸载时自动清除）。
    - 不联网、不下载任何东西、不需要管理员权限。解压出来的文件夹装好后可以删掉。
 3. 以后点 **“cc-haha（主题版）”** 打开 cc-haha。
 
@@ -41,6 +41,7 @@
   - **按时间切换**：选一个白天主题、一个夜晚主题和切换时间，到点自动换。
   - 带桌宠的主题会显示“放进 cc-haha”：点了才会把桌宠放进 cc-haha 的桌宠文件夹（`~/.claude/cc-haha/pets/theme-…`），然后在 cc-haha 设置的桌宠里选它；不想要了可以再移走。换肤器只动它自己放进去的文件夹。
   - 也可以把 `.zip` 直接拖到面板上导入。
+  - **网页一键安装**：在主题站卡片或详情页点击“装进 cc-haha”，系统会通过 `cc-haha-skin://install?id=<编号>&v=<版本>` 通知换肤器。链接只传安全编号和版本，绝不接受任意下载 URL 或外部展示名；换肤器只从固定白名单官方站点下载（同源重定向限制、16 MB / 30 秒上限），核对 SHA-256 与完整主题包安全规则，然后在面板弹出名称、作者、版本、来源、大小和可读性确认卡片——只有你点击“安装并启用”才会切换主题，失败自动回滚到原主题。
 - **Alt+Shift+T** 打开或关上主题面板。
 - 动效在系统设置了“减少动态效果”时停下；cc-haha 在后台或没有焦点时暂停，不占资源。对话页上默认只留安静的部分，动效只在新会话页（主题可以选“对话时也有”）。
 - cc-haha 设置里的“浅色 / 深色”照常有效，主题两套都有。
@@ -108,8 +109,9 @@ src/updates.ts      检查、下载、偏好与本地程序包确认
 src/update-source.ts 固定 GitHub Release 源及可选已有 gh 登录
 src/update-package.ts 程序包清单、路径、版本和哈希校验
 src/update-install.ts 暂存、启动替换、备份和失败恢复
-src/main.ts         命令行：找 cc-haha、单实例锁、日志、退出码
-src/manager.ts      启动 cc-haha、调试管道、给每个窗口放脚本、处理消息
+src/main.ts         命令行：找 cc-haha、协议 URI 解析与入队、单实例锁、日志、退出码
+src/protocol.ts     cc-haha-skin:// 协议校验、收件箱队列、同源限时限量下载与 SHA-256 核对
+src/manager.ts      启动 cc-haha、调试管道、给每个窗口放脚本、处理消息与收件箱监听
 src/cdp.ts          管道上的调试协议（以 NUL 分隔的 JSON）
 src/library.ts      主题库：官方主题、导入、删除、当前主题、微调、按时间切换、桌宠
 src/locate.ts       在 Windows / macOS / Linux 上找 cc-haha
