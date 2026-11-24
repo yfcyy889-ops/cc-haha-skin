@@ -170,9 +170,10 @@ bg-rgb s1-rgb t1-rgb t2-rgb bd2-rgb ac-rgb er-rgb scrim-rgb
 
 | 字段 | 规则 |
 | --- | --- |
-| `particles.kind` | `snow` 飘雪、`petals` 花瓣、`leaves` 落叶、`rain` 细雨、`stars` 星光、`meteors` 流星雨、`aurora` 极光、`sunbeams` 光柱、`bokeh` 光斑、`sparkles` 闪光、`fireflies` 萤火、`lanterns` 孔明灯、`bubbles` 气泡、`embers` 余烬、`butterflies` 蝴蝶。旧的换肤器不认识的种类会被当成没有动效 |
-| `second` | 可选：第二层动效，字段与 `particles` 相同，叠画在主层后方；若与主层 `kind` 相同或没有主层则自动忽略 |
-| `wind` | 可选：风场覆盖，影响飘雪、花瓣、落叶、细雨、余烬、孔明灯和气泡；`strength` 为 0–1（默认 0.5），`direction` 为 −1 到 1（负值向左吹，正值向右吹，默认 0）；均为默认值时省略 |
+| `particles.kind` | `snow` 飘雪、`petals` 花瓣、`leaves` 落叶、`rain` 细雨、`stars` 星光、`meteors` 流星雨、`aurora` 极光、`sunbeams` 光柱、`bokeh` 光斑、`sparkles` 闪光、`fireflies` 萤火、`lanterns` 孔明灯、`bubbles` 气泡、`embers` 余烬、`butterflies` 蝴蝶，或 `custom` 自定义粒子图。旧的换肤器不认识的种类会被当成没有动效 |
+| `sprite` / `habit` | 仅当 `kind` 为 `custom` 时必填/有效：`sprite` 为包内 `particle.png` / `particle.webp`（第二层为 `particle-2.png` / `particle-2.webp`，静态图、16–256 像素、≤200 KB、无拍摄信息）；`habit` 为运动方式：`fall` 飘落（默认）、`rise` 上升、`float` 漂浮 |
+| `second` | 可选：第二层动效，字段与 `particles` 相同，叠画在主层后方；若与主层内置 `kind` 相同（或两层 `custom` 指向同一文件）或没有主层则自动忽略 |
+| `wind` | 可选：风场覆盖，影响飘雪、花瓣、落叶、细雨、余烬、孔明灯、气泡以及 `habit` 为 `fall`/`rise` 的自定义粒子；`strength` 为 0–1（默认 0.5），`direction` 为 −1 到 1（负值向左吹，正值向右吹，默认 0）；均为默认值时省略 |
 | `density` / `speed` / `size` | 0–1；最密时也足够稀，能透过它看字 |
 | `opacity` | 0.1–1 |
 | `color` | `#RRGGBB`，或 `null` 用这种动效自己的颜色 |

@@ -45,6 +45,8 @@ export type LoadedTheme = {
   /** The stickers' pictures, in the theme's order. */
   stickers: Asset[]
   pet: (Asset & { ext: 'png' | 'webp' }) | null
+  /** Optional custom particle sprite images keyed by pack filename. */
+  particleSprites?: Record<string, Asset>
 }
 
 /** When to wear which theme, by the clock of this computer. */
@@ -152,12 +154,15 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
   const license = read.info?.license ?? null
   const asset = (a: { data: Uint8Array; mimeType: string }): Asset => ({ data: a.data, mimeType: a.mimeType, sha256: sha256(a.data) })
   const picture = read.picture ? asset(read.picture) : null
+  const particleSprites: Record<string, Asset> = {}
+  for (const [file, pic] of Object.entries(read.particleSprites || {})) particleSprites[file] = asset(pic)
   const fx = parsed.theme.effects
   return {
     theme: parsed.theme,
     picture,
     stickers: read.stickers.map(asset),
     pet: read.pet && parsed.theme.pet ? { ...asset(read.pet), ext: read.pet.file.endsWith('.png') ? 'png' : 'webp' } : null,
+    particleSprites,
     entry: {
       id,
       name: read.info?.name || read.design.name || id,
@@ -429,12 +434,12 @@ export class Library {
     return Boolean(folder && existsSync(join(root, folder, 'pet.json')))
   }
 
-  /** A picture by its SHA-256: a background, a sticker or a pet. */
+  /** A picture by its SHA-256: a background, a sticker, a custom particle sprite or a pet. */
   async asset(sha: string): Promise<Asset | null> {
     for (const e of await this.list()) {
       const t = await this.get(e.id)
       if (!t) continue
-      for (const a of [t.picture, ...t.stickers]) if (a?.sha256 === sha) return a
+      for (const a of [t.picture, ...t.stickers, ...Object.values(t.particleSprites || {})]) if (a?.sha256 === sha) return a
     }
     return null
   }
@@ -444,7 +449,8 @@ export class Library {
     const theme = applySkinTweaks(t.theme, tweaks)
     const look = Boolean(t.picture && theme.look)
     const p = theme.effects.particles
-    const s2 = p && theme.effects.second && theme.effects.second.kind !== p.kind ? theme.effects.second : null
+    const s2 = p && theme.effects.second && (theme.effects.second.kind !== p.kind || (p.kind === 'custom' && theme.effects.second.sprite !== p.sprite)) ? theme.effects.second : null
+    const spriteSha = (layer: typeof p) => (layer?.kind === 'custom' && layer.sprite ? t.particleSprites?.[layer.sprite]?.sha256 ?? null : null)
     return {
       id: t.entry.id,
       css: buildSkinCss(theme, parts),
@@ -452,8 +458,8 @@ export class Library {
       hero: `${parts.heroTitle}, ${parts.heroSubtitle}`,
       picture: look ? { sha256: t.picture!.sha256, mimeType: t.picture!.mimeType } : null,
       effects: {
-        particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color } : null,
-        second: s2 ? { kind: s2.kind, density: s2.density, speed: s2.speed, size: s2.size, opacity: s2.opacity, color: s2.color, where: s2.where } : null,
+        particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color, ...(p.kind === 'custom' ? { habit: p.habit ?? 'fall', spriteSha256: spriteSha(p) } : {}) } : null,
+        second: s2 ? { kind: s2.kind, density: s2.density, speed: s2.speed, size: s2.size, opacity: s2.opacity, color: s2.color, where: s2.where, ...(s2.kind === 'custom' ? { habit: s2.habit ?? 'fall', spriteSha256: spriteSha(s2) } : {}) } : null,
         wind: theme.effects.wind ?? null,
         where: p?.where ?? 'home',
         parallax: look ? (theme.effects.motion?.parallax ?? 0) : 0,

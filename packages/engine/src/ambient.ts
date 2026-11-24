@@ -44,6 +44,10 @@ export type AmbientParticles = {
   size: number
   opacity: number
   color: string | null
+  /** For `kind === 'custom'`: decoded image/canvas sprite. */
+  sprite?: CanvasImageSource | null
+  /** For `kind === 'custom'`: motion habit ('fall', 'rise', or 'float'). */
+  habit?: 'fall' | 'rise' | 'float'
 }
 
 export type AmbientWind = {
@@ -113,11 +117,11 @@ type Q = { x: number; y: number; vx: number; vy: number; r: number; a: number; a
 
 const BASE_COUNT: Record<string, number> = {
   snow: 140, stars: 170, fireflies: 40, petals: 54, rain: 170, bubbles: 30, embers: 64, leaves: 28, sparkles: 44,
-  aurora: 3, lanterns: 20, butterflies: 7, bokeh: 26, sunbeams: 4, meteors: 80,
+  aurora: 3, lanterns: 20, butterflies: 7, bokeh: 26, sunbeams: 4, meteors: 80, custom: 34,
 }
 const DEFAULT_COLOR: Record<string, string> = {
   snow: '#FFFFFF', stars: '#FFF4D6', fireflies: '#E8F27A', petals: '#F6B8C8', rain: '#C9D8F0', bubbles: '#BFE6F5', embers: '#FFB068', leaves: '#E2A04E', sparkles: '#FFE7A3',
-  aurora: '#6FF2C2', lanterns: '#FFB45E', butterflies: '#9FC8FF', bokeh: '#FFD9A0', sunbeams: '#FFF0C8', meteors: '#DCE8FF',
+  aurora: '#6FF2C2', lanterns: '#FFB45E', butterflies: '#9FC8FF', bokeh: '#FFD9A0', sunbeams: '#FFF0C8', meteors: '#DCE8FF', custom: '#FFFFFF',
 }
 /**
  * Broad soft light is drawn on a canvas of fewer pixels than the window and left to the browser to
@@ -254,12 +258,15 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
 
   let base: RGB = [255, 255, 255]
   let colorKey = ''
+  let customSpriteRef: CanvasImageSource | null = null
   const sprites = new Map<string, HTMLCanvasElement>()
   function setColors() {
     const s = current.particles
     const hex = s ? (s.color ?? DEFAULT_COLOR[s.kind] ?? '#FFFFFF') : '#FFFFFF'
-    if (hex === colorKey) return
+    const sp = s?.kind === 'custom' ? (s.sprite ?? null) : null
+    if (hex === colorKey && sp === customSpriteRef) return
     colorKey = hex
+    customSpriteRef = sp
     base = rgbOf(hex)
     sprites.clear()
     ramps.clear()
@@ -500,6 +507,31 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         p.r = rnd(14, 44) * size * (0.6 + 0.8 * z); p.a = 0.25 + 0.75 * Math.pow(Math.random(), 2); p.life = rnd(9, 22); p.age = anywhere ? rnd(0, p.life) : 0
         ;[p.x, p.y] = scatter()
         break
+      case 'custom': {
+        const habit = s.habit ?? 'fall'
+        if (habit === 'rise') {
+          p.z = Math.random(); p.r = rnd(10, 17) * size * (0.5 + p.z); p.vy = -rnd(10, 18) * speed * (0.5 + 0.6 * p.z); p.u = rnd(-3, 3)
+          p.f = rnd(0.25, 0.6); p.a = 0.55 + 0.45 * p.z
+          if (anywhere) { [p.x, p.y] = scatter(); p.y = h * 0.1 + p.y * 0.9 }
+          else { p.x = w * (pick(sources) + bell() * 0.16); p.y = h + 32; p.wait = rnd(0, 4) }
+        } else if (habit === 'float') {
+          p.r = rnd(12, 24) * size * (0.55 + 0.75 * z); p.a = 0.45 + 0.55 * z; p.life = rnd(9, 20); p.age = anywhere ? rnd(0, p.life) : 0
+          p.spin = rnd(-0.22, 0.22)
+          ;[p.x, p.y] = scatter()
+        } else {
+          // 'fall': petal-like rocking and gentle tumbling.
+          p.r = rnd(9, 16) * size * near; p.vy = rnd(20, 38) * speed * near; p.u = rnd(6, 20) * speed * near
+          p.f = rnd(1.2, 2.4); p.amp = rnd(14, 38) * near; p.life = Math.random() < 0.25 ? 1 : 0
+          p.spin = rnd(1.2, 3.0) * (Math.random() < 0.5 ? -1 : 1); p.a = 0.6 + 0.4 * z
+          if (anywhere) [p.x, p.y] = scatter()
+          else {
+            if (Math.random() < 0.28) { p.x = windDirection() < 0 ? w + 24 : -24; p.y = rnd(-10, h * 0.6) }
+            else { p.x = w * (pick(sources) + bell() * 0.2); p.y = -20 }
+            p.wait = Math.abs(wind(w * 0.3, 0)) > 14 ? rnd(0, 0.9) : rnd(0.2, 3.5)
+          }
+        }
+        break
+      }
     }
     return p
   }
@@ -754,6 +786,35 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         case 'sunbeams':
           p.age += dt * (0.25 + s.speed)
           break
+        case 'custom': {
+          const habit = s.habit ?? 'fall'
+          if (habit === 'rise') {
+            p.vx += (p.u + wind(p.x, p.y) * (0.2 + 0.3 * p.z) - p.vx) * ease(0.6)
+            p.x += p.vx * dt; p.y += p.vy * (1 + 0.15 * noise(t * 0.2 + p.seed)) * dt
+            out = p.y < -50
+          } else if (habit === 'float') {
+            p.x += (camX * (0.4 + p.z) + noise(t * 0.12 + p.seed) * 4) * sp * dt
+            p.y += (camY * (0.4 + p.z) + noise(t * 0.12 + p.seed * 2.1) * 3) * sp * dt
+            p.rot += p.spin * dt
+            out = p.age > p.life
+          } else {
+            const air = wind(p.x, p.y) * (0.7 + 0.7 * p.z)
+            const driftU = p.u * (wDir < 0 ? -1 : 1) * (wScale === 0 ? 0.25 : 1)
+            p.vx += (driftU + air - p.vx) * ease(2.2)
+            const held = 1 - 0.3 * Math.max(0, Math.min(1, Math.abs(air) / 36))
+            if (p.life === 1) {
+              p.turn += p.spin * dt; p.rot += p.spin * 0.35 * dt
+              p.x += (p.vx * 1.3 + Math.sin(p.turn) * 10) * dt
+              p.y += p.vy * 1.25 * held * dt
+            } else {
+              p.phase += p.f * (0.75 + 0.5 * (0.5 + 0.5 * noise(t * 0.23 + p.seed))) * dt
+              p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt
+              p.y += p.vy * (1 - 0.8 * Math.sin(2 * p.phase)) * held * dt
+            }
+            out = p.y > h + 32 || p.x > w + 90 || p.x < -90
+          }
+          break
+        }
       }
       if (out) particles[i] = spawn(false)
     }
@@ -1266,6 +1327,38 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         sky()
         meteors()
         break
+      case 'custom': {
+        const sp = s.sprite
+        if (!sp) break
+        const dim = sp as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }
+        const sw = Number(dim.naturalWidth || dim.width || UNIT * 2)
+        const sh = Number(dim.naturalHeight || dim.height || UNIT * 2)
+        if (!sw || !sh) break
+        const imgs = BLUR.map((b, i) => shape(`cu${i}`, b, g => {
+          const sc = (UNIT * 2) / Math.max(sw, sh)
+          g.drawImage(sp, (-sw * sc) / 2, (-sh * sc) / 2, sw * sc, sh * sc)
+        }))
+        const habit = s.habit ?? 'fall'
+        for (const p of particles) {
+          if (p.wait > 0) continue
+          const x = p.x + ox(p.z), y = p.y + oy(p.z)
+          const img = imgs[focus(p.z)]
+          if (habit === 'rise') {
+            const a = alpha * p.a
+            const r = p.r * (0.76 + 0.24 * Math.max(0, Math.min(1, p.y / h)))
+            stamp(img, x, y, r, 0.08 * noise(t * p.f + p.seed * 2) + p.vx * 0.004, 1, 1, a)
+          } else if (habit === 'float') {
+            const e0 = Math.max(0, Math.min(1, p.age / 2.2, (p.life - p.age) / 2.2)), e = e0 * e0 * (3 - 2 * e0)
+            stamp(img, x, y, p.r, p.rot * 0.4, 1, 1, alpha * p.a * e)
+          } else {
+            const flip = p.life === 1 ? Math.cos(p.turn) : 0.72 + 0.28 * Math.sin(p.phase)
+            const tilt = p.life === 1 ? p.rot : 0.45 * Math.sin(p.phase) + 0.1 * noise(t + p.seed)
+            stamp(img, x, y, p.r, tilt, Math.sign(flip || 1) * Math.max(0.28, Math.abs(flip)), 1, alpha * p.a)
+          }
+          plain()
+        }
+        break
+      }
     }
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
@@ -1322,7 +1415,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
 
   return {
     update(next: AmbientSpec) {
-      const fresh = next.particles?.kind !== current.particles?.kind
+      const fresh = next.particles?.kind !== current.particles?.kind || next.particles?.habit !== current.particles?.habit
       const reseed = fresh || next.particles?.density !== current.particles?.density
         || next.particles?.size !== current.particles?.size || (next.intensity ?? 1) !== (current.intensity ?? 1)
       current = next

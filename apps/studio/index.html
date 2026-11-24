@@ -258,6 +258,9 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 .pet { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; }
 .pet .th { width: 64px; height: 64px; border-radius: 10px; object-fit: contain; background: repeating-conic-gradient(var(--well) 0 25%, var(--panel) 0 50%) 0 0 / 12px 12px; box-shadow: inset 0 0 0 1px var(--line); }
 .pet .fields { display: flex; flex-direction: column; gap: 8px; }
+.fx-custom { display: flex; gap: 10px; align-items: flex-start; }
+.fx-custom .th { width: 48px; height: 48px; flex: none; border-radius: 8px; object-fit: contain; background: repeating-conic-gradient(var(--well) 0 25%, var(--panel) 0 50%) 0 0 / 10px 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.fx-custom .fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 
 /* drafts */
 .brand a.home { text-decoration: none; color: inherit; }
@@ -507,21 +510,41 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3>飘在空中<button class="btn" id="fxDice" style="margin-left:auto;padding:4px 10px;font-size:12.5px" title="随机换一种动效、气泡和发光">随便来一套</button></h3>
           <div class="fx-kinds" id="fxKinds" role="group" aria-label="飘在空中的东西"></div>
           <div class="sub-fields" id="fxMore">
+            <div class="sub-fields" id="fxCustomBox" hidden>
+              <div class="fx-custom">
+                <img class="th" id="fxSpriteThumb" alt="" hidden>
+                <div class="fields">
+                  <div class="row"><button type="button" class="btn" id="fxSpritePick">上传粒子图</button><button type="button" class="btn" id="fxSpriteCut" hidden>去掉纯色底</button><input type="file" id="fxSpriteFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></div>
+                  <p class="hint" id="fxSpriteHint">透明底 PNG 或 WebP 最好，自动缩到 256×256 以内（≤200 KB）。</p>
+                </div>
+              </div>
+              <div class="field"><span class="lab">运动方式</span><div class="seg full" id="fxHabit" role="group" aria-label="运动方式"><button type="button" data-habit="fall" aria-pressed="true">飘落</button><button type="button" data-habit="rise" aria-pressed="false">上升</button><button type="button" data-habit="float" aria-pressed="false">漂浮</button></div></div>
+            </div>
             <div class="field"><label for="fxDensity">数量<output id="fxDensityOut"></output></label><input type="range" id="fxDensity" min="0" max="1" step="0.01"><div class="ends"><span>零星</span><span>多一些</span></div></div>
             <div class="field"><label for="fxSpeed">速度<output id="fxSpeedOut"></output></label><input type="range" id="fxSpeed" min="0" max="1" step="0.01"><div class="ends"><span>悠悠</span><span>快</span></div></div>
             <div class="field"><label for="fxSize">大小<output id="fxSizeOut"></output></label><input type="range" id="fxSize" min="0" max="1" step="0.01"></div>
             <div class="field"><label for="fxOpacity">明显程度<output id="fxOpacityOut"></output></label><input type="range" id="fxOpacity" min="0.1" max="1" step="0.01"><div class="ends"><span>若隐若现</span><span>清楚</span></div></div>
-            <div class="field"><span class="lab">颜色</span><div class="chips" id="fxColors"></div></div>
+            <div class="field" id="fxColorsField"><span class="lab">颜色</span><div class="chips" id="fxColors"></div></div>
             <label class="check"><input type="checkbox" id="fxAlways"><span>聊天时也显示<br><small>不勾就只在新会话页出现，读对话时不打扰</small></span></label>
             <div class="row"><button type="button" class="btn" id="fxSecondToggle">再加一种</button></div>
             <div class="sub-fields" id="fxSecondBox" hidden>
               <div class="field"><span class="lab">第二层动效（叠在主层后方）</span><div class="fx-kinds" id="fx2Kinds" role="group" aria-label="第二层动效"></div></div>
               <div id="fx2Controls" hidden>
+                <div class="sub-fields" id="fx2CustomBox" hidden>
+                  <div class="fx-custom">
+                    <img class="th" id="fx2SpriteThumb" alt="" hidden>
+                    <div class="fields">
+                      <div class="row"><button type="button" class="btn" id="fx2SpritePick">上传粒子图</button><button type="button" class="btn" id="fx2SpriteCut" hidden>去掉纯色底</button><input type="file" id="fx2SpriteFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></div>
+                      <p class="hint" id="fx2SpriteHint">透明底 PNG 或 WebP 最好，自动缩到 256×256 以内（≤200 KB）。</p>
+                    </div>
+                  </div>
+                  <div class="field"><span class="lab">运动方式</span><div class="seg full" id="fx2Habit" role="group" aria-label="第二层运动方式"><button type="button" data-habit="fall" aria-pressed="true">飘落</button><button type="button" data-habit="rise" aria-pressed="false">上升</button><button type="button" data-habit="float" aria-pressed="false">漂浮</button></div></div>
+                </div>
                 <div class="field"><label for="fx2Density">数量<output id="fx2DensityOut"></output></label><input type="range" id="fx2Density" min="0" max="1" step="0.01"></div>
                 <div class="field"><label for="fx2Speed">速度<output id="fx2SpeedOut"></output></label><input type="range" id="fx2Speed" min="0" max="1" step="0.01"></div>
                 <div class="field"><label for="fx2Size">大小<output id="fx2SizeOut"></output></label><input type="range" id="fx2Size" min="0" max="1" step="0.01"></div>
                 <div class="field"><label for="fx2Opacity">明显程度<output id="fx2OpacityOut"></output></label><input type="range" id="fx2Opacity" min="0.1" max="1" step="0.01"></div>
-                <div class="field"><span class="lab">颜色</span><div class="chips" id="fx2Colors"></div></div>
+                <div class="field" id="fx2ColorsField"><span class="lab">颜色</span><div class="chips" id="fx2Colors"></div></div>
                 <label class="check"><input type="checkbox" id="fx2Always"><span>聊天时也显示</span></label>
               </div>
             </div>

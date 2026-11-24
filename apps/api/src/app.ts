@@ -164,7 +164,11 @@ function entry(row: EntryRow) {
     style: s.style ?? null,
     presentation: s.presentation ?? null,
     syntax: s.syntax ?? null,
-    effects: s.effects ?? null,
+    effects: s.effects ? {
+      ...s.effects,
+      particles: s.effects.particles ? { ...s.effects.particles, ...(s.effects.particles.kind === 'custom' && s.effects.particles.sprite && s.particleSprites?.[s.effects.particles.sprite] ? { spriteUrl: mediaUrl(s.particleSprites[s.effects.particles.sprite].key) } : {}) } : null,
+      ...(s.effects.second ? { second: { ...s.effects.second, ...(s.effects.second.kind === 'custom' && s.effects.second.sprite && s.particleSprites?.[s.effects.second.sprite] ? { spriteUrl: mediaUrl(s.particleSprites[s.effects.second.sprite].key) } : {}) } } : {}),
+    } : null,
     stickers: (s.stickers ?? []).map(({ key, ...rest }) => ({ ...rest, url: mediaUrl(key) })),
     pet: s.pet ? { name: s.pet.name, description: s.pet.description, url: mediaUrl(s.pet.key), w: s.pet.w, h: s.pet.h } : null,
     stats: { downloads: Number(row.downloads), favorites: Number(row.favorites), likes: Number(row.likes), views: Number(row.views) },

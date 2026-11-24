@@ -29,7 +29,18 @@ export const PARTICLE_KINDS = [
   // alive
   'butterflies',
 ] as const
-export type ParticleKind = (typeof PARTICLE_KINDS)[number]
+export type BuiltinParticleKind = (typeof PARTICLE_KINDS)[number]
+export type ParticleKind = BuiltinParticleKind | 'custom'
+
+export const PARTICLE_HABITS = ['fall', 'rise', 'float'] as const
+export type ParticleHabit = (typeof PARTICLE_HABITS)[number]
+
+export const PARTICLE_SPRITE_LIMITS = { bytes: 200 * 1024, minSide: 16, maxSide: 256 } as const
+export const PARTICLE_SPRITE_FILE = /^particle(?:-[12])?\.(png|webp)$/
+
+export function particleSpriteFileName(slot: 1 | 2, ext: 'png' | 'webp'): string {
+  return slot === 1 ? `particle.${ext}` : `particle-2.${ext}`
+}
 
 export type Particles = {
   kind: ParticleKind
@@ -41,10 +52,14 @@ export type Particles = {
   size: number
   /** How strongly they show, 0.1–1. */
   opacity: number
-  /** Their colour, or `null` for the kind's own (white snow, warm fireflies…). */
+  /** Their colour, or `null` for the kind's own (white snow, warm fireflies…). Ignored for custom sprites. */
   color: string | null
   /** Only on the new-session page, or also beside a conversation. */
   where: 'home' | 'always'
+  /** For `kind === 'custom'`: sprite file inside the theme pack (PNG/WebP, ≤256×256, ≤200 KB). */
+  sprite?: string
+  /** For `kind === 'custom'`: how the sprite moves ('fall', 'rise', or 'float'). */
+  habit?: ParticleHabit
 }
 
 /** The picture slowly moving (`drift`) and leaning toward the pointer (`parallax`), 0–1 each. */
@@ -53,14 +68,22 @@ export type Motion = { drift: number; parallax: number }
 /** Wind affecting falling and rising particles: strength 0–1 (default 0.5), direction -1 (left) to +1 (right, default 0). */
 export type Wind = { strength: number; direction: number }
 export const DEFAULT_WIND: Readonly<Wind> = { strength: 0.5, direction: 0 }
-export const WIND_AFFECTED_KINDS: readonly ParticleKind[] = ['snow', 'petals', 'leaves', 'rain', 'embers', 'lanterns', 'bubbles']
+export const WIND_AFFECTED_KINDS: readonly BuiltinParticleKind[] = ['snow', 'petals', 'leaves', 'rain', 'embers', 'lanterns', 'bubbles']
+
+export function isWindAffected(p: Pick<Particles, 'kind' | 'habit'> | null | undefined): boolean {
+  if (!p) return false
+  if (p.kind === 'custom') return (p.habit ?? 'fall') !== 'float'
+  return (WIND_AFFECTED_KINDS as readonly string[]).includes(p.kind)
+}
 
 export type SkinEffects = { particles: Particles | null; second?: Particles | null; wind?: Wind | null; motion: Motion | null }
 
 export const NO_EFFECTS: SkinEffects = { particles: null, motion: null }
 
-/** Each kind's own colour and the settings it starts from in the studio. */
-export const PARTICLE_DEFAULTS: Readonly<Record<ParticleKind, Omit<Particles, 'kind' | 'where'> & { label: string }>> = {
+export const CUSTOM_PARTICLE_DEFAULTS = { label: '用我的图', density: 0.36, speed: 0.35, size: 0.55, opacity: 0.9, color: null, habit: 'fall' as ParticleHabit } as const
+
+/** Each built-in kind's own colour and the settings it starts from in the studio. */
+export const PARTICLE_DEFAULTS: Readonly<Record<BuiltinParticleKind, Omit<Particles, 'kind' | 'where' | 'sprite' | 'habit'> & { label: string }>> = {
   snow: { label: '飘雪', density: 0.5, speed: 0.35, size: 0.5, opacity: 0.85, color: '#FFFFFF' },
   stars: { label: '星光', density: 0.55, speed: 0.3, size: 0.4, opacity: 0.9, color: '#FFF4D6' },
   fireflies: { label: '萤火', density: 0.4, speed: 0.3, size: 0.55, opacity: 0.9, color: '#E8F27A' },
@@ -84,8 +107,25 @@ const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v 
 const r3 = (x: number) => Math.round(x * 1000) / 1000
 
 export function parseParticles(raw: unknown): Particles | null {
-  if (!isRecord(raw) || !(PARTICLE_KINDS as readonly string[]).includes(raw.kind as string)) return null
-  const kind = raw.kind as ParticleKind
+  if (!isRecord(raw) || typeof raw.kind !== 'string') return null
+  if (raw.kind === 'custom') {
+    if (typeof raw.sprite !== 'string' || !PARTICLE_SPRITE_FILE.test(raw.sprite)) return null
+    const d = CUSTOM_PARTICLE_DEFAULTS
+    const habit: ParticleHabit = (PARTICLE_HABITS as readonly string[]).includes(raw.habit as string) ? (raw.habit as ParticleHabit) : d.habit
+    return {
+      kind: 'custom',
+      sprite: raw.sprite,
+      habit,
+      density: num(raw.density, 0, 1, d.density),
+      speed: num(raw.speed, 0, 1, d.speed),
+      size: num(raw.size, 0, 1, d.size),
+      opacity: num(raw.opacity, 0.1, 1, d.opacity),
+      color: null,
+      where: raw.where === 'always' ? 'always' : 'home',
+    }
+  }
+  if (!(PARTICLE_KINDS as readonly string[]).includes(raw.kind)) return null
+  const kind = raw.kind as BuiltinParticleKind
   const d = PARTICLE_DEFAULTS[kind]
   return {
     kind,
@@ -106,13 +146,19 @@ export function parseWind(raw: unknown): Wind | null {
   return { strength, direction }
 }
 
+function sameParticleLayer(a: Particles, b: Particles): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'custom') return a.sprite === b.sprite
+  return true
+}
+
 export function parseEffects(theme: unknown): SkinEffects {
   const e = isRecord(theme) && isRecord(theme.effects) ? theme.effects : {}
   const m = isRecord(e.motion) ? e.motion : null
   const motion = m ? { drift: num(m.drift, 0, 1, 0), parallax: num(m.parallax, 0, 1, 0) } : null
   const particles = parseParticles(e.particles)
   const rawSecond = parseParticles(e.second)
-  const second = particles && rawSecond && rawSecond.kind !== particles.kind ? rawSecond : null
+  const second = particles && rawSecond && !sameParticleLayer(particles, rawSecond) ? rawSecond : null
   const wind = particles ? parseWind(e.wind) : null
   return {
     particles,
@@ -123,6 +169,9 @@ export function parseEffects(theme: unknown): SkinEffects {
 }
 
 function particlesJson(p: Particles): Record<string, unknown> {
+  if (p.kind === 'custom') {
+    return { kind: 'custom', sprite: p.sprite, habit: p.habit ?? 'fall', density: r3(p.density), speed: r3(p.speed), size: r3(p.size), opacity: r3(p.opacity), color: null, where: p.where }
+  }
   return { kind: p.kind, density: r3(p.density), speed: r3(p.speed), size: r3(p.size), opacity: r3(p.opacity), color: p.color, where: p.where }
 }
 
@@ -132,7 +181,7 @@ export function effectsJson(fx: SkinEffects | null | undefined): Record<string, 
   const out: Record<string, unknown> = {}
   if (fx.particles) {
     out.particles = particlesJson(fx.particles)
-    if (fx.second && fx.second.kind !== fx.particles.kind) out.second = particlesJson(fx.second)
+    if (fx.second && !sameParticleLayer(fx.particles, fx.second)) out.second = particlesJson(fx.second)
     const wind = parseWind(fx.wind)
     if (wind) out.wind = { strength: r3(wind.strength), direction: r3(wind.direction) }
   }

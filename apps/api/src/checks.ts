@@ -50,6 +50,8 @@ export type Summary = {
   presentation?: Presentation | null
   syntax?: Record<Variant, SyntaxColors> | null
   effects?: SkinEffects | null
+  /** Optional custom particle sprites keyed by pack filename (`particle.png`, `particle-2.webp`). */
+  particleSprites?: Record<string, { key: string; w: number; h: number }>
   /** Each sticker as the design places it, with where its picture is kept (`media/<sha256>.<ext>`). */
   stickers?: Array<DesignSticker & { key: string; w: number; h: number }>
   pet?: { name: string; description: string | null; key: string; w: number; h: number } | null
@@ -160,7 +162,15 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     media.push({ key, data: pack.pet.data, mimeType: pack.pet.mimeType })
     pet = { name: d.pet.name, description: d.pet.description, key, w: scan.w, h: scan.h }
   }
-  if (stickers.length || pet) {
+  const particleSprites: Record<string, { key: string; w: number; h: number }> = {}
+  for (const [file, pic] of Object.entries(pack.particleSprites ?? {})) {
+    const scan = scanPicture(pic.data)
+    const ext = pic.mimeType === 'image/webp' ? 'webp' : 'png'
+    const key = `media/${await sha256Hex(pic.data)}.${ext}`
+    media.push({ key, data: pic.data, mimeType: pic.mimeType })
+    particleSprites[file] = { key, w: scan.w, h: scan.h }
+  }
+  if (stickers.length || pet || Object.keys(particleSprites).length) {
     add('decor', '挂件和桌宠的图片格式、尺寸正确', true, 'info', withDetail(pet ? '{stickers} 个挂件，1 只桌宠' : '{stickers} 个挂件', { stickers: stickers.length }))
     add('decor-review', '挂件和桌宠的图片内容', true, 'info', '和背景图一样，请审核时看一眼图片内容。')
   }
@@ -192,6 +202,7 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     presentation: d.presentation ?? null,
     syntax: d.style?.syntax ? { light: syntaxColors(tokens.light, 'light'), dark: syntaxColors(tokens.dark, 'dark') } : null,
     effects: d.effects ?? null,
+    ...(Object.keys(particleSprites).length ? { particleSprites } : {}),
     stickers,
     pet,
   }

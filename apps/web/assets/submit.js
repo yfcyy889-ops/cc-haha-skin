@@ -82,12 +82,23 @@ async function usePack(blob, label) {
   decorUrls = []
   const blobUrl = f => { const u = URL.createObjectURL(new Blob([f.data], { type: f.mimeType })); decorUrls.push(u); return u }
   const stickers = (d.stickers ?? []).map((s, i) => read.stickers[i] && ({ ...s, url: blobUrl(read.stickers[i]) })).filter(Boolean)
+  const attachSprite = layer => (layer?.kind === 'custom' && layer.sprite && read.particleSprites?.[layer.sprite]
+    ? { ...layer, spriteUrl: blobUrl(read.particleSprites[layer.sprite]) }
+    : layer)
+  const previewEffects = d.effects ? {
+    ...d.effects,
+    particles: attachSprite(d.effects.particles),
+    ...(d.effects.second ? { second: attachSprite(d.effects.second) } : {}),
+  } : null
   paintPreview(cc, tokens[d.mode], {
     wall, radius: d.radius, order: E.TOKEN_ORDER, presentation: d.presentation ?? null, variant: d.mode,
-    style: d.style ?? null, syntax: d.style?.syntax ? E.syntaxColors(tokens[d.mode], d.mode) : null, effects: d.effects ?? null, stickers,
+    style: d.style ?? null, syntax: d.style?.syntax ? E.syntaxColors(tokens[d.mode], d.mode) : null, effects: previewEffects, stickers,
   })
   const extras = []
-  if (d.effects?.particles) extras.push(t(E.PARTICLE_DEFAULTS[d.effects.particles.kind].label))
+  const particleLabel = layer => t(layer.kind === 'custom' ? E.CUSTOM_PARTICLE_DEFAULTS.label : E.PARTICLE_DEFAULTS[layer.kind].label)
+  if (d.effects?.particles) {
+    extras.push(d.effects.second ? `${particleLabel(d.effects.particles)} + ${particleLabel(d.effects.second)}` : particleLabel(d.effects.particles))
+  }
   if (d.effects?.motion) extras.push(t('画面微动'))
   if (stickers.length) extras.push(t('{n} 个挂件', { n: stickers.length }))
   if (d.pet && read.pet) extras.push(t('桌宠「{name}」', { name: esc(d.pet.name) }) + `<img class="pet-thumb" alt="" src="${blobUrl(read.pet)}">`)

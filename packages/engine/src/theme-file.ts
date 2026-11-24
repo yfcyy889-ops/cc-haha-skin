@@ -2,7 +2,7 @@ import { clamp, hex, parseHex } from './color.ts'
 import { CUSTOM_THEME_FORMAT, CUSTOM_THEME_MIN_SURFACE_ALPHA, isCustomThemeId, parseCustomThemeJson, parseCustomThemeVersion, sanitizeCustomThemeText, type CustomThemeBackgroundMime } from './contract.ts'
 import { generate, TOKEN_ORDER, type ThemeInputs, type ThemeTokens, type TokenOverrides, type Variant } from './generate.ts'
 import {
-  PET_PICTURE_LIMITS, STICKER_PICTURE_LIMITS, decorPictureProblem, effectsJson, parseEffects, parsePet, parseStickers, stickerFileName, stickersJson,
+  PARTICLE_SPRITE_LIMITS, PET_PICTURE_LIMITS, STICKER_PICTURE_LIMITS, decorPictureProblem, effectsJson, parseEffects, parsePet, parseStickers, stickerFileName, stickersJson,
   type SkinEffects, type Sticker,
 } from './decor.ts'
 import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
@@ -229,6 +229,8 @@ export type PackOptions = {
   /** The pictures of the design's stickers, in its order, and of its pet. */
   stickers?: Array<{ data: Uint8Array }>
   pet?: { data: Uint8Array } | null
+  /** Optional custom particle sprite images keyed by pack filename (e.g. `particle.png`, `particle-2.webp`). */
+  particleSprites?: Record<string, { data: Uint8Array }>
   createdWith?: string
   /** Defaults to `hs-` and the first 12 hex digits of theme.json's SHA-256. */
   id?: string
@@ -261,6 +263,17 @@ export async function buildThemePack(design: ThemeDesign, picture: Picture | nul
   if (design.pet) {
     if (!options.pet?.data) throw new ThemeFileError('bad-picture', '桌宠没有图片。')
     content.push({ path: `pet.${design.pet.ext}`, data: options.pet.data })
+  }
+  const seenSprites = new Set<string>()
+  for (const layer of [design.effects?.particles, design.effects?.second]) {
+    if (layer?.kind === 'custom' && layer.sprite && !seenSprites.has(layer.sprite)) {
+      seenSprites.add(layer.sprite)
+      const data = options.particleSprites?.[layer.sprite]?.data
+      if (!data) throw new ThemeFileError('bad-picture', '主题包里缺少 {file}。', { file: layer.sprite })
+      const problem = decorPictureProblem(data, layer.sprite, PARTICLE_SPRITE_LIMITS)
+      if (problem) throw new ThemeFileError('bad-picture', '{file} 尺寸或格式不符合粒子图要求（PNG/WebP，不超过 256×256、200 KB）。', { file: layer.sprite })
+      content.push({ path: layer.sprite, data })
+    }
   }
   const id = options.id && isCustomThemeId(options.id) ? options.id : 'hs-' + (await sha256Hex(theme)).slice(0, 12)
   const en = options.lang === 'en'
@@ -342,10 +355,12 @@ export type ReadPack = {
   /** The stickers' pictures, in the design's order. */
   stickers: Array<{ file: string; data: Uint8Array; mimeType: 'image/png' | 'image/webp' }>
   pet: { file: string; data: Uint8Array; mimeType: 'image/png' | 'image/webp' } | null
+  /** Decoded custom particle sprite files keyed by their filename in the pack (`particle.png`, `particle-2.webp`, etc.). */
+  particleSprites: Record<string, { file: string; data: Uint8Array; mimeType: 'image/png' | 'image/webp' }>
   remixAllowed: boolean
 }
 
-function decorPicture(files: Map<string, Uint8Array>, file: string, limits: typeof STICKER_PICTURE_LIMITS | typeof PET_PICTURE_LIMITS) {
+function decorPicture(files: Map<string, Uint8Array>, file: string, limits: { bytes: number; minSide: number; maxSide: number }) {
   const data = files.get(file)
   if (!data) throw new ThemeFileError('bad-picture', '主题包里缺少 {file}。', { file })
   const problem = decorPictureProblem(data, file, limits)
@@ -456,6 +471,12 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
     extras.style = { ...(st.profile ? { profile: st.profile } : {}), ...(st.customize ? { customize: st.customize } : {}), bubble: st.bubble, glow: st.glow, accentActive: st.accentActive, details: st.details, syntax: Boolean(st.syntax), terminal: Boolean(st.terminal) }
   }
   const fx = parseEffects(t)
+  const particleSprites: ReadPack['particleSprites'] = {}
+  for (const layer of [fx.particles, fx.second]) {
+    if (layer?.kind === 'custom' && layer.sprite && !particleSprites[layer.sprite]) {
+      particleSprites[layer.sprite] = decorPicture(files, layer.sprite, PARTICLE_SPRITE_LIMITS)
+    }
+  }
   if (fx.particles || fx.second || fx.wind || fx.motion) extras.effects = fx
   const stickerList = parseStickers(t)
   const stickers = stickerList.map(s => decorPicture(files, s.file, STICKER_PICTURE_LIMITS))
@@ -491,7 +512,7 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
     }
   }
 
-  return { design, info, picture, stickers, pet, remixAllowed: allowsRemix(rawLicense) }
+  return { design, info, picture, stickers, pet, particleSprites, remixAllowed: allowsRemix(rawLicense) }
 }
 
 /** Every bubble style, for pages that offer them. */

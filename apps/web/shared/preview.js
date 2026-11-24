@@ -449,10 +449,29 @@ function paintStyle(cc, style, syntax) {
 let ambientModule = null
 const loadAmbient = () => (ambientModule ||= import(new URL('../engine/ambient.js', import.meta.url).href).catch(() => null))
 
+const previewSpriteCache = new Map()
+function resolvePreviewSprite(url, onReady) {
+  if (!url) return null
+  const hit = previewSpriteCache.get(url)
+  if (hit) return hit.complete && hit.naturalWidth ? hit : null
+  if (typeof Image !== 'function') return null
+  const img = new Image()
+  previewSpriteCache.set(url, img)
+  img.onload = () => onReady()
+  img.src = url
+  return null
+}
+
+function buildPreviewParticles(p, onReady) {
+  if (!p) return null
+  if (p.kind !== 'custom') return { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null }
+  return { kind: 'custom', density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: null, habit: p.habit || 'fall', sprite: resolvePreviewSprite(p.spriteUrl, onReady) }
+}
+
 function setEffects(cc, effects) {
   const fx = (cc._fx ||= { ambient: null, ambient2: null, spec: null, spec2: null, where: 'home', where2: 'home', pending: false })
   const p = effects?.particles || null
-  const s2 = p && effects?.second && effects.second.kind !== p.kind ? effects.second : null
+  const s2 = p && effects?.second && (effects.second.kind !== p.kind || (p.kind === 'custom' && effects.second.sprite !== p.sprite)) ? effects.second : null
   const wind = effects?.wind || null
   const motion = effects?.motion || null
   fx.where = p?.where || 'home'
@@ -480,8 +499,9 @@ function setEffects(cc, effects) {
     if (cc._lean) { cc.removeEventListener('pointermove', cc._lean); cc._lean = null }
     cc.style.removeProperty('--px'); cc.style.removeProperty('--py')
   }
-  const spec = { particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null } : null, wind, parallax: 0 }
-  const spec2 = s2 ? { particles: { kind: s2.kind, density: s2.density, speed: s2.speed, size: s2.size, opacity: s2.opacity, color: s2.color || null }, wind, parallax: 0 } : null
+  const refreshCustom = () => { if (cc.isConnected && cc._fx === fx) setEffects(cc, effects) }
+  const spec = { particles: buildPreviewParticles(p, refreshCustom), wind, parallax: 0 }
+  const spec2 = s2 ? { particles: buildPreviewParticles(s2, refreshCustom), wind, parallax: 0 } : null
   fx.spec = spec
   fx.spec2 = spec2
   const canvas = cc.querySelector('.cc-fx')

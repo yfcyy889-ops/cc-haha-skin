@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  CC_HAHA_PARTS, DEFAULT_TWEAKS, PARTICLE_KINDS, STICKER_MAX_SIZE, applySkinTweaks, buildSkinCss, buildThemeJson, buildThemePack, checkSyntax,
-  decorPictureProblem, generate, parseEffects, parsePet, parseSkinStyle, parseSkinTheme, parseSkinTweaks, parseStickers, petFolderName,
+  CC_HAHA_PARTS, DEFAULT_TWEAKS, PARTICLE_KINDS, PARTICLE_SPRITE_LIMITS, STICKER_MAX_SIZE, applySkinTweaks, buildSkinCss, buildThemeJson, buildThemePack, checkSyntax,
+  decorPictureProblem, generate, isWindAffected, parseEffects, parsePet, parseSkinStyle, parseSkinTheme, parseSkinTweaks, parseStickers, petFolderName,
   petManifest, readThemePack, readZip, syntaxColors, terminalColors, writeZip, type ThemeDesign,
 } from '../src/index.ts'
 import { png } from './fixtures/png.ts'
@@ -128,6 +128,32 @@ describe('effects, stickers and the pet', () => {
     })
     assert.equal(sameKind.second, undefined, 'same kind as primary is dropped')
     assert.equal(sameKind.wind, undefined, 'default wind is omitted')
+
+    // Custom particle sprites: valid sprite + habit kept, invalid filename rejected, two distinct sprites allowed.
+    const customFx = parseEffects({
+      effects: {
+        particles: { kind: 'custom', sprite: 'particle.png', habit: 'rise', density: 0.4, speed: 0.3, size: 0.6, opacity: 0.9, where: 'always' },
+        second: { kind: 'custom', sprite: 'particle-2.webp', habit: 'float', density: 0.3, speed: 0.25, size: 0.5, opacity: 0.7, where: 'home' },
+      },
+    })
+    assert.equal(customFx.particles?.kind, 'custom')
+    assert.equal(customFx.particles?.sprite, 'particle.png')
+    assert.equal(customFx.particles?.habit, 'rise')
+    assert.equal(customFx.particles?.color, null)
+    assert.equal(customFx.second?.kind, 'custom')
+    assert.equal(customFx.second?.sprite, 'particle-2.webp')
+    assert.equal(customFx.second?.habit, 'float')
+    assert.equal(isWindAffected(customFx.particles), true)
+    assert.equal(isWindAffected(customFx.second), false)
+    assert.equal(parseEffects({ effects: { particles: { kind: 'custom', sprite: '../evil.png' } } }).particles, null)
+    assert.equal(parseEffects({ effects: { particles: { kind: 'custom', sprite: 'particle.svg' } } }).particles, null)
+    const dupCustom = parseEffects({
+      effects: {
+        particles: { kind: 'custom', sprite: 'particle.png', habit: 'fall' },
+        second: { kind: 'custom', sprite: 'particle.png', habit: 'rise' },
+      },
+    })
+    assert.equal(dupCustom.second, undefined, 'duplicate custom sprite file is dropped')
   })
 
   it('keeps stickers to four, in known places, sized for the place', () => {
@@ -194,6 +220,44 @@ describe('effects, stickers and the pet', () => {
     map.set('sticker-2.png', WEBP)
     await assert.rejects(readThemePack(map), /扩展名/)
     await assert.rejects(buildThemePack(design({ pet: null }), null, { createdAt: 'x', stickers: [{ data: png(40, 30) }] }), /sticker-2\.png/)
+  })
+
+  it('packs, validates and reads back custom particle sprites (primary + second)', async () => {
+    const sprite1 = png(48, 48)
+    const sprite2 = png(32, 32)
+    const d = design({
+      stickers: [],
+      pet: null,
+      effects: {
+        particles: { kind: 'custom', sprite: 'particle.png', habit: 'fall', density: 0.4, speed: 0.35, size: 0.55, opacity: 0.9, color: null, where: 'home' },
+        second: { kind: 'custom', sprite: 'particle-2.png', habit: 'rise', density: 0.3, speed: 0.3, size: 0.45, opacity: 0.8, color: null, where: 'always' },
+        wind: { strength: 0.7, direction: 0.4 },
+        motion: null,
+      },
+    })
+    const files = await buildThemePack(d, { data: WEBP, ext: 'webp' }, {
+      createdAt: '2026-11-24T00:00:00Z',
+      particleSprites: { 'particle.png': { data: sprite1 }, 'particle-2.png': { data: sprite2 } },
+    })
+    assert.ok(files.some(f => f.path === 'particle.png'))
+    assert.ok(files.some(f => f.path === 'particle-2.png'))
+    const read = await readThemePack(await readZip(writeZip(files)))
+    assert.deepEqual(read.design.effects, d.effects)
+    assert.deepEqual(read.particleSprites['particle.png']?.data, sprite1)
+    assert.deepEqual(read.particleSprites['particle-2.png']?.data, sprite2)
+
+    // Oversized (>256px) or missing custom sprite is refused.
+    assert.equal(decorPictureProblem(png(300, 48), 'particle.png', PARTICLE_SPRITE_LIMITS), 'size')
+    await assert.rejects(
+      buildThemePack(d, { data: WEBP, ext: 'webp' }, { createdAt: 'x', particleSprites: { 'particle.png': { data: png(300, 48) }, 'particle-2.png': { data: sprite2 } } }),
+      /粒子图/,
+    )
+    await assert.rejects(
+      buildThemePack(d, { data: WEBP, ext: 'webp' }, { createdAt: 'x', particleSprites: { 'particle.png': { data: sprite1 } } }),
+      /particle-2\.png/,
+    )
+    const missingMap = await readZip(writeZip(files.filter(f => f.path !== 'manifest.json' && f.path !== 'particle-2.png')))
+    await assert.rejects(readThemePack(missingMap), /particle-2\.png/)
   })
 })
 

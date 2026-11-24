@@ -438,6 +438,12 @@ export function paintEntry(cc, entry, variant, base, order, mediaUrls = null) {
   const resolve = url => mediaUrls?.has(url) ? mediaUrls.get(url) : url
   const wall = wallFor(entry, variant, base)
   if (wall) wall.url = resolve(wall.url)
+  const resolveFxLayer = layer => (layer?.kind === 'custom' && layer.spriteUrl ? { ...layer, spriteUrl: resolve(base + layer.spriteUrl) } : layer)
+  const effects = entry.effects ? {
+    ...entry.effects,
+    particles: resolveFxLayer(entry.effects.particles),
+    ...(entry.effects.second ? { second: resolveFxLayer(entry.effects.second) } : {}),
+  } : null
   paintPreview(cc, entry.tokens[variant], {
     wall: wall?.url ? wall : null,
     radius: entry.radius,
@@ -446,7 +452,7 @@ export function paintEntry(cc, entry, variant, base, order, mediaUrls = null) {
     presentation: entry.presentation ?? null,
     variant,
     syntax: entry.syntax?.[variant] ?? null,
-    effects: entry.effects ?? null,
+    effects,
     stickers: (entry.stickers ?? []).map(s => ({ ...s, url: resolve(base + s.url) })).filter(s => s.url),
   })
 }
@@ -464,7 +470,7 @@ export function extrasOf(entry) {
   return out
 }
 
-const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光', meteors: '流星雨', aurora: '极光', sunbeams: '光柱', bokeh: '光斑', lanterns: '孔明灯', butterflies: '蝴蝶' }
+const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光', meteors: '流星雨', aurora: '极光', sunbeams: '光柱', bokeh: '光斑', lanterns: '孔明灯', butterflies: '蝴蝶', custom: '自定义粒子' }
 
 /* ── cards ─────────────────────────────────────────────────── */
 const sizer = new ResizeObserver(items => {

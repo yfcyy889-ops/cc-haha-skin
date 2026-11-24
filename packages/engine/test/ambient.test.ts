@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { PARTICLE_DEFAULTS, PARTICLE_KINDS, startAmbient, type AmbientSpec } from '../src/index.ts'
+import { CUSTOM_PARTICLE_DEFAULTS, PARTICLE_DEFAULTS, PARTICLE_HABITS, PARTICLE_KINDS, startAmbient, type AmbientSpec } from '../src/index.ts'
 
 /**
  * The effects run in a browser, on a canvas. Here they run against a canvas
@@ -253,4 +253,31 @@ describe('ambient effects', () => {
       assert.ok(right > 0.5, `expected positive per-frame x drift for direction +1, got ${right}`)
     } finally { Math.random = random }
   })
+
+  for (const habit of PARTICLE_HABITS) {
+    it(`custom sprite (${habit}): two minutes without bad numbers, renders every frame and respects still mode`, () => {
+      const sprite = { width: 64, height: 64, naturalWidth: 64, naturalHeight: 64 } as unknown as CanvasImageSource
+      const calls: Call[] = []
+      const d = CUSTOM_PARTICLE_DEFAULTS
+      const customSpec: AmbientSpec = {
+        particles: { kind: 'custom', sprite, habit, density: d.density, speed: d.speed, size: d.size, opacity: d.opacity, color: null },
+        wind: { strength: 0.7, direction: 0.4 },
+        parallax: 0,
+      }
+      const fx = startAmbient(fakeCanvas(calls), customSpec)
+      run(110)
+      calls.length = 0
+      run(10)
+      const bad = calls.find(c => c.args.some(a => typeof a === 'number' && !Number.isFinite(a)))
+      assert.equal(bad, undefined, `custom ${habit}: ${bad?.name}(${bad?.args.join(', ')})`)
+      const painted = calls.filter(c => PAINTS.has(c.name)).length
+      assert.ok(painted >= 280, `custom ${habit} painted ${painted} times in its last ten seconds`)
+      fx.destroy()
+
+      const stillCalls: Call[] = []
+      const stillFx = startAmbient(fakeCanvas(stillCalls), customSpec, { still: true })
+      assert.ok(stillCalls.filter(c => PAINTS.has(c.name)).length > 0, `custom ${habit}: nothing in still frame`)
+      stillFx.destroy()
+    })
+  }
 })

@@ -381,11 +381,35 @@
 
   let fx = null // { canvas, ambient, maxFps }
   let fx2 = null // { canvas, ambient, maxFps } — optional second layer behind primary
+  const fxSprites = new Map() // sha256 -> HTMLImageElement (loaded)
+  const fxSpriteLoading = new Set()
+
+  function spriteImageFor(sha) {
+    if (!sha) return null
+    const cached = fxSprites.get(sha)
+    if (cached) return cached
+    if (!fxSpriteLoading.has(sha) && typeof Image === 'function') {
+      fxSpriteLoading.add(sha)
+      pictureUrl(sha).then(url => {
+        const img = new Image()
+        img.onload = () => { fxSprites.set(sha, img); fxSpriteLoading.delete(sha); renderFx() }
+        img.onerror = () => { fxSpriteLoading.delete(sha) }
+        img.src = url
+      }).catch(() => { fxSpriteLoading.delete(sha) })
+    }
+    return null
+  }
+
+  function fxLayerParticles(p) {
+    if (!p) return null
+    if (p.kind !== 'custom') return { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null }
+    return { kind: 'custom', density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: null, habit: p.habit || 'fall', sprite: spriteImageFor(p.spriteSha256) }
+  }
 
   function fxSpec() {
     const e = state.effects || {}
     return {
-      particles: e.particles || null,
+      particles: fxLayerParticles(e.particles || null),
       wind: e.wind || null,
       parallax: Number(e.parallax) || 0,
       intensity: typeof e.intensity === 'number' ? e.intensity : 1,
@@ -395,9 +419,10 @@
   function fx2Spec() {
     const e = state.effects || {}
     const s = e.second || null
-    if (!s || !e.particles || s.kind === e.particles.kind) return null
+    if (!s || !e.particles) return null
+    if (s.kind === e.particles.kind && (s.kind !== 'custom' || s.spriteSha256 === e.particles.spriteSha256)) return null
     return {
-      particles: { kind: s.kind, density: s.density, speed: s.speed, size: s.size, opacity: s.opacity, color: s.color || null },
+      particles: fxLayerParticles(s),
       wind: e.wind || null,
       parallax: 0,
       intensity: typeof e.intensity === 'number' ? e.intensity : 1,
