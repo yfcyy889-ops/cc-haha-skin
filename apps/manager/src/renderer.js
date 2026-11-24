@@ -222,11 +222,15 @@
     const palette = h.dataset.theme || ''
     if (DARK_PALETTES.includes(palette)) return 'dark'
     if (LIGHT_PALETTES.includes(palette)) return 'light'
-    // A palette this version does not know: measure cc-haha's own ground colour.
+    // A palette this version does not know: check color-scheme first, then measure cc-haha's own ground colour.
     const had = h.hasAttribute('data-skin')
     h.removeAttribute('data-skin')
-    const bg = getComputedStyle(h).getPropertyValue('--cc-bg').trim()
+    const cs = getComputedStyle(h)
+    const scheme = (cs.colorScheme || '').trim().toLowerCase()
+    const bg = cs.getPropertyValue('--cc-bg').trim()
     if (had) h.setAttribute('data-skin', '')
+    if (scheme === 'dark' || scheme === 'only dark') return 'dark'
+    if (scheme === 'light' || scheme === 'only light') return 'light'
     const m = /^#?([0-9a-f]{6})$/i.exec(bg)
     if (!m) return 'light'
     const n = parseInt(m[1], 16)

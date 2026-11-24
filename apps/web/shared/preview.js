@@ -69,7 +69,7 @@ const MARKUP = `<div class="cc-wall"></div><canvas class="cc-fx" width="1200" he
     <li><span>修复拖拽导入</span><time>3 天前</time></li>
     <li><span>hello</span><time>4 天前</time></li>
   </ul>
-  <div class="cc-settings"><svg><use href="#cc-i-sliders"/></svg>设置<span class="cc-ver">v0.7.3</span></div>
+  <div class="cc-settings"><svg><use href="#cc-i-sliders"/></svg>设置<span class="cc-ver">v0.7.9</span></div>
 </aside>
 <main class="cc-main">
   <div class="cc-tabs">
