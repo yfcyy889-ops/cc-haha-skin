@@ -113,7 +113,7 @@
   .home-page .site-top.floating:not(.scrolled) .site-nav a { color: var(--show-t2); }
   .home-page .site-top.floating:not(.scrolled) .site-nav a:hover { color: var(--show-t1); }
   .home-page .site-top.floating:not(.scrolled) .site-nav .ext::after { color: var(--show-t2); }
-  .home-page .site-top.floating:not(.scrolled) :is(.site-nav .lang, .tag) { color: var(--show-t2); border-color: color-mix(in srgb, var(--show-t1) 28%, transparent); }
+  .home-page .site-top.floating:not(.scrolled) :is(.site-nav .lang, .site-nav .theme-toggle, .tag) { color: var(--show-t2); border-color: color-mix(in srgb, var(--show-t1) 28%, transparent); }
   .home-page .site-top.floating:not(.scrolled) :is(.acct .btn, .acct-btn) { background: rgba(var(--show-bg-rgb), .35); color: var(--show-t1); border-color: color-mix(in srgb, var(--show-t1) 30%, transparent); }
 }
 

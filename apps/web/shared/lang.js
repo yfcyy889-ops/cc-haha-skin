@@ -19,6 +19,10 @@
     lang = /^zh\b/i.test(first) ? 'zh' : 'en'
   }
   var root = document.documentElement
+  try {
+    var savedTheme = localStorage.getItem('cc-haha-skin-theme')
+    if (savedTheme === 'light' || savedTheme === 'dark') root.dataset.theme = savedTheme
+  } catch (e) { /* storage blocked */ }
   root.lang = lang === 'en' ? 'en' : 'zh-CN'
   if (lang === 'en') {
     root.classList.add('i18n-pending')

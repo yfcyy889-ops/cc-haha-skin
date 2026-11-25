@@ -37,6 +37,10 @@
 #reportBtn { margin-inline-start: auto; }
 .d-owner { display: flex; flex-wrap: wrap; gap: 8px; }
 .d-why { margin: 0; font-size: 13px; color: var(--ink-3); }
+.install-fallback { display: grid; gap: 8px; padding: 12px 14px; border: 1px dashed color-mix(in srgb, var(--brass) 65%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--brass) 7%, var(--panel)); color: var(--ink-2); font-size: 13px; line-height: 1.65; }
+.install-fallback b { color: var(--ink); font-size: 13.5px; }
+.install-fallback .if-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.install-fallback .btn { min-height: 32px; padding: 5px 12px; font-size: 12.5px; }
 .d-box { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 16px 18px; font-size: 14px; }
 .d-box h2 { margin: 0 0 8px; font: 600 16px/1.4 var(--f-display); letter-spacing: .04em; }
 .d-box p { margin: 0; color: var(--ink-2); line-height: 1.8; }

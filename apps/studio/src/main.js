@@ -11,6 +11,7 @@ import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
 import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText } from './craft-ui.js';
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
+import { createThemeToggle } from '../../shared/theme-toggle.js';
 
 /** The site is running on this computer, so its links only open here. */
 const LOCAL_SITE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -36,6 +37,42 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   translatePage();
   if ($('#stageNote')) $('#stageNote').textContent = pick('示意界面，颜色对应 cc-haha 0.7.9 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.9's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
   $('#langSwitch')?.insertAdjacentHTML('afterbegin', langSwitch('navlink'));
+  $('#langSwitch')?.after(createThemeToggle('iconbtn studio-theme-toggle'));
+  if ($('#artGuideLink')) $('#artGuideLink').textContent = ' ' + studioExtraText.artGuideLink();
+  const GUIDE_KEY = 'cc-haha-skin-studio-guide-v1';
+  const guideBox = $('#studioGuide');
+  if (guideBox) {
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(GUIDE_KEY) === '1'; } catch { /* ignore */ }
+    if (!dismissed) {
+      guideBox.innerHTML = `<div class="sg-head"><b>${studioExtraText.guideTitle()}</b><button type="button" class="sg-close" id="guideDismiss">${studioExtraText.guideDismiss()}</button></div>`
+        + `<ol class="sg-steps">${studioExtraText.guideSteps().map(s => `<li>${s}</li>`).join('')}</ol>`;
+      guideBox.hidden = false;
+      $('#guideDismiss').onclick = () => {
+        guideBox.hidden = true;
+        try { localStorage.setItem(GUIDE_KEY, '1'); } catch { /* ignore */ }
+      };
+    }
+  }
+  const scBtn = $('#shortcutsBtn'), scSheet = $('#shortcutsSheet');
+  const openShortcuts = open => {
+    if (!scSheet || !scBtn) return;
+    scSheet.hidden = !open;
+    scBtn.setAttribute('aria-expanded', String(open));
+  };
+  if (scBtn && scSheet) {
+    scBtn.title = studioExtraText.shortcutsTitle();
+    scBtn.setAttribute('aria-label', studioExtraText.shortcutsTitle());
+    scSheet.setAttribute('aria-label', studioExtraText.shortcutsTitle());
+    scSheet.innerHTML = `<h3>${studioExtraText.shortcutsTitle()}<button class="iconbtn" id="shortcutsClose" type="button" aria-label="${studioExtraText.shortcutsClose()}"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-x"/></svg></button></h3>`
+      + `<ul class="sc-list">${studioExtraText.shortcutsItems().map(([k, desc]) => `<li><kbd>${k}</kbd><span>${desc}</span></li>`).join('')}</ul>`;
+    scBtn.onclick = () => {
+      const next = scSheet.hidden;
+      if (next) { openSheet(false); openDrafts(false); openPrompt(false); }
+      openShortcuts(next);
+    };
+    $('#shortcutsClose').onclick = () => openShortcuts(false);
+  }
   const K = 8;
   const REGIONS = { side: { x0: 0, x1: 27, y0: 5, y1: 95 }, tabs: { x0: 27, x1: 100, y0: 1, y1: 5 }, chat: { x0: 43, x1: 133, y0: 7, y1: 80 }, home: { x0: 56, x1: 119, y0: 31, y1: 52 } };
   const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, t(l.label)]));
@@ -2361,7 +2398,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { openSheet(false); openDrafts(false); openPrompt(false); if (view.focus) { view.focus = false; render(); $('#focusPreview').focus(); } }
+    if (e.key === 'Escape') { openSheet(false); openDrafts(false); openPrompt(false); openShortcuts(false); if (view.focus) { view.focus = false; render(); $('#focusPreview').focus(); } }
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }

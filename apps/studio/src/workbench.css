@@ -239,4 +239,21 @@ html, body { height: 100%; }
 .er-txt small { font-size: 11.5px; color: var(--ink-3); overflow-wrap: anywhere; }
 .er-act { border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); border-radius: 7px; padding: 2px 8px; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .er-act:hover { border-color: var(--brass); color: var(--ink); }
+
+/* Phase 6: Studio theme toggle, 3-step onboarding strip, composition link & shortcuts popover */
+.studio-theme-toggle { margin-left: 6px; width: 28px; height: 28px; font-size: 13px; border-radius: 99px; }
+.studio-guide { grid-column: 1 / -1; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--brass) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--brass) 7%, var(--paper)); font-size: 12px; }
+.studio-guide[hidden] { display: none; }
+.sg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sg-head b { font-size: 12.5px; color: var(--ink); }
+.sg-close { border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); border-radius: 999px; padding: 2px 9px; font-size: 11px; cursor: pointer; }
+.sg-close:hover { border-color: var(--brass); color: var(--ink); }
+.sg-steps { margin: 0; padding-left: 16px; display: grid; gap: 2px; color: var(--ink-2); line-height: 1.5; }
+.art-guide-link { color: var(--brass-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.shortcuts-sheet { width: min(360px, calc(100vw - 32px)); }
+.sc-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; font-size: 12.5px; }
+.sc-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.sc-list li:first-child { border-top: 0; padding-top: 0; }
+.sc-list kbd { font: 500 11px var(--f-mono); padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--paper); color: var(--ink); white-space: nowrap; }
+.sc-list span { color: var(--ink-2); text-align: right; }
 @media (prefers-reduced-motion: reduce) { .pat { transition: none; } }

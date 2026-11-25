@@ -1,6 +1,6 @@
 import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, paintPreview, setScene } from '../shared/preview.js'
-import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
+import { IS_LOCAL, LANG, REPO, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 import { mountSocial } from './community.js'
@@ -216,7 +216,14 @@ function show(entry, catalog, extra = null) {
     installBtn.onclick = () => {
       if (installHint) installHint.hidden = true
       triggerProtocolInstall(installUrl, () => {
-        if (installHint) installHint.hidden = false
+        if (installHint) {
+          installHint.classList.add('install-fallback')
+          installHint.innerHTML = `<b>${esc(c('还没有安装换肤器？', 'Theme manager not installed yet?'))}</b>`
+            + `<span>${esc(c('一键安装需要本机先装好 cc-haha-skin 换肤器（零改原版 cc-haha，免管理员权限）。', 'One-click install requires the cc-haha-skin manager (never modifies cc-haha, no admin needed).'))}</span>`
+            + `<span class="if-links"><a class="btn" href="${REPO}/releases" rel="noopener">${esc(c('下载安装程序 ↗', 'Download installer ↗'))}</a>`
+            + `<a class="btn ghost" href="${BASE}help/#install">${esc(c('安装说明', 'Install guide'))}</a></span>`
+          installHint.hidden = false
+        }
       })
     }
   } else {

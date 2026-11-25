@@ -5,6 +5,7 @@ import { LANG, fmtDate as fmtDateIn, langSwitch, pick, t, translatePage } from '
 import { c } from './community-i18n.js'
 import { clearEmailAuth, emailAuthHeaders, saveEmailAuth } from './firebase-client.js'
 import { providerIcon } from '../shared/provider-icons.js'
+import { createThemeToggle } from '../shared/theme-toggle.js'
 
 export { LANG, pick, t }
 
@@ -26,6 +27,7 @@ export function renderChrome({ base, active }) {
       ${IS_LOCAL ? `<span class="tag" title="${t('在你电脑上运行的版本')}">${t('本地运行')}</span>` : ''}
       <span class="acct" id="acct"></span>
     </div>`
+    top.querySelector('.site-nav')?.append(createThemeToggle('theme-toggle'))
     const onScroll = () => top.classList.toggle('scrolled', scrollY > 4)
     addEventListener('scroll', onScroll, { passive: true }); onScroll()
     initAccount(base, active)

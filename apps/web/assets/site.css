@@ -115,6 +115,8 @@ main { flex: 1 0 auto; }
 .site-nav .repo-link .provider-icon { width: 16px; height: 16px; }
 .site-nav .lang { color: var(--ink-2); font-size: 13px; border: 1px solid var(--line-2); padding: 4px 11px; margin-left: 8px; border-radius: 99px; }
 .site-nav .lang:hover { border-color: var(--ink-3); }
+.site-nav .theme-toggle { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-left: 6px; padding: 0; border-radius: 99px; border: 1px solid var(--line-2); background: transparent; color: var(--ink-2); font-size: 14px; line-height: 1; flex: none; transition: border-color .15s var(--ease), color .15s var(--ease), background-color .15s var(--ease); }
+.site-nav .theme-toggle:hover { border-color: var(--brass); color: var(--ink); background: color-mix(in srgb, var(--panel) 60%, transparent); }
 
 .site-foot { position: relative; margin-top: 96px; background: var(--paper-2); border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13.5px; }
 /* A brass fleuron where the page meets its foot — the same hand as the themes' ornaments. */

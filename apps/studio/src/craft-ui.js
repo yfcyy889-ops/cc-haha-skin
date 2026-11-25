@@ -55,4 +55,21 @@ export const studioExtraText = {
   petTag: () => pick('桌宠', 'Desktop pet'),
   metaLabel: () => pick('作品信息', 'Metadata'),
   metaBadVer: () => pick('版本号需为 主.次.修 三段数字', 'Version must use major.minor.patch'),
+  artGuideLink: () => pick('构图避坑指南 ↗', 'Composition guide ↗'),
+  guideTitle: () => pick('3 步快速出成品', '3-step quick start'),
+  guideSteps: () => [
+    pick('放图、选模板或生成图案', 'Drop a picture, template or pattern'),
+    pick('调风格、花纹与大师氛围', 'Tune style, ornaments & atmosphere'),
+    pick('确认右上可读性全绿并导出 .zip', 'Verify readability & export .zip'),
+  ],
+  guideDismiss: () => pick('知道了', 'Got it'),
+  shortcutsTitle: () => pick('快捷键速查', 'Keyboard shortcuts'),
+  shortcutsClose: () => pick('关闭快捷键面板', 'Close shortcuts'),
+  shortcutsItems: () => [
+    ['Ctrl + Z', pick('撤销上一步改动', 'Undo last edit')],
+    ['Ctrl + Shift + Z / Ctrl + Y', pick('重做', 'Redo')],
+    ['Esc', pick('关闭浮层或退出专注预览', 'Close sheets or exit focus preview')],
+    ['Space / Enter', pick('聚焦“按住对比原版”时按住对比', 'Hold while focused on Hold original')],
+    ['← / →', pick('在顶部阶段或调宽分隔条上移动', 'Navigate phase tabs or resize dock')],
+  ],
 }

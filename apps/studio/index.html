@@ -345,6 +345,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       <button class="draftbtn" id="draftsBtn" aria-haspopup="dialog" aria-expanded="false" title="这台设备上的草稿"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-files"/></svg><span>草稿</span><span class="n" id="draftCount"></span></button>
       <button class="iconbtn" id="undo" title="撤销（Ctrl+Z）" aria-label="撤销"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-undo"/></svg></button>
       <button class="iconbtn" id="redo" title="重做（Ctrl+Shift+Z）" aria-label="重做"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg></button>
+      <button class="iconbtn" id="shortcutsBtn" type="button" aria-haspopup="dialog" aria-expanded="false">?</button>
       <button class="badge" id="readBadge" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span><span id="readText">可读性检查中</span></button>
     </div>
   </header>
@@ -383,6 +384,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
     <aside class="panel" aria-label="设置">
       <div class="dock-resize" id="dockResize" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="tools-basic tools-more tools-parts tools-decor tools-adv tools-out" aria-label="调整工具区高度" aria-valuemin="180" aria-valuemax="480" aria-valuenow="280" title="拖动或用上下方向键调整工具区高度；双击或 Home 恢复默认"><span aria-hidden="true"></span></div>
       <div class="pbody" data-tab="basic" id="tools-basic" role="tabpanel" aria-labelledby="phase-basic">
+        <div class="studio-guide" id="studioGuide" hidden></div>
         <div class="sec start-row" id="startRow">
           <h3>从哪里开始<span class="aside">随时可以换</span></h3>
           <div class="start-grid">
@@ -396,7 +398,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3><span class="n">1</span>放一张图<span class="aside">或从模板开始</span></h3>
           <div class="dropzone">
             <button class="btn" id="pick"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-image"/></svg>选择图片</button>
-            <p>也可以拖进画布预览区，或直接粘贴。</p>
+            <p>也可以拖进画布预览区，或直接粘贴。<a class="art-guide-link" id="artGuideLink" href="../help/#art-guide" target="_blank" rel="noopener"></a></p>
             <input type="file" id="file" accept="image/*" hidden>
           </div>
           <div class="tpls" id="tpls"></div>
@@ -691,6 +693,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   <p class="hint" id="promptGenPrivacy" hidden>提示词会发送到本站配置的生图服务，生成结果仅暂存供你编辑，主动投稿并审核通过才会公开。</p>
   <p class="hint">建议横幅 16:10、至少 2560×1600，不要把飘雪或花瓣画死在图里（动效在“装饰”里实时叠加）。生成后拖进画布即可自动配色并查可读性；详见<a href="../help/#art-guide" target="_blank" rel="noopener">背景图构图指南</a>。</p>
 </div>
+<div class="sheet shortcuts-sheet" id="shortcutsSheet" role="dialog" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="./src/main.js"></script>
 </body>
