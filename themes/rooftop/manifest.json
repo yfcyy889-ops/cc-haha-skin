@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-rooftop",
+  "version": "1.7.0",
+  "name": "碧空天台",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-11-25T00:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 7951,
+      "sha256": "520ed8bea96aee095e4fe5db5fa84b42d90c2a387ebd270c757d1b1df37329a0"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 75300,
+      "sha256": "36bd4c062835a79503ef8bc245fc8c86b8d811a6c42784ffc686dd9e83ca04f4"
+    }
+  ]
+}

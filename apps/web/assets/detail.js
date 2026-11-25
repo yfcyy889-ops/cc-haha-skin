@@ -60,6 +60,7 @@ function show(entry, catalog, extra = null) {
     kindBadge(entry),
     entry.license ? `<span class="badge${entry.license.remix ? '' : ' nolic'}">${esc(t(entry.license.short))}</span>` : '',
     `<span class="badge">${entry.picture ? t('有背景图') : t('纯配色')}</span>`,
+    entry.aiGenerated ? `<span class="badge extra">${esc(c('AI 原创插画', 'AI original art'))}</span>` : '',
     `<span class="badge">${entry.defaultVariant === 'dark' ? t('默认深色') : t('默认浅色')}</span>`,
     ...extrasOf(entry).map(w => `<span class="badge extra">${esc(w)}</span>`),
     ...themeTags(entry).map(tag => `<span class="badge">${esc(tag)}</span>`),

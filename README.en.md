@@ -32,7 +32,7 @@ It never changes cc-haha's files and opens no network port, and every palette is
 </tr>
 </table>
 
-Eleven official themes ship with the project: nine use original, static AI illustrations (the figures in these two stay to the right so the conversation stays clear; they are not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md) and [the other seven new backgrounds](docs/artwork-2026-11-10.md)), plus two picture-free, motion-free minimal themes (**Letterpress** for light serif reading and **Slate Focus** for low-glare dark coding). These are website mock previews, not real conversations.
+Sixteen official themes ship with the project: fourteen use original, static AI illustrations (including seven original ACG character themes whose figures stay to the right so the conversation stays clear; they are not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), and [the five new ACG themes](docs/artwork-2026-11-25.md)), plus two picture-free, motion-free minimal themes (**Letterpress** for light serif reading and **Slate Focus** for low-glare dark coding). These are website mock previews, not real conversations.
 
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 

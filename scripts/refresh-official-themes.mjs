@@ -32,6 +32,11 @@ export const LOOK = {
   sunset: { read: { light: 0.7, dark: 0.88 }, lift: { light: {}, dark: { side: 0.8, scrim: 0.86 } }, glass: 18, workBlur: 8, blur: 0 },
   astral: { read: { light: 0.94, dark: 0.92 }, lift: { light: { side: 0.94, scrim: 0.78 }, dark: { side: 0.92, scrim: 0.74 } }, glass: 16, workBlur: 10, blur: 0 },
   sakura: { read: { light: 0.96, dark: 0.94 }, lift: { light: { side: 0.96, scrim: 0.65 }, dark: { side: 0.96, scrim: 0.86 } }, glass: 12, workBlur: 10, blur: 0 },
+  tactical: { read: { light: 0.92, dark: 0.86 }, lift: { light: { side: 0.92, scrim: 0.84 }, dark: { side: 0.84, scrim: 0.76 } }, glass: 16, workBlur: 8, blur: 0 },
+  celadon: { read: { light: 0.94, dark: 0.86 }, lift: { light: { side: 0.94, scrim: 0.84 }, dark: { side: 0.84, scrim: 0.74 } }, glass: 14, workBlur: 8, blur: 0 },
+  neonstreet: { read: { light: 0.94, dark: 0.86 }, lift: { light: { side: 0.94, scrim: 0.84 }, dark: { side: 0.86, scrim: 0.72 } }, glass: 18, workBlur: 10, blur: 0 },
+  rooftop: { read: { light: 0.88, dark: 0.94 }, lift: { light: { side: 0.84, scrim: 0.66 }, dark: { side: 0.94, scrim: 0.88 } }, glass: 14, workBlur: 8, blur: 0 },
+  flowerfield: { read: { light: 0.94, dark: 0.88 }, lift: { light: { side: 0.94, scrim: 0.84 }, dark: { side: 0.86, scrim: 0.74 } }, glass: 16, workBlur: 10, blur: 0 },
 }
 
 /**
@@ -41,7 +46,7 @@ export const LOOK = {
  * pet are drawn by scripts/art/decor.py.
  */
 const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
-const PROFILES = { dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', press: 'paper', slate: 'line' }
+const PROFILES = { dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', tactical: 'terminal', celadon: 'retro', neonstreet: 'neon', rooftop: 'vivid', flowerfield: 'soft', press: 'paper', slate: 'line' }
 // Art direction belongs to the whole work: frame placement, type and material
 // are chosen together, rather than putting the same border over every picture.
 const PRESENTATIONS = {
@@ -50,6 +55,11 @@ const PRESENTATIONS = {
   moss: { frame: 'botanical', ornamentStrength: 0.48, material: 'plain', font: 'humanist' },
   astral: { frame: 'filigree', ornamentStrength: 0.72, material: 'glass', font: 'serif', textSize: 15, lineHeight: 1.8, focus: 'right' },
   sakura: { frame: 'lace', ornamentStrength: 0.52, material: 'linen', font: 'humanist', textSize: 15, lineHeight: 1.85, focus: 'right' },
+  tactical: { frame: 'circuit', ornamentStrength: 0.66, ornamentFinish: 'glow', material: 'brushed', font: 'mono', textSize: 15, lineHeight: 1.75, focus: 'right' },
+  celadon: { frame: 'cloud', ornamentStrength: 0.72, ornamentFinish: 'metallic', material: 'parchment', font: 'serif', textSize: 15, lineHeight: 1.82, focus: 'right' },
+  neonstreet: { frame: 'pixel', ornamentStrength: 0.68, ornamentFinish: 'glow', material: 'glass', font: 'system', textSize: 15, lineHeight: 1.75, focus: 'right' },
+  rooftop: { frame: 'deco', ornamentStrength: 0.44, ornamentFinish: 'flat', material: 'plain', font: 'humanist', textSize: 15, lineHeight: 1.82, focus: 'right' },
+  flowerfield: { frame: 'nouveau', ornamentStrength: 0.66, ornamentFinish: 'metallic', material: 'glass', font: 'serif', textSize: 15, lineHeight: 1.82, focus: 'right' },
   stardust: { frame: 'celestial', ornamentStrength: 0.62 },
   sunset: { frame: 'nouveau', ornamentStrength: 0.5 },
   press: { frame: 'print', ornamentStrength: 0.52, material: 'parchment', font: 'serif', textSize: 16, codeSize: 13, lineHeight: 1.9, density: 'comfortable' },
@@ -71,6 +81,38 @@ export const DECOR = {
   sakura: {
     style: { bubble: 'tint', glow: 0.2, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
     effects: { particles: { kind: 'petals', density: 0.13, speed: 0.18, size: 0.35, opacity: 0.45, color: '#D997A5', where: 'home' }, motion: null },
+  },
+  tactical: {
+    style: { bubble: 'glass', glow: 0.32, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: { particles: { kind: 'rain', density: 0.28, speed: 0.46, size: 0.38, opacity: 0.36, color: '#8DC4D4', where: 'home' }, motion: null },
+  },
+  celadon: {
+    style: { bubble: 'glass', glow: 0.28, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'lanterns', density: 0.2, speed: 0.2, size: 0.38, opacity: 0.58, color: '#F0C77B', where: 'home' },
+      second: { kind: 'leaves', density: 0.14, speed: 0.22, size: 0.36, opacity: 0.45, color: '#E2BA74', where: 'home' },
+      motion: null,
+    },
+  },
+  neonstreet: {
+    style: { bubble: 'glass', glow: 0.46, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'bokeh', density: 0.24, speed: 0.22, size: 0.42, opacity: 0.42, color: '#5AE8F4', where: 'home' },
+      second: { kind: 'rain', density: 0.22, speed: 0.48, size: 0.34, opacity: 0.28, color: '#EB78BC', where: 'home' },
+      motion: null,
+    },
+  },
+  rooftop: {
+    style: { bubble: 'tint', glow: 0.16, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: { particles: { kind: 'dandelion', density: 0.2, speed: 0.22, size: 0.4, opacity: 0.5, color: '#FFFFFF', where: 'home' }, motion: null },
+  },
+  flowerfield: {
+    style: { bubble: 'glass', glow: 0.3, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'butterflies', density: 0.18, speed: 0.24, size: 0.42, opacity: 0.56, color: '#9FD2FF', where: 'home' },
+      second: { kind: 'fireflies', density: 0.22, speed: 0.2, size: 0.38, opacity: 0.62, color: '#EAD59A', where: 'home' },
+      motion: null,
+    },
   },
   dawn: {
     style: { bubble: 'tint', glow: 0.2, customize: { surface: true }, ...FULL_STYLE },
@@ -118,6 +160,11 @@ export const DECOR = {
 export const NEW = {
   astral: { name: '星穹书房', mode: 'dark', nh: 268, nc: 0.022, ah: 83, acc: 0.075, createdAt: '2026-10-27T00:00:00Z' },
   sakura: { name: '樱庭画室', mode: 'light', nh: 75, nc: 0.015, ah: 18, acc: 0.085, createdAt: '2026-10-27T00:00:00Z' },
+  tactical: { name: '战术终端', mode: 'dark', nh: 242, nc: 0.015, ah: 52, acc: 0.115, createdAt: '2026-11-25T00:00:00Z' },
+  celadon: { name: '青瓷仙舟', mode: 'dark', nh: 205, nc: 0.02, ah: 78, acc: 0.095, createdAt: '2026-11-25T00:00:00Z' },
+  neonstreet: { name: '霓虹电玩街', mode: 'dark', nh: 282, nc: 0.026, ah: 202, acc: 0.12, createdAt: '2026-11-25T00:00:00Z' },
+  rooftop: { name: '碧空天台', mode: 'light', nh: 232, nc: 0.013, ah: 248, acc: 0.115, createdAt: '2026-11-25T00:00:00Z' },
+  flowerfield: { name: '苍蓝花海', mode: 'dark', nh: 266, nc: 0.022, ah: 256, acc: 0.095, createdAt: '2026-11-25T00:00:00Z' },
   stardust: { name: '星河', mode: 'dark', nh: 285, nc: 0.012, ah: 52, acc: 0.09 },
   sunset: { name: '落日', mode: 'light', nh: 300, nc: 0.01, ah: 40, acc: 0.11 },
   press: { name: '铅字书房', mode: 'light', nh: 78, nc: 0.012, ah: 28, acc: 0.095, noBackground: true, createdAt: '2026-11-24T00:00:00Z' },
@@ -148,7 +195,12 @@ export async function create(dir, id, spec) {
 function applyDecor(design, decor) {
   if (!decor) return
   design.style = { ...decor.style }
-  design.effects = { particles: decor.effects?.particles ?? null, motion: decor.effects?.motion ?? null }
+  design.effects = {
+    particles: decor.effects?.particles ?? null,
+    ...(decor.effects?.second ? { second: decor.effects.second } : {}),
+    ...(decor.effects?.wind ? { wind: decor.effects.wind } : {}),
+    motion: decor.effects?.motion ?? null,
+  }
   design.stickers = (decor.stickers ?? []).map(({ file, ...s }) => ({ ...s, ext: file.endsWith('.png') ? 'png' : 'webp' }))
   design.pet = decor.pet ? { name: decor.pet.name, description: decor.pet.description ?? null, ext: decor.pet.file.endsWith('.png') ? 'png' : 'webp' } : null
 }

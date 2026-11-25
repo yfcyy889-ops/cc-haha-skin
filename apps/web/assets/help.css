@@ -32,6 +32,14 @@
 .st.ok::before { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 18%, transparent); }
 .st.wip::before { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent); }
 .tablewrap { overflow-x: auto; border-radius: 14px; }
+.ai-guide-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; list-style: none; padding: 0 !important; margin: 14px 0 22px !important; counter-reset: aiguide; }
+.ai-step-card { counter-increment: aiguide; position: relative; padding: 14px 16px 14px 48px !important; margin: 0 !important; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+.ai-step-card::before { content: "0" counter(aiguide); position: absolute; left: 14px; top: 14px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--brass) 14%, var(--paper)); border: 1px solid color-mix(in srgb, var(--brass) 50%, var(--line)); color: var(--brass-ink); font: 600 11px/1 var(--f-mono); }
+.ai-step-card b { display: block; font-size: 14.5px; margin-bottom: 4px; color: var(--ink); }
+.ai-step-card p { margin: 0; font-size: 13.5px; line-height: 1.75; color: var(--ink-2); }
+.ai-cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.ai-cta-row .btn { text-decoration: none; border-radius: 999px; }
+@media (max-width: 680px) { .ai-guide-steps { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) {
   .help { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 28px; }
   .toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; margin-bottom: 26px; border: 0; }

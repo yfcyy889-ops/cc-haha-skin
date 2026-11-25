@@ -32,7 +32,7 @@
           <a class="btn big hero-dl" id="heroDownload" href="#install" hidden></a>
         </div>
         <p class="try"><button type="button" id="pickImg" disabled data-fallback-en="Choose a picture">选择图片</button><span data-fallback-en="or drop it on the preview. Images are processed locally.">或拖入预览区。图片仅在本地处理。</span></p>
-        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/gallery/astral.jpg" width="1200" height="760" alt=""><img src="assets/gallery/sakura.jpg" width="1200" height="760" alt=""></span><span><b data-fallback-en="ACG themes">ACG 主题</b><small data-fallback-en="Night study / Sakura studio">星穹书房 / 樱庭画室</small></span><span class="go" aria-hidden="true">↘</span></a>
+        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/gallery/astral.jpg" width="1200" height="760" alt=""><img src="assets/gallery/sakura.jpg" width="1200" height="760" alt=""></span><span><b data-fallback-en="ACG themes">ACG 主题</b><small data-fallback-en="Astral Study, Sakura &amp; 5 more">星穹书房 / 樱庭画室等 7 套</small></span><span class="go" aria-hidden="true">↘</span></a>
         <input type="file" id="file" accept="image/*" hidden>
       </div>
       <div class="show" aria-label="主题预览" data-fallback-aria-en="Theme preview">
@@ -125,11 +125,15 @@
         <p class="kicker"><span class="section-number" aria-hidden="true">N°04</span> Studio</p>
         <div class="sec-h"><h2 id="stepsH" data-fallback-en="Make a theme">制作流程</h2><p data-fallback-en="No coding required.">无需写代码。</p></div>
         <ol class="steps">
-          <li><h3 data-fallback-en="Choose a picture">选择图片</h3><p data-fallback-en="Use an image or a solid colour. Photo metadata, such as time and location, is removed.">可用图片或纯色背景。自动移除拍摄时间、地点等图片信息。</p></li>
+          <li><h3 data-fallback-en="Choose or generate art">选择图片或 AI 生成</h3><p data-fallback-en="Drop your own image, pick a pattern, or copy built-in AI prompts for wallpapers, borders, particles, stickers and pets.">可用图片、图案背景，或直接用内置五合一 AI 提示词生成背景、边框、粒子、挂件与桌宠。</p></li>
           <li><h3 data-fallback-en="Adjust colours">调整配色</h3><p data-fallback-en="Choose from three palettes. Preview light and dark modes and check readability.">提供三套配色，支持浅色、深色预览和可读性检查。</p></li>
           <li><h3 data-fallback-en="Export your theme">导出主题</h3><p data-fallback-en="Download a theme pack or share colours with a theme code. Reopen packs to keep editing.">下载主题包，或用主题码分享配色。主题包可重新导入编辑。</p></li>
         </ol>
-        <a class="btn tour-start" href="studio/" data-fallback-en="Start a new theme →">新建主题 →</a>
+        <div class="tour-actions">
+          <a class="btn primary tour-start" href="studio/" data-fallback-en="Start a new theme →">新建主题 →</a>
+          <a class="btn" href="studio/?ai=1" data-fallback-en="AI prompt studio ↗">AI 提示词工坊 ↗</a>
+          <a class="btn" href="help/#ai-creation" data-fallback-en="AI creation guide ↗">AI 创作教程 ↗</a>
+        </div>
       </div>
     </div>
   </section>

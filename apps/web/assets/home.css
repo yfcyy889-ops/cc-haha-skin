@@ -131,11 +131,18 @@
 .home-sec .kicker { margin-bottom: 14px; }
 .home-sec .sec-h { margin-bottom: 40px; }
 
-/* Illustrated works: two big plates in mats, hung at different heights. */
+/* Illustrated ACG gallery: 2 large hero plates, 3 mid plates, 2 finale plates on desktop. */
 .illustrated-section { scroll-margin-top: 90px; }
-.illustrated-collection { display: grid; grid-template-columns: 1.18fr 1fr; align-items: start; gap: clamp(28px, 4vw, 56px); }
-.illustrated-work { min-width: 0; }
-.illustrated-work:nth-child(even) { margin-top: clamp(40px, 7vw, 96px); }
+.illustrated-collection { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; gap: clamp(24px, 3vw, 40px) clamp(20px, 2.6vw, 34px); }
+.illustrated-work { min-width: 0; grid-column: span 2; }
+.illustrated-work:nth-child(1), .illustrated-work:nth-child(2), .illustrated-work:nth-child(6), .illustrated-work:nth-child(7) { grid-column: span 3; }
+@media (max-width: 960px) {
+  .illustrated-collection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .illustrated-work, .illustrated-work:nth-child(n) { grid-column: span 1; }
+}
+@media (max-width: 600px) {
+  .illustrated-collection { grid-template-columns: minmax(0, 1fr); }
+}
 .illustrated-shot { position: relative; display: block; padding: clamp(10px, 1.2vw, 16px); background: var(--panel); border-radius: 4px; box-shadow: 0 0 0 1px var(--line), var(--shadow); transition: box-shadow .25s var(--ease); }
 .illustrated-shot::before { content: ""; position: absolute; inset: 5px; border: 1px solid color-mix(in srgb, var(--brass) 35%, transparent); border-radius: 2px; pointer-events: none; }
 .illustrated-shot:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--brass) 50%, var(--line)), var(--shadow-lift); }
@@ -295,7 +302,9 @@
 .steps li:not(:last-child)::after { content: ""; position: absolute; left: 22px; top: 44px; bottom: 0; width: 1px; background: linear-gradient(var(--line-2), transparent); }
 .steps h3 { font: 600 19px/1.4 var(--f-display); margin: 8px 0 6px; letter-spacing: .03em; }
 .steps p { grid-column: 2; color: var(--ink-2); font-size: 14.5px; line-height: 1.85; margin: 0; max-width: 30em; }
-.tour-start { margin: 8px 0 0 70px; border-radius: 999px; }
+.tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 0 70px; }
+.tour-actions .btn { border-radius: 999px; }
+.tour-start { border-radius: 999px; }
 
 /* Official themes, hung salon-style: two large, then three, then four. */
 .featured-collection { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 52px 36px; }
@@ -378,7 +387,7 @@
   .steps li { grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; }
   .steps li::before { width: 38px; height: 38px; }
   .steps li:not(:last-child)::after { left: 19px; top: 38px; }
-  .tour-start { margin-left: 58px; }
+  .tour-actions { margin-left: 0; }
   .studio-tour-preview { padding: 10px 12px 12px; }
   /* On a phone the collection becomes a row you swipe through. */
   .featured-collection { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: calc(-1 * var(--gutter)); padding: 4px var(--gutter) 22px; scroll-padding-inline: var(--gutter); scrollbar-width: none; }

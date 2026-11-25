@@ -84,8 +84,8 @@ function clearStatus(stage) {
 }
 
 const OFFICIAL_SHOWCASE_ORDER = [
-  'official-astral', 'official-sakura', 'official-harbor', 'official-aurora', 'official-dawn',
-  'official-stardust', 'official-sunset', 'official-ink', 'official-moss', 'official-press', 'official-slate',
+  'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
+  'official-harbor', 'official-aurora', 'official-dawn', 'official-stardust', 'official-sunset', 'official-ink', 'official-moss', 'official-press', 'official-slate',
 ]
 function orderOfficial(list) {
   const rank = id => { const i = OFFICIAL_SHOWCASE_ORDER.indexOf(id); return i < 0 ? 999 : i }
@@ -117,10 +117,11 @@ function renderCatalog(catalog) {
       card.className = 'illustrated-work'; card.dataset.illustrated = entry.id
       const params = new URLSearchParams({ theme: entry.id })
       if (LANG === 'en') params.set('lang', LANG)
-      const knownPoster = ['official-astral', 'official-sakura'].includes(entry.id)
+      const knownPoster = ['official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'].includes(entry.id)
       const src = knownPoster ? `${BASE}assets/gallery/${entry.id.slice(9)}.jpg` : `${BASE}${entry.picture?.url || ''}`
       const artworkLabel = knownPoster ? t('界面示意') : t('背景图片')
-      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${t('插画')} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${BASE}studio/?${params}">${t('以此制作')} <span aria-hidden="true">↗</span></a></div>`
+      const originLabel = entry.aiGenerated ? c('AI 原创插画', 'AI original art') : t('插画')
+      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${esc(originLabel)} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${BASE}studio/?${params}">${t('以此制作')} <span aria-hidden="true">↗</span></a></div>`
       return card
     }))
     $('#illustrated').hidden = !illustrated.length

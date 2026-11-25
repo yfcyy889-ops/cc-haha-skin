@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-tactical",
+  "version": "1.7.0",
+  "name": "战术终端",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-11-25T00:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "dark",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 7947,
+      "sha256": "3736ced9cab67742a6e79d8c1b1691227b79aca43d551aa55b7b074306a05ab7"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 85430,
+      "sha256": "096f33f40158874d59df0d02022f7942f72cb2c22c936d7151df7a65e1626087"
+    }
+  ]
+}

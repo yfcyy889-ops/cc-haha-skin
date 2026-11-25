@@ -80,6 +80,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
   const TEMPLATES = [
     { id: 'astral', label: t('星穹书房') }, { id: 'sakura', label: t('樱庭画室') },
+    { id: 'tactical', label: t('战术终端') }, { id: 'celadon', label: t('青瓷仙舟') }, { id: 'neonstreet', label: t('霓虹电玩街') },
+    { id: 'rooftop', label: t('碧空天台') }, { id: 'flowerfield', label: t('苍蓝花海') },
     { id: 'dawn', label: t('晨山') }, { id: 'harbor', label: t('夜港') }, { id: 'ink', label: t('纸本') },
     { id: 'moss', label: t('苔原') }, { id: 'aurora', label: t('极光') }, { id: 'stardust', label: t('星河') }, { id: 'sunset', label: t('落日') },
     { id: 'press', label: 'Letterpress', officialPlain: { mode: 'light', nh: 78, nc: 0.012, ah: 28, acc: 0.095 } },
@@ -779,7 +781,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       for (const tpl of TEMPLATES) {
         const b = document.createElement('button'); b.className = 'tpl'; b.dataset.tpl = tpl.id;
         const plainSpec = tpl.officialPlain || tpl.plain;
-        const thumb = plainSpec ? null : templateImage(tpl.id).thumb;
+        const thumb = plainSpec ? null : (TPL_PICS.get(tpl.id)?.el.src || templateImage(tpl.id).thumb);
         const plainT = plainSpec ? HS.generate(plainSpec, plainSpec.mode) : null;
         const bg = thumb
           ? `background-image:url(${thumb})`
@@ -2323,6 +2325,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const assetType = prompt.assetType || 'background';
     const isBg = assetType === 'background';
     const mood = prompt.mood ?? (S.mode === 'dark' ? 'dark' : 'light');
+    const stepsBox = $('#promptSteps');
+    if (stepsBox && !stepsBox.childElementCount) {
+      const steps = aiAssetUi.guideSteps();
+      stepsBox.innerHTML = `<div class="ai-steps-head"><b>${aiAssetUi.guideTitle()}</b><a href="../help/#ai-creation" target="_blank" rel="noopener">${aiAssetUi.guideLink()}</a></div>`
+        + `<ol class="ai-steps-ol">${steps.map(s => `<li>${s}</li>`).join('')}</ol>`;
+    }
     const tabsBox = $('#promptAssetTabs');
     if (tabsBox && !tabsBox.childElementCount) {
       tabsBox.setAttribute('aria-label', aiAssetUi.tabsLabel());
@@ -2832,5 +2840,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       await usePattern(patParam, false);
     }
     render(); fit(); refreshDraftCount();
+    const aiParam = q.get('ai');
+    if (aiParam) openPrompt(true, AI_ASSET_TYPES.some(x => x.id === aiParam) ? aiParam : 'background');
   })();
 })();

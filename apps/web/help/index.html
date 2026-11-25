@@ -19,6 +19,7 @@
 <main id="main" class="wrap help">
   <nav class="toc" aria-label="本页目录"><span class="toc-title mono" aria-hidden="true">Contents</span>
     <a href="#make">做一个主题</a>
+    <a href="#ai-creation">AI 创作教程</a>
     <a href="#art-guide">背景图构图指南</a>
     <a href="#use">用别人的主题</a>
     <a href="#submit">投稿</a>
@@ -47,6 +48,33 @@
       </ol>
       <p>在“细调”顶部的“调色盘”里可以按背景、边框、文字、强调色等十个角色自由选任意颜色：所选主色逐字保留，同类派生颜色自动跟随，且明暗两版互不干扰；也可以直接打开预览上方的“点预览改颜色”，点击画布里的侧栏、背景、输入框、发送按钮或正文文字改色。每改一色都会即时检查可读性，不通过会在色块上标明并提供“修复”按钮。</p>
       <p>改动会自动保存成草稿。想同时做几套，在工坊右上角的“草稿”里新建或切换。</p>
+    </section>
+
+    <section id="ai-creation">
+      <h2>AI 创作教程</h2>
+      <p>不用自己会画画：工坊内置「五合一 AI 素材提示词」，已经把构图留白、九宫格切片与纯白底抠图规则写好，复制到你常用的任意 AI 绘图工具（如豆包、即梦、Midjourney、ChatGPT、Gemini 等）即可出图。</p>
+      <ol class="ai-guide-steps">
+        <li class="ai-step-card"><b>选素材与灵感词</b><p>在工坊点「用 AI 生素材」，顶部切换背景图、边框花纹、动态粒子、界面挂件或桌宠，点一条灵感词即可自动填入描述与风格。</p></li>
+        <li class="ai-step-card"><b>复制提示词生图</b><p>一键复制中/英文提示词，发给任意顺手的 AI 绘图工具生成图片（提示词已自动带入你当前主题的强调色）。</p></li>
+        <li class="ai-step-card"><b>拖入或一键上传去底</b><p>背景图直接拖进画布自动配色；粒子、挂件与桌宠点面板里的跳转按钮上传，工坊会自动检测并一键去掉纯色底。</p></li>
+        <li class="ai-step-card"><b>体检全绿与注明 AI 来源</b><p>确认右上可读性全部通过后导出 .zip；若用到了 AI 生图，建议在简介或投稿来源中如实注明「原创 AI 辅助生成」（未使用 AI 的纯配色/手绘作品无需标注）。</p></li>
+      </ol>
+      <h3>五类 AI 素材出图规格速查</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>素材类型</th><th>推荐比例与尺寸</th><th>关键出图要求</th><th>工坊导入位置</th></tr></thead>
+        <tbody>
+          <tr><td>背景图</td><td>横幅 16:10（建议 2560×1600）</td><td>左 18% 与中 60% 留白安静，角色放最右，不要画死粒子</td><td>直接拖进预览画布，或「01 基础 → 选择图片」</td></tr>
+          <tr><td>边框花纹</td><td>正方形 1:1（≤512×512 PNG/WebP）</td><td>花纹只在外圈 12%–16%，中央 70% 彻底纯白/透明留白</td><td>「03 部件 → 边缘纹样 → 用我的图 → 上传边框图」</td></tr>
+          <tr><td>动态粒子</td><td>正方形 1:1（自动缩至 ≤256×256）</td><td>画面正中只画 1 个元素，纯白底或透明底，无阴影</td><td>「04 装饰 → 飘在空中 → 用我的图 → 上传粒子图」</td></tr>
+          <tr><td>界面挂件</td><td>正方形 1:1（建议 512×512）</td><td>独立萌物/摆件，外轮廓利落，纯白底可一键自动去底</td><td>「04 装饰 → 挂件 → 上传挂件」</td></tr>
+          <tr><td>桌宠形象</td><td>正方形 1:1（建议 512×512）</td><td>Q 版二头身全身立绘、不裁切头脚，纯白底自动去底</td><td>「04 装饰 → 桌宠 → 上传一张图做桌宠」</td></tr>
+        </tbody>
+      </table></div>
+      <div class="ai-cta-row">
+        <a class="btn primary" href="../studio/?ai=background">打开五合一 AI 提示词工坊 ↗</a>
+        <a class="btn" href="../studio/?ai=frame">直接写边框花纹提示词 ↗</a>
+        <a class="btn" href="../studio/?ai=particle">直接写动态粒子提示词 ↗</a>
+      </div>
     </section>
 
     <section id="art-guide">
@@ -171,7 +199,7 @@
         <tbody>
           <tr><td>网站和工坊</td><td><span class="st ok">已上线</span></td><td>中文和英文；在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
           <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
-          <tr><td>十一套官方主题</td><td><span class="st ok">可用</span></td><td>9 套原创 AI 静态插画主题（实时动效）+ 2 套无图极简护眼/排版主题（铅字书房、墨石护眼），浅色与深色各有配色</td></tr>
+          <tr><td>十六套官方主题</td><td><span class="st ok">可用</span></td><td>14 套原创 AI 静态插画主题（含 7 套 ACG 角色主题，实时动效）+ 2 套无图极简护眼/排版主题（铅字书房、墨石护眼），浅色与深色各有配色</td></tr>
           <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st wip">测试版</span></td><td>已在官方 cc-haha 0.7.3–0.7.5（Linux）与 0.7.8–0.7.9（Windows 隔离实测）上核对；Windows 安装程序界面等待最终验收；macOS 没有测试环境</td></tr>
           <tr><td>cc-haha 原生支持</td><td><span class="st wip">提议</span></td><td>原型补丁，未合并；能不能合并由 cc-haha 的维护者决定</td></tr>
           <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">待开通</span></td><td>后端已部署上线，配置好 GitHub 登录后开放；在自己电脑上用 <code>npm run dev</code> 可以先走完整个流程</td></tr>

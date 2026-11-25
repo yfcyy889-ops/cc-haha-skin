@@ -141,6 +141,7 @@ async function addTheme(kind, files, extra) {
     remixOf: info.remixOf,
     tags: extra.tags ?? [],
     description: extra.description ?? '',
+    ...(extra.aiGenerated ? { aiGenerated: true } : {}),
     // Words for the English pages; the theme itself (manifest.json) keeps its own name.
     ...(extra.en ? { en: extra.en } : {}),
     radius: design.radius,
@@ -168,7 +169,7 @@ for (const folder of readdirSync(themesDir).filter(n => statSync(join(themesDir,
   const files = folderFiles(join(themesDir, folder))
   const id = readJson(join(themesDir, folder, 'manifest.json')).id
   const meta = official[id] ?? {}
-  await addTheme('official', files, { source: `themes/${folder}`, publishedAt: meta.publishedAt ?? '2026-10-14T00:00:00Z', tags: meta.tags, description: meta.description, en: meta.en })
+  await addTheme('official', files, { source: `themes/${folder}`, publishedAt: meta.publishedAt ?? '2026-10-14T00:00:00Z', tags: meta.tags, description: meta.description, en: meta.en, aiGenerated: Boolean(meta.aiGenerated) })
 }
 
 for (const work of demo.works) {

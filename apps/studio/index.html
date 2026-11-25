@@ -391,7 +391,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3>从哪里开始<button type="button" class="btn gacha-btn" id="gachaSkinBtn"></button></h3>
           <div class="start-grid">
             <button type="button" class="start" data-start="pick"><b>用我的图片</b><small>选一张，或拖进画布</small></button>
-            <button type="button" class="start" data-start="tpl"><b>从官方主题改</b><small>十一套现成的起点</small></button>
+            <button type="button" class="start" data-start="tpl"><b>从官方主题改</b><small>十六套现成的起点</small></button>
             <button type="button" class="start" data-start="ai"><b>用 AI 生素材</b><small>背景、边框、粒子、挂件与桌宠提示词</small></button>
             <button type="button" class="start" data-start="pattern"><b>图案背景</b><small>按配色当场画一张</small></button>
           </div>
@@ -688,6 +688,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 </div>
 <div class="sheet prompt-sheet" id="promptSheet" role="dialog" aria-labelledby="promptTitle" hidden>
   <h3 id="promptTitle">AI 生图提示词<button class="iconbtn" id="promptClose" aria-label="关闭"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-x"/></svg></button></h3>
+  <div class="ai-steps-bar" id="promptSteps"></div>
   <div class="ai-asset-tabs" id="promptAssetTabs" role="tablist"></div>
   <p class="hint" id="promptLead">没有合适的图，就把提示词复制到常用的 AI 绘图工具里生成一张，再拖进画布。构图已经按 cc-haha 写好：左边和中间留给侧栏和对话，细节放在右侧和底部。</p>
   <div class="ai-ideas" id="promptIdeas"></div>

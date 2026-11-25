@@ -278,6 +278,13 @@ export function buildAssetPrompt({ assetType = 'background', style = 'anime', mo
 export const aiAssetUi = {
   tabsLabel: () => pick('选择要 AI 生成的素材类型', 'Choose asset type to prompt'),
   openPromptBtn: () => pick('AI 提示词', 'AI prompt'),
+  guideTitle: () => pick('3 步零基础 AI 做皮肤', '3-step AI skin workflow'),
+  guideSteps: () => [
+    pick('选下方类型与预设词', 'Pick asset & preset'),
+    pick('复制发给任意 AI 绘图工具', 'Paste in any AI art tool'),
+    pick('回工坊拖入或一键上传去底', 'Drop or upload with auto-cutout'),
+  ],
+  guideLink: () => pick('完整 AI 创作教学 ↗', 'Full AI guide ↗'),
   tabName: item => pick(item.zh, item.en),
   lead: type => ({
     background: pick('没有合适的图，就把提示词复制到常用的 AI 绘图工具里生成一张，再拖进画布。构图已经按 cc-haha 写好：左边和中间留给侧栏和对话，细节放在右侧和底部。', 'Copy this prompt into your favourite AI image generator, then drop the result onto the canvas. The layout keeps the left and centre calm for the sidebar and chat.'),
