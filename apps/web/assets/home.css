@@ -294,7 +294,9 @@
 }
 
 /* Install, and what works today. */
-.install { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 88px); align-items: end; }
+.install { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: clamp(32px, 5vw, 72px); align-items: start; }
+.install .rows { margin-top: 52px; }
+@media (max-width: 900px) { .install .rows { margin-top: 0; } }
 .install .sec-h { margin-bottom: 20px; }
 .install-steps { list-style: none; counter-reset: inst; margin: 4px 0 22px; padding: 0; display: grid; gap: 12px; }
 .install-steps li { counter-increment: inst; display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 14px; padding: 14px 16px; border-radius: 14px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); }

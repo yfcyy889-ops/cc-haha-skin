@@ -1,11 +1,76 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- The site's lozenge on an ink tile: brass frame, ivory core. Rendered to icon.ico by scripts/pack-windows.mjs --icon. -->
+  <!-- cc-haha-skin master desktop app & installer icon.
+       Rendered to installer/icon.ico, windows/cc-haha-skin.ico, unix/cc-haha-skin.png
+       and apps/web/assets/installer-icon.png via: node scripts/pack-windows.mjs --icon -->
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A2E4A"/><stop offset="1" stop-color="#171A2C"/></linearGradient>
-    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E2C68C"/><stop offset=".55" stop-color="#C8A66A"/><stop offset="1" stop-color="#9C7A3C"/></linearGradient>
+    <linearGradient id="bg" x1="18" y1="10" x2="238" y2="246" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#293052"/>
+      <stop offset="0.52" stop-color="#191D33"/>
+      <stop offset="1" stop-color="#0E1120"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="76" cy="58" r="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E7C888" stop-opacity="0.24"/>
+      <stop offset="0.48" stop-color="#6B83D9" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#0E1120" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="16" y1="16" x2="240" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F2DBA4" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#C8A66A" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#7B6235" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="56" y1="48" x2="200" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F7E5B7"/>
+      <stop offset="0.46" stop-color="#D4B06E"/>
+      <stop offset="1" stop-color="#9A7435"/>
+    </linearGradient>
+    <linearGradient id="core" x1="94" y1="90" x2="162" y2="166" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFDF7"/>
+      <stop offset="1" stop-color="#EDE5D4"/>
+    </linearGradient>
+    <linearGradient id="swatch1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7CE0D3"/>
+      <stop offset="1" stop-color="#3E9E9A"/>
+    </linearGradient>
+    <linearGradient id="swatch2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6B2C6"/>
+      <stop offset="1" stop-color="#CC6B8B"/>
+    </linearGradient>
+    <linearGradient id="swatch3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F3D694"/>
+      <stop offset="1" stop-color="#BA8D43"/>
+    </linearGradient>
+    <filter id="softShadow" x="-16%" y="-16%" width="132%" height="132%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#050711" flood-opacity="0.55"/>
+    </filter>
   </defs>
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
-  <rect x="8.5" y="8.5" width="239" height="239" rx="55.5" fill="none" stroke="#FFFFFF" stroke-opacity=".08"/>
-  <rect x="74" y="74" width="108" height="108" rx="14" transform="rotate(45 128 128)" fill="none" stroke="url(#brass)" stroke-width="15"/>
-  <rect x="106" y="106" width="44" height="44" rx="6" transform="rotate(45 128 128)" fill="#F4F1EA"/>
+
+  <!-- Rounded squircle app tile -->
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#bg)"/>
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#glow)"/>
+  <rect x="13" y="13" width="230" height="230" rx="53" fill="none" stroke="url(#rim)" stroke-width="3.5"/>
+
+  <!-- Subtle inner orbital ring -->
+  <circle cx="128" cy="128" r="88" fill="none" stroke="#E5C88B" stroke-opacity="0.18" stroke-width="2" stroke-dasharray="5 9"/>
+
+  <!-- Signature gilded diamond frame -->
+  <g filter="url(#softShadow)">
+    <rect x="66" y="66" width="124" height="124" rx="20" transform="rotate(45 128 128)" fill="#15192B" fill-opacity="0.72" stroke="url(#brass)" stroke-width="14"/>
+    <rect x="82" y="82" width="92" height="92" rx="12" transform="rotate(45 128 128)" fill="none" stroke="#F6E4B7" stroke-opacity="0.34" stroke-width="2.5"/>
+  </g>
+
+  <!-- Luminous ivory center prism + theme palette facets -->
+  <g transform="rotate(45 128 128)">
+    <rect x="100" y="100" width="56" height="56" rx="10" fill="url(#core)"/>
+    <rect x="106" y="106" width="20" height="20" rx="5" fill="url(#swatch1)"/>
+    <rect x="130" y="106" width="20" height="20" rx="5" fill="url(#swatch2)"/>
+    <rect x="106" y="130" width="20" height="20" rx="5" fill="url(#swatch3)"/>
+    <rect x="130" y="130" width="20" height="20" rx="5" fill="#232946"/>
+  </g>
+
+  <!-- Cardinal brass pins & signature top-right four-point star -->
+  <circle cx="128" cy="36" r="4.5" fill="#E9CA89"/>
+  <circle cx="128" cy="220" r="4.5" fill="#C7A25F"/>
+  <circle cx="36" cy="128" r="4.5" fill="#C7A25F"/>
+  <circle cx="220" cy="128" r="4.5" fill="#E9CA89"/>
+  <path d="M196 42 L201.5 55.5 L215 61 L201.5 66.5 L196 80 L190.5 66.5 L177 61 L190.5 55.5 Z" fill="#F8E7BC"/>
 </svg>

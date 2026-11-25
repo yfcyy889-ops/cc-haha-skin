@@ -3,12 +3,33 @@ import { putInbox } from '../shared/drafts.js'
 import { LANG, api, canLogin, esc, getApi, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
 import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
 import { c, node } from './community-i18n.js'
+import { mountDownloadCard } from '../shared/downloads.js'
 
 const BASE = './'
 renderChrome({ base: BASE, active: 'home' })
 // The header floats over the showroom painting until the page scrolls (home.css).
 document.querySelector('[data-site-top]')?.classList.add('floating')
 const $ = s => document.querySelector(s)
+
+const heroDownload = $('#heroDownload')
+if (heroDownload) {
+  heroDownload.textContent = c('下载换肤器', 'Download manager')
+  heroDownload.hidden = false
+}
+mountDownloadCard($('#homeDownloadMount'), {
+  base: BASE,
+  onLoaded(manifest) {
+    const firstStep = document.querySelector('.install-steps li:first-child span')
+    if (firstStep && manifest) {
+      const name = manifest.windowsExe?.file || manifest.windowsZip?.file || 'cc-haha-skin-Setup.exe'
+      firstStep.innerHTML = c(
+        '点击上方按钮直接从本站下载 <code>{file}</code>（含 SHA-256 校验，无需跳转外站）。',
+        'Click the button above to download <code>{file}</code> directly from this site (with SHA-256 checksum).',
+        { file: esc(name) },
+      )
+    }
+  },
+})
 
 const frame = $('#frame')
 const cc = mountPreview(frame, { scene: 'home', label: t('套上主题的 cc-haha 界面示意图') })

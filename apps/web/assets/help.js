@@ -1,5 +1,6 @@
-import { REPO, renderChrome } from './site.js'
+import { REPO, esc, renderChrome } from './site.js'
 import { c } from './community-i18n.js'
+import { mountDownloadCard } from '../shared/downloads.js'
 
 renderChrome({ base: '../', active: 'help' })
 document.getElementById('patchLink').href = `${REPO}/tree/main/integrations/cc-haha`
@@ -41,6 +42,27 @@ if (submitLead) {
   )
 }
 const installNotes = document.querySelectorAll('#install > p')
+const installHead = document.querySelector('#install h2')
+if (installHead && !document.getElementById('helpDownloadMount')) {
+  const mount = document.createElement('div')
+  mount.id = 'helpDownloadMount'
+  mount.dataset.cardId = 'helpDownloadCard'
+  installHead.after(mount)
+  mountDownloadCard(mount, {
+    base: '../',
+    onLoaded(manifest) {
+      const firstInstallLi = document.querySelector('#install ol li:first-child')
+      if (firstInstallLi && manifest) {
+        const file = manifest.windowsExe?.file || manifest.windowsZip?.file || 'cc-haha-skin-Setup.exe'
+        firstInstallLi.innerHTML = c(
+          '点击上方卡片直接下载 <code>{file}</code> 并双击运行（也可从 <a href="{repo}/releases" rel="noopener">GitHub Releases</a> 获取镜像）。它会自动找到你装的 cc-haha，在桌面和开始菜单生成带专属图标的「cc-haha（主题版）」快捷方式，仅安装在用户目录，免管理员权限、不联网。',
+          'Download <code>{file}</code> directly from the card above and run it (or use <a href="{repo}/releases" rel="noopener">GitHub Releases</a> as a mirror). It locates cc-haha automatically and adds a “cc-haha (themes)” shortcut with its own icon in your user folder — no admin rights, no network access.',
+          { file: esc(file), repo: REPO },
+        )
+      }
+    },
+  })
+}
 if (installNotes[2]) {
   installNotes[2].textContent = c(
     '点“cc-haha（主题版）”之前，先完全退出正在运行的 cc-haha（包括托盘图标）。Windows 提供免管理员安装器与 .cmd 脚本；macOS 和 Linux 现也提供用户级安装脚本 apps/manager/unix/install.sh（不改原版文件、无需 sudo，macOS 真机待实测）。',

@@ -20,7 +20,7 @@ function Unregister-Protocol {
 }
 Unregister-Protocol
 if ($keep) {
-  foreach ($item in @('app', 'app.previous', 'updates', 'inbox', 'start.ts', 'cc-haha-skin.exe', 'cc-haha-path.txt', 'uninstall.ps1', 'manager.pid', 'logs')) {
+  foreach ($item in @('app', 'app.previous', 'updates', 'inbox', 'start.ts', 'cc-haha-skin.exe', 'cc-haha-skin.ico', 'cc-haha-path.txt', 'uninstall.ps1', 'manager.pid', 'logs')) {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $Home_ $item)
   }
 } else {

@@ -23,7 +23,7 @@ export function renderChrome({ base, active }) {
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
       <a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a>
-      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}${link('help', 'help/', t('帮助'))}<a class="ext repo-link" href="${REPO}" rel="noopener">${providerIcon('github')}<span>GitHub</span></a>${langSwitch('lang')}</nav>
+      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}<a href="${active === 'home' ? '#install' : base + 'help/#install'}">${c('下载安装', 'Download')}</a>${link('help', 'help/', t('帮助'))}<a class="ext repo-link" href="${REPO}" rel="noopener">${providerIcon('github')}<span>GitHub</span></a>${langSwitch('lang')}</nav>
       ${IS_LOCAL ? `<span class="tag" title="${t('在你电脑上运行的版本')}">${t('本地运行')}</span>` : ''}
       <span class="acct" id="acct"></span>
     </div>`

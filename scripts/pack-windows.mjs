@@ -107,7 +107,7 @@ export function packWindows({ version, out = join(ROOT, 'dist', 'windows'), requ
   return result
 }
 
-/** Re-render the installer icon from icon.svg: 16–256 px, one .ico. */
+/** Re-render the installer & app icons from icon.svg: 16–256 px .ico + 256 px .png across Windows, Unix & Web. */
 async function renderIcon() {
   const { createRequire } = await import('node:module')
   const { chromium } = createRequire(join(ROOT, 'package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -132,8 +132,19 @@ async function renderIcon() {
       head.writeUInt32LE(data.length, e + 8); head.writeUInt32LE(offset, e + 12)
       offset += data.length
     })
-    writeFileSync(join(INSTALLER, 'icon.ico'), Buffer.concat([head, ...pngs.map(p => p.data)]))
-    console.log(`icon → ${join(INSTALLER, 'icon.ico')}`)
+    const icoBuf = Buffer.concat([head, ...pngs.map(p => p.data)])
+    const png256 = pngs.find(p => p.size === 256).data
+    const targets = [
+      [join(INSTALLER, 'icon.ico'), icoBuf],
+      [join(ROOT, 'apps', 'manager', 'windows', 'cc-haha-skin.ico'), icoBuf],
+      [join(ROOT, 'apps', 'manager', 'unix', 'cc-haha-skin.png'), png256],
+      [join(ROOT, 'apps', 'web', 'assets', 'installer-icon.png'), png256],
+    ]
+    for (const [file, buf] of targets) {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, buf)
+      console.log(`icon → ${file} (${buf.length} bytes)`)
+    }
   } finally { await browser.close() }
 }
 

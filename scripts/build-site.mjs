@@ -15,6 +15,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { freshDir } from './fresh-dir.mjs'
+import { syncSiteDownloads } from './sync-downloads.mjs'
 
 process.removeAllListeners('warning') // type stripping is still marked experimental
 
@@ -201,5 +202,10 @@ writeFileSync(join(out, '_headers'), headersFile()) // security headers on Cloud
 // With a backend, /api/* reaches the app first (Node server; run_worker_first on Cloudflare).
 mkdirSync(join(out, 'api'))
 writeFileSync(join(out, 'api', 'health'), JSON.stringify({ ok: true, api: 0, note: 'static site, no backend' }))
+if (process.env.CC_HAHA_SKIP_DOWNLOADS !== '1') {
+  const dl = syncSiteDownloads({ siteDir: out, repo: root })
+  const dlFiles = [dl.manifest.windowsExe?.file, dl.manifest.windowsZip?.file, dl.manifest.unixZip?.file].filter(Boolean)
+  console.log(`downloads → ${dl.outDir}  (v${dl.manifest.version}: ${dlFiles.join(', ')})`)
+}
 const counts = entries.reduce((m, e) => ({ ...m, [e.kind]: (m[e.kind] ?? 0) + 1 }), {})
 console.log(`site → ${out}  (${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ')})`)

@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **网页内直接便捷下载安装 + 多端专属应用图标 + 自动防漂移构建同步**：
+  - **多端统一品牌图标**：重制 `apps/manager/windows/installer/icon.svg`（深空蓝紫圆角底砖 + 鎏金双边菱框 + 四色主题色板棱镜 + 四芒星），通过 `node scripts/pack-windows.mjs --icon` 同步输出 4 端产物：`installer/icon.ico`（NSIS 安装器）、`windows/cc-haha-skin.ico`（嵌入本机编译的 `cc-haha-skin.exe` 启动器、桌面/开始菜单「cc-haha（主题版）」快捷方式与 `cc-haha-skin://` 协议图标）、`unix/cc-haha-skin.png`（Linux `.desktop` 启动器图标）及 `apps/web/assets/installer-icon.png`（网页下载卡片图标）。
+  - **网页直连一键下载**：新增 `scripts/sync-downloads.mjs` 并接入 `scripts/build-site.mjs`，每次 `npm run build` 自动按源码指纹打包并同步最新 Windows `.exe` / `.zip`、macOS/Linux `.zip`、`.sha256` 与 `manifest.json` 至 `dist/site/downloads/`；新增共享卡片组件 `apps/web/shared/downloads.js`，同步接入全站顶栏「下载安装」、首页 Hero 与 `#install`、帮助页 `help/#install` 及详情页未安装回退卡片（按系统自动推荐主包、内置可复制 SHA-256 与 GitHub Releases 镜像）。
+  - **发布同步防遗忘保障**：新增 `scripts/test/site-downloads.test.mjs` 自动化校验四端图标一致与网页安装包版本/哈希一致，并在 [docs/release-checklist.md](docs/release-checklist.md) 与跨项目经验库沉淀「改动换肤器/引擎/主题/图标必同步替换网页安装包」长期铁律。
 - **视觉精工全面升级（Phase 1–5）**：
   - **首页与发现页**：首页首屏缩略图支持无图官方主题微缩界面卡（`press`/`slate`）、取消延迟占位并同步动效/花纹/图案真实计数；发现页默认按「推荐」排序，新增「特性」筛选（有动效 / 有花纹 / 有挂件 / 有桌宠）、卡片底部原地秒切浅/深色预览与 `IntersectionObserver` 懒挂载；全站补齐本地自托管 Open Graph / Twitter Card 元信息。
   - **15 套边框花纹精工与质感引擎**：全面重绘 15 套边框纹样几何细节（多笔宽、实心宝石/花瓣/铆扣、底缘收口与像素边锐利折角）；`Presentation` 新增可选 `ornamentFinish`（`metallic` 鎏金浮雕 / `glow` 星辉发光 / `flat` 素雅线描）与 `ornamentColor`（`#RRGGBB`），工坊「03 部件」与桌面换肤器「外观」面板双向打通，且完全向后兼容既有主题包。

@@ -33,6 +33,7 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
   '.woff': 'font/woff', '.woff2': 'font/woff2',
   '.jpg': 'image/jpeg', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8',
+  '.exe': 'application/vnd.microsoft.portable-executable', '.ico': 'image/x-icon', '.sha256': 'text/plain; charset=utf-8',
 }
 
 export function readSettings(argv = process.argv.slice(2), env = process.env) {

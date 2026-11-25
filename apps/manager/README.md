@@ -10,7 +10,7 @@
 
 ## 在 Windows 上安装
 
-**安装程序（推荐）**：在 [GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) 下载 `cc-haha-skin-Setup-v<版本>.exe`，双击按提示装好。它只是把下面第 2 步用到的同一批文件解到临时文件夹，再运行同一个 `install.ps1`，所以结果完全相同；装在你自己的用户目录，不需要管理员权限，不联网。安装程序还没有代码签名，Windows 可能显示“Windows 已保护你的电脑”：点“更多信息” → “仍要运行”。
+**安装程序（推荐）**：直接在本站首页「安装与使用」或「帮助 → 装进 cc-haha」卡片点击下载 `cc-haha-skin-Setup-v<版本>.exe`（也可在 [GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) 获取同哈希镜像），双击按提示装好。它只是把下面第 2 步用到的同一批文件解到临时文件夹，再运行同一个 `install.ps1`，所以结果完全相同；装在你自己的用户目录，不需要管理员权限，不联网，并自动为启动器与桌面/开始菜单快捷方式套用专属的 `cc-haha-skin.ico` 图标（与原版 cc-haha 明显区分）。安装程序还没有代码签名，Windows 可能显示“Windows 已保护你的电脑”：点“更多信息” → “仍要运行”。
 
 **不用安装程序**：同一页上的 `cc-haha-skin-windows-v<版本>.zip`（或 GitHub 上 **Code → Download ZIP**）：
 
@@ -131,9 +131,11 @@ windows/            安装、卸载脚本和启动程序（C#，由 Windows 自�
 test/               单元测试、真 cc-haha 上的端到端测试、截图
 ```
 
-## 打包安装程序
+## 打包安装程序与网页内置包同步铁律
 
-`npm run pack:windows -- --version 0.1.0` 在 `dist/windows/` 生成 `cc-haha-skin-Setup-v0.1.0.exe`（需要 NSIS：`apt install nsis` 或 `choco install nsis`）和 `cc-haha-skin-windows-v0.1.0.zip`，各带 `.sha256`。两者装的都是 `install.ps1` 复制的那批文件（清单在 `scripts/pack-windows.mjs` 的 `PAYLOAD`，有测试对照 `install.ps1`）。安装程序的脚本是 `windows/installer/setup.nsi`，图标由 `icon.svg` 生成（`node scripts/pack-windows.mjs --icon`）。
+`npm run pack:windows -- --version 0.1.0` 在 `dist/windows/` 生成 `cc-haha-skin-Setup-v0.1.0.exe`（需要 NSIS：`apt install nsis` 或 `choco install nsis`）和 `cc-haha-skin-windows-v0.1.0.zip`，各带 `.sha256`；`npm run pack:unix -- --version 0.1.0` 生成 `cc-haha-skin-unix-v0.1.0.zip`。两者装的都是 `install.ps1` / `install.sh` 复制的那批文件（清单在 `scripts/pack-windows.mjs` 的 `PAYLOAD` 与 `scripts/pack-unix.mjs` 的 `UNIX_PAYLOAD`，有测试对照校验）。安装程序的脚本是 `windows/installer/setup.nsi`，全套多端图标（`installer/icon.ico`、`windows/cc-haha-skin.ico`、`unix/cc-haha-skin.png`、`apps/web/assets/installer-icon.png`）统一由 `icon.svg` 生成（`node scripts/pack-windows.mjs --icon`）。
+
+> **重要同步铁律**：`npm run build`（`scripts/build-site.mjs`）会自动调用 `scripts/sync-downloads.mjs`，将最新 Windows `.exe` / `.zip`、macOS/Linux `.zip`、`.sha256` 与 `manifest.json` 写入 `dist/site/downloads/` 供网页直接下载。**今后只要改动换肤器代码、主题引擎、官方主题、安装脚本或图标，发版时必须同步重新构建并部署网页（替换线上 `/downloads/`）及 GitHub Releases**，完整步骤见 [发布与网页内置安装包同步清单](../../docs/release-checklist.md)。
 
 在 GitHub 上发布一个 Release 时，`.github/workflows/windows-installer.yml` 会自动构建这两个文件并附加到这个 Release；也可以在 Actions 里手动运行，只生成可下载的构建产物。
 

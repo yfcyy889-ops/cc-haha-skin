@@ -108,6 +108,9 @@ cp -R "${REPO_ROOT}/apps/manager/src" "${INSTALL_DIR}/apps/manager/src"
 cp "${REPO_ROOT}/apps/manager/version.json" "${INSTALL_DIR}/apps/manager/version.json"
 cp "${SCRIPT_DIR}/uninstall.sh" "${INSTALL_DIR}/apps/manager/unix/uninstall.sh"
 chmod +x "${INSTALL_DIR}/apps/manager/unix/uninstall.sh"
+if [ -f "${SCRIPT_DIR}/cc-haha-skin.png" ]; then
+  cp "${SCRIPT_DIR}/cc-haha-skin.png" "${INSTALL_DIR}/apps/manager/unix/cc-haha-skin.png"
+fi
 cp -R "${REPO_ROOT}/packages/engine/src" "${INSTALL_DIR}/packages/engine/src"
 cp -R "${REPO_ROOT}/themes" "${INSTALL_DIR}/themes"
 cp "${REPO_ROOT}/apps/web/data/official.json" "${INSTALL_DIR}/apps/web/data/official.json"
@@ -141,6 +144,7 @@ Name=cc-haha (Themes)
 Name[zh_CN]=cc-haha（主题版）
 Comment=Launch unmodified cc-haha with cc-haha-skin themes
 Exec="${LAUNCHER}" %u
+Icon=${INSTALL_DIR}/apps/manager/unix/cc-haha-skin.png
 Terminal=false
 Categories=Development;Utility;
 MimeType=x-scheme-handler/cc-haha-skin;
