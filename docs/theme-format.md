@@ -162,13 +162,18 @@ bg-rgb s1-rgb t1-rgb t2-rgb bd2-rgb ac-rgb er-rgb scrim-rgb
 ```json
 "effects": {
   "particles": { "kind": "snow", "density": 0.4, "speed": 0.3, "size": 0.45, "opacity": 0.8, "color": null, "where": "home" },
+  "second": { "kind": "aurora", "density": 0.35, "speed": 0.25, "size": 0.5, "opacity": 0.65, "color": null, "where": "home" },
+  "wind": { "strength": 0.65, "direction": -0.4 },
   "motion": { "drift": 0.35, "parallax": 0.35 }
 }
 ```
 
 | 字段 | 规则 |
 | --- | --- |
-| `particles.kind` | `snow` 飘雪、`petals` 花瓣、`leaves` 落叶、`rain` 细雨、`stars` 星光、`meteors` 流星雨、`aurora` 极光、`sunbeams` 光柱、`bokeh` 光斑、`sparkles` 闪光、`fireflies` 萤火、`lanterns` 孔明灯、`bubbles` 气泡、`embers` 余烬、`butterflies` 蝴蝶。旧的换肤器不认识的种类会被当成没有动效 |
+| `particles.kind` | `snow` 飘雪、`petals` 花瓣、`leaves` 落叶、`rain` 细雨、`feathers` 羽毛、`stars` 星光、`meteors` 流星雨、`aurora` 极光、`sunbeams` 光柱、`bokeh` 光斑、`sparkles` 闪光、`fireflies` 萤火、`mist` 薄雾、`clouds` 云影、`ripples` 涟漪、`lanterns` 孔明灯、`bubbles` 气泡、`embers` 余烬、`dandelion` 蒲公英、`butterflies` 蝴蝶、`cranes` 纸鹤，或 `custom` 自定义粒子图。旧的换肤器不认识的种类会被当成没有动效 |
+| `sprite` / `habit` | 仅当 `kind` 为 `custom` 时必填/有效：`sprite` 为包内 `particle.png` / `particle.webp`（第二层为 `particle-2.png` / `particle-2.webp`，静态图、16–256 像素、≤200 KB、无拍摄信息）；`habit` 为运动方式：`fall` 飘落（默认）、`rise` 上升、`float` 漂浮 |
+| `second` | 可选：第二层动效，字段与 `particles` 相同，叠画在主层后方；若与主层内置 `kind` 相同（或两层 `custom` 指向同一文件）或没有主层则自动忽略 |
+| `wind` | 可选：风场覆盖，影响飘雪、花瓣、落叶、细雨、余烬、孔明灯、气泡以及 `habit` 为 `fall`/`rise` 的自定义粒子；`strength` 为 0–1（默认 0.5），`direction` 为 −1 到 1（负值向左吹，正值向右吹，默认 0）；均为默认值时省略 |
 | `density` / `speed` / `size` | 0–1；最密时也足够稀，能透过它看字 |
 | `opacity` | 0.1–1 |
 | `color` | `#RRGGBB`，或 `null` 用这种动效自己的颜色 |
@@ -206,6 +211,15 @@ bg-rgb s1-rgb t1-rgb t2-rgb bd2-rgb ac-rgb er-rgb scrim-rgb
 ```
 
 用 cc-haha 0.7 自己的“单张图片”桌宠格式：换肤器在用户同意后把它写进 `<CLAUDE_CONFIG_DIR 或 ~/.claude>/cc-haha/pets/theme-<主题 id>/`（`pet.json` 和图片），cc-haha 自己读取、检查、让它动起来。换肤器不会改动别的桌宠，也不会覆盖不是它放进去的文件夹。图片：PNG 或 WebP，静态，32–2048 像素，不超过 4 MB。`name` 最多 40 个字。
+
+### presentation（可选：部件外观与自定义边框）
+
+控制边缘纹样、表面材质、阅读排版、聊天背景模式、图片焦点与受限部件 CSS（详见 [桌面部件与外观](desktop-presentation.md)）。当 `presentation.frame` 为 `"custom"` 时，额外支持两项九宫格自定义边框字段：
+
+| 字段 | 规则 |
+| --- | --- |
+| `frameImage` | 包内文件名，只能是 `frame.png` 或 `frame.webp`（不接受 SVG）；静态图、16–512 像素、≤300 KB、无拍摄信息 |
+| `frameSlice` | `[上, 右, 下, 左]` 四个整数像素值，各在 4–64 之间（默认 `[24, 24, 24, 24]`）；通过 `border-image` 仅贴在输入框外沿，宽度由 `ornamentStrength` 控制，不遮挡文字且不画侧栏/标题/分隔花饰 |
 
 ### 其他字段
 

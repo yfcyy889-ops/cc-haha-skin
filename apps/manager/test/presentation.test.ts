@@ -71,8 +71,14 @@ describe('manager presentation messages', () => {
       { ...msg, presentation: { ...presentation, frame: 'unknown' } },
       { ...msg, presentation: { ...presentation, css: 1 } },
       { ...msg, presentation: { ...presentation, extra: true } },
+      { ...msg, presentation: { ...presentation, frame: 'custom' } },
+      { ...msg, presentation: { ...presentation, frame: 'custom', frameImage: 'frame.svg', frameSlice: [16, 16, 16, 16] } },
+      { ...msg, presentation: { ...presentation, frame: 'custom', frameImage: 'frame.png', frameSlice: [2, 16, 16, 16] } },
+      { ...msg, presentation: { ...presentation, frame: 'custom', frameImage: 'frame.png', frameSlice: [16.5, 16, 16, 16] } },
       { ...msg, extra: true },
     ]) assert.equal(parsePageMessage(JSON.stringify(bad)), null, JSON.stringify(bad))
+    const customMsg = { t: 'presentation', id: 'official-dawn', presentation: { ...presentation, frame: 'custom', frameImage: 'frame.png', frameSlice: [16, 20, 16, 20] } }
+    assert.deepEqual(parsePageMessage(JSON.stringify(customMsg)), customMsg)
   })
 
   it('rejects unsafe and oversized component CSS before settings can change', () => {
@@ -142,6 +148,44 @@ describe('manager presentation settings', () => {
     assert.equal(lib.setPresentation('official-dawn', null).ok, true)
     assert.equal(lib.tweaks('official-dawn').presentation, undefined)
     assert.equal(lib.tweaks('official-dawn').surface, -0.1)
+  })
+
+  it('validates optional ornamentFinish and ornamentColor strictly on personal presentation saves', () => {
+    const lib = fresh()
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentFinish: 'glow', ornamentColor: '#D8B46C' }).ok, true)
+    assert.equal(lib.tweaks('official-dawn').presentation?.ornamentFinish, 'glow')
+    assert.equal(lib.tweaks('official-dawn').presentation?.ornamentColor, '#D8B46C')
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentFinish: 'neon' as never }).ok, false)
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentColor: 'red' }).ok, false)
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentColor: '#12345' }).ok, false)
+    assert.equal(lib.tweaks('official-dawn').presentation?.ornamentFinish, 'glow')
+  })
+
+  it('exports and strictly validates portable settings backup JSON (tweaks, presentation, favorites & schedule)', () => {
+    const lib = fresh()
+    lib.setTweaks('official-dawn', { surface: -0.08, effects: 0.75, profile: 'paper' })
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentFinish: 'metallic', ornamentColor: '#D8B46C' }).ok, true)
+    lib.setFavorite('official-dawn', true)
+    lib.setSchedule({ on: true, day: 'official-dawn', night: 'official-harbor', dayAt: '08:00', nightAt: '20:00' })
+    const backup = lib.exportSettingsJson()
+    const target = fresh()
+    assert.equal(target.importSettingsJson(backup).ok, true)
+    assert.equal(target.tweaks('official-dawn').surface, -0.08)
+    assert.equal(target.tweaks('official-dawn').presentation?.ornamentFinish, 'metallic')
+    assert.equal(target.tweaks('official-dawn').presentation?.ornamentColor, '#D8B46C')
+    assert.deepEqual(target.settings().favorites, ['official-dawn'])
+    assert.equal(target.settings().schedule.on, true)
+    assert.equal(target.importSettingsJson('not json').ok, false)
+    assert.equal(target.importSettingsJson(JSON.stringify({ format: 'wrong', version: 1 })).ok, false)
+    assert.equal(target.importSettingsJson(JSON.stringify({ format: 'cc-haha-skin-settings', version: 1, tweaks: { 'official-dawn': { presentation: { ...presentation, css: 'composer { display: none; }' } } } })).ok, false)
+  })
+
+  it('accepts safe studio deep-link & settings messages while rejecting arbitrary URLs', () => {
+    assert.deepEqual(parsePageMessage(JSON.stringify({ t: 'open', what: 'studio', id: 'official-astral' })), { t: 'open', what: 'studio', id: 'official-astral' })
+    assert.deepEqual(parsePageMessage(JSON.stringify({ t: 'open', what: 'studio' })), { t: 'open', what: 'studio', id: null })
+    assert.equal(parsePageMessage(JSON.stringify({ t: 'open', what: 'studio', id: 'https://evil.example' })), null)
+    assert.deepEqual(parsePageMessage(JSON.stringify({ t: 'settings-export' })), { t: 'settings-export' })
+    assert.equal(parsePageMessage(JSON.stringify({ t: 'settings-import', json: '' })), null)
   })
 })
 

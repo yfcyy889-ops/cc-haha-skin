@@ -183,6 +183,20 @@ describe('English', () => {
     assert.deepEqual(back.design, design())
   })
 
+  it('round-trips second effect layer and wind through theme pack export and import', async () => {
+    const layered = design({
+      effects: {
+        particles: { kind: 'aurora', density: 0.4, speed: 0.3, size: 0.5, opacity: 0.75, color: null, where: 'home' },
+        second: { kind: 'snow', density: 0.45, speed: 0.35, size: 0.5, opacity: 0.85, color: '#FFFFFF', where: 'always' },
+        wind: { strength: 0.75, direction: -0.6 },
+        motion: { drift: 0.25, parallax: 0.3 },
+      },
+    })
+    const files = await buildThemePack(layered, picture, { createdAt })
+    const back = await readThemePack(await readZip(writeZip(files)))
+    assert.deepEqual(back.design.effects, layered.effects)
+  })
+
   it('keeps the message template and its values on a pack error', async () => {
     const files = (await buildThemePack(design(), picture, { createdAt })).map(f => f.path === 'theme.json' ? { ...f, data: new TextEncoder().encode('{not json') } : f)
     await assert.rejects(readThemePack(await readZip(writeZip(files))), (e: unknown) => {

@@ -42,7 +42,9 @@ describe('theme contract (shared with cc-haha)', () => {
 
   it('builds a stylesheet layered over the active light or dark ground, re-checking every value', () => {
     const css = buildCustomThemeCss({ variants: { light: tokens({ t1: '#000; } * { display:none' }), dark: builtins.dark }, background: null })
-    assert.match(css, /:root\[data-custom-theme\]:not\(\[data-theme="dark"\]\):not\(\[data-theme="ink-blue"\]\)/)
+    assert.match(css, /:root\[data-custom-theme\]:not\(\[data-theme="dark"\]\):not\(\[data-theme="ink-blue"\]\):not\(\[data-theme="neutral-dark"\]\)/)
+    // cc-haha 0.7.9's 深灰 is a dark ground: it gets the dark variant, never the light one.
+    assert.match(css, /:root\[data-custom-theme\]:is\([^)]*\[data-theme="neutral-dark"\]/)
     assert.doesNotMatch(css, /display:none/)
     assert.doesNotMatch(css, /--cc-custom-wall/)
   })

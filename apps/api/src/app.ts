@@ -10,6 +10,7 @@ import { newUserStatements } from './user-ids.ts'
 import { createCommunityMetrics, type RankingMetric, type RankingPeriod } from './community-metrics.ts'
 import { createCommunityContent, type ContentActor } from './community-content.ts'
 import { createAiReviewService } from './ai-review.ts'
+import { createAiGenerateService } from './ai-generate.ts'
 import { createUserAdmin } from './user-admin.ts'
 import { deleteLocalAccount, readAccountAssets, readAccountForDeletion } from './account-deletion.ts'
 import { directPublishStatement, readReviewRequired, setReviewRequired } from './review-settings.ts'
@@ -163,8 +164,13 @@ function entry(row: EntryRow) {
     readability: s.readability,
     style: s.style ?? null,
     presentation: s.presentation ?? null,
+    ...(s.frameImage ? { frameImage: { url: mediaUrl(s.frameImage.key), w: s.frameImage.w, h: s.frameImage.h } } : {}),
     syntax: s.syntax ?? null,
-    effects: s.effects ?? null,
+    effects: s.effects ? {
+      ...s.effects,
+      particles: s.effects.particles ? { ...s.effects.particles, ...(s.effects.particles.kind === 'custom' && s.effects.particles.sprite && s.particleSprites?.[s.effects.particles.sprite] ? { spriteUrl: mediaUrl(s.particleSprites[s.effects.particles.sprite].key) } : {}) } : null,
+      ...(s.effects.second ? { second: { ...s.effects.second, ...(s.effects.second.kind === 'custom' && s.effects.second.sprite && s.particleSprites?.[s.effects.second.sprite] ? { spriteUrl: mediaUrl(s.particleSprites[s.effects.second.sprite].key) } : {}) } } : {}),
+    } : null,
     stickers: (s.stickers ?? []).map(({ key, ...rest }) => ({ ...rest, url: mediaUrl(key) })),
     pet: s.pet ? { name: s.pet.name, description: s.pet.description, url: mediaUrl(s.pet.key), w: s.pet.w, h: s.pet.h } : null,
     stats: { downloads: Number(row.downloads), favorites: Number(row.favorites), likes: Number(row.likes), views: Number(row.views) },
@@ -181,6 +187,9 @@ const health: Handler = async ctx => json({
   providers: ctx.auth.providers(),
   reviewRequired: await readReviewRequired(ctx.env.db),
   devLogin: ctx.env.config.devLogin && isLocalHost(ctx.request),
+  aiGenerate: !!ctx.env.config.aiImage,
+  aiProvider: ctx.env.config.aiImage?.provider ?? null,
+  aiAdminOnly: ctx.env.config.aiImage ? (ctx.env.config.aiImage.adminOnly ?? true) : true,
   limits: { uploadBytes: MAX_UPLOAD_BYTES },
 })
 
@@ -249,14 +258,14 @@ const getTheme: Handler = async ctx => {
     return json({ removed: { reason: t.removed_reason, at: t.removed_at }, name: row.name, author: row.owner_login }, 410)
   }
   if (t.status !== 'listed') throw new HttpError(404, 'not-found', '找不到这个主题。')
-  const versions = await ctx.env.db.all<{ version: string; reviewed_at: string; pack_bytes: number }>(
-    "SELECT version, reviewed_at, pack_bytes FROM versions WHERE theme_id = ? AND status = 'approved' ORDER BY id DESC", id)
+  const versions = await ctx.env.db.all<{ version: string; reviewed_at: string; pack_bytes: number; pack_sha256: string }>(
+    "SELECT version, reviewed_at, pack_bytes, pack_sha256 FROM versions WHERE theme_id = ? AND status = 'approved' ORDER BY id DESC", id)
   const favorited = ctx.user ? !!(await ctx.env.db.get('SELECT 1 AS x FROM favorites WHERE user_id = ? AND theme_id = ?', ctx.user.id, id)) : false
   const derived = await ctx.env.db.all<{ id: string; name: string }>(
     "SELECT t.id, v.name FROM themes t JOIN versions v ON v.id = t.current_version_id WHERE t.status = 'listed' AND v.remix_of LIKE ?", `%"id":"${id}"%`)
   return json({
     theme: entry(row),
-    versions: versions.map(v => ({ version: v.version, publishedAt: v.reviewed_at, bytes: v.pack_bytes, url: `api/themes/${id}/versions/${v.version}/pack` })),
+    versions: versions.map(v => ({ version: v.version, publishedAt: v.reviewed_at, bytes: v.pack_bytes, sha256: v.pack_sha256, url: `api/themes/${id}/versions/${v.version}/pack` })),
     remixes: derived,
     favorited,
     mine: ctx.user?.id === t.owner_id,
@@ -740,11 +749,42 @@ const auditLog: Handler = async ctx => {
   return json({ audit: rows })
 }
 
+/* ── handlers: in-site AI background generation (default OFF) ──────── */
+
+const aiGen = (ctx: Ctx) => createAiGenerateService({
+  db: ctx.env.db,
+  blobs: ctx.env.blobs,
+  config: ctx.env.config.aiImage,
+  fetchImpl: ctx.env.fetch,
+  now: () => ctx.now,
+  allowLocalHttp: !!ctx.env.config.allowLocalAiHttp,
+})
+
+const createAiJob: Handler = async ctx => {
+  const svc = aiGen(ctx)
+  const res = await svc.createJob(ctx.user, isAdmin(ctx), await readJson(ctx.request, 8 * 1024))
+  const quota = await svc.getQuota(ctx.user, isAdmin(ctx)).catch(() => null)
+  return json({ job: res.job, ...(quota ? { quota } : {}) }, res.status)
+}
+
+const getAiQuota: Handler = async ctx => json({ quota: await aiGen(ctx).getQuota(ctx.user, isAdmin(ctx)) })
+
+const getAiJob: Handler = async ctx => json({ job: await aiGen(ctx).getJob(ctx.user, ctx.params.id) })
+
+const getAiJobImage: Handler = async ctx => {
+  const img = await aiGen(ctx).getJobImage(ctx.user, ctx.params.id)
+  return bytes(img.data, img.contentType, { 'cache-control': 'private, no-store' })
+}
+
 /* ── routing ───────────────────────────────────────────────────────── */
 
 const ROUTES: Array<[string, string, Handler]> = [
   ['GET', '/api/admin/ai-review-bundle', aiReviewBundle],
   ['POST', '/api/admin/ai-review-advice', aiReviewAdvice],
+  ['POST', '/api/ai/jobs', createAiJob],
+  ['GET', '/api/ai/quota', getAiQuota],
+  ['GET', '/api/ai/jobs/:id', getAiJob],
+  ['GET', '/api/ai/jobs/:id/image', getAiJobImage],
   ['GET', '/api/health', health],
   ['GET', '/api/me', me],
   ['POST', '/api/auth/dev', devLogin],

@@ -6,6 +6,7 @@
 export * from './color.ts'
 export * from './contract.ts'
 export * from './generate.ts'
+export * from './roles.ts'
 export * from './palette.ts'
 export * from './names.ts'
 export * from './share-code.ts'

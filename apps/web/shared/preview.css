@@ -14,7 +14,7 @@
 .cc svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .cc-wall { position: absolute; inset: -40px; z-index: -1; background-repeat: no-repeat; filter: blur(var(--blur, 0px)); translate: var(--px, 0px) var(--py, 0px); transition: translate .25s ease-out; }
 /* Effects in the air (engine: ambient.ts) and stickers, as the manager draws them in cc-haha. */
-.cc-fx { position: absolute; left: 0; top: 0; width: 1200px; height: 760px; z-index: -1; pointer-events: none; transition: opacity .6s ease; }
+.cc-fx, .cc-fx-2 { position: absolute; left: 0; top: 0; width: 1200px; height: 760px; z-index: -1; pointer-events: none; transition: opacity .6s ease; }
 .cc-stk-back, .cc-stk-front { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; }
 .cc-stk-back { z-index: -1; }
 .cc-stk-front { z-index: 6; }

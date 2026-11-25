@@ -1,11 +1,22 @@
 import type { UiProfile } from './profiles.ts'
-import { FRAMES, bandClip, ornamentKit, type Frame, type OrnamentLayer } from './ornaments.ts'
+import { DEFAULT_FRAME_SLICE, FRAME_IMAGE_FILE, FRAME_SLICE_LIMITS, FRAMES, bandClip, ornamentKit, type Frame, type FrameSlice, type OrnamentLayer } from './ornaments.ts'
+
+export const ORNAMENT_FINISHES = ['metallic', 'glow', 'flat'] as const
+export type OrnamentFinish = (typeof ORNAMENT_FINISHES)[number]
 
 /** Checked values only; DOM selectors belong to the version adapter, never a pack. */
 export type Presentation = {
-  /** An ornament family (ornaments.ts). */
+  /** An ornament family (ornaments.ts), or `'custom'` for a user 9-slice border image on the composer. */
   frame: Frame
+  /** For `frame === 'custom'`: pack filename (`frame.png` or `frame.webp`, static PNG/WebP ≤512×512, ≤300 KB). */
+  frameImage?: string
+  /** For `frame === 'custom'`: 9-slice widths [top, right, bottom, left] in integer px (4–64). */
+  frameSlice?: FrameSlice
   ornamentStrength: number
+  /** Optional surface finish override; omitted means automatic per frame family (`metallic` or `glow`). */
+  ornamentFinish?: OrnamentFinish
+  /** Optional explicit `#RRGGBB` ornament colour override; omitted follows `var(--cc-ac)`. */
+  ornamentColor?: string
   material: 'plain' | 'parchment' | 'linen' | 'brushed' | 'glass'
   font: 'system' | 'serif' | 'humanist' | 'mono'
   textSize: number
@@ -32,6 +43,10 @@ export type PresentationParts = {
   starter: string
   project: string
   nav: string
+  button?: string
+  popover?: string
+  tab?: string
+  scrollbar?: string
   reading?: string
   input?: string
   /** The session header alone (not tab bars): a fleuron sits on its lower edge. */
@@ -50,13 +65,43 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const number = (value: unknown, min: number, max: number, fallback: number): number => typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback
 const choice = <T extends string>(value: unknown, options: readonly T[], fallback: T): T => options.includes(value as T) ? value as T : fallback
 
+function parseFrameSlice(raw: unknown): FrameSlice {
+  if (!Array.isArray(raw) || raw.length !== 4) return [...DEFAULT_FRAME_SLICE]
+  const { min, max } = FRAME_SLICE_LIMITS
+  return [
+    Math.round(number(raw[0], min, max, DEFAULT_FRAME_SLICE[0])),
+    Math.round(number(raw[1], min, max, DEFAULT_FRAME_SLICE[1])),
+    Math.round(number(raw[2], min, max, DEFAULT_FRAME_SLICE[2])),
+    Math.round(number(raw[3], min, max, DEFAULT_FRAME_SLICE[3])),
+  ]
+}
+
+const HEX6 = /^#[0-9a-fA-F]{6}$/
+
+export function defaultOrnamentFinish(frame: Frame): OrnamentFinish {
+  if (frame === 'celestial' || frame === 'circuit' || frame === 'pixel') return 'glow'
+  if (frame === 'none' || frame === 'custom') return 'flat'
+  return 'metallic'
+}
+
+export function resolveOrnamentFinish(p: Pick<Presentation, 'frame' | 'ornamentFinish'>): OrnamentFinish {
+  return p.ornamentFinish ?? defaultOrnamentFinish(p.frame)
+}
+
 /** Normalise a presentation object directly, without mutating it or its defaults. */
 export function parsePresentation(raw: unknown): Presentation {
   const value = isRecord(raw) ? raw : {}
   const d = DEFAULT_PRESENTATION
+  const isCustom = value.frame === 'custom' && typeof value.frameImage === 'string' && FRAME_IMAGE_FILE.test(value.frameImage)
+  const ornamentFinish = ORNAMENT_FINISHES.includes(value.ornamentFinish as OrnamentFinish) ? (value.ornamentFinish as OrnamentFinish) : undefined
+  const rawColor = typeof value.ornamentColor === 'string' ? value.ornamentColor.trim() : ''
+  const ornamentColor = HEX6.test(rawColor) ? rawColor.toUpperCase() : undefined
   return {
-    frame: choice(value.frame, FRAMES, d.frame),
+    frame: isCustom ? 'custom' : choice(value.frame, FRAMES, d.frame),
+    ...(isCustom ? { frameImage: value.frameImage as string, frameSlice: parseFrameSlice(value.frameSlice) } : {}),
     ornamentStrength: number(value.ornamentStrength, 0, 1, d.ornamentStrength),
+    ...(ornamentFinish ? { ornamentFinish } : {}),
+    ...(ornamentColor ? { ornamentColor } : {}),
     material: choice(value.material, ['plain', 'parchment', 'linen', 'brushed', 'glass'], d.material),
     font: choice(value.font, ['system', 'serif', 'humanist', 'mono'], d.font),
     textSize: number(value.textSize, 13, 20, d.textSize),
@@ -165,10 +210,59 @@ ${scope(reading)} :is(p, li, blockquote):not([role="dialog"] *):not([data-testid
     }
   }
 
-  const kit = p.frame !== 'none' && p.ornamentStrength > 0 ? ornamentKit(p.frame) : null
+  if (p.frame === 'custom' && p.frameImage && p.ornamentStrength > 0) {
+    const s = p.frameSlice ?? DEFAULT_FRAME_SLICE
+    const bw = Math.round((6 + 18 * p.ornamentStrength) * 10) / 10
+    const sel = scope(parts.composer)
+    out.push(`/* custom: 9-slice border-image along the composer edges only. */
+${sel} {
+  position: relative;
+}
+${sel}::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: ${bw}px solid transparent;
+  border-image-source: var(--skin-frame-image, none);
+  border-image-slice: ${s[0]} ${s[1]} ${s[2]} ${s[3]};
+  border-image-width: ${bw}px;
+  border-image-repeat: round;
+  opacity: ${f3(0.95 * p.ornamentStrength)};
+}`)
+  }
+
+  const kit = p.frame !== 'none' && p.frame !== 'custom' && p.ornamentStrength > 0 ? ornamentKit(p.frame) : null
   if (kit) {
-    // Each part gets its family's composed set of drawings, painted in the accent and
-    // clipped to thin bands along its edges, so nothing is ever drawn over its content.
+    // Each part gets its family's composed set of drawings, painted with metallic gilt,
+    // luminous glow, or flat ink, and clipped to thin bands along its edges so nothing
+    // is ever drawn over its content.
+    const ink = p.ornamentColor ?? 'var(--cc-ac)'
+    const finish = resolveOrnamentFinish(p)
+    const mix = (color: string, amount: number, other: string): string => `color-mix(in srgb, ${color} ${amount}%, ${other})`
+    const surface = (alpha: number): string => {
+      if (finish === 'glow') {
+        const core = mix(ink, 44, 'white')
+        const halo = mix(ink, 58, 'transparent')
+        return `  background-color: ${ink};
+  background-image: linear-gradient(115deg, ${ink} 0%, ${core} 44%, ${ink} 64%, ${mix(ink, 52, 'white')} 86%, ${ink} 100%);
+  filter: drop-shadow(0 0 2.2px ${core}) drop-shadow(0 0 6px ${halo});
+  opacity: ${f3(Math.min(1, (alpha + 0.04) * p.ornamentStrength))};`
+      }
+      if (finish === 'metallic') {
+        const hi = mix(ink, 48, 'white')
+        const lo = mix(ink, 66, 'black')
+        const shade = mix('black', 44, 'transparent')
+        const glint = mix(ink, 30, 'transparent')
+        return `  background-color: ${ink};
+  background-image: linear-gradient(128deg, ${lo} 0%, ${ink} 18%, ${hi} 35%, ${ink} 52%, ${lo} 68%, ${mix(ink, 56, 'white')} 85%, ${ink} 100%);
+  filter: drop-shadow(0 1px 1.2px ${shade}) drop-shadow(0 0 3px ${glint});
+  opacity: ${f3(Math.min(1, alpha * p.ornamentStrength))};`
+      }
+      return `  background-color: ${ink};
+  opacity: ${f3(Math.min(1, (alpha - 0.08) * p.ornamentStrength))};`
+    }
     const masks = (layers: OrnamentLayer[]) => {
       const list = (pick: (l: OrnamentLayer) => string) => layers.map(pick).join(', ')
       return `  -webkit-mask-image: ${list(l => l.image)};
@@ -192,8 +286,7 @@ ${sel}::after {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background-color: var(--cc-ac);
-  opacity: ${f3(0.8 * p.ornamentStrength)};
+${surface(0.94)}
 ${masks(layers)}
   clip-path: ${bandClip(edges)};
 }`)
@@ -215,8 +308,7 @@ ${sel}${pseudo} {
   height: ${art.height}px;
   transform: translateX(-50%);
   pointer-events: none;
-  background-color: var(--cc-ac);
-  opacity: ${f3(0.75 * p.ornamentStrength)};
+${surface(0.88)}
 ${masks([art])}
   clip-path: inset(0);
 }`
@@ -225,12 +317,24 @@ ${centred(scope(parts.banner), '::after', kit.header, 'bottom: 0;')}`)
     if (parts.greeting) out.push(`/* ${p.frame}: a divider under the greeting, outside its text. */
 ${centred(scope(parts.greeting), '::before', kit.divider, 'top: calc(100% + 4px);')}`)
     out.push(`${scope(parts.header)} {
-  border-bottom-color: ${transparent('--cc-ac', Math.round(18 + 32 * p.ornamentStrength))};
+  border-bottom-color: ${mix(ink, Math.round(18 + 32 * p.ornamentStrength), 'transparent')};
 }
 ${scope(parts.project, parts.nav)}:is([aria-selected="true"], [aria-current="page"], [data-state="active"], .sidebar-session-row--active) {
-  background-image: linear-gradient(90deg, ${transparent('--cc-ac', 12)}, transparent 85%);
-  box-shadow: inset 2px 0 0 var(--cc-ac);
+  background-image: linear-gradient(90deg, ${mix(ink, 12, 'transparent')}, transparent 85%);
+  box-shadow: inset 2px 0 0 ${ink};
 }`)
+    // Subtle inner rim resonance on the composer so edge motifs sit in a crafted architectural bezel.
+    if (finish === 'glow') {
+      out.push(`${scope(parts.composer)} {
+  border-color: ${mix(ink, Math.round(28 + 32 * p.ornamentStrength), 'var(--cc-bd2)')};
+  box-shadow: inset 0 0 0 1px ${mix(ink, Math.round(18 * p.ornamentStrength), 'transparent')}, 0 0 ${Math.round(8 + 10 * p.ornamentStrength)}px ${mix(ink, Math.round(20 * p.ornamentStrength), 'transparent')};
+}`)
+    } else if (finish === 'metallic') {
+      out.push(`${scope(parts.composer)} {
+  border-color: ${mix(ink, Math.round(24 + 28 * p.ornamentStrength), 'var(--cc-bd2)')};
+  box-shadow: inset 0 1px 0 ${mix(ink, Math.round(26 * p.ornamentStrength), 'transparent')}, inset 0 -1px 0 ${mix('black', Math.round(24 * p.ornamentStrength), 'transparent')};
+}`)
+    }
     // Each visual family treats the actual project label as a designed component.
     // Background-only ornaments preserve its native icon, label and focus ring.
     const label = scope(parts.project)
@@ -284,9 +388,19 @@ ${rail}.sidebar-session-row--active { border-radius: 3px 12px 3px 12px; }`)
   letter-spacing: .04em;
 }
 ${rail}.sidebar-session-row--active { border-radius: 10px; box-shadow: inset 2px 0 0 var(--cc-ac), 0 0 14px ${transparent('--cc-ac', 16)}; }`)
-    } else if (p.frame === 'deco') {
+    } else if (p.frame === 'deco' || p.frame === 'fret') {
       out.push(`${label} { border-block: 2px double ${accent}; border-radius: 0; background-image: linear-gradient(90deg, transparent, ${transparent('--cc-ac', 7)}, transparent); letter-spacing: .065em; }
 ${rail}.sidebar-session-row--active { border-radius: 0; box-shadow: inset 2px 0 0 var(--cc-ac), inset -2px 0 0 ${accent}; }`)
+    } else if (p.frame === 'cloud' || p.frame === 'vine') {
+      out.push(`${label} { border-radius: 14px 4px 14px 4px; border-inline-start: 2px solid ${accent}; background-image: linear-gradient(100deg, ${transparent('--cc-ac', 12)}, transparent 65%); }
+${rail}.sidebar-session-row--active { border-radius: 4px 12px 4px 12px; }`)
+    } else if (p.frame === 'icecrack') {
+      out.push(`${label} { border: 1px solid ${accent}; border-radius: 2px; background-image: linear-gradient(125deg, ${transparent('--cc-ac', 10)}, transparent 58%); letter-spacing: .04em; }
+${rail}.sidebar-session-row--active { border-radius: 2px; box-shadow: inset 2px 0 0 var(--cc-ac); }`)
+    } else if (p.frame === 'pixel') {
+      out.push(`${label} { border: 2px solid ${accent}; border-radius: 0; letter-spacing: .05em; }
+${rail}.sidebar-session-row--active { border-radius: 0; box-shadow: inset 3px 0 0 ${ink}; }
+${scope(parts.composer)} { border-radius: 2px; }`)
     }
     if (p.frame === 'print' || p.frame === 'filigree' || p.frame === 'baroque') {
       out.push(`${scope(parts.code)} {

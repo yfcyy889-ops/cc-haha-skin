@@ -69,7 +69,7 @@ const MARKUP = `<div class="cc-wall"></div><canvas class="cc-fx" width="1200" he
     <li><span>修复拖拽导入</span><time>3 天前</time></li>
     <li><span>hello</span><time>4 天前</time></li>
   </ul>
-  <div class="cc-settings"><svg><use href="#cc-i-sliders"/></svg>设置<span class="cc-ver">v0.7.3</span></div>
+  <div class="cc-settings"><svg><use href="#cc-i-sliders"/></svg>设置<span class="cc-ver">v0.7.9</span></div>
 </aside>
 <main class="cc-main">
   <div class="cc-tabs">
@@ -236,7 +236,7 @@ export function heroScrim(home) {
  * `presentation` uses the engine contract (or the profile recipe when absent).
  * `variant` selects light/dark author rules, inferred from tokens when absent.
  */
-export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens), style = null, syntax = null, effects = null, stickers = null, presentation = null, variant = null } = {}) {
+export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Object.keys(tokens), style = null, syntax = null, effects = null, stickers = null, presentation = null, variant = null, frameImageUrl = null } = {}) {
   const rawRegions = wall ? previewRegions(wall.alphas) : { col: 1, amb: 1, home: 1, side: 1, comp: 1, scrim: 0 }
   const presented = applyUiProfile({ variants: { light: tokens, dark: tokens }, style: { ...parseSkinStyle({ style }), radius },
     look: wall ? { picture: { file: 'preview', mimeType: 'image/png', focusX: wall.fx, focusY: wall.fy, zoom: wall.zoom, blur: wall.blur }, hero: { title: null, subtitle: null }, regions: { light: rawRegions, dark: rawRegions }, glass: wall.glass ?? 16, workBlur: wall.workBlur ?? 6 } : null,
@@ -252,6 +252,8 @@ export function paintPreview(cc, tokens, { wall = null, radius = 1, order = Obje
   cc.dataset.profile = style.profile || ''
   const st = cc.style
   st.setProperty('--skin-radius', style.radius)
+  if (frameImageUrl && state.presentation?.frame === 'custom') st.setProperty('--skin-frame-image', `url(${JSON.stringify(String(frameImageUrl))})`)
+  else st.removeProperty('--skin-frame-image')
   for (const k of order) st.setProperty('--cc-' + k, tokens[k])
   st.setProperty('--s0-rgb', rgbOf(tokens.s0)); st.setProperty('--bd-rgb', rgbOf(tokens.bd))
   st.setProperty('--r', style.radius)
@@ -270,6 +272,7 @@ const PRESENTATION_PARTS = {
   sidebar: '.cc-side', header: '.cc-head, .cc-tabs', composer: '.cc-comp',
   message: '.cc-md, .cc-user', code: '.cc-code, .cc-code pre, .cc-md code, .cc-diff',
   starter: '.cc-sugs span', project: '.cc-proj', nav: '.cc-nav a, .cc-sess li',
+  button: '.cc-send, .cc-pill', popover: '.cc-pop', tab: '.cc-tabs, .cc-tabs span', scrollbar: '.cc-flow',
   reading: '.cc-md, .cc-user', input: '.cc-ph',
   banner: '.cc-head', greeting: '.cc-home > p',
 }
@@ -416,12 +419,14 @@ export function destroyPreview(cc) {
   const state = previews.get(cc)
   if (state) { state.cancelFocus?.(); state.sheet.remove(); previews.delete(cc) }
   cc._fx?.ambient?.destroy()
-  if (cc._fx) { cc._fx.spec = null; cc._fx = null }
+  cc._fx?.ambient2?.destroy()
+  cc.querySelector('.cc-fx-2')?.remove()
+  if (cc._fx) { cc._fx.spec = null; cc._fx.spec2 = null; cc._fx = null }
   if (cc._lean) { cc.removeEventListener('pointermove', cc._lean); cc._lean = null }
   for (const { img } of cc._stickers || []) img.onload = null
   cc._stickers = null; cc._stickersKey = null
   cc.querySelector('.cc-stk-back')?.replaceChildren(); cc.querySelector('.cc-stk-front')?.replaceChildren()
-  for (const key of ['--skin-focus-x', '--skin-focus-surface', '--px', '--py']) cc.style.removeProperty(key)
+  for (const key of ['--skin-focus-x', '--skin-focus-surface', '--skin-frame-image', '--px', '--py']) cc.style.removeProperty(key)
   delete cc.dataset.ccPreview; delete cc.dataset.skinGround
 }
 
@@ -447,11 +452,33 @@ function paintStyle(cc, style, syntax) {
 let ambientModule = null
 const loadAmbient = () => (ambientModule ||= import(new URL('../engine/ambient.js', import.meta.url).href).catch(() => null))
 
+const previewSpriteCache = new Map()
+function resolvePreviewSprite(url, onReady) {
+  if (!url) return null
+  const hit = previewSpriteCache.get(url)
+  if (hit) return hit.complete && hit.naturalWidth ? hit : null
+  if (typeof Image !== 'function') return null
+  const img = new Image()
+  previewSpriteCache.set(url, img)
+  img.onload = () => onReady()
+  img.src = url
+  return null
+}
+
+function buildPreviewParticles(p, onReady) {
+  if (!p) return null
+  if (p.kind !== 'custom') return { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null }
+  return { kind: 'custom', density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: null, habit: p.habit || 'fall', sprite: resolvePreviewSprite(p.spriteUrl, onReady) }
+}
+
 function setEffects(cc, effects) {
-  const fx = (cc._fx ||= { ambient: null, spec: null, where: 'home', pending: false })
+  const fx = (cc._fx ||= { ambient: null, ambient2: null, spec: null, spec2: null, where: 'home', where2: 'home', pending: false })
   const p = effects?.particles || null
+  const s2 = p && effects?.second && (effects.second.kind !== p.kind || (p.kind === 'custom' && effects.second.sprite !== p.sprite)) ? effects.second : null
+  const wind = effects?.wind || null
   const motion = effects?.motion || null
   fx.where = p?.where || 'home'
+  fx.where2 = s2?.where || 'home'
   const drift = motion ? Math.max(0, Math.min(1, motion.drift || 0)) : 0
   cc.toggleAttribute('data-drift', drift > 0 && !cc.classList.contains('cc-mini'))
   if (drift > 0) {
@@ -475,22 +502,57 @@ function setEffects(cc, effects) {
     if (cc._lean) { cc.removeEventListener('pointermove', cc._lean); cc._lean = null }
     cc.style.removeProperty('--px'); cc.style.removeProperty('--py')
   }
-  const spec = { particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null } : null, parallax: 0 }
+  const refreshCustom = () => { if (cc.isConnected && cc._fx === fx) setEffects(cc, effects) }
+  const tone = cc.dataset.skinGround === 'light' ? 'light' : 'dark'
+  const spec = { particles: buildPreviewParticles(p, refreshCustom), wind, parallax: 0, tone }
+  const spec2 = s2 ? { particles: buildPreviewParticles(s2, refreshCustom), wind, parallax: 0, tone } : null
   fx.spec = spec
+  fx.spec2 = spec2
   const canvas = cc.querySelector('.cc-fx')
+  const ensureCanvas2 = () => {
+    let c2 = cc.querySelector('.cc-fx-2')
+    if (!c2) {
+      c2 = cc.ownerDocument.createElement('canvas')
+      c2.className = 'cc-fx-2'
+      c2.setAttribute('aria-hidden', 'true')
+      canvas.before(c2)
+    }
+    return c2
+  }
   if (!p || cc.classList.contains('cc-mini')) {
     fx.ambient?.destroy(); fx.ambient = null
+    fx.ambient2?.destroy(); fx.ambient2 = null
     canvas.hidden = true
+    const c2 = cc.querySelector('.cc-fx-2'); if (c2) c2.hidden = true
     return
   }
   canvas.hidden = false
-  if (fx.ambient) { fx.ambient.update(spec); fxActivity(cc); return }
+  if (!spec2) {
+    fx.ambient2?.destroy(); fx.ambient2 = null
+    const c2 = cc.querySelector('.cc-fx-2'); if (c2) c2.hidden = true
+  } else {
+    ensureCanvas2().hidden = false
+  }
+  if (fx.ambient && (!spec2 || fx.ambient2)) {
+    fx.ambient.update(spec)
+    if (spec2 && fx.ambient2) fx.ambient2.update(spec2)
+    fxActivity(cc)
+    return
+  }
+  if (fx.ambient) fx.ambient.update(spec)
   if (fx.pending) return
   fx.pending = true
   loadAmbient().then(m => {
     fx.pending = false
-    if (!m || !fx.spec?.particles || fx.ambient || cc._fx !== fx || !cc.isConnected) return
-    fx.ambient = m.startAmbient(canvas, fx.spec, { logicalSize: { w: W, h: H }, maxRatio: 1, maxFps: 60 })
+    if (!m || !fx.spec?.particles || cc._fx !== fx || !cc.isConnected) return
+    if (!fx.ambient) fx.ambient = m.startAmbient(canvas, fx.spec, { logicalSize: { w: W, h: H }, maxRatio: 1, maxFps: 60 })
+    else fx.ambient.update(fx.spec)
+    if (fx.spec2?.particles) {
+      const c2 = ensureCanvas2()
+      c2.hidden = false
+      if (!fx.ambient2) fx.ambient2 = m.startAmbient(c2, fx.spec2, { logicalSize: { w: W, h: H }, maxRatio: 1, maxFps: 60 })
+      else fx.ambient2.update(fx.spec2)
+    }
     fxActivity(cc)
   })
 }
@@ -498,10 +560,18 @@ function setEffects(cc, effects) {
 /** Effects meant for the new-session page rest on the other scenes, as they do in cc-haha. */
 function fxActivity(cc) {
   const fx = cc._fx
-  if (!fx?.ambient) return
-  const away = fx.where !== 'always' && cc.dataset.scene !== 'home'
-  cc.querySelector('.cc-fx').style.opacity = away ? '0' : '1'
-  fx.ambient.setActive(!away && cc.isConnected)
+  if (!fx) return
+  if (fx.ambient) {
+    const away = fx.where !== 'always' && cc.dataset.scene !== 'home'
+    cc.querySelector('.cc-fx').style.opacity = away ? '0' : '1'
+    fx.ambient.setActive(!away && cc.isConnected)
+  }
+  if (fx.ambient2) {
+    const away2 = fx.where2 !== 'always' && cc.dataset.scene !== 'home'
+    const c2 = cc.querySelector('.cc-fx-2')
+    if (c2) c2.style.opacity = away2 ? '0' : '1'
+    fx.ambient2.setActive(!away2 && cc.isConnected)
+  }
 }
 
 /* ── Stickers, placed as the manager places them in cc-haha ──────── */

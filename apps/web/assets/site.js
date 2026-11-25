@@ -5,6 +5,7 @@ import { LANG, fmtDate as fmtDateIn, langSwitch, pick, t, translatePage } from '
 import { c } from './community-i18n.js'
 import { clearEmailAuth, emailAuthHeaders, saveEmailAuth } from './firebase-client.js'
 import { providerIcon } from '../shared/provider-icons.js'
+import { createThemeToggle } from '../shared/theme-toggle.js'
 
 export { LANG, pick, t }
 
@@ -22,10 +23,11 @@ export function renderChrome({ base, active }) {
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
       <a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a>
-      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}${link('help', 'help/', t('帮助'))}<a class="ext repo-link" href="${REPO}" rel="noopener">${providerIcon('github')}<span>GitHub</span></a>${langSwitch('lang')}</nav>
+      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}<a href="${active === 'home' ? '#install' : base + 'help/#install'}">${c('下载安装', 'Download')}</a>${link('help', 'help/', t('帮助'))}<a class="ext repo-link" href="${REPO}" rel="noopener">${providerIcon('github')}<span>GitHub</span></a>${langSwitch('lang')}</nav>
       ${IS_LOCAL ? `<span class="tag" title="${t('在你电脑上运行的版本')}">${t('本地运行')}</span>` : ''}
       <span class="acct" id="acct"></span>
     </div>`
+    top.querySelector('.site-nav')?.append(createThemeToggle('theme-toggle'))
     const onScroll = () => top.classList.toggle('scrolled', scrollY > 4)
     addEventListener('scroll', onScroll, { passive: true }); onScroll()
     initAccount(base, active)
@@ -48,7 +50,7 @@ export function renderChrome({ base, active }) {
         <a href="${REPO}" rel="noopener">GitHub</a>
         <a href="${REPO}/blob/main/ASSETS-LICENSE.md" rel="noopener">${t('素材许可')}</a>
       </nav>
-      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</span><span class="mono">cc-haha 0.7.3 – 0.7.5</span></div>
+      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</span><span class="mono">cc-haha 0.7.3 – 0.7.9</span></div>
     </div>`
   }
   loginErrorNote()
@@ -438,15 +440,22 @@ export function paintEntry(cc, entry, variant, base, order, mediaUrls = null) {
   const resolve = url => mediaUrls?.has(url) ? mediaUrls.get(url) : url
   const wall = wallFor(entry, variant, base)
   if (wall) wall.url = resolve(wall.url)
+  const resolveFxLayer = layer => (layer?.kind === 'custom' && layer.spriteUrl ? { ...layer, spriteUrl: resolve(base + layer.spriteUrl) } : layer)
+  const effects = entry.effects ? {
+    ...entry.effects,
+    particles: resolveFxLayer(entry.effects.particles),
+    ...(entry.effects.second ? { second: resolveFxLayer(entry.effects.second) } : {}),
+  } : null
   paintPreview(cc, entry.tokens[variant], {
     wall: wall?.url ? wall : null,
     radius: entry.radius,
     order,
     style: entry.style ?? null,
     presentation: entry.presentation ?? null,
+    frameImageUrl: entry.frameImage?.url ? resolve(base + entry.frameImage.url) : null,
     variant,
     syntax: entry.syntax?.[variant] ?? null,
-    effects: entry.effects ?? null,
+    effects,
     stickers: (entry.stickers ?? []).map(s => ({ ...s, url: resolve(base + s.url) })).filter(s => s.url),
   })
 }
@@ -454,14 +463,17 @@ export function paintEntry(cc, entry, variant, base, order, mediaUrls = null) {
 /** Short words for what a theme adds beyond colours and a picture (动效 · 挂件 · 桌宠). */
 export function extrasOf(entry) {
   const out = []
-  if (entry.effects?.particles) out.push(t(PARTICLE_WORDS[entry.effects.particles.kind] ?? '动效'))
-  else if (entry.effects?.motion) out.push(t('画面微动'))
+  if (entry.effects?.particles) {
+    const first = t(PARTICLE_WORDS[entry.effects.particles.kind] ?? '动效')
+    const second = entry.effects.second ? t(PARTICLE_WORDS[entry.effects.second.kind] ?? '') : ''
+    out.push(second ? `${first} + ${second}` : first)
+  } else if (entry.effects?.motion) out.push(t('画面微动'))
   if (entry.stickers?.length) out.push(t('{n} 个挂件', { n: entry.stickers.length }))
   if (entry.pet) out.push(t('桌宠'))
   return out
 }
 
-const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光', meteors: '流星雨', aurora: '极光', sunbeams: '光柱', bokeh: '光斑', lanterns: '孔明灯', butterflies: '蝴蝶' }
+const PARTICLE_WORDS = { snow: '飘雪', stars: '星光', fireflies: '萤火', petals: '花瓣', rain: '细雨', bubbles: '气泡', embers: '余烬', leaves: '落叶', sparkles: '闪光', meteors: '流星雨', aurora: '极光', sunbeams: '光柱', bokeh: '光斑', lanterns: '孔明灯', butterflies: '蝴蝶', mist: '薄雾', dandelion: '蒲公英', ripples: '涟漪', feathers: '羽毛', clouds: '云影', cranes: '纸鹤', custom: '自定义粒子' }
 
 /* ── cards ─────────────────────────────────────────────────── */
 const sizer = new ResizeObserver(items => {
@@ -470,6 +482,17 @@ const sizer = new ResizeObserver(items => {
     if (cc) cc.style.transform = `scale(${it.contentRect.width / W})`
   }
 })
+const lazyMounts = new WeakMap()
+const lazyObserver = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver(entries => {
+      for (const it of entries) {
+        if (!it.isIntersecting) continue
+        lazyObserver.unobserve(it.target)
+        const mount = lazyMounts.get(it.target)
+        if (mount) { lazyMounts.delete(it.target); mount() }
+      }
+    }, { rootMargin: '600px 0px' })
+  : null
 
 export function kindBadge(entry) {
   return entry.kind === 'official' ? `<span class="badge official">${t('官方')}</span>` : entry.kind === 'demo' ? `<span class="badge demo" title="${t('示例数据，不是真实投稿')}">${t('演示')}</span>`
@@ -487,17 +510,51 @@ export const authorName = entry => pick(entry.author, entry.en?.author) || t('�
 /** The dev-mode backend names people “x（开发模式）”; show that part in the page's language. */
 export const displayName = user => (user.name || user.login).replace(/（开发模式）$/, t('（开发模式）'))
 
-export function themeCard(entry, { base, order }) {
+export function installProtocolUrl(entry) {
+  if (!entry?.id || !entry.pack || !['official', 'community'].includes(entry.kind)) return null
+  const params = new URLSearchParams({ id: entry.id })
+  if (entry.version) params.set('v', entry.version)
+  return `cc-haha-skin://install?${params.toString()}`
+}
+
+export function triggerProtocolInstall(url, onNoResponse) {
+  let reacted = false
+  const mark = () => { reacted = true; cleanup() }
+  const onVis = () => { if (document.hidden) mark() }
+  const cleanup = () => {
+    window.removeEventListener('blur', mark)
+    document.removeEventListener('visibilitychange', onVis)
+    clearTimeout(timer)
+  }
+  window.addEventListener('blur', mark)
+  document.addEventListener('visibilitychange', onVis)
+  const timer = setTimeout(() => {
+    cleanup()
+    if (!reacted) onNoResponse?.()
+  }, 1500)
+  const link = document.createElement('a')
+  link.href = url
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
+export function themeCard(entry, { base, order, lazy = false }) {
+  const card = document.createElement('article')
+  card.className = 'card'
   const a = document.createElement('a')
-  a.className = 'card'
+  a.className = 'card-link'
   a.href = `${base}theme/?id=${encodeURIComponent(entry.id)}`
-  const v = entry.defaultVariant, T = entry.tokens[v]
+  let curVariant = entry.defaultVariant
+  const T = entry.tokens[curVariant]
   const group = profileGroup(entry.style?.profile)
   const language = group?.profiles.find(p => p.id === entry.style?.profile)
   // One line of who/what, then small tags: the picture is the card; the words only label it.
   const style = group ? `${LANG === 'en' ? group.en : group.name} · ${LANG === 'en' ? language.en : language.name}` : (entry.picture ? t('有背景图') : t('纯配色'))
   const who = entry.kind === 'official' ? '' : `${authorName(entry)} · `
-  const tags = [v === 'dark' ? t('深色') : t('浅色'), ...extrasOf(entry)]
+  const extraTags = extrasOf(entry)
+  const tags = [curVariant === 'dark' ? t('深色') : t('浅色'), ...extraTags]
   a.innerHTML = `<div class="card-shot"></div>
     <div class="card-meta">
       <b>${esc(themeName(entry))}</b>
@@ -507,10 +564,69 @@ export function themeCard(entry, { base, order }) {
     </div>`
   a.setAttribute('aria-label', `${themeName(entry)}${t('，')}${authorName(entry)}${entry.kind === 'demo' ? t('，演示数据') : entry.kind === 'official' ? t('，官方主题') : ''}`)
   const shot = a.querySelector('.card-shot')
-  const cc = mountPreview(shot, { scene: 'home', mini: true })
-  paintEntry(cc, entry, v, base, order)
-  sizer.observe(shot)
-  return a
+  shot.style.background = `linear-gradient(115deg, ${T.s0} 0 18%, ${T.bg} 18% 100%)`
+  let cc = null
+  const ensureMounted = () => {
+    if (cc) return cc
+    lazyMounts.delete(shot)
+    lazyObserver?.unobserve(shot)
+    cc = mountPreview(shot, { scene: 'home', mini: true })
+    paintEntry(cc, entry, curVariant, base, order)
+    const width = shot.getBoundingClientRect().width
+    if (width > 0) cc.style.transform = `scale(${width / W})`
+    sizer.observe(shot)
+    return cc
+  }
+  if (lazy && lazyObserver) {
+    lazyMounts.set(shot, ensureMounted)
+    lazyObserver.observe(shot)
+    // Gentle background warmup so tall full-page renders never show empty placeholders.
+    setTimeout(() => { if (shot.isConnected && !cc) ensureMounted() }, 140)
+  } else {
+    ensureMounted()
+  }
+  card.append(a)
+  const foot = document.createElement('div')
+  foot.className = 'card-foot'
+  const toneBtn = document.createElement('button')
+  toneBtn.type = 'button'
+  toneBtn.className = 'card-tone'
+  const syncToneBtn = () => {
+    const isDark = curVariant === 'dark'
+    const tok = entry.tokens[curVariant]
+    toneBtn.setAttribute('aria-pressed', String(curVariant !== entry.defaultVariant))
+    toneBtn.setAttribute('aria-label', LANG === 'en'
+      ? `Switch ${themeName(entry)} preview to ${isDark ? 'light' : 'dark'}`
+      : `切换「${themeName(entry)}」为${isDark ? '浅色' : '深色'}预览`)
+    toneBtn.innerHTML = `<span class="tone-dot" aria-hidden="true">${isDark ? '☾' : '☀'}</span><span>${isDark ? t('深色') : t('浅色')}</span>`
+    const swDots = a.querySelectorAll('.sw i')
+    if (swDots.length === 3) { swDots[0].style.background = tok.bg; swDots[1].style.background = tok.s1; swDots[2].style.background = tok.ac }
+    const firstTag = a.querySelector('.extras i')
+    if (firstTag) firstTag.textContent = isDark ? t('深色') : t('浅色')
+  }
+  syncToneBtn()
+  toneBtn.onclick = () => {
+    curVariant = curVariant === 'dark' ? 'light' : 'dark'
+    syncToneBtn()
+    const mounted = ensureMounted()
+    paintEntry(mounted, entry, curVariant, base, order)
+  }
+  foot.append(toneBtn)
+  const installUrl = installProtocolUrl(entry)
+  if (installUrl) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'card-install'
+    btn.dataset.installUri = installUrl
+    btn.textContent = t('装进 cc-haha')
+    btn.setAttribute('aria-label', t('把「{name}」装进 cc-haha', { name: themeName(entry) }))
+    btn.onclick = () => triggerProtocolInstall(installUrl, () => {
+      toast(t('没反应？请先在“帮助 → 安装与恢复”装好换肤器，或点进详情页下载主题包。'))
+    })
+    foot.append(btn)
+  }
+  card.append(foot)
+  return card
 }
 
 /**

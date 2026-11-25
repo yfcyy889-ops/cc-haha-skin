@@ -92,12 +92,18 @@ if (-not (Test-RunAsNode $Exe)) {
 # ── 2. Copy the manager, the engine and the official themes ─────────────────
 
 $PidFile = Join-Path $Home_ 'manager.pid'
+$Busy = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue |
+  Where-Object { $_.Path -eq $Exe } | Select-Object -First 1
 if (Test-Path -LiteralPath $PidFile) {
   $ManagerPid = 0
-  if ([int]::TryParse((Get-Content -LiteralPath $PidFile -Raw).Trim(), [ref]$ManagerPid) -and $ManagerPid -gt 0 -and (Get-Process -Id $ManagerPid -ErrorAction SilentlyContinue)) {
-    Say '请先完全退出 cc-haha（包括托盘图标），再运行安装。主题和设置会保留。' 'Quit cc-haha completely (including its tray icon), then run setup again. Themes and settings will be kept.' 'Warning' | Out-Null
-    exit 1
+  if (-not $Busy -and [int]::TryParse((Get-Content -LiteralPath $PidFile -Raw), [ref]$ManagerPid) -and $ManagerPid -gt 0) {
+    $Busy = Get-Process -Id $ManagerPid -ErrorAction SilentlyContinue
   }
+}
+if ($Busy) {
+  Log "installation stopped: cc-haha or its theme manager is running (PID $($Busy.Id))"
+  Say "请先完全退出 cc-haha（包括托盘图标），再运行安装。日志：$LogFile" "Quit cc-haha completely (including its tray icon), then run setup again. Log: $LogFile" 'Warning' | Out-Null
+  exit 1
 }
 if (Test-Path $App) { Remove-Item -Recurse -Force $App }
 $parts = @(
@@ -118,6 +124,9 @@ Get-ChildItem -Recurse -File $App | Unblock-File
 Copy-Item -LiteralPath (Join-Path $Here 'bootstrap.ts') -Destination (Join-Path $Home_ 'start.ts') -Force
 Set-Content -Path (Join-Path $Home_ 'cc-haha-path.txt') -Value $Exe -Encoding UTF8
 Copy-Item -Force (Join-Path $Here 'uninstall.ps1') (Join-Path $Home_ 'uninstall.ps1')
+$IconSource = Join-Path $Here 'cc-haha-skin.ico'
+$IconFile = Join-Path $Home_ 'cc-haha-skin.ico'
+if (Test-Path -LiteralPath $IconSource) { Copy-Item -Force $IconSource $IconFile }
 Log "copied to $App"
 
 # ── 3. The launcher ────────────────────────────────────────────────────────
@@ -130,7 +139,16 @@ if (Test-Path $Launcher) {
   }
 }
 $source = Get-Content -Raw -Encoding UTF8 (Join-Path $Here 'launcher.cs')
-Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $Launcher -OutputType WindowsApplication
+if (Test-Path -LiteralPath $IconFile) {
+  $cp = New-Object System.CodeDom.Compiler.CompilerParameters
+  $cp.GenerateExecutable = $true
+  $cp.OutputAssembly = $Launcher
+  $cp.ReferencedAssemblies.Add('System.dll') | Out-Null
+  $cp.CompilerOptions = ('/target:winexe /win32icon:"{0}"' -f $IconFile)
+  Add-Type -TypeDefinition $source -Language CSharp -CompilerParameters $cp
+} else {
+  Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $Launcher -OutputType WindowsApplication
+}
 Log "compiled $Launcher"
 
 # ── 4. Shortcuts ───────────────────────────────────────────────────────────
@@ -150,10 +168,30 @@ $desktop = [Environment]::GetFolderPath('Desktop')
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'cc-haha-skin'
 New-Item -ItemType Directory -Force -Path $menu | Out-Null
 $desc = W '用 cc-haha-skin 换肤器打开 cc-haha' 'Open cc-haha with the cc-haha-skin manager'
-New-Shortcut (Join-Path $desktop "$Name.lnk") $Launcher '' "$Exe,0" $desc
-New-Shortcut (Join-Path $menu "$Name.lnk") $Launcher '' "$Exe,0" $desc
+$ShortcutIcon = if (Test-Path -LiteralPath $IconFile) { "$IconFile,0" } else { "$Exe,0" }
+New-Shortcut (Join-Path $desktop "$Name.lnk") $Launcher '' $ShortcutIcon $desc
+New-Shortcut (Join-Path $menu "$Name.lnk") $Launcher '' $ShortcutIcon $desc
 New-Shortcut (Join-Path $menu ((W '卸载换肤器' 'Uninstall the manager') + '.lnk')) "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -STA -File `"$(Join-Path $Home_ 'uninstall.ps1')`"" "$env:SystemRoot\System32\shell32.dll,31" (W '卸载 cc-haha-skin 换肤器' 'Uninstall the cc-haha-skin manager')
 Log 'shortcuts created'
+
+# ── 5. Protocol handler (cc-haha-skin://) ─────────────────────────────────
+
+function Register-Protocol([string]$launcherPath) {
+  $key = 'HKCU:\Software\Classes\cc-haha-skin'
+  $cmd = Join-Path $key 'shell\open\command'
+  New-Item -Path $cmd -Force | Out-Null
+  Set-Item -Path $key -Value 'URL:cc-haha-skin Protocol'
+  New-ItemProperty -Path $key -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
+  Set-Item -Path $cmd -Value ('"{0}" "%1"' -f $launcherPath)
+  $ico = Join-Path (Split-Path -Parent $launcherPath) 'cc-haha-skin.ico'
+  if (Test-Path -LiteralPath $ico) {
+    $defIcon = Join-Path $key 'DefaultIcon'
+    New-Item -Path $defIcon -Force | Out-Null
+    Set-Item -Path $defIcon -Value ('{0},0' -f $ico)
+  }
+}
+Register-Protocol $Launcher
+Log 'protocol handler registered: cc-haha-skin://'
 
 if ($Quiet) { exit 0 }
 $answer = Say ("装好了。`n`n以后点桌面上的「$Name」打开 cc-haha，左下角「主题」里可以换主题、导入主题包。平时那个 cc-haha 图标照旧是原版。`n`n现在打开吗？（请先退出正在运行的 cc-haha）") ("Done.`n`nFrom now on, open cc-haha with '$Name' on the desktop; 'Themes' at the bottom left switches themes and imports packs. The usual cc-haha icon still opens the original.`n`nOpen it now? (Quit any running cc-haha first.)") 'Information' 'YesNo'

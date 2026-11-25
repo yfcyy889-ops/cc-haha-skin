@@ -8,6 +8,7 @@
  * Setup: apps/api/README.md and wrangler.example.toml.
  */
 import { createApp } from '../src/app.ts'
+import { parseAiImageConfig } from '../src/ai-generate.ts'
 import type { Blobs, Config, Db, SqlValue, Statement } from '../src/types.ts'
 
 /* The parts of the Workers runtime this file uses (declared here so no type package is needed). */
@@ -44,6 +45,15 @@ export type WorkerEnv = {
   FIREBASE_PROJECT_ID?: string
   ADMIN_LOGINS?: string
   PUBLIC_ORIGIN?: string
+  /** Optional server-side AI background generation (default OFF when omitted). */
+  AI_IMAGE_PROVIDER?: string
+  AI_IMAGE_API_KEY?: string
+  AI_IMAGE_BASE_URL?: string
+  AI_IMAGE_MODEL?: string
+  AI_IMAGE_DAILY_USER_LIMIT?: string
+  AI_IMAGE_DAILY_GLOBAL_LIMIT?: string
+  AI_IMAGE_ADMIN_ONLY?: string
+  AI_IMAGE_ALLOWED_HOSTS?: string
 }
 
 /** Workers are public hosts: reject half-configured OAuth and unsafe callback origins. */
@@ -67,6 +77,16 @@ export function workerConfig(env: WorkerEnv): Config {
   if (emailKey !== emailProject) throw new Error('Firebase API key and project ID must be configured together.')
   if (emailProject && !/^[a-z][a-z0-9-]{4,62}$/.test(env.FIREBASE_PROJECT_ID!)) throw new Error('Firebase project ID configuration is invalid.')
   if (emailKey && !origin) throw new Error('PUBLIC_ORIGIN is required when email authentication is configured.')
+  const aiImage = parseAiImageConfig({
+    provider: env.AI_IMAGE_PROVIDER,
+    apiKey: env.AI_IMAGE_API_KEY,
+    baseUrl: env.AI_IMAGE_BASE_URL,
+    model: env.AI_IMAGE_MODEL,
+    dailyLimitPerUser: env.AI_IMAGE_DAILY_USER_LIMIT,
+    dailyLimitGlobal: env.AI_IMAGE_DAILY_GLOBAL_LIMIT,
+    adminOnly: env.AI_IMAGE_ADMIN_ONLY,
+    imageHostAllowlist: env.AI_IMAGE_ALLOWED_HOSTS,
+  }, { allowLocalHttp: false })
   return {
     githubClientId: env.GITHUB_CLIENT_ID, githubClientSecret: env.GITHUB_CLIENT_SECRET,
     googleClientId: env.GOOGLE_CLIENT_ID, googleClientSecret: env.GOOGLE_CLIENT_SECRET,
@@ -74,6 +94,7 @@ export function workerConfig(env: WorkerEnv): Config {
     firebaseApiKey: env.FIREBASE_API_KEY, firebaseProjectId: env.FIREBASE_PROJECT_ID,
     adminLogins: (env.ADMIN_LOGINS ?? '').split(/[,\s]+/).filter(Boolean),
     devLogin: false, secret: env.SECRET, publicOrigin: origin?.origin,
+    aiImage, allowLocalAiHttp: false,
   }
 }
 

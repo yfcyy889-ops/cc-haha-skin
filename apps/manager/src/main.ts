@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { Library, defaultDataDir } from './library.ts'
 import { locateCcHaha } from './locate.ts'
 import { Manager } from './manager.ts'
+import { DEFAULT_SITE_ORIGIN, PROTOCOL_SCHEME, enqueueInstallRequest, normalizeAllowedOrigin, parseInstallUri } from './protocol.ts'
 import { Updater } from './updates.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -27,17 +28,29 @@ const ROOT = resolve(here, '..', '..', '..')
 export const EXIT = { ok: 0, failed: 1, notFound: 2, alreadyRunning: 3, noPipe: 4 } as const
 
 export function parseArgs(argv: string[]) {
-  const o = { app: null as string | null, dataDir: null as string | null, official: null as string | null, trace: false, passthrough: [] as string[] }
+  const o = { app: null as string | null, dataDir: null as string | null, official: null as string | null, trace: false, passthrough: [] as string[], protocolUris: [] as string[] }
+  const take = (arg: string) => {
+    if (arg.toLowerCase().startsWith(`${PROTOCOL_SCHEME}://`)) o.protocolUris.push(arg)
+    else o.passthrough.push(arg)
+  }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--') { o.passthrough = argv.slice(i + 1); break }
+    if (a === '--') { for (const rest of argv.slice(i + 1)) take(rest); break }
     if (a === '--app') o.app = argv[++i] ?? null
     else if (a === '--data-dir') o.dataDir = argv[++i] ?? null
     else if (a === '--official') o.official = argv[++i] ?? null
     else if (a === '--trace') o.trace = true
-    else o.passthrough.push(a)
+    else take(a)
   }
   return o
+}
+
+function readManagerVersion(): string {
+  try {
+    const raw = JSON.parse(readFileSync(join(ROOT, 'apps', 'manager', 'version.json'), 'utf8')) as { version?: unknown }
+    if (typeof raw.version === 'string' && raw.version.trim()) return raw.version.trim()
+  } catch { /* fallback */ }
+  return '0.1.0'
 }
 
 function makeLog(dataDir: string) {
@@ -77,11 +90,44 @@ function lock(dataDir: string): { ours: boolean; release: () => void } {
   return { ours: true, release: () => { try { if (readFileSync(file, 'utf8').trim() === String(process.pid)) rmSync(file) } catch { /* gone */ } } }
 }
 
+function openUrl(url: string) {
+  if (!/^https?:\/\/[^\s"'<>]+$/i.test(url)) return
+  const [cmd, args] = process.platform === 'win32'
+    ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
+    : process.platform === 'darwin'
+      ? ['open', [url]]
+      : ['xdg-open', [url]]
+  spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref()
+}
+
 export async function main(argv = process.argv.slice(2)): Promise<number> {
   const o = parseArgs(argv)
   const dataDir = o.dataDir ? resolve(o.dataDir) : defaultDataDir()
   mkdirSync(dataDir, { recursive: true })
   const log = makeLog(dataDir)
+
+  // Handle cc-haha-skin:// protocol requests before checking the running lock
+  // so both cold-start and already-running flows pick them up safely without
+  // ever forwarding the URI to cc-haha itself.
+  let queuedProtocol = 0
+  for (const rawUri of o.protocolUris) {
+    const parsed = parseInstallUri(rawUri)
+    if (!parsed.ok) {
+      log(`protocol request ignored (${parsed.code}): ${parsed.message}`)
+      continue
+    }
+    const enq = enqueueInstallRequest(dataDir, parsed.request)
+    if (enq.ok) {
+      queuedProtocol++
+      log(`queued protocol install request for ${parsed.request.id}${parsed.request.version ? '@' + parsed.request.version : ''}`)
+    } else {
+      log(`protocol request dropped (${enq.code}) for ${parsed.request.id}`)
+    }
+  }
+  if (o.protocolUris.length > 0 && queuedProtocol === 0 && o.passthrough.length === 0) {
+    return EXIT.ok
+  }
+
   const app = locateCcHaha({ explicit: o.app })
   if (!app) { log('cc-haha not found'); return EXIT.notFound }
 
@@ -95,10 +141,24 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return EXIT.ok
   }
 
+  const configuredOrigin = process.env.CC_HAHA_SKIN_SITE_ORIGIN
+    ? normalizeAllowedOrigin(process.env.CC_HAHA_SKIN_SITE_ORIGIN, false)
+    : null
+  const siteOrigin = configuredOrigin ?? DEFAULT_SITE_ORIGIN
   const library = new Library({ dataDir, officialDir: o.official ? resolve(o.official) : join(ROOT, 'themes'), officialNames: officialNames(), log })
   let manager: Manager | undefined
   const updater = new Updater({ root: ROOT, dataDir, onChange: () => { void manager?.notifyUpdates() } })
-  manager = new Manager({ app, args: o.passthrough, library, log, openFolder, trace: o.trace, updater })
+  manager = new Manager({
+    app,
+    args: o.passthrough,
+    library,
+    log,
+    openFolder,
+    openUrl,
+    trace: o.trace,
+    updater,
+    protocol: { origin: siteOrigin, allowedOrigins: [siteOrigin], managerVersion: readManagerVersion() },
+  })
   const updateTimer = setTimeout(() => { void updater.maybeCheck() }, 1500)
   updateTimer.unref()
   const stop = () => manager?.stop()

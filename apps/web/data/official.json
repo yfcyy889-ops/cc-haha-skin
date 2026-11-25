@@ -2,56 +2,112 @@
   "$comment": "官方主题在网站上的说明和标签。主题本身在仓库根目录的 themes/ 里；这里只放网站展示用的文字；en 是英文页面用的名称、标签和介绍。",
   "official-astral": {
     "publishedAt": "2026-10-27T02:00:00Z",
-    "tags": ["二次元", "插画", "星空", "深色"],
-    "description": "月夜观星室。蓝金徽饰、玻璃输入框和安静的阅读区；人物留在画面右侧。原创 AI 插画，静态背景。",
-    "en": {"name": "Astral Study", "tags": ["anime", "illustration", "stars", "dark"], "description": "A moonlit observatory with brass ornaments, a glass composer and calm reading surfaces. The figure stays to the right. Original AI illustration; static background."}
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "星空", "深色"],
+    "description": "月夜观星室。蓝金徽饰、玻璃输入框和安静的阅读区；人物留在画面右侧。原创 AI 辅助生成插画，静态背景。",
+    "en": {"name": "Astral Study", "tags": ["ACG", "illustration", "stars", "dark"], "description": "A moonlit observatory with brass ornaments, a glass composer and calm reading surfaces. The figure stays to the right. Original AI-generated illustration; static background."}
   },
   "official-sakura": {
     "publishedAt": "2026-10-27T02:00:00Z",
-    "tags": ["二次元", "插画", "花园", "浅色"],
-    "description": "樱树下的画室。暖纸色、局部织边和朱红色标记。原创 AI 插画，静态背景。",
-    "en": {"name": "Sakura Atelier", "tags": ["anime", "illustration", "garden", "light"], "description": "An artist's room above a cherry garden. Warm paper, a woven hem and vermilion accents. Original AI illustration; static background."}
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "花园", "浅色"],
+    "description": "樱树下的画室。暖纸色、局部织边和朱红色标记。原创 AI 辅助生成插画，静态背景。",
+    "en": {"name": "Sakura Atelier", "tags": ["ACG", "illustration", "garden", "light"], "description": "An artist's room above a cherry garden. Warm paper, a woven hem and vermilion accents. Original AI-generated illustration; static background."}
+  },
+  "official-tactical": {
+    "publishedAt": "2026-11-25T08:00:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "机能", "深色"],
+    "description": "雨暮战术甲板。冷钛灰拉丝质感、琥珀微光与发光电路边框，细雨由应用实时绘制；原创银发干员立于右侧。原创 AI 辅助生成插画，静态背景。",
+    "en": {"name": "Tactical Ops", "tags": ["ACG", "illustration", "tactical", "dark"], "description": "A rainy twilight command deck with cool titanium surfaces, amber beacons, glowing circuit borders and live drizzle. An original strategist stands on the right. Original AI-generated illustration; static background."}
+  },
+  "official-celadon": {
+    "publishedAt": "2026-11-25T08:01:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "国风", "深色"],
+    "description": "暮色青瓷琼楼。黛青墨玉、暖金宫灯与鎏金祥云边框，孔明灯与落叶双层动效随风轻飘；原创青衫角色留在右侧。原创 AI 辅助生成插画，静态背景。",
+    "en": {"name": "Celadon Pavilion", "tags": ["ACG", "illustration", "guofeng", "dark"], "description": "A twilight jade mountain pavilion in deep celadon, warm lantern gold and gilt ruyi-cloud ornaments with live sky lanterns and drifting leaves. Original AI-generated illustration; static background."}
+  },
+  "official-neonstreet": {
+    "publishedAt": "2026-11-25T08:02:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "赛博", "深色"],
+    "description": "未来雨夜天台。靛紫夜幕、电光青霓虹与像素辉光边框，光斑细雨实时叠加；原创机能潮流少女立于右侧。原创 AI 辅助生成插画，静态背景。",
+    "en": {"name": "Neon Arcade", "tags": ["ACG", "illustration", "cyberpunk", "dark"], "description": "A futuristic night terrace in indigo-violet and electric cyan with glowing pixel borders, live bokeh and drizzle. An original streetwear figure leans on the right. Original AI-generated illustration; static background."}
+  },
+  "official-rooftop": {
+    "publishedAt": "2026-11-25T08:03:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "晴空", "浅色"],
+    "description": "晴日海滨天台。通透蔚蓝天幕、清爽几何细框与轻盈蒲公英；原创耳机少女面向海风留在右侧。原创 AI 辅助生成插画，静态背景。",
+    "en": {"name": "Skyline Rooftop", "tags": ["ACG", "illustration", "sky", "light"], "description": "A breezy sunlit coastal rooftop in clear cerulean sky tones, crisp geometric borders and drifting dandelion seeds. An original figure stands to the right. Original AI-generated illustration; static background."}
+  },
+  "official-flowerfield": {
+    "publishedAt": "2026-11-25T08:04:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "奇幻", "深色"],
+    "description": "新月蓝花原野。暮蓝花坡、鎏金新艺术花纹与蝶影萤火双层氛围；原创银发魔法旅人持灯立于右侧。原创 AI 辅助生成插画，静态背景。",
+    "en": {"name": "Azure Flowerfield", "tags": ["ACG", "illustration", "fantasy", "dark"], "description": "A moonlit blue-wildflower meadow with gilt Art Nouveau ornaments, drifting butterflies and fireflies. An original silver-haired mage-traveler stands on the right. Original AI-generated illustration; static background."}
   },
   "official-dawn": {
     "publishedAt": "2026-10-14T00:00:00Z",
+    "aiGenerated": true,
     "tags": ["山景", "暖色", "柔和"],
     "description": "晨雾里的层层远山，右侧松亭映着浅桃色天光。",
     "en": {"name": "Dawn Hills", "tags": ["mountains", "warm", "soft"], "description": "Distant mountains in dawn mist, with a pine and pavilion beside a pale peach sky."}
   },
   "official-harbor": {
     "publishedAt": "2026-10-14T00:00:00Z",
+    "aiGenerated": true,
     "tags": ["夜景", "冷色"],
     "description": "雨后旧港，灯笼映着木船与湿石岸，雨丝由应用绘制。",
     "en": {"name": "Night Harbour", "tags": ["night scene", "cool"], "description": "Lanterns, wooden boats and wet stone beside a quiet night harbour. Rain is drawn by the app."}
   },
   "official-ink": {
     "publishedAt": "2026-10-14T00:00:00Z",
+    "aiGenerated": true,
     "tags": ["纸感", "水墨"],
     "description": "宣纸留白里的松崖瀑布与一叶小舟，朱红作点缀。",
     "en": {"name": "Paper & Ink", "tags": ["paper", "ink wash"], "description": "Pine cliffs, a waterfall and a tiny boat in quiet ink washes, with a single vermilion accent."}
   },
   "official-moss": {
     "publishedAt": "2026-10-14T00:00:00Z",
+    "aiGenerated": true,
     "tags": ["绿色", "柔焦"],
     "description": "暮色针叶林、苔石小溪和层层薄雾，萤火由应用绘制。",
     "en": {"name": "Moss", "tags": ["green", "soft focus"], "description": "Twilight conifers, mossy stones and a stream fade into mist. Fireflies are drawn by the app."}
   },
   "official-aurora": {
     "publishedAt": "2026-10-14T00:00:00Z",
+    "aiGenerated": true,
     "tags": ["夜空", "冷色"],
     "description": "极夜雪原与湖畔木屋，冷色夜空留给实时极光。",
     "en": {"name": "Aurora", "tags": ["night sky", "cool"], "description": "A polar snowfield, frozen lake and cabin under a clear night sky, leaving room for the live aurora."}
   },
   "official-stardust": {
     "publishedAt": "2026-10-16T00:00:00Z",
+    "aiGenerated": true,
     "tags": ["星空", "夜景", "冷色"],
     "description": "沙丘上的银河与小小观星人，流星和月亮由应用叠加。",
     "en": {"name": "Stardust", "tags": ["starry sky", "night scene", "cool"], "description": "The Milky Way above desert dunes and a tiny stargazer. Meteors and the moon are overlaid by the app."}
   },
   "official-sunset": {
     "publishedAt": "2026-10-16T00:00:00Z",
+    "aiGenerated": true,
     "tags": ["海景", "暖色", "黄昏"],
     "description": "浅桃色海面、岬角灯塔与木栈道，光柱由应用绘制。",
     "en": {"name": "Sunset Sea", "tags": ["seascape", "warm", "dusk"], "description": "A pale peach sea, a headland lighthouse and a wooden boardwalk. Sunbeams are drawn by the app."}
+  },
+  "official-press": {
+    "publishedAt": "2026-11-24T00:00:00Z",
+    "tags": ["极简", "纸感", "排版", "护眼", "浅色"],
+    "description": "无背景图、零动效的纯色纸本排版。暖米纸面配朱砂强调色、衬线正文与宽松行高，专注长文阅读与审校。",
+    "en": {"name": "Letterpress", "tags": ["minimal", "paper", "typography", "reading", "light"], "description": "Pure-palette editorial typography with no background picture or motion. Warm paper tones, vermilion ink accents, serif prose and generous line height for long reading."}
+  },
+  "official-slate": {
+    "publishedAt": "2026-11-24T00:00:00Z",
+    "tags": ["极简", "护眼", "深色", "专注"],
+    "description": "无背景图、零动效的低眩光暗石配色。深蓝灰底配青碧强调色、紧凑间距与回纹细框，适合长时间写代码与夜间护眼。",
+    "en": {"name": "Slate Focus", "tags": ["minimal", "eye-care", "dark", "focus"], "description": "Low-glare dark slate palette with no background picture or motion. Deep blue-grey ground, calm jade accents, compact density and subtle fretwork borders for long coding sessions."}
   }
 }

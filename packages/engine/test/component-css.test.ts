@@ -23,10 +23,11 @@ describe('checked component CSS', () => {
   })
 
   it('compiles all ordinary parts only through the supplied adapter mapping', () => {
-    const source = 'sidebar { border-radius: 4px } header { border-radius: 5px } composer { border-radius: 6px } message { border-radius: 7px } code { border-radius: 8px } starter { border-radius: 9px } project { border-radius: 10px } nav { border-radius: 11px }'
+    const source = 'sidebar { border-radius: 4px } header { border-radius: 5px } composer { border-radius: 6px } message { border-radius: 7px } code { border-radius: 8px } starter { border-radius: 9px } project { border-radius: 10px } nav { border-radius: 11px } button { border-radius: 12px } popover { border-radius: 13px } tab { border-radius: 14px } scrollbar { border-radius: 15px }'
     const selectors = {
       sidebar: '.side', header: '.head', composer: '.input', message: '.bubble',
       code: 'pre', starter: '.start', project: '.project', nav: '.nav',
+      button: '.btn', popover: '.pop', tab: '.tab', scrollbar: '.scroll',
     }
     assert.equal(compileComponentCss(source, selectors), [
       'html[data-skin] :is(.side) { border-radius: 4px !important; }',
@@ -37,7 +38,14 @@ describe('checked component CSS', () => {
       'html[data-skin] :is(.start) { border-radius: 9px !important; }',
       'html[data-skin] :is(.project) { border-radius: 10px !important; }',
       'html[data-skin] :is(.nav) { border-radius: 11px !important; }',
+      'html[data-skin] :is(.btn) { border-radius: 12px !important; }',
+      'html[data-skin] :is(.pop) { border-radius: 13px !important; }',
+      'html[data-skin] :is(.tab) { border-radius: 14px !important; }',
+      'html[data-skin] :is(.scroll)::-webkit-scrollbar-thumb { border-radius: 15px !important; }',
     ].join('\n'))
+    assert.equal(compileComponentCss('dark scrollbar:hover { background-color: var(--cc-s2) }', { scrollbar: '.scroll' }),
+      'html[data-skin][data-skin-ground="dark"] :is(.scroll)::-webkit-scrollbar-thumb:hover { background-color: var(--cc-s2) !important; }')
+    assert.equal(COMPONENT_PARTS.length, 12)
     assert.equal(COMPONENT_PARTS.every(part => parseComponentCss(`${part} { border-width: 1px }`).ok), true)
     assert.equal(compileComponentCss('header { border-radius: 4px } composer { border-radius: 8px }', { composer: '.input' }),
       'html[data-skin] :is(.input) { border-radius: 8px !important; }')

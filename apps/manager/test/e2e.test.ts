@@ -30,8 +30,15 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     for (let i = 0; i < 40 && (await r.find('row')).length < 8; i++) await r.sleep(100)
     await r.sleep(150)
   }
-  const pick = async (pattern: RegExp) => {
+  const openTab = async (name: string) => {
     await openPanel()
+    const tab = (await r.find('tab')).find(x => x.attrs['data-control'] === `tab-${name}`)
+    assert.ok(tab, `tab ${name}`)
+    await r.click(tab.x, tab.y)
+    await r.sleep(200)
+  }
+  const pick = async (pattern: RegExp) => {
+    await openTab('themes')
     for (let i = 0; i < 30; i++) {
       const row = (await r.find('row')).find(x => pattern.test(x.text))
       if (row) { await r.click(row.x, row.y); return }
@@ -98,6 +105,10 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     assert.equal(look.ground, 'light')
     await r.setPalette('dark')
     assert.equal(await r.evaluate(`document.documentElement.getAttribute('data-skin-ground')`), 'dark')
+    // cc-haha 0.7.9's 深灰 palette must also resolve to the theme's dark ground.
+    await r.setPalette('neutral-dark')
+    assert.equal(await r.evaluate(`document.documentElement.getAttribute('data-skin-ground')`), 'dark')
+    await r.setPalette('dark')
     await r.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     await r.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
     for (let i = 0; i < 20 && (await r.find('panel')).length; i++) await r.sleep(100)
@@ -171,7 +182,8 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     const ground = await r.evaluate<'light' | 'dark'>(`document.documentElement.getAttribute('data-skin-ground')`)
     assert.equal(await cssVar('--color-code-keyword'), theme.syntax[ground].keyword)
     assert.equal(await cssVar('--color-terminal-ansi-red'), theme.terminal[ground].red)
-    assert.equal(await cssVar('--color-surface-user-msg'), 'transparent', 'the outline bubble')
+    // Ink uses the paper profile, whose resolved bubble style is tint (--cc-ac-soft).
+    assert.equal((await cssVar('--color-surface-user-msg')).toLowerCase(), theme.variants[ground]['--cc-ac-soft'].toLowerCase(), 'the paper profile bubble')
     // The sticker sits on the composer's top edge, at its right end, in front of it.
     const geo = await r.evaluate<{ s: DOMRect; c: DOMRect }>(`(() => ({ s: document.querySelector('#cc-haha-skin-stickers img').getBoundingClientRect().toJSON(), c: [...document.querySelectorAll('[data-testid="empty-session-composer-panel"], [data-testid="chat-input-panel"]')].find(e => !e.closest('[inert]')).getBoundingClientRect().toJSON() }))()`)
     assert.ok(geo.s.bottom > geo.c.top && geo.s.top < geo.c.top && geo.s.right <= geo.c.right, JSON.stringify(geo))
@@ -199,12 +211,12 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
   })
 
   it('keeps someone’s own adjustments across a reload, and puts the theme back as made', async () => {
-    await openPanel()
+    await openTab('appearance')
     const summary = (await r.find('sum')).find(x => x.text.includes('我的微调'))!
-    await r.click(summary.x, summary.y)
+    await r.clickNode(summary.backendNodeId)
     await r.sleep(300)
     const box = (await r.find('check')).find(x => x.text.includes('显示挂件'))!
-    await r.click(box.x, box.y)
+    await r.clickNode(box.backendNodeId)
     for (let i = 0; i < 30 && r.library.tweaks('official-ink').stickers; i++) await r.sleep(100)
     assert.equal(r.library.tweaks('official-ink').stickers, false)
     await r.waitFor(`!document.querySelector('#cc-haha-skin-stickers img')`, 5000)
@@ -212,21 +224,21 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     await r.sleep(1500)
     await r.waitFor(`document.documentElement.hasAttribute('data-skin-look')`)
     assert.equal(await r.evaluate(`Boolean(document.querySelector('#cc-haha-skin-stickers img'))`), false)
-    await openPanel()
+    await openTab('appearance')
     const sum2 = (await r.find('sum')).find(x => x.text.includes('我的微调'))!
-    await r.click(sum2.x, sum2.y)
+    await r.clickNode(sum2.backendNodeId)
     await r.sleep(300)
     const reset = (await r.find('chip')).find(x => x.text.includes('恢复主题原样'))!
-    await r.click(reset.x, reset.y)
+    await r.clickNode(reset.backendNodeId)
     for (let i = 0; i < 30 && !r.library.tweaks('official-ink').stickers; i++) await r.sleep(100)
     assert.equal(r.library.settings().tweaks['official-ink'], undefined)
     await closePanel()
   })
 
   it('puts the theme’s pet into cc-haha’s pet folder when asked', async () => {
-    await openPanel()
+    await openTab('settings')
     const put = (await r.find('chip')).find(x => x.text.includes('放进 cc-haha'))!
-    await r.click(put.x, put.y)
+    await r.clickNode(put.backendNodeId)
     const t = await toast()
     assert.match(t?.text ?? '', /红纸鹤/)
     const dir = join(r.configDir, 'cc-haha', 'pets', 'theme-official-ink')
@@ -246,6 +258,8 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
       await key({ key: 'T', code: 'KeyT', modifiers: 9, windowsVirtualKeyCode: 84 })
       for (let i = 0; i < 30 && !(await r.find('panel')).length; i++) await r.sleep(100)
     }
+    // The panel redraws once the fresh theme list arrives (replaceWith); let that settle before checking.
+    await r.sleep(250)
     assert.ok((await r.find('panel')).length, 'opened')
     await r.sleep(400)
     await key({ key: 'T', code: 'KeyT', modifiers: 9, windowsVirtualKeyCode: 84 })

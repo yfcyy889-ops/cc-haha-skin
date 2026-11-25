@@ -18,8 +18,8 @@ const stressMarkup = `<h2 id="long-heading">完整界面与长标题：Reading a
 function fixture(scene) {
  const home = `<div class="home"><div><div style="font-size:40px;text-align:center;margin-bottom:18px;color:var(--cc-ac)">◈</div><div><h1>今天想做点什么？</h1><p>阅读、写作，或继续手上的项目。</p></div></div><div data-testid="empty-session-composer-shell">${composer(true)}</div><div data-testid="new-session-starter"><button>解释这个仓库的结构</button><button>修复失败的测试</button><button>写一个新功能</button></div><section class="recent"><div class="muted">最近会话</div><p>整理配色与字体　<span style="float:right">刚刚</span></p><p>新的部件装饰　<span style="float:right">昨天</span></p></section></div>`
  const review = scene === 'review'
- const chat = `<div data-testid="session-header"><strong>${review ? '审阅主题包' : '新的部件装饰'}</strong><div class="muted">主题设计　·　本地示例　·　未连接真实会话</div></div><div data-testid="active-session-chat-column"><div data-testid="session-chat-surface"><div data-testid="message-list"><div class="chat-scroll-area"><div class="mx-auto"><div data-message-body="user">${review ? '帮我检查这份主题配置。' : '保留清楚的阅读面，也让界面多一点细节。'}</div><div class="chat-reading-markdown"><p>可以先从字体和材质开始。装饰放在边缘，正文、代码和操作按钮保留足够的空间。</p><h2>${review ? '配置检查' : '一套完整的界面'}</h2><p>项目标题、消息、输入框沿用同一套配色。选择不同风格时，排版、材质和装饰会一起改变。</p><pre><code>const theme = {\n  style: 'classic',\n  presentation: { frame: 'filigree', font: 'serif' }\n}</code></pre>${scene === 'stress' ? stressMarkup : ''}${review ? '<table><tr><th>检查</th><th>结果</th></tr><tr><td>部件 CSS</td><td>通过</td></tr><tr><td>主题完整性</td><td>通过</td></tr></table>' : ''}</div><div data-testid="tool-approval" class="approval"><strong>运行命令需要确认</strong><p>npm test</p><button id="approve">允许一次</button> <button>拒绝</button></div></div></div></div></div><div data-testid="chat-input-shell">${composer()}</div></div>`
- return `<!doctype html><html lang="zh-CN" data-palette="dark"><head><meta charset="utf-8"><title>桌面皮肤隔离预览</title><style>${baseStyle}</style></head><body><div class="app-shell">${sidebar}<main class="main"><div data-testid="tab-bar">主题设计　/　${scene === 'home' ? '新会话' : '新的部件装饰'}</div>${scene === 'home' ? home : chat}</main></div></body></html>`
+ const chat = `<div data-testid="session-header" style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><strong>${review ? '审阅主题包' : '新的部件装饰'}</strong><div class="muted">主题设计　·　本地示例　·　未连接真实会话</div></div><button id="header-menu-btn" type="button" style="padding:4px 10px;border:1px solid var(--cc-bd);border-radius:6px;background:var(--cc-s0)">更多</button><div role="menu" id="ordinary-popover" style="position:fixed;right:24px;top:148px;padding:8px 12px;border:1px solid var(--cc-bd);border-radius:8px;background:var(--cc-bg);z-index:20"><button role="menuitem" id="popover-item" type="button" style="border:0;background:transparent;padding:4px 8px">导出记录</button></div></div><div data-testid="active-session-chat-column"><div data-testid="session-chat-surface"><div data-testid="message-list"><div class="chat-scroll-area"><div class="mx-auto"><div data-message-body="user">${review ? '帮我检查这份主题配置。' : '保留清楚的阅读面，也让界面多一点细节。'}</div><div class="chat-reading-markdown"><p>可以先从字体和材质开始。装饰放在边缘，正文、代码和操作按钮保留足够的空间。</p><h2>${review ? '配置检查' : '一套完整的界面'}</h2><p>项目标题、消息、输入框沿用同一套配色。选择不同风格时，排版、材质和装饰会一起改变。</p><pre><code>const theme = {\n  style: 'classic',\n  presentation: { frame: 'filigree', font: 'serif' }\n}</code></pre>${scene === 'stress' ? stressMarkup : ''}${review ? '<table><tr><th>检查</th><th>结果</th></tr><tr><td>部件 CSS</td><td>通过</td></tr><tr><td>主题完整性</td><td>通过</td></tr></table>' : ''}</div><div data-testid="tool-approval" class="approval"><strong>运行命令需要确认</strong><p>npm test</p><button id="approve">允许一次</button> <button>拒绝</button></div></div></div></div></div><div data-testid="chat-input-shell">${composer()}</div></div>`
+ return `<!doctype html><html lang="zh-CN" data-palette="dark"><head><meta charset="utf-8"><title>桌面皮肤隔离预览</title><style>${baseStyle}</style></head><body><div class="app-shell">${sidebar}<main class="main"><div data-testid="tab-bar" role="tablist"><button role="tab" id="ordinary-tab" aria-selected="true" style="border:1px solid var(--cc-bd);border-radius:6px;padding:3px 10px;background:var(--cc-s0)">主题设计 / ${scene === 'home' ? '新会话' : '新的部件装饰'}</button></div>${scene === 'home' ? home : chat}</main></div></body></html>`
 }
 const upstreamConstraints = `<style>.markdown-prose.chat-reading-markdown :is(p,li,blockquote){font-size:1em;line-height:1.7}.markdown-prose.chat-reading-markdown :is(h1,h2,h3){font-family:var(--chat-font-family,system-ui)}.chat-reading-markdown pre code{font-size:var(--code-viewer-font-size,13px);line-height:1.7;font-family:var(--font-mono,monospace)}.chat-reading-markdown pre{background-color:transparent!important;box-shadow:none!important}</style>`
 const server = createServer((req,res) => {
@@ -106,18 +106,39 @@ try {
    artworkCases.push({folder,viewportWidth:width,scene,...bounds})
  }
  await page.setViewportSize({width:1440,height:960})
- const custom={...lastTheme,presentation:{...lastTheme.presentation,css:'composer { background-color: var(--cc-s1); } code { font-size: 17px; line-height: 1.9; background-color: var(--cc-s1); box-shadow: inset 0 1px 0 var(--cc-ac-border); }'}}
+ const custom={...lastTheme,presentation:{...lastTheme.presentation,css:'composer { background-color: var(--cc-s1); } code { font-size: 17px; line-height: 1.9; background-color: var(--cc-s1); box-shadow: inset 0 1px 0 var(--cc-ac-border); } button { border: 2px solid var(--cc-ac); border-radius: 12px; } popover { border: 2px solid var(--cc-ac-border); border-radius: 14px; background-color: var(--cc-s1); } tab { border: 2px solid var(--cc-ac); border-radius: 10px; font-size: 13px; } scrollbar { background-color: var(--cc-s2); border-radius: 8px; }'}}
  await page.evaluate(css=>globalThis.__ccHahaSkin.receive({t:'theme',id:'custom-priority',css,presentation:null,picture:{sha256:'a'.repeat(64),mimeType:'image/webp'},effects:null,stickers:[]}),buildSkinCss(custom))
  const priority=await page.evaluate(()=>{
    const pre=document.querySelector('pre'), code=pre.querySelector('code'), comp=document.querySelector('[data-testid="chat-input-panel"]')
+   const headerBtn=document.querySelector('#header-menu-btn'), pop=document.querySelector('#ordinary-popover'), popItem=document.querySelector('#popover-item'), tab=document.querySelector('#ordinary-tab'), approveBtn=document.querySelector('#approve')
+   const hitOf=el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el}
    const sample=document.createElement('div');sample.style.backgroundColor='var(--cc-s1)';document.body.append(sample)
    const expected=getComputedStyle(sample).backgroundColor;sample.remove()
-   return {pre:getComputedStyle(pre).fontSize,code:getComputedStyle(code).fontSize,line:parseFloat(getComputedStyle(code).lineHeight)/parseFloat(getComputedStyle(code).fontSize),background:getComputedStyle(pre).backgroundColor,composer:getComputedStyle(comp).backgroundColor,shadow:getComputedStyle(pre).boxShadow,expected}
+   const scrollRule=[...document.querySelector('#cc-haha-skin-style').sheet.cssRules].some(r=>r.selectorText?.includes('::-webkit-scrollbar-thumb'))
+   return {
+     pre:getComputedStyle(pre).fontSize,code:getComputedStyle(code).fontSize,line:parseFloat(getComputedStyle(code).lineHeight)/parseFloat(getComputedStyle(code).fontSize),
+     background:getComputedStyle(pre).backgroundColor,composer:getComputedStyle(comp).backgroundColor,shadow:getComputedStyle(pre).boxShadow,expected,
+     btnRadius:getComputedStyle(headerBtn).borderRadius,btnHit:hitOf(headerBtn),btnFont:parseFloat(getComputedStyle(headerBtn).fontSize),
+     popRadius:getComputedStyle(pop).borderRadius,popBg:getComputedStyle(pop).backgroundColor,popHit:hitOf(popItem),
+     tabRadius:getComputedStyle(tab).borderRadius,tabFont:getComputedStyle(tab).fontSize,tabHit:hitOf(tab),
+     approveRadius:getComputedStyle(approveBtn).borderRadius,scrollRule,
+   }
  })
  assert.equal(priority.pre,'17px');assert.equal(priority.code,'17px');assert.ok(Math.abs(priority.line-1.9)<.01)
  assert.equal(priority.background,priority.expected,'checked CSS beats native important code background')
  assert.equal(priority.composer,priority.expected,'checked CSS beats the engine LOOK surface specificity')
  assert.notEqual(priority.shadow,'none','checked CSS beats native important code shadow')
+ assert.equal(priority.btnRadius,'12px','button part receives checked component CSS')
+ assert.equal(priority.btnHit,true,'styled button remains clickable')
+ assert.ok(priority.btnFont>=12,'styled button stays readable')
+ assert.equal(priority.popRadius,'14px','popover part receives checked component CSS')
+ assert.equal(priority.popBg,priority.expected,'popover surface follows checked token')
+ assert.equal(priority.popHit,true,'popover menuitem remains clickable')
+ assert.equal(priority.tabRadius,'10px','tab part receives checked component CSS')
+ assert.equal(priority.tabFont,'13px','tab part typography applies within readable bounds')
+ assert.equal(priority.tabHit,true,'styled tab remains clickable')
+ assert.equal(priority.scrollRule,true,'scrollbar part compiles to valid ::-webkit-scrollbar-thumb CSS')
+ assert.equal(priority.approveRadius,'5px','approval button stays strictly excluded from button component CSS')
 
  // Compare the production sheet with and without only the composition layer.
  // This catches changes to native permission UI even when the surrounding

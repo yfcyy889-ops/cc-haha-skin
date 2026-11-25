@@ -7,7 +7,7 @@ const permissionSnapshot = (user: User): SqlValue[] => [user.id, user.role, user
 const stmt = (sql: string, ...params: SqlValue[]): Statement => ({ sql, params })
 
 type FileRow = { pack_key: string; picture_key: string | null; summary: string | null }
-type AccountAssets = { themes: number; files: FileRow[] }
+type AccountAssets = { themes: number; files: FileRow[]; aiImageKeys: string[] }
 type Moderation = { actor: User; target: User; reason: string }
 
 export function readAccountForDeletion(db: Db, id: number): Promise<User | null> {
@@ -17,7 +17,8 @@ export function readAccountForDeletion(db: Db, id: number): Promise<User | null>
 export async function readAccountAssets(db: Db, id: number): Promise<AccountAssets> {
   const themes = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM themes WHERE owner_id = ?', id))?.n ?? 0
   const files = themes ? await db.all<FileRow>(`SELECT pack_key, picture_key, summary FROM versions WHERE theme_id IN (${OWNED_THEMES})`, id) : []
-  return { themes, files }
+  const aiRows = await db.all<{ image_key: string }>('SELECT image_key FROM ai_image_jobs WHERE user_id = ? AND image_key IS NOT NULL', id)
+  return { themes, files, aiImageKeys: aiRows.map(r => r.image_key) }
 }
 
 /** Every file a version keeps, including media keys quoted in its summary. */
@@ -69,5 +70,6 @@ export async function deleteLocalAccount(env: Env, id: number, at: string, asset
       if (!retained.has(key)) await blobs.delete(key)
     }
   }
+  for (const key of new Set(assets.aiImageKeys)) await blobs.delete(key)
   return true
 }

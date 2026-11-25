@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-celadon",
+  "version": "1.7.0",
+  "name": "青瓷仙舟",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-11-25T00:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "dark",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 8129,
+      "sha256": "9f09f9e9a26eb92bc7c2b7859e65e26ac90d96c093b95557d863b8ca4349154e"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 94192,
+      "sha256": "cabe5fbda63c9ec73adb72790adf992db61e1a1966281d291a02650d898f5107"
+    }
+  ]
+}

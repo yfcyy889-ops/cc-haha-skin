@@ -87,7 +87,13 @@ CC_HAHA_APP="/opt/Claude Code Haha/claude-code-desktop" DISPLAY=:99 \
   node --experimental-strip-types apps/manager/test/screenshots.ts
 ```
 
-Windows 上的实测截图，等安装脚本在真机上跑过后补上，文件名会带 `-windows`。
+### Windows 11 实机截图（`docs/images/manager-*-win-{zh,en}.webp` 与 `docs/images/readme/switch.webp`）
+
+2026-11-24 在 Windows 11 上对未修改的官方 **cc-haha v0.7.9**（独立解包目录，隔离 `HOME`/`USERPROFILE`/`APPDATA`/`LOCALAPPDATA`/`CLAUDE_CONFIG_DIR` 与 `--user-data-dir`）通过换肤器拍摄：
+
+- 中文与英文各四张（1440×900 缩至 1200 宽 WebP）：星穹书房新会话页、樱庭画室新会话页、夜港主题面板、夜港示例对话页；英文界面通过隔离资料内的 `cc-haha-locale=en` 切换。
+- `docs/images/readme/switch.webp`：在主题面板中连续切换星穹书房 → 樱庭画室 → 夜港后关闭面板，46 帧、720×450、244 KB（不超过 2 MB）。
+- 仅验证运行中的换肤器与界面显示；未签名 Windows 安装向导仍待人工验收，见 [docs/windows-test-2026-11.md](windows-test-2026-11.md)。
 
 ## 以前的截图
 

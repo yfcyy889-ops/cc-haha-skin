@@ -46,7 +46,20 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
   const home = mkdtempSync(join(tmpdir(), 'cc-haha-skin-e2e-'))
   const configDir = join(home, 'claude')
   writeConversation(configDir, join(home, 'work', 'demo-app'), opts.lang ?? 'zh')
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: configDir, LANG: opts.lang === 'en' ? 'en_US.UTF-8' : 'zh_CN.UTF-8', LANGUAGE: opts.lang === 'en' ? 'en' : 'zh_CN' }
+  const roaming = join(home, 'roaming'), local = join(home, 'local'), cfg = join(home, 'config'), cache = join(home, 'cache')
+  for (const dir of [roaming, local, cfg, cache]) mkdirSync(dir, { recursive: true })
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    APPDATA: roaming,
+    LOCALAPPDATA: local,
+    XDG_CONFIG_HOME: cfg,
+    XDG_CACHE_HOME: cache,
+    CLAUDE_CONFIG_DIR: configDir,
+    LANG: opts.lang === 'en' ? 'en_US.UTF-8' : 'zh_CN.UTF-8',
+    LANGUAGE: opts.lang === 'en' ? 'en' : 'zh_CN',
+  }
   const logs: string[] = []
   const library = new Library({ dataDir: opts.dataDir ?? join(home, 'skin'), officialDir: join(ROOT, 'themes'), officialNames: officialNames(), log: l => logs.push(l), petsRoot: join(configDir, 'cc-haha', 'pets') })
   const opened: string[] = []
@@ -83,7 +96,7 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
     }
   }
   /** Centres of elements with a class, including inside the panel's closed shadow root (the protocol sees through it). */
-  async function find(cls: string): Promise<Array<{ x: number; y: number; text: string; attrs: Record<string, string> }>> {
+  async function find(cls: string): Promise<Array<{ x: number; y: number; text: string; attrs: Record<string, string>; backendNodeId: number }>> {
     const { root } = await send<{ root: Node }>('DOM.getDocument', { depth: -1, pierce: true })
     const hits: Node[] = []
     const textOf = (n: Node): string => (n.nodeValue ?? '') + (n.children ?? []).map(textOf).join('')
@@ -102,13 +115,19 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
         const q = model.content
         const attrs: Record<string, string> = {}
         for (let i = 0; i + 1 < (n.attributes ?? []).length; i += 2) attrs[n.attributes![i]] = n.attributes![i + 1]
-        out.push({ x: (q[0] + q[2]) / 2, y: (q[1] + q[5]) / 2, text: textOf(n).trim(), attrs })
+        out.push({ x: (q[0] + q[2]) / 2, y: (q[1] + q[5]) / 2, text: textOf(n).trim(), attrs, backendNodeId: n.backendNodeId })
       } catch { /* not rendered */ }
     }
     return out
   }
   async function click(x: number, y: number) {
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+  }
+  async function clickNode(backendNodeId: number) {
+    await send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => {})
+    const { model } = await send<{ model: { content: number[] } }>('DOM.getBoxModel', { backendNodeId })
+    const q = model.content
+    await click((q[0] + q[2]) / 2, (q[1] + q[5]) / 2)
   }
   async function shot(path: string) {
     const r = await send<{ data: string }>('Page.captureScreenshot', { format: path.endsWith('.png') ? 'png' : 'jpeg', quality: 90 })
@@ -135,5 +154,5 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
     return done
   }
   await waitFor(`document.querySelector('[data-testid="sidebar-settings-dock"]')`)
-  return { manager, library, home, configDir, logs, opened, send, evaluate, waitFor, find, click, shot, openConversation, setPalette, stop, done, sleep }
+  return { manager, library, home, configDir, logs, opened, send, evaluate, waitFor, find, click, clickNode, shot, openConversation, setPalette, stop, done, sleep }
 }

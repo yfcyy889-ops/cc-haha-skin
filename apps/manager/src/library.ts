@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { homedir } from 'node:os'
 import { join, posix, resolve, win32 } from 'node:path'
 import {
-  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAMES, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks, presentationForProfile,
+  CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAME_IMAGE_FILE, FRAME_SLICE_LIMITS, FRAMES, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks, presentationForProfile,
   parseSkinTheme, parseSkinTweaks, parsePresentation, parseComponentCss, petFolderName, petManifest, readThemePack, readZip,
   type CcHahaParts, type Presentation, type SkinTheme, type SkinTweaks,
 } from '../../../packages/engine/src/index.ts'
@@ -45,6 +45,10 @@ export type LoadedTheme = {
   /** The stickers' pictures, in the theme's order. */
   stickers: Asset[]
   pet: (Asset & { ext: 'png' | 'webp' }) | null
+  /** Optional custom particle sprite images keyed by pack filename. */
+  particleSprites?: Record<string, Asset>
+  /** Optional custom 9-slice composer border image. */
+  frameImage?: Asset | null
 }
 
 /** When to wear which theme, by the clock of this computer. */
@@ -73,16 +77,31 @@ function themeIds(raw: unknown, max: number): string[] {
 export function checkedPresentation(raw: unknown): { ok: true; presentation: Presentation } | { ok: false; reason: string } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, reason: 'invalid-presentation' }
   const r = raw as Record<string, unknown>
+  const isCustomFrame = r.frame === 'custom'
   const enums: Record<string, readonly string[]> = {
-    frame: FRAMES,
+    frame: isCustomFrame ? ['custom'] : FRAMES,
     material: ['plain', 'parchment', 'linen', 'brushed', 'glass'], font: ['system', 'serif', 'humanist', 'mono'],
     density: ['comfortable', 'compact'], workMode: ['ambient', 'full', 'off'], focus: ['theme', 'left', 'right', 'auto'],
   }
   const numbers: Record<string, readonly [number, number]> = { ornamentStrength: [0, 1], textSize: [13, 20], codeSize: [11, 18], lineHeight: [1.4, 2] }
-  const keys = [...Object.keys(enums), ...Object.keys(numbers), 'css']
-  if (Object.keys(r).length !== keys.length || !Object.keys(r).every(k => keys.includes(k))) return { ok: false, reason: 'invalid-presentation' }
+  const keys = [...Object.keys(enums), ...Object.keys(numbers), 'css', ...(isCustomFrame ? ['frameImage', 'frameSlice'] : [])]
+  const optionalKeys = ['ornamentFinish', 'ornamentColor']
+  const allowedKeys = [...keys, ...optionalKeys]
+  if (!keys.every(k => k in r) || !Object.keys(r).every(k => allowedKeys.includes(k))) return { ok: false, reason: 'invalid-presentation' }
   for (const [key, values] of Object.entries(enums)) if (typeof r[key] !== 'string' || !values.includes(r[key] as string)) return { ok: false, reason: 'invalid-presentation' }
   for (const [key, [min, max]] of Object.entries(numbers)) if (typeof r[key] !== 'number' || !Number.isFinite(r[key]) || (r[key] as number) < min || (r[key] as number) > max) return { ok: false, reason: 'invalid-presentation' }
+  if ('ornamentFinish' in r && r.ornamentFinish !== undefined) {
+    if (typeof r.ornamentFinish !== 'string' || !['metallic', 'glow', 'flat'].includes(r.ornamentFinish)) return { ok: false, reason: 'invalid-presentation' }
+  }
+  if ('ornamentColor' in r && r.ornamentColor !== undefined) {
+    if (typeof r.ornamentColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(r.ornamentColor)) return { ok: false, reason: 'invalid-presentation' }
+  }
+  if (isCustomFrame) {
+    if (typeof r.frameImage !== 'string' || !FRAME_IMAGE_FILE.test(r.frameImage)) return { ok: false, reason: 'invalid-presentation' }
+    if (!Array.isArray(r.frameSlice) || r.frameSlice.length !== 4 || !r.frameSlice.every(v => typeof v === 'number' && Number.isInteger(v) && v >= FRAME_SLICE_LIMITS.min && v <= FRAME_SLICE_LIMITS.max)) {
+      return { ok: false, reason: 'invalid-presentation' }
+    }
+  }
   if (typeof r.css !== 'string' || r.css.length > 8192) return { ok: false, reason: 'invalid-component-css' }
   const css = parseComponentCss(r.css)
   if (!css.ok) return { ok: false, reason: 'invalid-component-css' }
@@ -152,12 +171,17 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
   const license = read.info?.license ?? null
   const asset = (a: { data: Uint8Array; mimeType: string }): Asset => ({ data: a.data, mimeType: a.mimeType, sha256: sha256(a.data) })
   const picture = read.picture ? asset(read.picture) : null
+  const particleSprites: Record<string, Asset> = {}
+  for (const [file, pic] of Object.entries(read.particleSprites || {})) particleSprites[file] = asset(pic)
+  const frameImage = read.frameImage ? asset(read.frameImage) : null
   const fx = parsed.theme.effects
   return {
     theme: parsed.theme,
     picture,
     stickers: read.stickers.map(asset),
     pet: read.pet && parsed.theme.pet ? { ...asset(read.pet), ext: read.pet.file.endsWith('.png') ? 'png' : 'webp' } : null,
+    particleSprites,
+    frameImage,
     entry: {
       id,
       name: read.info?.name || read.design.name || id,
@@ -429,12 +453,59 @@ export class Library {
     return Boolean(folder && existsSync(join(root, folder, 'pet.json')))
   }
 
-  /** A picture by its SHA-256: a background, a sticker or a pet. */
+  /** Portable JSON backup of personal tweaks, appearance overrides, favourites and day/night schedule (never exports paths or secrets). */
+  exportSettingsJson(): string {
+    const s = this.settings()
+    return JSON.stringify({
+      format: 'cc-haha-skin-settings',
+      version: 1,
+      tweaks: s.tweaks,
+      favorites: s.favorites,
+      schedule: s.schedule,
+    }, null, 2) + '\n'
+  }
+
+  /** Strictly validate and restore a portable settings backup JSON. Malformed backups leave existing settings untouched. */
+  importSettingsJson(raw: string): { ok: true; count: number } | { ok: false; code: string } {
+    if (typeof raw !== 'string' || raw.length === 0 || raw.length > 256 * 1024) return { ok: false, code: 'invalid-backup' }
+    let parsed: Record<string, unknown>
+    try { parsed = JSON.parse(raw) } catch { return { ok: false, code: 'invalid-backup' } }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, code: 'invalid-backup' }
+    if (parsed.format !== 'cc-haha-skin-settings' || parsed.version !== 1) return { ok: false, code: 'invalid-backup' }
+    const nextTweaks: Record<string, SkinTweaks> = {}
+    if (parsed.tweaks !== undefined) {
+      if (!parsed.tweaks || typeof parsed.tweaks !== 'object' || Array.isArray(parsed.tweaks)) return { ok: false, code: 'invalid-backup' }
+      const entries = Object.entries(parsed.tweaks as Record<string, unknown>)
+      if (entries.length > 200) return { ok: false, code: 'invalid-backup' }
+      for (const [id, val] of entries) {
+        if (!isCustomThemeId(id) || !val || typeof val !== 'object' || Array.isArray(val)) return { ok: false, code: 'invalid-backup' }
+        const rec = val as Record<string, unknown>
+        const tw = parseSkinTweaks(rec)
+        if ('presentation' in rec && rec.presentation !== undefined && rec.presentation !== null) {
+          const chk = checkedPresentation(rec.presentation)
+          if (!chk.ok) return { ok: false, code: 'invalid-backup' }
+          tw.presentation = chk.presentation
+        }
+        nextTweaks[id] = tw
+      }
+    }
+    const cur = this.settings()
+    const merged: Settings = {
+      ...cur,
+      tweaks: { ...cur.tweaks, ...nextTweaks },
+      favorites: parsed.favorites !== undefined ? themeIds(parsed.favorites, COLLECTION_LIMITS.favorites) : cur.favorites,
+      schedule: parsed.schedule !== undefined ? parseSchedule(parsed.schedule) : cur.schedule,
+    }
+    this.#save(merged)
+    return { ok: true, count: Object.keys(nextTweaks).length }
+  }
+
+  /** A picture by its SHA-256: a background, a sticker, a custom particle sprite or a pet. */
   async asset(sha: string): Promise<Asset | null> {
     for (const e of await this.list()) {
       const t = await this.get(e.id)
       if (!t) continue
-      for (const a of [t.picture, ...t.stickers]) if (a?.sha256 === sha) return a
+      for (const a of [t.picture, t.frameImage ?? null, ...t.stickers, ...Object.values(t.particleSprites || {})]) if (a?.sha256 === sha) return a
     }
     return null
   }
@@ -444,17 +515,23 @@ export class Library {
     const theme = applySkinTweaks(t.theme, tweaks)
     const look = Boolean(t.picture && theme.look)
     const p = theme.effects.particles
+    const s2 = p && theme.effects.second && (theme.effects.second.kind !== p.kind || (p.kind === 'custom' && theme.effects.second.sprite !== p.sprite)) ? theme.effects.second : null
+    const spriteSha = (layer: typeof p) => (layer?.kind === 'custom' && layer.sprite ? t.particleSprites?.[layer.sprite]?.sha256 ?? null : null)
     return {
       id: t.entry.id,
       css: buildSkinCss(theme, parts),
       presentation: theme.presentation ?? (theme.style.profile ? presentationForProfile(theme.style.profile) : DEFAULT_PRESENTATION),
       hero: `${parts.heroTitle}, ${parts.heroSubtitle}`,
       picture: look ? { sha256: t.picture!.sha256, mimeType: t.picture!.mimeType } : null,
+      frameImage: t.frameImage ? { sha256: t.frameImage.sha256, mimeType: t.frameImage.mimeType } : null,
       effects: {
-        particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color } : null,
+        particles: p ? { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color, ...(p.kind === 'custom' ? { habit: p.habit ?? 'fall', spriteSha256: spriteSha(p) } : {}) } : null,
+        second: s2 ? { kind: s2.kind, density: s2.density, speed: s2.speed, size: s2.size, opacity: s2.opacity, color: s2.color, where: s2.where, ...(s2.kind === 'custom' ? { habit: s2.habit ?? 'fall', spriteSha256: spriteSha(s2) } : {}) } : null,
+        wind: theme.effects.wind ?? null,
         where: p?.where ?? 'home',
         parallax: look ? (theme.effects.motion?.parallax ?? 0) : 0,
         intensity: tweaks.effects,
+        smooth: tweaks.smooth,
       },
       stickers: theme.stickers.map((s, i) => ({
         sha256: t.stickers[i]?.sha256 ?? '', mimeType: t.stickers[i]?.mimeType ?? 'image/png',

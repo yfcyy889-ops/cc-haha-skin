@@ -153,14 +153,76 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .swatch { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(0,0,0,.12); padding: 0; }
 .swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
-.swatch-custom { position: relative; width: 30px; height: 30px; border-radius: 8px; border: 1.5px dashed var(--line-2); display: grid; place-items: center; color: var(--ink-3); overflow: hidden; }
-.swatch-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.swatch-custom { position: relative; width: 30px; height: 30px; border-radius: 8px; border: 1.5px dashed var(--line-2); background: var(--panel); display: grid; place-items: center; color: var(--ink-3); overflow: hidden; padding: 0; }
+.swatch-custom:hover { border-color: var(--accent); color: var(--ink); }
+
+/* ── Palette roles & custom colour picker (Task 4e) ─── */
+.role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.role-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; }
+.role-card.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 6%, var(--panel)); }
+.role-head { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 8px; align-items: center; }
+.role-swatch { width: 36px; height: 36px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); padding: 0; cursor: pointer; flex: none; }
+.role-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.role-meta { min-width: 0; }
+.role-name { display: block; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-card.mod .role-name::after { content: " ●"; color: var(--accent); }
+.role-hex { display: block; font: 11px/1.3 var(--f-mono); color: var(--ink-3); }
+.role-warn { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 6px; background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); font-size: 11px; }
+.role-warn button { border: 1px solid var(--bad); background: var(--panel); color: var(--bad); border-radius: 5px; padding: 1px 6px; font-size: 11px; font-weight: 600; }
+.role-acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.role-acts button { flex: 1 1 auto; border: 1px solid var(--line); background: var(--well); color: var(--ink-2); border-radius: 6px; padding: 3px 5px; font-size: 11px; white-space: nowrap; }
+.role-acts button:hover:not(:disabled) { border-color: var(--line-2); color: var(--ink); }
+.role-acts button:disabled { opacity: .45; cursor: default; }
+.hsl-fold { border: 1px solid var(--line); border-radius: 10px; background: var(--well); padding: 0 12px; min-width: 0; align-self: start; }
+.hsl-fold > summary { cursor: pointer; padding: 9px 0; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.hsl-fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.hsl-fold-body { display: flex; flex-direction: column; gap: 14px; padding-bottom: 12px; }
+
+.pick-preview-toggle { font-size: 12px; padding: 5px 10px; border-color: var(--line); background: transparent; }
+.pick-preview-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.stage[data-pick-preview="true"] .cc { cursor: pointer; }
+.stage[data-pick-preview="true"] .cc .cc-send:hover,
+.stage[data-pick-preview="true"] .cc .cc-side:hover,
+.stage[data-pick-preview="true"] .cc .cc-comp:hover,
+.stage[data-pick-preview="true"] .cc .cc-md:hover,
+.stage[data-pick-preview="true"] .cc .cc-user:hover,
+.stage[data-pick-preview="true"] .cc .cc-head:hover,
+.stage[data-pick-preview="true"] .cc .cc-tabs:hover,
+.stage[data-pick-preview="true"] .cc .cc-code:hover { outline: 2px dashed var(--cc-ac, #c96442); outline-offset: -2px; }
+.stage[data-wall-sampling="true"] .cc { cursor: crosshair !important; }
+
+.cp-pop { position: fixed; z-index: 40; width: min(304px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto;
+  padding: 12px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink); box-shadow: 0 18px 48px rgba(0,0,0,.28); display: flex; flex-direction: column; gap: 10px; }
+.cp-pop[hidden] { display: none; }
+.cp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cp-title { font-size: 13px; font-weight: 600; }
+.cp-close { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-3); display: grid; place-items: center; }
+.cp-close:hover { background: var(--well); color: var(--ink); }
+.cp-sv { position: relative; width: 100%; height: 144px; border-radius: 8px; overflow: hidden; cursor: crosshair; touch-action: none; border: 1px solid rgba(0,0,0,.12); }
+.cp-sv:focus-visible, .cp-hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-sv-white { position: absolute; inset: 0; background: linear-gradient(90deg, #fff, transparent); pointer-events: none; }
+.cp-sv-black { position: absolute; inset: 0; background: linear-gradient(0deg, #000, transparent); pointer-events: none; }
+.cp-sv-dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); transform: translate(-50%, -50%); pointer-events: none; }
+.cp-hue { position: relative; width: 100%; height: 14px; border-radius: 99px; cursor: pointer; touch-action: none;
+  background: linear-gradient(90deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000); border: 1px solid rgba(0,0,0,.12); }
+.cp-hue-thumb { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #222; box-shadow: 0 1px 3px rgba(0,0,0,.3); transform: translate(-50%, -50%); pointer-events: none; }
+.cp-row { display: flex; gap: 8px; align-items: center; }
+.cp-preview { width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); flex: none; }
+.cp-hex { flex: 1 1 90px; min-width: 0; font: 13px var(--f-mono); text-transform: uppercase; padding: 6px 8px; }
+.cp-eye { flex: none; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--well); color: var(--ink); font-size: 12px; white-space: nowrap; }
+.cp-eye:hover { border-color: var(--accent); }
+.cp-rows { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.cp-srow { display: flex; flex-direction: column; gap: 4px; }
+.cp-srow-lab { font-size: 11px; color: var(--ink-3); }
+.cp-srow-sw { display: flex; flex-wrap: wrap; gap: 5px; }
+.cp-sw { width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgba(0,0,0,.16); padding: 0; cursor: pointer; }
+.cp-sw:hover { transform: scale(1.1); }
+.cp-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .tokens { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .tok { display: grid; grid-template-columns: 22px minmax(0, 1fr) 84px 22px; gap: 8px; align-items: center; padding: 5px 8px; border-top: 1px solid var(--line); font: 12px var(--f-mono); }
 .tok:first-child { border-top: 0; }
-.tok .chip { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(0,0,0,.12); position: relative; overflow: hidden; }
-.tok .chip input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
+.tok .chip { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(0,0,0,.12); padding: 0; cursor: pointer; }
 .tok .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tok.mod .nm::after { content: " ●"; color: var(--accent); }
 .tok input[type="text"] { padding: 3px 6px; font: 12px var(--f-mono); }
@@ -196,6 +258,10 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 .pet { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; }
 .pet .th { width: 64px; height: 64px; border-radius: 10px; object-fit: contain; background: repeating-conic-gradient(var(--well) 0 25%, var(--panel) 0 50%) 0 0 / 12px 12px; box-shadow: inset 0 0 0 1px var(--line); }
 .pet .fields { display: flex; flex-direction: column; gap: 8px; }
+.fx-custom { display: flex; gap: 10px; align-items: flex-start; }
+.fx-custom .th { width: 48px; height: 48px; flex: none; border-radius: 8px; object-fit: contain; background: repeating-conic-gradient(var(--well) 0 25%, var(--panel) 0 50%) 0 0 / 10px 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.fx-custom .fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.slice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 
 /* drafts */
 .brand a.home { text-decoration: none; color: inherit; }
@@ -279,6 +345,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       <button class="draftbtn" id="draftsBtn" aria-haspopup="dialog" aria-expanded="false" title="这台设备上的草稿"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-files"/></svg><span>草稿</span><span class="n" id="draftCount"></span></button>
       <button class="iconbtn" id="undo" title="撤销（Ctrl+Z）" aria-label="撤销"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-undo"/></svg></button>
       <button class="iconbtn" id="redo" title="重做（Ctrl+Shift+Z）" aria-label="重做"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg></button>
+      <button class="iconbtn" id="shortcutsBtn" type="button" aria-haspopup="dialog" aria-expanded="false">?</button>
       <button class="badge" id="readBadge" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span><span id="readText">可读性检查中</span></button>
     </div>
   </header>
@@ -303,24 +370,29 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <button role="tab" data-scene="chat" aria-selected="true">会话</button>
           <button role="tab" data-scene="review" aria-selected="false">审阅</button>
         </div>
+        <button class="btn pick-preview-toggle" id="pickPreviewToggle" type="button" aria-pressed="true">点预览改颜色</button>
+        <button class="btn compare-orig-btn" id="compareOrigBtn" type="button" aria-pressed="false"></button>
+        <button class="btn dual-view-btn" id="dualViewBtn" type="button" aria-pressed="false"></button>
+        <button class="btn safe-zone-btn" id="safeZoneBtn" type="button" aria-pressed="false"></button>
         <button class="btn focus-preview" id="focusPreview" type="button" aria-pressed="false"><span aria-hidden="true">⛶</span><span id="focusPreviewLabel">专注预览</span></button>
       </div>
       <div class="stage" id="stage">
         <div class="stage-inner" id="stageInner"></div>
         <div class="drop-hint" id="dropHint" hidden>松开即可换成这张图</div>
       </div>
-      <p class="stage-note">示意界面，颜色对应 cc-haha 0.7 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。</p>
+      <p class="stage-note" id="stageNote">示意界面，颜色对应 cc-haha 0.7 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。</p>
     </section>
 
     <aside class="panel" aria-label="设置">
       <div class="dock-resize" id="dockResize" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="tools-basic tools-more tools-parts tools-decor tools-adv tools-out" aria-label="调整工具区高度" aria-valuemin="180" aria-valuemax="480" aria-valuenow="280" title="拖动或用上下方向键调整工具区高度；双击或 Home 恢复默认"><span aria-hidden="true"></span></div>
       <div class="pbody" data-tab="basic" id="tools-basic" role="tabpanel" aria-labelledby="phase-basic">
+        <div class="studio-guide" id="studioGuide" hidden></div>
         <div class="sec start-row" id="startRow">
-          <h3>从哪里开始<span class="aside">随时可以换</span></h3>
+          <h3>从哪里开始<button type="button" class="btn gacha-btn" id="gachaSkinBtn"></button></h3>
           <div class="start-grid">
             <button type="button" class="start" data-start="pick"><b>用我的图片</b><small>选一张，或拖进画布</small></button>
-            <button type="button" class="start" data-start="tpl"><b>从官方主题改</b><small>九套现成的起点</small></button>
-            <button type="button" class="start" data-start="ai"><b>用 AI 生一张</b><small>复制写好构图的提示词</small></button>
+            <button type="button" class="start" data-start="tpl"><b>从官方主题改</b><small>十六套现成的起点</small></button>
+            <button type="button" class="start" data-start="ai"><b>用 AI 生素材</b><small>背景、边框、粒子、挂件与桌宠提示词</small></button>
             <button type="button" class="start" data-start="pattern"><b>图案背景</b><small>按配色当场画一张</small></button>
           </div>
         </div>
@@ -328,12 +400,16 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3><span class="n">1</span>放一张图<span class="aside">或从模板开始</span></h3>
           <div class="dropzone">
             <button class="btn" id="pick"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-image"/></svg>选择图片</button>
-            <p>也可以拖进画布预览区，或直接粘贴。</p>
+            <div class="dropzone-copy">
+              <p>也可以拖进画布预览区，或直接粘贴。</p>
+              <a class="art-guide-link" id="artGuideLink" href="../help/#art-guide" target="_blank" rel="noopener"></a>
+            </div>
             <input type="file" id="file" accept="image/*" hidden>
           </div>
           <div class="tpls" id="tpls"></div>
           <h4 class="sub-h">或者生成一张图案背景</h4>
           <div class="pats" id="pats" role="group" aria-label="图案背景"></div>
+          <div class="pat-controls" id="patControls" hidden></div>
           <p class="hint">按当前配色在浏览器里画出来；换了配色可以再点一次重新生成，每次排列都略有不同。</p>
         </div>
         <div class="sec" id="secFocus">
@@ -360,16 +436,27 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       </div>
 
       <div class="pbody" data-tab="more" id="tools-more" role="tabpanel" aria-labelledby="phase-more" hidden>
-        <div class="sec">
-          <h3>底色</h3>
-          <div class="field"><label for="nh">色相<output id="nhOut"></output></label><input type="range" class="hue" id="nh" min="0" max="359" step="1"></div>
-          <div class="field"><label for="nc">浓淡<output id="ncOut"></output></label><input type="range" id="nc" min="0" max="0.035" step="0.001"><div class="ends"><span>近乎中性</span><span>明显带色</span></div></div>
+        <div class="sec" id="rolePaletteSec">
+          <h3>调色盘<span class="aside" id="roleVariant"></span></h3>
+          <p class="hint">按角色选任意颜色，主色逐字保留，同类派生变量自动跟随；只改当前编辑的浅色或深色版。</p>
+          <div class="role-grid" id="rolePalette"></div>
+          <button type="button" class="btn" id="resetAllRoles">全部恢复自动</button>
         </div>
-        <div class="sec">
-          <h3>强调色</h3>
-          <div class="field"><label for="ah">色相<output id="ahOut"></output></label><input type="range" class="hue" id="ah" min="0" max="359" step="1"></div>
-          <div class="field"><label for="acc">浓度<output id="accOut"></output></label><input type="range" id="acc" min="0.03" max="0.2" step="0.005"></div>
-        </div>
+        <details class="hsl-fold" id="hslFold">
+          <summary>按色相和浓度调</summary>
+          <div class="hsl-fold-body">
+            <div class="sec">
+              <h3>底色</h3>
+              <div class="field"><label for="nh">色相<output id="nhOut"></output></label><input type="range" class="hue" id="nh" min="0" max="359" step="1"></div>
+              <div class="field"><label for="nc">浓淡<output id="ncOut"></output></label><input type="range" id="nc" min="0" max="0.035" step="0.001"><div class="ends"><span>近乎中性</span><span>明显带色</span></div></div>
+            </div>
+            <div class="sec">
+              <h3>强调色</h3>
+              <div class="field"><label for="ah">色相<output id="ahOut"></output></label><input type="range" class="hue" id="ah" min="0" max="359" step="1"></div>
+              <div class="field"><label for="acc">浓度<output id="accOut"></output></label><input type="range" id="acc" min="0.03" max="0.2" step="0.005"></div>
+            </div>
+          </div>
+        </details>
         <div class="sec">
           <h3>形状</h3>
           <div class="field"><label for="radius">圆角<output id="radiusOut"></output></label><input type="range" id="radius" min="0.4" max="1.6" step="0.05"><div class="ends"><span>利落</span><span>圆润</span></div></div>
@@ -399,9 +486,28 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       <div class="pbody" data-tab="parts" id="tools-parts" role="tabpanel" aria-labelledby="phase-parts" hidden>
         <div class="sec">
           <h3>边缘与材质</h3>
-          <div class="field"><label for="presentationFrame">边缘纹样</label><select id="presentationFrame"><option value="none">无纹样</option><option value="filigree">卷草</option><option value="baroque">巴洛克</option><option value="lace">蕾丝</option><option value="botanical">植物</option><option value="nouveau">新艺术</option><option value="wave">青海波</option><option value="celestial">星图</option><option value="deco">几何</option><option value="circuit">电路</option><option value="print">印刷</option></select></div>
+          <div class="field"><label for="presentationFrame">边缘纹样</label><select id="presentationFrame"><option value="none">无纹样</option><option value="filigree">卷草</option><option value="baroque">巴洛克</option><option value="lace">蕾丝</option><option value="botanical">植物</option><option value="nouveau">新艺术</option><option value="wave">青海波</option><option value="celestial">星图</option><option value="deco">几何</option><option value="circuit">电路</option><option value="print">印刷</option><option value="fret">回纹</option><option value="cloud">祥云</option><option value="icecrack">冰裂</option><option value="vine">藤蔓</option><option value="pixel">像素边</option><option value="custom">用我的图</option></select></div>
           <div class="frame-tiles" id="frameTiles" role="group" aria-label="边缘纹样"></div>
+          <div class="sub-fields" id="frameCustomBox" hidden>
+            <div class="fx-custom">
+              <img class="th" id="frameThumb" alt="" hidden>
+              <div class="fields">
+                <div class="row"><button type="button" class="btn" id="framePick">上传边框图</button><button type="button" class="btn" id="frameAiBtn" data-ai-open="frame"></button><input type="file" id="frameFile" accept="image/png,image/webp" hidden></div>
+                <p class="hint">仅限静态 PNG 或 WebP（≤512×512、≤300 KB），按九宫格贴在输入框边缘，不压文字。</p>
+              </div>
+            </div>
+            <div class="slice-grid">
+              <div class="field"><label for="frameSlice0">上切片<output id="frameSlice0Out"></output></label><input type="range" id="frameSlice0" min="4" max="64" step="1"></div>
+              <div class="field"><label for="frameSlice1">右切片<output id="frameSlice1Out"></output></label><input type="range" id="frameSlice1" min="4" max="64" step="1"></div>
+              <div class="field"><label for="frameSlice2">下切片<output id="frameSlice2Out"></output></label><input type="range" id="frameSlice2" min="4" max="64" step="1"></div>
+              <div class="field"><label for="frameSlice3">左切片<output id="frameSlice3Out"></output></label><input type="range" id="frameSlice3" min="4" max="64" step="1"></div>
+            </div>
+          </div>
           <div class="field"><label for="presentationStrength">纹样强度<output id="presentationStrengthOut"></output></label><input type="range" id="presentationStrength" min="0" max="1" step="0.01"></div>
+          <div class="sub-fields" id="ornamentCraftBox" hidden>
+            <div class="field"><span class="lab" id="ornFinishLabel"></span><div class="seg full" id="ornFinishSeg" role="group"></div></div>
+            <div class="field"><span class="lab" id="ornColorLabel"></span><div class="chips" id="ornColorChips"></div></div>
+          </div>
           <div class="field"><label for="presentationMaterial">表面材质</label><select id="presentationMaterial"><option value="plain">平面</option><option value="parchment">纸张</option><option value="linen">织物</option><option value="brushed">拉丝</option><option value="glass">玻璃</option></select></div>
           <div class="field"><label for="presentationWorkMode">聊天背景</label><select id="presentationWorkMode"><option value="ambient">保留氛围</option><option value="full">完整背景</option><option value="off">隐藏背景</option></select></div>
           <div class="field"><label for="presentationFocus">图片焦点</label><select id="presentationFocus"><option value="theme">跟随主题</option><option value="left">偏左</option><option value="right">偏右</option><option value="auto">自动寻找</option></select></div>
@@ -420,7 +526,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3>部件 CSS</h3>
           <p class="hint">仅支持部件名与受控属性。检查通过后点“应用”，才会改变预览。</p>
           <div class="field"><label for="componentCss">CSS 草稿</label><textarea id="componentCss" rows="7" maxlength="8192" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="componentCssStatus componentCssHelp" placeholder="sidebar { border-radius: 18px; }"></textarea></div>
-          <p class="hint" id="componentCssHelp">部件：sidebar、header、composer、message、code、starter、project、nav。可加 light 或 dark 前缀。</p>
+          <p class="hint" id="componentCssHelp">部件：sidebar、header、composer、message、code、starter、project、nav、button、popover、tab、scrollbar。可加 light 或 dark 前缀。</p>
           <button class="btn" id="applyComponentCss">应用 CSS</button>
           <p class="hint" id="componentCssStatus" role="status" aria-live="polite"></p>
           <p class="hint">未应用的 CSS 会保存在草稿中，并暂停导出、复制和投稿。</p>
@@ -429,16 +535,56 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       </div>
 
       <div class="pbody" data-tab="decor" id="tools-decor" role="tabpanel" aria-labelledby="phase-decor" hidden>
+        <div class="sec" id="secAtmosPresets">
+          <h3><span id="atmosHeading"></span><span class="aside" id="atmosAside"></span></h3>
+          <div class="atmos-grid" id="atmosPresets" role="group"></div>
+        </div>
         <div class="sec">
           <h3>飘在空中<button class="btn" id="fxDice" style="margin-left:auto;padding:4px 10px;font-size:12.5px" title="随机换一种动效、气泡和发光">随便来一套</button></h3>
           <div class="fx-kinds" id="fxKinds" role="group" aria-label="飘在空中的东西"></div>
           <div class="sub-fields" id="fxMore">
+            <div class="sub-fields" id="fxCustomBox" hidden>
+              <div class="fx-custom">
+                <img class="th" id="fxSpriteThumb" alt="" hidden>
+                <div class="fields">
+                  <div class="row"><button type="button" class="btn" id="fxSpritePick">上传粒子图</button><button type="button" class="btn" id="fxSpriteCut" hidden>去掉纯色底</button><button type="button" class="btn" id="fxSpriteAiBtn" data-ai-open="particle"></button><input type="file" id="fxSpriteFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></div>
+                  <p class="hint" id="fxSpriteHint">透明底 PNG 或 WebP 最好，自动缩到 256×256 以内（≤200 KB）。</p>
+                </div>
+              </div>
+              <div class="field"><span class="lab">运动方式</span><div class="seg full" id="fxHabit" role="group" aria-label="运动方式"><button type="button" data-habit="fall" aria-pressed="true">飘落</button><button type="button" data-habit="rise" aria-pressed="false">上升</button><button type="button" data-habit="float" aria-pressed="false">漂浮</button></div></div>
+            </div>
             <div class="field"><label for="fxDensity">数量<output id="fxDensityOut"></output></label><input type="range" id="fxDensity" min="0" max="1" step="0.01"><div class="ends"><span>零星</span><span>多一些</span></div></div>
             <div class="field"><label for="fxSpeed">速度<output id="fxSpeedOut"></output></label><input type="range" id="fxSpeed" min="0" max="1" step="0.01"><div class="ends"><span>悠悠</span><span>快</span></div></div>
             <div class="field"><label for="fxSize">大小<output id="fxSizeOut"></output></label><input type="range" id="fxSize" min="0" max="1" step="0.01"></div>
             <div class="field"><label for="fxOpacity">明显程度<output id="fxOpacityOut"></output></label><input type="range" id="fxOpacity" min="0.1" max="1" step="0.01"><div class="ends"><span>若隐若现</span><span>清楚</span></div></div>
-            <div class="field"><span class="lab">颜色</span><div class="chips" id="fxColors"></div></div>
+            <div class="field" id="fxColorsField"><span class="lab">颜色</span><div class="chips" id="fxColors"></div></div>
             <label class="check"><input type="checkbox" id="fxAlways"><span>聊天时也显示<br><small>不勾就只在新会话页出现，读对话时不打扰</small></span></label>
+            <div class="row"><button type="button" class="btn" id="fxSecondToggle">再加一种</button></div>
+            <div class="sub-fields" id="fxSecondBox" hidden>
+              <div class="field"><span class="lab">第二层动效（叠在主层后方）</span><div class="fx-kinds" id="fx2Kinds" role="group" aria-label="第二层动效"></div></div>
+              <div id="fx2Controls" hidden>
+                <div class="sub-fields" id="fx2CustomBox" hidden>
+                  <div class="fx-custom">
+                    <img class="th" id="fx2SpriteThumb" alt="" hidden>
+                    <div class="fields">
+                      <div class="row"><button type="button" class="btn" id="fx2SpritePick">上传粒子图</button><button type="button" class="btn" id="fx2SpriteCut" hidden>去掉纯色底</button><input type="file" id="fx2SpriteFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></div>
+                      <p class="hint" id="fx2SpriteHint">透明底 PNG 或 WebP 最好，自动缩到 256×256 以内（≤200 KB）。</p>
+                    </div>
+                  </div>
+                  <div class="field"><span class="lab">运动方式</span><div class="seg full" id="fx2Habit" role="group" aria-label="第二层运动方式"><button type="button" data-habit="fall" aria-pressed="true">飘落</button><button type="button" data-habit="rise" aria-pressed="false">上升</button><button type="button" data-habit="float" aria-pressed="false">漂浮</button></div></div>
+                </div>
+                <div class="field"><label for="fx2Density">数量<output id="fx2DensityOut"></output></label><input type="range" id="fx2Density" min="0" max="1" step="0.01"></div>
+                <div class="field"><label for="fx2Speed">速度<output id="fx2SpeedOut"></output></label><input type="range" id="fx2Speed" min="0" max="1" step="0.01"></div>
+                <div class="field"><label for="fx2Size">大小<output id="fx2SizeOut"></output></label><input type="range" id="fx2Size" min="0" max="1" step="0.01"></div>
+                <div class="field"><label for="fx2Opacity">明显程度<output id="fx2OpacityOut"></output></label><input type="range" id="fx2Opacity" min="0.1" max="1" step="0.01"></div>
+                <div class="field" id="fx2ColorsField"><span class="lab">颜色</span><div class="chips" id="fx2Colors"></div></div>
+                <label class="check"><input type="checkbox" id="fx2Always"><span>聊天时也显示</span></label>
+              </div>
+            </div>
+            <div class="sub-fields" id="fxWindBox" hidden>
+              <div class="field"><label for="fxWindStrength">风力<output id="fxWindStrengthOut"></output></label><input type="range" id="fxWindStrength" min="0" max="1" step="0.02"><div class="ends"><span>无风</span><span>强风</span></div></div>
+              <div class="field"><label for="fxWindDir">风向<output id="fxWindDirOut"></output></label><input type="range" id="fxWindDir" min="-1" max="1" step="0.05"><div class="ends"><span>向左吹</span><span>自然</span><span>向右吹</span></div></div>
+            </div>
           </div>
         </div>
         <div class="sec" id="secMotion">
@@ -451,7 +597,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3>挂件<span class="aside" id="stkCount"></span></h3>
           <p class="hint">贴在标题上方、输入框上沿或角落，不会挡住按钮和文字。透明底的 PNG 效果最好；白底图片可以一键去底。</p>
           <div class="stks" id="stkList"></div>
-          <div class="row"><button class="btn" id="stkAdd"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-plus"/></svg>上传挂件</button><input type="file" id="stkFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></div>
+          <div class="row"><button class="btn" id="stkAdd"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-plus"/></svg>上传挂件</button><button type="button" class="btn" id="stkAiBtn" data-ai-open="sticker"></button><input type="file" id="stkFile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></div>
           <div class="chips" id="stkPresets" aria-label="官方挂件"></div>
         </div>
         <div class="sec">
@@ -492,8 +638,10 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
         <div class="sec">
           <h3>保存与分享</h3>
+          <div class="export-ready" id="exportReady"></div>
           <p class="hint" id="presentationExportStatus" role="status" hidden></p>
           <button class="btn primary wide" id="dlZip"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-save"/></svg>下载主题包 .zip</button>
+          <button class="btn wide" type="button" id="dlPoster"></button>
           <p class="hint" id="dlHint">包含浅色、深色两版颜色、背景图和装饰，可以再导入继续修改。</p>
           <button class="btn wide" id="toSubmit" hidden>投稿到主题库</button>
           <div class="field"><span class="lab">主题码（不含图片，适合发到群里）</span><textarea id="codeOut" rows="3" readonly></textarea></div>
@@ -540,15 +688,24 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 </div>
 <div class="sheet prompt-sheet" id="promptSheet" role="dialog" aria-labelledby="promptTitle" hidden>
   <h3 id="promptTitle">AI 生图提示词<button class="iconbtn" id="promptClose" aria-label="关闭"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-x"/></svg></button></h3>
-  <p class="hint">没有合适的图，就把提示词复制到常用的 AI 绘图工具里生成一张，再拖进画布。构图已经按 cc-haha 写好：左边和中间留给侧栏和对话，细节放在右侧和底部。</p>
+  <div class="ai-steps-bar" id="promptSteps"></div>
+  <div class="ai-asset-tabs" id="promptAssetTabs" role="tablist"></div>
+  <p class="hint" id="promptLead">没有合适的图，就把提示词复制到常用的 AI 绘图工具里生成一张，再拖进画布。构图已经按 cc-haha 写好：左边和中间留给侧栏和对话，细节放在右侧和底部。</p>
+  <div class="ai-ideas" id="promptIdeas"></div>
   <label class="field"><span class="lab">画什么</span><input type="text" id="promptSubject" maxlength="80" placeholder="例如：月夜里的天文台书房" autocomplete="off"></label>
-  <div class="field"><span class="lab">画风</span><div class="seg" id="promptStyle" role="group" aria-label="画风"><button type="button" data-v="anime" aria-pressed="true">二次元插画</button><button type="button" data-v="watercolor" aria-pressed="false">水彩绘本</button><button type="button" data-v="ink" aria-pressed="false">国风水墨</button><button type="button" data-v="photo" aria-pressed="false">写实摄影</button><button type="button" data-v="pixel" aria-pressed="false">像素风</button></div></div>
-  <div class="field"><span class="lab">明暗</span><div class="seg" id="promptMood" role="group" aria-label="明暗"><button type="button" data-v="light" aria-pressed="true">明亮</button><button type="button" data-v="dark" aria-pressed="false">夜色</button></div></div>
-  <div class="field"><span class="lab">人物</span><div class="seg" id="promptPerson" role="group" aria-label="人物"><button type="button" data-v="none" aria-pressed="true">不要人物</button><button type="button" data-v="right" aria-pressed="false">右侧一位原创角色</button></div></div>
-  <label class="field"><span class="lab">提示词</span><textarea id="promptOut" rows="9" readonly></textarea></label>
-  <div class="row"><button type="button" class="btn primary" id="promptCopy"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制提示词</button><button type="button" class="btn" id="promptLang">换成英文</button></div>
-  <p class="hint">建议横幅 16:10、至少 2560×1600。生成后拖进画布，工坊会按图片配好颜色并检查可读性。请不要用别人的角色或作品当素材。</p>
+  <div class="field"><span class="lab">画风</span><div class="seg" id="promptStyle" role="group" aria-label="画风"><button type="button" data-v="anime" aria-pressed="true">ACG 插画</button><button type="button" data-v="watercolor" aria-pressed="false">水彩绘本</button><button type="button" data-v="ink" aria-pressed="false">国风水墨</button><button type="button" data-v="photo" aria-pressed="false">写实摄影</button><button type="button" data-v="pixel" aria-pressed="false">像素风</button><button type="button" data-v="minimal" aria-pressed="false">极简纹理</button></div></div>
+  <div class="field" id="promptMoodField"><span class="lab">明暗</span><div class="seg" id="promptMood" role="group" aria-label="明暗"><button type="button" data-v="light" aria-pressed="true">明亮</button><button type="button" data-v="dark" aria-pressed="false">夜色</button></div></div>
+  <div class="field" id="promptPersonField"><span class="lab">人物</span><div class="seg" id="promptPerson" role="group" aria-label="人物"><button type="button" data-v="none" aria-pressed="true">不要人物</button><button type="button" data-v="right" aria-pressed="false">右侧一位原创角色</button></div></div>
+  <div class="ai-recipe" id="promptRecipeBox"></div>
+  <label class="field"><span class="lab">提示词</span><textarea id="promptOut" rows="7" readonly></textarea></label>
+  <div class="row"><button type="button" class="btn primary" id="promptGenBtn" hidden>站内直接生成</button><button type="button" class="btn primary" id="promptCopy"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制提示词</button><button type="button" class="btn" id="promptLang">换成英文</button><button type="button" class="btn ai-jump-upload" id="promptJumpUpload" hidden></button></div>
+  <p class="hint ai-quota" id="promptQuota" hidden></p>
+  <p class="hint" id="promptGenStatus" role="status" hidden></p>
+  <div class="ai-history" id="promptHistory" hidden></div>
+  <p class="hint" id="promptGenPrivacy" hidden>提示词会发送到本站配置的生图服务，生成结果仅暂存供你编辑，主动投稿并审核通过才会公开。</p>
+  <p class="hint" id="promptFooterTip">建议横幅 16:10、至少 2560×1600，不要把飘雪或花瓣画死在图里（动效在“装饰”里实时叠加）。生成后拖进画布即可自动配色并查可读性；详见<a href="../help/#art-guide" target="_blank" rel="noopener">背景图构图指南</a>。</p>
 </div>
+<div class="sheet shortcuts-sheet" id="shortcutsSheet" role="dialog" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="./src/main.js"></script>
 </body>

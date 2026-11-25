@@ -176,4 +176,51 @@ describe('checked desktop presentation', () => {
     assert.match(css, /:is\(\.p-reading, \.p-input\)\s*\{[^}]*font-size: 20px/)
     assert.match(css, /:is\(\.p-code\) > code\s*\{[^}]*font-size: 13px/)
   })
+
+  it('supports custom 9-slice composer border images (PNG/WebP only, 4–64 px slices) without painting sidebar or header ornaments', () => {
+    assert.ok(feature)
+    const named = { ...parts, banner: '.p-banner', greeting: '.p-greeting' }
+    // Missing or SVG frameImage falls back to none.
+    assert.equal(feature.parsePresentation({ frame: 'custom' }).frame, 'none')
+    assert.equal(feature.parsePresentation({ frame: 'custom', frameImage: 'frame.svg' }).frame, 'none')
+    assert.equal(feature.parsePresentation({ frame: 'custom', frameImage: '../evil.png' }).frame, 'none')
+    const p = feature.parsePresentation({ frame: 'custom', frameImage: 'frame.png', frameSlice: [1, 12.6, 99, 20], ornamentStrength: 0.75 })
+    assert.equal(p.frame, 'custom')
+    assert.equal(p.frameImage, 'frame.png')
+    assert.deepEqual(p.frameSlice, [4, 13, 64, 20])
+    const css = feature.buildPresentationCss(p, named)
+    assert.match(css, /:is\(\.p-composer\)::after/)
+    assert.match(css, /border-image-source: var\(--skin-frame-image, none\);/)
+    assert.match(css, /border-image-slice: 4 13 64 20;/)
+    assert.match(css, /pointer-events: none;/)
+    assert.doesNotMatch(css, /p-sidebar|p-banner|p-greeting|mask-image:/)
+    const off = feature.buildPresentationCss(feature.parsePresentation({ frame: 'custom', frameImage: 'frame.webp', ornamentStrength: 0 }), named)
+    assert.doesNotMatch(off, /border-image-source|::after/)
+  })
+
+  it('supports metallic, glow and flat ornament finishes plus checked ornament colour overrides', () => {
+    assert.ok(feature)
+    assert.equal(feature.defaultOrnamentFinish('filigree'), 'metallic')
+    assert.equal(feature.defaultOrnamentFinish('circuit'), 'glow')
+    assert.equal(feature.defaultOrnamentFinish('celestial'), 'glow')
+    assert.equal(feature.defaultOrnamentFinish('pixel'), 'glow')
+
+    // Invalid finish or non-hex colour is dropped cleanly without polluting defaults.
+    const bad = feature.parsePresentation({ frame: 'filigree', ornamentFinish: 'chrome', ornamentColor: 'red; background:url(x)' })
+    assert.equal('ornamentFinish' in bad, false)
+    assert.equal('ornamentColor' in bad, false)
+
+    const metallicCss = feature.buildPresentationCss(feature.parsePresentation({ frame: 'filigree', ornamentStrength: 0.9 }), parts)
+    assert.match(metallicCss, /linear-gradient\(128deg,/)
+    assert.match(metallicCss, /drop-shadow\(0 1px 1\.2px/)
+
+    const glowCss = feature.buildPresentationCss(feature.parsePresentation({ frame: 'circuit', ornamentStrength: 0.9, ornamentColor: '#5be3ea' }), parts)
+    assert.match(glowCss, /background-color: #5BE3EA;/)
+    assert.match(glowCss, /linear-gradient\(115deg, #5BE3EA/)
+    assert.match(glowCss, /drop-shadow\(0 0 2\.2px/)
+
+    const flatCss = feature.buildPresentationCss(feature.parsePresentation({ frame: 'filigree', ornamentFinish: 'flat', ornamentStrength: 0.8 }), parts)
+    assert.doesNotMatch(flatCss, /drop-shadow\(/)
+    assert.doesNotMatch(flatCss, /linear-gradient\(128deg,/)
+  })
 })

@@ -1,6 +1,8 @@
 import * as E from '../engine/index.js'
-import { SCENES, W, mountPreview, setScene } from '../shared/preview.js'
-import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast } from './site.js'
+import { SCENES, W, mountPreview, paintPreview, setScene } from '../shared/preview.js'
+import { renderThemePoster } from '../shared/poster.js'
+import { loadDownloadsManifest, primaryDownloadFor } from '../shared/downloads.js'
+import { IS_LOCAL, LANG, REPO, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 import { mountSocial } from './community.js'
@@ -58,6 +60,7 @@ function show(entry, catalog, extra = null) {
     kindBadge(entry),
     entry.license ? `<span class="badge${entry.license.remix ? '' : ' nolic'}">${esc(t(entry.license.short))}</span>` : '',
     `<span class="badge">${entry.picture ? t('有背景图') : t('纯配色')}</span>`,
+    entry.aiGenerated ? `<span class="badge extra">${esc(c('AI 原创插画', 'AI original art'))}</span>` : '',
     `<span class="badge">${entry.defaultVariant === 'dark' ? t('默认深色') : t('默认浅色')}</span>`,
     ...extrasOf(entry).map(w => `<span class="badge extra">${esc(w)}</span>`),
     ...themeTags(entry).map(tag => `<span class="badge">${esc(tag)}</span>`),
@@ -66,27 +69,179 @@ function show(entry, catalog, extra = null) {
   $('#desc').hidden = !description
   $('#demoNote').hidden = entry.kind !== 'demo'
 
-  // preview
+  // preview + interactive "Compare original cc-haha" split curtain
   view.variant = entry.defaultVariant
+  view.comparing = false
+  view.split = 50
   $('#scenes').innerHTML = SCENES.map(([id, label]) => `<button type="button" data-scene="${id}">${t(label)}</button>`).join('')
+  const compareBtn = node('button', c('对比原版', 'Compare original'), { type: 'button', class: 'compare-toggle', id: 'compareOrig', 'aria-pressed': 'false' })
+  $('.d-bar').append(compareBtn)
   const frame = $('#frame')
   const cc = mountPreview(frame, { scene: view.scene, label: t('「{name}」套在 cc-haha 界面上的示意图', { name }) })
-  new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` }).observe(frame)
+  const origCache = { light: null, dark: null }
+  const origTokens = v => (origCache[v] ??= E.generate({ mode: v, nh: 250, nc: 0.004, ah: 24, acc: 0.11, boost: 0 }, v))
+  let origWrap = null, origCc = null, splitHandle = null, splitLabels = null
+  const syncScale = width => {
+    const sc = width / W
+    cc.style.transform = `scale(${sc})`
+    if (origCc) origCc.style.transform = `scale(${sc})`
+  }
+  new ResizeObserver(([it]) => syncScale(it.contentRect.width)).observe(frame)
+
+  const setSplit = pct => {
+    view.split = Math.max(6, Math.min(94, pct))
+    frame.style.setProperty('--split', view.split.toFixed(1) + '%')
+    if (splitHandle) splitHandle.setAttribute('aria-valuenow', String(Math.round(view.split)))
+  }
+
+  const ensureCompareUi = () => {
+    if (origWrap) return
+    origWrap = document.createElement('div')
+    origWrap.className = 'd-compare-orig'
+    origWrap.hidden = true
+    origCc = mountPreview(origWrap, { scene: view.scene, mini: true })
+    splitHandle = document.createElement('div')
+    splitHandle.className = 'd-compare-handle'
+    splitHandle.setAttribute('role', 'slider')
+    splitHandle.setAttribute('tabindex', '0')
+    splitHandle.setAttribute('aria-label', c('拖动对比原版与当前主题', 'Drag to compare original cc-haha and this theme'))
+    splitHandle.setAttribute('aria-valuemin', '6')
+    splitHandle.setAttribute('aria-valuemax', '94')
+    splitHandle.setAttribute('aria-valuenow', '50')
+    splitHandle.hidden = true
+    splitHandle.innerHTML = '<span class="d-compare-knob" aria-hidden="true">⇄</span>'
+    splitLabels = document.createElement('div')
+    splitLabels.className = 'd-compare-tags'
+    splitLabels.hidden = true
+    splitLabels.innerHTML = `<span class="tag-orig">${esc(c('原版 cc-haha', 'Original cc-haha'))}</span><span class="tag-skin">${esc(c('当前主题', 'This theme'))}</span>`
+    frame.append(origWrap, splitHandle, splitLabels)
+    let dragging = false
+    const moveTo = clientX => {
+      const r = frame.getBoundingClientRect()
+      if (!r.width) return
+      setSplit(((clientX - r.left) / r.width) * 100)
+    }
+    splitHandle.addEventListener('pointerdown', ev => {
+      dragging = true
+      splitHandle.setPointerCapture(ev.pointerId)
+      moveTo(ev.clientX)
+    })
+    splitHandle.addEventListener('pointermove', ev => { if (dragging) moveTo(ev.clientX) })
+    const stopDrag = () => { dragging = false }
+    splitHandle.addEventListener('pointerup', stopDrag)
+    splitHandle.addEventListener('pointercancel', stopDrag)
+    splitHandle.addEventListener('keydown', ev => {
+      if (ev.key === 'ArrowLeft') { ev.preventDefault(); setSplit(view.split - 5) }
+      else if (ev.key === 'ArrowRight') { ev.preventDefault(); setSplit(view.split + 5) }
+      else if (ev.key === 'Home') { ev.preventDefault(); setSplit(10) }
+      else if (ev.key === 'End') { ev.preventDefault(); setSplit(90) }
+    })
+    syncScale(frame.getBoundingClientRect().width || W)
+  }
+
+  // Expandable full 61-variable inspector below key colours
+  const allBox = document.createElement('details')
+  allBox.className = 'all-tokens'
+  allBox.id = 'allTokensBox'
+  allBox.innerHTML = `<summary><span class="at-title"></span><span class="at-badge" id="allTokensVariant"></span></summary>
+    <div class="at-body">
+      <div class="at-bar">
+        <span class="at-hint">${esc(c('点击任意颜色卡片即可复制色值', 'Click any token chip to copy its value'))}</span>
+        <button type="button" class="btn" id="copyCssVars">${esc(c('复制全部 CSS 变量', 'Copy all CSS variables'))}</button>
+      </div>
+      <div class="at-grid" id="allTokensGrid"></div>
+    </div>`
+  allBox.querySelector('.at-title').textContent = c('查看全部 {n} 个颜色变量', 'View all {n} colour variables', { n: order.length })
+  $('#pal').after(allBox)
+
   const paint = () => {
     paintEntry(cc, entry, view.variant, BASE, order)
     setScene(cc, view.scene)
+    if (view.comparing && origCc) {
+      paintPreview(origCc, origTokens(view.variant), { wall: null, radius: 1, order, style: null, presentation: null, variant: view.variant, syntax: null, effects: null, stickers: [] })
+      setScene(origCc, view.scene)
+    }
     $('#scenes').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scene === view.scene)))
     $('#variants').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view.variant)))
+    compareBtn.setAttribute('aria-pressed', String(view.comparing))
+    frame.classList.toggle('is-comparing', view.comparing)
+    if (origWrap) { origWrap.hidden = !view.comparing; splitHandle.hidden = !view.comparing; splitLabels.hidden = !view.comparing }
     const T = entry.tokens[view.variant]
-    $('#pal').innerHTML = KEY_COLORS.map(([k, label]) => `<div><i style="background:${T[k]}"></i><span>${label}</span><code>${T[k]}</code></div>`).join('')
+    const copyHint = c('点击复制色值', 'Click to copy')
+    $('#pal').innerHTML = KEY_COLORS.map(([k, label]) => `<button type="button" class="pal-chip" data-hex="${esc(T[k])}" title="${esc(copyHint)}"><i style="background:${T[k]}"></i><span>${label}</span><code>${esc(T[k])}</code></button>`).join('')
     $('#palNote').textContent = t(view.variant === 'dark' ? '当前是深色版。每个主题都带浅色、深色两版，cc-haha 跟随系统时自动切换。' : '当前是浅色版。每个主题都带浅色、深色两版，cc-haha 跟随系统时自动切换。')
+    $('#allTokensVariant').textContent = view.variant === 'dark' ? c('深色版', 'Dark') : c('浅色版', 'Light')
+    $('#allTokensGrid').innerHTML = order.map(k => {
+      const val = T[k] ?? ''
+      const swatch = /^(#|rgb|hsl)/i.test(val) ? val : /^\d+,\s*\d+,\s*\d+$/.test(val) ? `rgb(${val})` : 'var(--well)'
+      return `<button type="button" class="tok-pill" data-val="${esc(val)}" title="${esc(copyHint)}"><i style="background:${esc(swatch)}"></i><span class="tok-k">--cc-${esc(k)}</span><code class="tok-v">${esc(val)}</code></button>`
+    }).join('')
+  }
+  $('#pal').onclick = e => {
+    const b = e.target.closest('button[data-hex]'); if (!b) return
+    const hex = b.dataset.hex
+    copy(hex, c('已复制颜色 {hex}', 'Copied colour {hex}', { hex }))
+    b.classList.add('copied')
+    setTimeout(() => b.classList.remove('copied'), 900)
+  }
+  $('#allTokensGrid').onclick = e => {
+    const b = e.target.closest('button[data-val]'); if (!b) return
+    const val = b.dataset.val
+    copy(val, c('已复制 {val}', 'Copied {val}', { val }))
+    b.classList.add('copied')
+    setTimeout(() => b.classList.remove('copied'), 900)
+  }
+  $('#copyCssVars').onclick = () => {
+    const T = entry.tokens[view.variant]
+    const css = `:root {\n${order.map(k => `  --cc-${k}: ${T[k]};`).join('\n')}\n}\n`
+    copy(css, c('已复制全部 {n} 个 CSS 变量。', 'Copied all {n} CSS variables.', { n: order.length }))
+  }
+  compareBtn.onclick = () => {
+    ensureCompareUi()
+    view.comparing = !view.comparing
+    setSplit(view.split)
+    paint()
   }
   $('#scenes').onclick = e => { const b = e.target.closest('button'); if (b) { view.scene = b.dataset.scene; paint() } }
   $('#variants').onclick = e => { const b = e.target.closest('button'); if (b) { view.variant = b.dataset.v; paint() } }
   paint()
 
-  // actions
+  // actions (3-tier hierarchy: primary install/download → secondary download+remix → compact icon toolbar)
+  const installBtn = $('#installApp')
+  const installHint = $('#installHint')
+  const secondaryRow = $('#secondaryRow')
+  const dl = $('#download')
   const remix = $('#remix')
+  const installUrl = installProtocolUrl(entry)
+  const dlManifestPromise = loadDownloadsManifest(BASE)
+  if (installBtn && installUrl) {
+    installBtn.hidden = false
+    installBtn.dataset.installUri = installUrl
+    installBtn.onclick = () => {
+      if (installHint) installHint.hidden = true
+      triggerProtocolInstall(installUrl, async () => {
+        if (installHint) {
+          const manifest = await dlManifestPromise
+          const primary = primaryDownloadFor(manifest, BASE)
+          const dlLink = primary
+            ? `<a class="btn primary" href="${esc(primary.href)}" download="${esc(primary.file)}">${esc(c('直接下载换肤器（v{ver} · {size}）', 'Download manager (v{ver} · {size})', { ver: manifest.version, size: fmtBytes(primary.bytes) }))}</a>`
+            : `<a class="btn primary" href="${REPO}/releases" rel="noopener">${esc(c('下载安装程序 ↗', 'Download installer ↗'))}</a>`
+          installHint.classList.add('install-fallback')
+          installHint.innerHTML = `<b>${esc(c('还没有安装换肤器？', 'Theme manager not installed yet?'))}</b>`
+            + `<span>${esc(c('一键安装需要本机先装好 cc-haha-skin 换肤器（零改原版 cc-haha，免管理员权限）。', 'One-click install requires the cc-haha-skin manager (never modifies cc-haha, no admin needed).'))}</span>`
+            + `<span class="if-links">${dlLink}`
+            + `<a class="btn ghost" href="${BASE}help/#install">${esc(c('安装说明与全部版本', 'Install guide & all builds'))}</a></span>`
+          installHint.hidden = false
+        }
+      })
+    }
+  } else {
+    if (installBtn) installBtn.hidden = true
+    // Without one-click install (e.g. theme-code or demo preview), promote Download .zip as Tier 1 primary.
+    dl.classList.add('primary', 'big')
+    secondaryRow.before(dl)
+    secondaryRow.classList.add('single')
+  }
   const remixOk = entry.kind === 'code' || entry.license?.remix
   if (remixOk) {
     remix.href = entry.kind === 'code' ? `${BASE}studio/#code=${encodeURIComponent(entry.code)}` : `${BASE}studio/?theme=${encodeURIComponent(entry.id)}`
@@ -99,7 +254,6 @@ function show(entry, catalog, extra = null) {
     $('#remixWhy').hidden = false
     $('#remixWhy').textContent = t('作者选择了“{license}”，所以不能以它为起点再发布。可以下载自用。', { license: t(entry.license.label) })
   }
-  const dl = $('#download')
   dl.download = fileName(entry.name)
   if (entry.pack) dl.href = BASE + entry.pack.url
   else dl.onclick = async ev => {
@@ -111,6 +265,42 @@ function show(entry, catalog, extra = null) {
   }
   $('#copyLink').onclick = () => copy(location.href, IS_LOCAL ? t('链接已复制。这是你电脑上的本地网站，链接只能在本机打开。') : t('链接已复制，发给别人就能打开这个主题页。'))
   $('#copyCode').onclick = () => copy(entry.code, entry.picture ? t('主题码已复制：只含配色，不含背景图。') : t('主题码已复制，发给朋友就能看到同一套配色。'))
+  if (!$('#savePoster')) {
+    const posterBtn = document.createElement('button')
+    posterBtn.type = 'button'
+    posterBtn.id = 'savePoster'
+    posterBtn.className = 'icon-act'
+    const posterLab = c('保存展示海报 .png', 'Save showcase poster .png')
+    posterBtn.setAttribute('aria-label', posterLab)
+    posterBtn.title = posterLab
+    posterBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>'
+    $('#copyCode').after(posterBtn)
+    posterBtn.onclick = async () => {
+      posterBtn.disabled = true
+      try {
+        const blob = await renderThemePoster({
+          name,
+          author: entry.kind === 'code' ? '' : authorName(entry),
+          tags: [entry.defaultVariant === 'dark' ? t('深色') : t('浅色'), ...extrasOf(entry)],
+          tokens: entry.tokens,
+          picture: entry.picture?.url ? BASE + entry.picture.url : null,
+          layout: entry.layout,
+          code: entry.code,
+          lang: LANG,
+        })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = fileName(entry.name).replace(/\.zip$/i, '') + '-poster.png'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+        toast(c('展示海报已生成并开始下载。', 'Showcase poster downloaded.'))
+      } catch {
+        toast(c('海报生成失败，请稍后重试。', 'Could not render poster.'))
+      } finally {
+        posterBtn.disabled = false
+      }
+    }
+  }
 
   // licence, lineage, facts
   $('#lic').textContent = entry.license ? `${t(entry.license.label)}${t('。')}${LICENSE_TEXT[entry.license.id] || ''}` : t('主题码只带配色，不带作者和许可信息。')
@@ -136,7 +326,7 @@ function show(entry, catalog, extra = null) {
     frameFact(entry),
     decorFact(entry),
     [t('可读性'), `<span class="${allPass ? 'ok' : ''}">${t('浅色 {lp}/{lt} · 深色 {dp}/{dt}', { lp: r.light.pass, lt: r.light.total, dp: r.dark.pass, dt: r.dark.total })}</span><br><small style="color:var(--ink-3)">${entry.picture ? t('按 cc-haha 的规则：小字 4.5:1，控件边框 3:1；背景上的文字在工坊里按图片像素另测') : t('按 cc-haha 的规则：小字 4.5:1，控件边框 3:1')}</small>`],
-    [t('适用于'), t('cc-haha 0.7 起的 61 个颜色变量')],
+    [t('适用于'), c('cc-haha 0.7.3 – 0.7.9 的 61 个颜色变量', '61 colour variables (cc-haha 0.7.3 – 0.7.9)')],
     entry.pack && ['SHA-256', `<span class="mono" title="${entry.pack.sha256}">${entry.pack.sha256.slice(0, 16)}…</span>`],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
   if (extra) community(entry, extra)
@@ -170,7 +360,7 @@ function related(entry, catalog) {
 }
 
 const BUBBLE_WORDS = { tint: '淡强调色', accent: '强调色', glass: '毛玻璃', outline: '描边' }
-const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷' }
+const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷', fret: '回纹', cloud: '祥云', icecrack: '冰裂', vine: '藤蔓', pixel: '像素边', custom: '自定义边框' }
 
 /** The effect in the air, with its little drawing. */
 function effectFact(entry) {
@@ -178,8 +368,11 @@ function effectFact(entry) {
   const d = p && E.PARTICLE_DEFAULTS[p.kind]
   if (!d) return null
   const glyph = FX_GLYPHS[p.kind] ? `<span class="fx-badge" style="color:${esc(p.color || d.color)}" aria-hidden="true"><svg viewBox="0 0 24 24">${FX_GLYPHS[p.kind]}</svg></span>` : ''
-  const where = p.where === 'always' ? t('新会话和对话页都有') : t('只在新会话页')
-  return [t('动效'), `${glyph}${t(d.label)} · ${where}${entry.effects.motion ? ' · ' + t('画面微动') : ''}`]
+  const s2 = entry.effects?.second
+  const d2 = s2 && E.PARTICLE_DEFAULTS[s2.kind]
+  const label = d2 ? `${t(d.label)} + ${t(d2.label)}` : t(d.label)
+  const where = p.where === 'always' || s2?.where === 'always' ? t('新会话和对话页都有') : t('只在新会话页')
+  return [t('动效'), `${glyph}${label} · ${where}${entry.effects.motion ? ' · ' + t('画面微动') : ''}`]
 }
 
 /** The ornament family, drawn: the divider it puts under the greeting. */
@@ -213,7 +406,11 @@ function community(entry, extra) {
     if (!(await getMe(BASE))) { openLogin(BASE, t('举报需要登录，这样审核员有问题时可以找到你。')); return }
     reportDialog(entry)
   }
-  if (extra.mine) $('#socialRow').insertAdjacentHTML('beforeend', `<a class="btn" href="${BASE}submit/?theme=${encodeURIComponent(entry.id)}">${t('投新版本')}</a>`)
+  if (extra.mine) {
+    const ownerRow = $('#ownerRow')
+    ownerRow.hidden = false
+    ownerRow.innerHTML = `<a class="btn" href="${BASE}submit/?theme=${encodeURIComponent(entry.id)}">${t('投新版本')}</a>`
+  }
   const stats = popularity(entry)
   $('#stats').hidden = !stats
   $('#stats').textContent = stats

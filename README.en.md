@@ -10,7 +10,7 @@ It never changes cc-haha's files and opens no network port, and every palette is
 **[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev/?lang=en) · [Theme studio](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/?lang=en) · [Install (Windows testing in progress)](#install-windows-testing-in-progress) · [中文](README.md)**
 
 ![MIT licence](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
-![cc-haha 0.7.3–0.7.5](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5-20233A?style=flat-square)
+![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
 ![Windows testing in progress](https://img.shields.io/badge/Windows-testing-A07B3E?style=flat-square)
 ![Official themes CC0](https://img.shields.io/badge/official%20themes-CC0-7A5A26?style=flat-square)
 
@@ -32,20 +32,26 @@ It never changes cc-haha's files and opens no network port, and every palette is
 </tr>
 </table>
 
-All nine official themes use original, static AI illustrations. The figures in these two stay to the right so the conversation stays clear; they are not Live2D. See the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md) and [the other seven new backgrounds](docs/artwork-2026-11-10.md). These are website mock previews, not real conversations.
+Sixteen official themes ship with the project: fourteen use original, static AI illustrations (including seven original ACG character themes whose figures stay to the right so the conversation stays clear; they are not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), and [the five new ACG themes](docs/artwork-2026-11-25.md)), plus two picture-free, motion-free minimal themes (**Letterpress** for light serif reading and **Slate Focus** for low-glare dark coding). These are website mock previews, not real conversations.
 
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
-<details>
-<summary><b>Historical real screenshots</b> (official cc-haha v0.7.4, opened through the manager; backgrounds from before this refresh)</summary>
+<details open>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.7.9 on Windows 11, opened through the manager)</summary>
 
-| Stardust, dark | Sunset Sea, light |
+| Astral Study · dark | Sakura Atelier · light |
 | --- | --- |
-| <img src="docs/images/manager-stardust-home-en.webp" alt="cc-haha wearing Stardust" width="480"> | <img src="docs/images/manager-sunset-home-en.webp" alt="cc-haha wearing Sunset Sea" width="480"> |
+| <img src="docs/images/manager-astral-home-win-en.webp" alt="cc-haha v0.7.9 on Windows 11 wearing Astral Study" width="480"> | <img src="docs/images/manager-sakura-home-win-en.webp" alt="cc-haha v0.7.9 on Windows 11 wearing Sakura Atelier" width="480"> |
 
-<img src="docs/images/manager-dawn-chat-en.webp" alt="A conversation in Dawn Hills" width="100%">
+| Themes panel (Night Harbour) | Night Harbour · conversation |
+| --- | --- |
+| <img src="docs/images/manager-panel-win-en.webp" alt="The Themes panel on Windows 11" width="480"> | <img src="docs/images/manager-harbor-chat-win-en.webp" alt="A conversation in Night Harbour on Windows 11" width="480"> |
 
-The **official cc-haha v0.7.4**, unmodified, opened through the manager with the theme picked in its own Themes panel, taken by [apps/manager/test/screenshots.ts](apps/manager/test/screenshots.ts). The conversation is a test sample; the ornaments are not the latest, and these do not verify Windows operation. How each picture was made: [docs/screenshots.md](docs/screenshots.md).
+<p align="center">
+  <img src="docs/images/readme/switch.webp" alt="Switching between Astral Study, Sakura Atelier and Night Harbour inside the Themes panel" width="720">
+</p>
+
+Captured on **Windows 11** running the unmodified **official cc-haha v0.7.9** in an isolated profile through the manager, using a sample conversation. The Windows Setup GUI still awaits final user acceptance; see [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) and [docs/screenshots.md](docs/screenshots.md).
 
 </details>
 
@@ -55,11 +61,11 @@ The **official cc-haha v0.7.4**, unmodified, opened through the manager with the
 | --- | --- |
 | The whole interface changes, not just what is behind it | One theme sets cc-haha's 61 colour variables (a light and a dark set), bubbles and composer, code and terminal colours, ornamental borders, type and density; drop in a picture and get three palettes from it |
 | Text stays readable in any skin | 14–27 readability rules per palette, each checked; with a picture, contrast is measured on the picture's own pixels behind the text, and anything that fails is fixed in one click; approval dialogs and high-risk prompts stay clear in every theme |
-| The picture is alive without getting in the way | 15 ambient effects share one wind and each keeps its own time; they stop when cc-haha is in the background, hold a single frame under “reduce motion”, and can stay on the new-session page only |
+| The picture is alive without getting in the way | 21 ambient effects share one wind and each keeps its own time (plus custom particle sprites and two-layer stacking); they stop when cc-haha is in the background, hold a single frame under “reduce motion”, and can stay on the new-session page only |
 | Safe to put on, easy to take off | cc-haha's files are never changed; the manager talks over a pipe and opens no network port; everything in a pack is validated, with no scripts and no arbitrary CSS; the original is one click away |
 | Make your own | A studio in the browser with four ways to start (your picture, an official theme, an AI image prompt, a pattern background); drafts are kept on your machine, and an exported `.zip` opens again for more editing |
 
-## 15 ambient effects
+## 21 ambient effects
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme/effects-grid.webp">
@@ -67,13 +73,13 @@ The **official cc-haha v0.7.4**, unmodified, opened through the manager with the
 </picture>
 
 <details>
-<summary>View all 15 effects (static)</summary>
+<summary>View all 21 effects (static)</summary>
 
-<img src="docs/images/readme/effects-grid.webp" alt="All fifteen ambient effects in a static five-column, three-row grid" width="100%">
+<img src="docs/images/readme/effects-grid.webp" alt="All twenty-one ambient effects in a static seven-column, three-row grid" width="100%">
 
 </details>
 
-Snow, petals, leaves, rain, stars, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, sky lanterns, bubbles, embers and butterflies.
+Snow, petals, leaves, rain, feathers, stars, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes — plus your own PNG/WebP particle sprites and two-layer stacking.
 
 They move the way the real things do, not each on a sine wave of its own: the whole window shares one wind, and petals lean together when a gust crosses it; a petal rocks from side to side as it falls, slowest at each end of the swing; a firefly is dark for seconds, flashes once, and sets its neighbours off; an ember leaves the fire fast, slows in the air that carries it, and cools from white through orange to dull red; meteors all fly from one radiant. Everything is drawn in depth, and the nearest petals, leaves and butterflies fall slightly out of focus.
 
@@ -87,27 +93,27 @@ Family → design → theme → personal tweaks. Materials, edges, bubbles, comp
 
 ## Ornamental borders and pattern backgrounds
 
-<img src="docs/images/readme/ornaments.webp" alt="10 ornament sets on the same composer: filigree, baroque, lace, botanical, art nouveau, waves, star chart, geometric, circuit and print" width="100%">
+<img src="docs/images/readme/ornaments.webp" alt="15 ornament sets on the same composer: filigree, baroque, lace, botanical, art nouveau, waves, star chart, geometric, circuit, print, fretwork, ruyi clouds, ice crack, vine and pixel border" width="100%">
 
-10 ornament sets live in a thin band along each component's edge and never cover text. Without a suitable picture, choose from 8 pattern backgrounds drawn in your colours.
+15 ornament sets live in a thin band along each component's edge and never cover text (plus custom PNG/WebP 9-slice composer border frames). Without a suitable picture, choose from 12 pattern backgrounds drawn in your colours (with scale and reseed controls).
 
-<img src="docs/images/readme/patterns.webp" alt="8 pattern backgrounds: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds and a star chart" width="100%">
+<img src="docs/images/readme/patterns.webp" alt="12 pattern backgrounds: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper and terrazzo" width="100%">
 
 ## Make one in the browser
 
 <img src="docs/images/readme/studio.webp" alt="Theme studio: a clear background picture, three palette candidates and a live preview" width="100%">
 
-Start from **your own picture**, **an official theme**, **an AI image prompt** or **a pattern**. The current AI entry writes a prompt suited to cc-haha's composition; copy it into an image tool, generate a picture and import it. Direct image generation within the site is not connected yet.
+Start from **your own picture**, **an official theme**, **an AI image prompt** or **a pattern**. On the public site, the AI entry generates a prompt tailored to cc-haha's composition (including a minimal-texture style and no-baked-in-particles guidance); copy it into an image tool, generate a picture and import it (see the [background composition guide (Chinese)](docs/background-art-guide.md)).
 
-In-site AI creation can use an image-generation API. We reviewed Alibaba Cloud Model Studio, Volcano Engine Ark and OpenAI; a provider, budget and supported region still need to be chosen before enabling it. Keys stay on the server, and generated pictures can be refined with the studio's colors, components and effects. See the [API research and integration proposal (Chinese)](docs/research/2026-10-31-ai-theme-apis.md).
+A default-OFF server-side AI generation adapter and Studio UI are now implemented and verified with mocked providers (supporting Alibaba Bailian async, Volcano Ark, OpenAI, and OpenAI-compatible shared gateways reusable with BlockForge Studio, with atomic daily caps, idempotency deduplication and private per-user storage). **Live provider keys and budgets are not configured in production yet, so direct in-site generation remains disabled by default.** Keys stay strictly in server Secrets, and generated images still flow through the studio's palette, readability and effect tools; see the [API research (Chinese)](docs/research/2026-10-31-ai-theme-apis.md) and [shared AI gateway guide (Chinese)](docs/ai-gateway-bridge.md).
 
-A picture gets three palettes, a pixel-level readability check with one-click fixes, and exports as a `.zip` you can reopen and keep editing. Pictures are processed in your browser and never uploaded.
+A picture gets three palettes, a pixel-level readability check with one-click fixes, and exports as a `.zip` you can reopen and keep editing. In “Tune”, a ten-role palette, shared in-page colour picker and click-to-recolour preview let you pick any hex verbatim while follower tokens follow automatically. Pictures are processed in your browser and never uploaded.
 
 ## Install (Windows testing in progress)
 
 The library and the studio work in the browser today, and a finished theme exports as a `.zip`. Putting a theme into cc-haha takes the manager, which **has no published installer yet**: verified on Linux, awaiting Windows machine testing for the installer and setup script, and untested on macOS. The steps below are for use after release.
 
-Install **official cc-haha 0.7.3–0.7.5** first.
+Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9).
 
 1. **The installer is undergoing Windows machine testing; download it from [Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) once published.**
 2. Quit cc-haha completely (including its tray icon), then run the installer and follow the prompts. It installs into your own user folder, without administrator rights or a network connection during setup.
@@ -122,13 +128,13 @@ Current alternative: download the [source ZIP](https://github.com/yfcyy889-ops/c
 - **Return to the original**: choose "Original cc-haha" or use your usual cc-haha icon.
 - **Uninstall**: Start menu → cc-haha-skin → Uninstall manager.
 
-macOS and Linux currently have no setup scripts and can run from the command line. Linux has been tested with official cc-haha; macOS is untested. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
+macOS and Linux include a per-user setup script (`apps/manager/unix/install.sh`, no `sudo`, zero changes to cc-haha) as well as direct command-line launch. Core manager flow has been tested with official cc-haha on Linux; native macOS testing is still pending. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
 
 ## What you can do
 
 - **Appearance**: cc-haha's 61 colour variables (light and dark), a full-window picture with frosted glass, five bubble styles, composer glow, code and terminal colours, fonts and sizes, ornamental borders, effects, up to four stickers and a desktop pet.
 - **Readability**: 14 base rules per light/dark variant, plus 4 pixel checks when a background picture is present and 9 code checks when syntax colours are enabled. With both enabled, that is 27 per variant, 54 in total; the count follows your settings. One-click fixes are available.
-- **Making**: a bilingual studio, several drafts saved on your device, theme codes and share links, "Create from this" with credit to the original author.
+- **Making**: a bilingual studio with a ten-role palette, shared colour picker and click-to-recolour preview (independent light/dark variants with live contrast flags), several drafts saved on your device, theme codes and share links, "Create from this" with credit to the original author.
 - **Component customisation**: validated component CSS with restricted components, properties and values, applied before export with the pack; arbitrary CSS is not supported.
 - **Community**: submissions, automatic checks, human review, likes, favourites, view and download statistics, daily/weekly/monthly/all-time rankings, comments, follows and collections. Email/password, Google, GitHub and X sign-in are implemented; each needs its own configuration, and enabled methods appear in the sign-in dialog. Email users must verify their address before submitting work or interacting.
 
@@ -140,11 +146,11 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 | Feature | Status |
 | --- | --- |
 | The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs and goes back to the original look; no cc-haha file is changed | Beta: every step tested on Linux; Windows installer and setup script await machine testing, with no published release yet; macOS untested |
-| Nine official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, Astral Study and Sakura Atelier, each with an original static AI illustration, palette and real-time effects. Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and CC0 terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
-| Effects: snow, petals, leaves, drizzle, starlight, a meteor shower, an aurora, sunbeams, bokeh, sparkles, fireflies, sky lanterns, bubbles, embers and butterflies, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size and colour, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
-| Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds or a star chart | Works |
+| Eleven official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, Astral Study and Sakura Atelier (9 original static AI illustrations with live effects), plus Letterpress and Slate Focus (2 picture-free minimal typography and eye-care themes). Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and CC0 terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
+| Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
+| Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
-| Component appearance: ten ornament families (filigree, baroque, lace, botanical, art nouveau, waves and clouds, star chart, geometric, circuit and print), each a composed set of composer crest and corners, sidebar edge border, header fleuron and greeting divider, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
+| Component appearance: 15 ornament families (filigree, baroque, lace, botanical, art nouveau, waves and clouds, star chart, geometric, circuit, print, fretwork, ruyi clouds, ice crack, vine and pixel border), plus custom PNG/WebP 9-slice composer border frames, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
 | Coordinated compositions: distinct placements for crests, woven hems, branches and print marks, with matching sidebar, nameplates and reading surfaces; compare twelve designs on the same image, zoom into components and continue in the studio | See [component appearance](docs/desktop-presentation.md) and [design evidence](docs/visual-design.md) |
 | Component CSS: style the sidebar, composer, messages and code separately, validate before applying, and target light/dark modes; no scripts, external URLs or hidden controls | Studio editing, preview, drafts, export and reimport; see [component appearance](docs/desktop-presentation.md) |
 | Stickers: up to 4, above the title, on the composer, in a corner or at the foot of the sidebar, never over buttons or text; upload them in the studio, plain white backdrops removed in one click | Works |
@@ -178,7 +184,7 @@ Choose ornaments, materials and reading settings in the studio's Components tab.
 
 The pack format is described in [docs/theme-format.md](docs/theme-format.md).
 
-**Not implemented yet:** Live2D, a new layout runtime, character outfit switching, or installing from the website in one click. The current workflow is to export a theme ZIP and import it through the manager; zipping an arbitrary project folder does not make it runnable. You can use your own picture, colours and restricted component settings without starting from a preset. See [component appearance](docs/desktop-presentation.md#自定义作品规划未实现) and the [roadmap](ROADMAP.md).
+**Not implemented yet:** Live2D, a new layout runtime, or character outfit switching (one-click `cc-haha-skin://` installation from the website is implemented and activates once the first Windows installer is released). Zipping an arbitrary project folder does not make it runnable; you can use your own picture, ten-role palette and restricted component settings without starting from a preset. See [component appearance](docs/desktop-presentation.md#自定义作品规划未实现) and the [roadmap](ROADMAP.md).
 
 ## FAQ
 

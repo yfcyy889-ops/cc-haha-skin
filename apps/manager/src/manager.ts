@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, watch, type FSWatcher } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CC_HAHA_PARTS, DEFAULT_PRESENTATION, SKIN_VERIFIED_VERSIONS, UI_PROFILE_GROUPS, applySkinTweaks, isCustomThemeId, presentationForProfile, type Presentation } from '../../../packages/engine/src/index.ts'
 import { CdpPipe, type CdpEvent } from './cdp.ts'
 import { Library, checkedPresentation, periodAt, type ThemeEntry } from './library.ts'
+import { DEFAULT_SITE_ORIGIN, inboxDir, readInbox, removeInboxItem, resolveAndDownloadInstall, type InstallCandidate } from './protocol.ts'
 import type { Updater } from './updates.ts'
 
 /**
@@ -51,12 +52,24 @@ export type ManagerOptions = {
   log: (line: string) => void
   /** Open the themes folder in the system file manager. */
   openFolder: (path: string) => void
+  /** Open a trusted https/http URL in the user's default browser (e.g. online Studio). */
+  openUrl?: (url: string) => void
   updater?: Updater
   /** Log every protocol message (long). */
   trace?: boolean
   /** How long to wait for cc-haha's first window before giving up, ms. */
   startTimeoutMs?: number
   spawnImpl?: typeof spawn
+  /** One-click protocol (`cc-haha-skin://install`) download & verification options. */
+  protocol?: {
+    origin?: string
+    allowedOrigins?: readonly string[]
+    allowLoopbackHttp?: boolean
+    managerVersion?: string
+    fetchImpl?: typeof fetch
+    maxBytes?: number
+    timeoutMs?: number
+  }
 }
 
 export type ManagerResult =
@@ -90,6 +103,9 @@ export type PageMessage =
   | { t: 'picture'; sha256: string }
   | { t: 'import'; data: string }
   | { t: 'open'; what: 'folder' }
+  | { t: 'open'; what: 'studio'; id: string | null }
+  | { t: 'settings-export' }
+  | { t: 'settings-import'; json: string }
   | { t: 'tweak'; id: string; tweak: Record<string, unknown> }
   | { t: 'presentation'; id: string; presentation: Presentation | null }
   | { t: 'favorite'; id: string; on: boolean }
@@ -98,6 +114,8 @@ export type PageMessage =
   | { t: 'update-check' | 'update-download' }
   | { t: 'update-config'; autoCheck?: boolean; autoInstall?: boolean }
   | { t: 'update-import'; data: string }
+  | { t: 'install-confirm'; requestId: string }
+  | { t: 'install-cancel'; requestId: string }
 
 /** A small object of plain values (numbers, booleans, short strings, null), as tweaks and schedules are. */
 function plainObject(v: unknown): Record<string, unknown> | null {
@@ -159,7 +177,24 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
     case 'picture': return typeof m.sha256 === 'string' && /^[0-9a-f]{64}$/.test(m.sha256) ? { t: 'picture', sha256: m.sha256 } : null
     case 'import':
       return typeof m.data === 'string' && m.data.length <= MAX_IMPORT_BASE64 && /^[A-Za-z0-9+/]*={0,2}$/.test(m.data) ? { t: 'import', data: m.data } : null
-    case 'open': return m.what === 'folder' ? { t: 'open', what: 'folder' } : null
+    case 'open':
+      if (m.what === 'folder') return { t: 'open', what: 'folder' }
+      if (m.what === 'studio') {
+        if (m.id === undefined || m.id === null) return { t: 'open', what: 'studio', id: null }
+        return isCustomThemeId(m.id) ? { t: 'open', what: 'studio', id: m.id } : null
+      }
+      return null
+    case 'settings-export':
+      return Object.keys(m).length === 1 ? { t: 'settings-export' } : null
+    case 'settings-import':
+      return Object.keys(m).length === 2 && typeof m.json === 'string' && m.json.length > 0 && m.json.length <= 256 * 1024
+        ? { t: 'settings-import', json: m.json }
+        : null
+    case 'install-confirm':
+    case 'install-cancel':
+      return Object.keys(m).length === 2 && typeof m.requestId === 'string' && /^[0-9a-f]{16}$/.test(m.requestId)
+        ? { t: m.t, requestId: m.requestId }
+        : null
     default: return null
   }
 }
@@ -176,6 +211,11 @@ export class Manager {
   #currentId: string | null = null
   #clock: ReturnType<typeof setInterval> | null = null
   #period: 'day' | 'night' | null = null
+  #inboxWatcher: FSWatcher | null = null
+  #inboxTimer: ReturnType<typeof setInterval> | null = null
+  #inboxBusy = false
+  #pendingInstalls = new Map<string, InstallCandidate>()
+  #activePromptId: string | null = null
 
   constructor(options: ManagerOptions) {
     this.#o = options
@@ -247,7 +287,9 @@ export class Manager {
     }
 
     this.#startClock()
+    this.#startInbox()
     const code = await exited
+    this.#stopInbox()
     this.#stopClock()
     cdp.close()
     o.log(`cc-haha closed (code ${code})`)
@@ -256,8 +298,80 @@ export class Manager {
 
   /** Ask cc-haha to quit (closing the pipe does that). */
   stop() {
+    this.#stopInbox()
     this.#stopClock()
     this.#cdp?.close()
+  }
+
+  #startInbox() {
+    const dir = inboxDir(this.#o.library.dataDir)
+    try {
+      mkdirSync(dir, { recursive: true })
+      this.#inboxWatcher = watch(dir, () => { void this.processInbox() })
+      this.#inboxWatcher.on('error', () => { /* polling fallback handles it */ })
+    } catch { /* polling fallback handles it */ }
+    this.#inboxTimer = setInterval(() => { void this.processInbox() }, 2000)
+    this.#inboxTimer.unref?.()
+    void this.processInbox()
+  }
+
+  #stopInbox() {
+    try { this.#inboxWatcher?.close() } catch { /* ignore */ }
+    this.#inboxWatcher = null
+    if (this.#inboxTimer) clearInterval(this.#inboxTimer)
+    this.#inboxTimer = null
+  }
+
+  #promptView(c: InstallCandidate) {
+    return {
+      requestId: c.requestId,
+      id: c.id,
+      packId: c.packId,
+      isOfficial: c.isOfficial,
+      name: c.name,
+      author: c.author,
+      version: c.version,
+      license: c.license,
+      sourceUrl: c.sourceUrl,
+      bytes: c.bytes,
+      readability: c.readability,
+      requiresManager: c.requiresManager,
+      requiresWarning: c.requiresWarning,
+      existing: c.existing,
+    }
+  }
+
+  /** Check the inbox directory for one-click install requests. Exposed for tests. */
+  async processInbox(): Promise<void> {
+    if (this.#inboxBusy || this.#activePromptId) return
+    const items = readInbox(this.#o.library.dataDir)
+    if (!items.length) return
+    const item = items[0]
+    this.#inboxBusy = true
+    try {
+      const existing = new Set((await this.#o.library.list()).map(t => t.id))
+      const res = await resolveAndDownloadInstall(
+        { id: item.id, version: item.version },
+        { ...(this.#o.protocol ?? {}), existingIds: existing },
+      )
+      if (!res.ok) {
+        this.#o.log(`one-click install refused (${res.code}): ${res.message}`)
+        removeInboxItem(item.file)
+        await this.#broadcast({ t: 'result', op: 'protocol-install', ok: false, code: res.code, message: res.message })
+        return
+      }
+      const candidate: InstallCandidate = {
+        ...res.candidate,
+        inboxFile: item.file,
+        existing: res.candidate.existing || existing.has(res.candidate.id),
+      }
+      this.#pendingInstalls.set(candidate.requestId, candidate)
+      this.#activePromptId = candidate.requestId
+      this.#o.log(`one-click install ready for user confirmation: ${candidate.name} (${candidate.id}@${candidate.version})`)
+      await this.#broadcast({ t: 'install-prompt', prompt: this.#promptView(candidate) })
+    } finally {
+      this.#inboxBusy = false
+    }
   }
 
   /** Day and night themes: checked every half minute, switched when the part of the day changes. */
@@ -447,6 +561,9 @@ export class Manager {
       case 'hello': {
         const initial = await this.#initial()
         await this.#reply(page, { t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
+        const active = this.#activePromptId ? this.#pendingInstalls.get(this.#activePromptId) : null
+        if (active) await this.#reply(page, { t: 'install-prompt', prompt: this.#promptView(active) })
+        else void this.processInbox()
         return
       }
       case 'list':
@@ -544,8 +661,84 @@ export class Manager {
         return
       }
       case 'open':
-        this.#o.openFolder(lib.themesDir)
+        if (msg.what === 'studio') {
+          const origin = (this.#o.protocol?.origin || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '')
+          const url = msg.id ? `${origin}/studio/?theme=${encodeURIComponent(msg.id)}` : `${origin}/studio/`
+          this.#o.openUrl?.(url)
+        } else {
+          this.#o.openFolder(lib.themesDir)
+        }
         return
+      case 'settings-export':
+        await this.#reply(page, { t: 'settings-backup', json: lib.exportSettingsJson() })
+        return
+      case 'settings-import': {
+        const res = lib.importSettingsJson(msg.json)
+        await this.#reply(page, { t: 'result', op: 'settings-import', ok: res.ok, ...(res.ok ? { count: res.count } : { code: res.code }) })
+        if (res.ok) {
+          if (this.#currentId) await this.#use(this.#currentId)
+          await this.#broadcast(await this.#libraryMessage())
+        }
+        return
+      }
+      case 'install-cancel': {
+        const candidate = this.#pendingInstalls.get(msg.requestId)
+        if (candidate) {
+          this.#pendingInstalls.delete(msg.requestId)
+          if (this.#activePromptId === msg.requestId) this.#activePromptId = null
+          if (candidate.inboxFile) removeInboxItem(candidate.inboxFile)
+          this.#o.log(`one-click install cancelled by user: ${candidate.id}`)
+        }
+        await this.#broadcast({ t: 'install-clear' })
+        void this.processInbox()
+        return
+      }
+      case 'install-confirm': {
+        const candidate = this.#pendingInstalls.get(msg.requestId)
+        if (!candidate) {
+          await this.#reply(page, { t: 'result', op: 'protocol-install', ok: false, code: 'expired' })
+          await this.#broadcast({ t: 'install-clear' })
+          return
+        }
+        this.#pendingInstalls.delete(msg.requestId)
+        if (this.#activePromptId === msg.requestId) this.#activePromptId = null
+        if (candidate.inboxFile) removeInboxItem(candidate.inboxFile)
+        const previousId = this.#currentId
+        try {
+          let targetId = candidate.id
+          let replaced = false
+          if (candidate.isOfficial && await lib.get(candidate.id)) {
+            targetId = candidate.id
+            replaced = true
+          } else {
+            const imported = await lib.import(candidate.zipBytes)
+            if (!imported.ok) {
+              this.#o.log(`one-click install import failed (${imported.code}): ${imported.message}`)
+              await this.#broadcast({ t: 'install-clear' })
+              await this.#reply(page, { t: 'result', op: 'protocol-install', ok: false, code: imported.code, message: imported.message })
+              void this.processInbox()
+              return
+            }
+            targetId = imported.entry.id
+            replaced = imported.replaced
+          }
+          await this.#use(targetId)
+          if (this.#currentId !== targetId) {
+            throw new Error('theme-apply-failed')
+          }
+          await this.#broadcast({ t: 'install-clear' })
+          await this.#reply(page, { t: 'result', op: 'protocol-install', ok: true, name: candidate.name, replaced })
+          await this.#broadcast(await this.#libraryMessage())
+        } catch (error) {
+          this.#o.log(`one-click install failed, rolling back to ${previousId ?? 'original'}: ${error instanceof Error ? error.message : String(error)}`)
+          await this.#use(previousId).catch(() => {})
+          await this.#broadcast({ t: 'install-clear' })
+          await this.#reply(page, { t: 'result', op: 'protocol-install', ok: false, code: 'apply-failed' })
+          await this.#broadcast(await this.#libraryMessage())
+        }
+        void this.processInbox()
+        return
+      }
     }
   }
 }

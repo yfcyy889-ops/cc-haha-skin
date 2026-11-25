@@ -35,7 +35,7 @@ async function loadPlaywright() {
 const { chromium } = await loadPlaywright()
 
 /* a throwaway server on a free port, same rules as scripts/serve.mjs */
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.jpg': 'image/jpeg' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.zip': 'application/zip', '.exe': 'application/vnd.microsoft.portable-executable', '.ico': 'image/x-icon', '.sha256': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.jpg': 'image/jpeg' }
 const server = createServer((req, res) => {
   let file = normalize(join(site, decodeURIComponent(new URL(req.url, 'http://x').pathname)))
   if (!file.startsWith(site)) { res.writeHead(403).end(); return }
@@ -240,7 +240,7 @@ console.log('Keyboard')
   let reached = false
   for (let i = 0; i < 40 && !reached; i++) {
     await page.keyboard.press('Tab')
-    reached = await page.evaluate(() => document.activeElement.classList.contains('card'))
+    reached = await page.evaluate(() => document.activeElement.classList.contains('card') || document.activeElement.classList.contains('card-link'))
   }
   ok(reached, 'Tab reaches the theme cards')
   await page.keyboard.press('Enter')
@@ -400,7 +400,8 @@ console.log('Community (Node server with API, development login)')
   await page.fill('#reports [data-note]', '测试下架'); await page.click('#reports [data-act="remove"]'); await page.waitForTimeout(500)
   await page.goto(themeUrl, { waitUntil: 'networkidle' }); await page.waitForTimeout(500)
   ok((await page.locator('#missingTitle').textContent()).includes('已下架') && (await page.locator('#missingWhy').textContent()).includes('测试下架'), 'taken down: the page says so, with the reason')
-  await page.click('#restore'); await page.waitForLoadState('networkidle'); await page.waitForTimeout(500)
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.click('#restore')])
+  await page.locator('#view').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
   ok(await page.locator('#view').isVisible(), 'a reviewer can restore it')
   await page.click('.tabs [data-tab="audit"]').catch(() => {})
   await go('review/'); await page.click('.tabs [data-tab="audit"]'); await page.waitForTimeout(400)

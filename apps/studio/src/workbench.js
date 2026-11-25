@@ -14,7 +14,7 @@ export function installDockResize(work, panel, handle, labels = {}) {
       const available = work.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 104 - 2 * parseFloat(s.columnGap || 0) - 460
       return { min: 320, max: Math.max(320, Math.min(600, Math.floor(available))) }
     }
-    const available = work.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) - parseFloat(s.rowGap) - 300
+    const available = work.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) - parseFloat(s.rowGap) - 220
     return { min: 180, max: Math.max(180, Math.min(480, Math.floor(available))) }
   }
   const preferred = () => (side.matches ? Math.max(340, Math.min(420, innerWidth * 0.27)) : Math.max(228, Math.min(300, innerHeight * .28)))
@@ -58,5 +58,6 @@ export function installDockResize(work, panel, handle, labels = {}) {
   new ResizeObserver(sync).observe(panel)
   compact.addEventListener('change', sync)
   side.addEventListener('change', sync)
+  addEventListener('resize', sync)
   sync()
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { PARTICLE_DEFAULTS, PARTICLE_KINDS, startAmbient, type AmbientSpec } from '../src/index.ts'
+import { CUSTOM_PARTICLE_DEFAULTS, PARTICLE_DEFAULTS, PARTICLE_HABITS, PARTICLE_KINDS, startAmbient, type AmbientSpec } from '../src/index.ts'
 
 /**
  * The effects run in a browser, on a canvas. Here they run against a canvas
@@ -210,5 +210,86 @@ describe('ambient effects', () => {
       assert.ok(Math.abs(slow) > 0.001, 'speed zero still moves slowly')
       assert.ok(Math.abs(fast - slow * 2.8) < 1e-8, 'the next frame uses the selected speed, from 0.5 to 1.4 times the base pace')
     } finally { Math.random = random }
+  })
+
+  it('negative wind direction moves petals leftward on average', () => {
+    const random = Math.random
+    const meanVelX = (direction: number) => {
+      let seed = 987654321
+      Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+      frames = []; now = 1000
+      const calls: Call[] = []
+      const s = { ...spec('petals', { density: 0.8, speed: 0.5 }), wind: { strength: 0.8, direction } }
+      const fx = startAmbient(fakeCanvas(calls), s)
+      try {
+        run(1) // let vx settle into the wind
+        calls.length = 0
+        run(2)
+        // Split recorded calls by clearRect into rendered frames, extract petal x positions from setTransform.
+        const perFrame: number[][] = []
+        for (const c of calls) {
+          if (c.name === 'clearRect') perFrame.push([])
+          else if (c.name === 'setTransform' && perFrame.length && (Number(c.args[4]) !== 0 || Number(c.args[5]) !== 0)) {
+            perFrame[perFrame.length - 1].push(Number(c.args[4]))
+          }
+        }
+        let sum = 0, count = 0
+        for (let f = 1; f < perFrame.length; f++) {
+          const prev = perFrame[f - 1], curr = perFrame[f]
+          if (prev.length !== curr.length || prev.length < 5) continue
+          for (let i = 0; i < curr.length; i++) {
+            const dx = curr[i] - prev[i]
+            if (Math.abs(dx) < 30) { sum += dx; count++ }
+          }
+        }
+        assert.ok(count >= 20, `expected matched petal steps, got ${count}`)
+        return sum / count
+      } finally { fx.destroy() }
+    }
+    try {
+      const left = meanVelX(-1)
+      const right = meanVelX(1)
+      assert.ok(left < -0.5, `expected negative per-frame x drift for direction -1, got ${left}`)
+      assert.ok(right > 0.5, `expected positive per-frame x drift for direction +1, got ${right}`)
+    } finally { Math.random = random }
+  })
+
+  for (const habit of PARTICLE_HABITS) {
+    it(`custom sprite (${habit}): two minutes without bad numbers, renders every frame and respects still mode`, () => {
+      const sprite = { width: 64, height: 64, naturalWidth: 64, naturalHeight: 64 } as unknown as CanvasImageSource
+      const calls: Call[] = []
+      const d = CUSTOM_PARTICLE_DEFAULTS
+      const customSpec: AmbientSpec = {
+        particles: { kind: 'custom', sprite, habit, density: d.density, speed: d.speed, size: d.size, opacity: d.opacity, color: null },
+        wind: { strength: 0.7, direction: 0.4 },
+        parallax: 0,
+      }
+      const fx = startAmbient(fakeCanvas(calls), customSpec)
+      run(110)
+      calls.length = 0
+      run(10)
+      const bad = calls.find(c => c.args.some(a => typeof a === 'number' && !Number.isFinite(a)))
+      assert.equal(bad, undefined, `custom ${habit}: ${bad?.name}(${bad?.args.join(', ')})`)
+      const painted = calls.filter(c => PAINTS.has(c.name)).length
+      assert.ok(painted >= 280, `custom ${habit} painted ${painted} times in its last ten seconds`)
+      fx.destroy()
+
+      const stillCalls: Call[] = []
+      const stillFx = startAmbient(fakeCanvas(stillCalls), customSpec, { still: true })
+      assert.ok(stillCalls.filter(c => PAINTS.has(c.name)).length > 0, `custom ${habit}: nothing in still frame`)
+      stillFx.destroy()
+    })
+  }
+
+  it('adapts default colours and compositing cleanly for light themes without breaking any effect', () => {
+    for (const kind of ['snow', 'stars', 'rain', 'bubbles', 'bokeh', 'mist', 'ripples', 'feathers', 'clouds', 'cranes', 'lanterns']) {
+      const calls: Call[] = []
+      const fx = startAmbient(fakeCanvas(calls), { ...spec(kind), tone: 'light' })
+      run(3)
+      const bad = calls.find(c => c.args.some(a => typeof a === 'number' && !Number.isFinite(a)))
+      assert.equal(bad, undefined, `light ${kind}: bad number`)
+      assert.ok(calls.some(c => PAINTS.has(c.name)), `light ${kind}: painted`)
+      fx.destroy()
+    }
   })
 })

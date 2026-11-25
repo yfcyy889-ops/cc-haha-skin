@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-flowerfield",
+  "version": "1.7.0",
+  "name": "苍蓝花海",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-11-25T00:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "dark",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 8144,
+      "sha256": "f1db0d1c005c8de3bae53c5b138020cf09140c084792e3c329045317947c5a72"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 115132,
+      "sha256": "fce14915f086043245edb9923a5708e0dad7427ea20a62a1d80c1be454d80dd7"
+    }
+  ]
+}

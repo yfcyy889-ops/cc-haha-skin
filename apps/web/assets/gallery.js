@@ -8,15 +8,45 @@ renderChrome({ base: BASE, active: 'themes' })
 loginErrorNote()
 
 const $ = s => document.querySelector(s)
-const FILTERS = ['q', 'tag', 'tone', 'hue', 'pic', 'src', 'sort', 'category', 'profile']
+const FILTERS = ['q', 'tag', 'tone', 'hue', 'pic', 'src', 'feat', 'sort', 'category', 'profile']
 const state = Object.fromEntries(FILTERS.map(k => [k, '']))
 const params = new URLSearchParams(location.search)
 for (const k of FILTERS) state[k] = params.get(k) ?? ''
-if (!['new', 'name', 'likes', 'downloads', 'views'].includes(state.sort)) state.sort = 'new'
+const FEATURED_OFFICIAL = [
+  'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
+  'official-harbor', 'official-aurora', 'official-dawn', 'official-stardust', 'official-sunset', 'official-ink', 'official-moss', 'official-press', 'official-slate',
+]
+function featuredRank(entry) {
+  if (entry.kind === 'official') {
+    const idx = FEATURED_OFFICIAL.indexOf(entry.id)
+    return idx >= 0 ? idx : 50
+  }
+  if (entry.kind === 'community') return 20
+  return 100
+}
+
+if (!['featured', 'new', 'name', 'likes', 'downloads', 'views'].includes(state.sort)) state.sort = 'featured'
+$('#sort').prepend(node('option', c('推荐', 'Featured'), { value: 'featured' }))
 for (const [value, label] of [['likes', c('最多点赞', 'Most liked')], ['downloads', c('最多下载', 'Most downloaded')], ['views', c('最多浏览', 'Most viewed')]]) $('#sort').append(node('option', label, { value }))
 const tagInput = node('input', '', { type: 'text', id: 'tag', value: state.tag, placeholder: c('精确标签', 'Exact tag') })
 $('#filters').append(field(c('标签', 'Tag'), tagInput))
 tagInput.onchange = () => { state.tag = tagInput.value.trim(); render(); refreshCommunity() }
+const featGroup = document.createElement('div')
+featGroup.className = 'fgroup'
+const featLab = node('span', c('特性', 'Features'), { id: 'featLab' })
+const featPills = document.createElement('div')
+featPills.className = 'feats'
+featPills.setAttribute('role', 'group')
+featPills.setAttribute('aria-labelledby', 'featLab')
+featPills.innerHTML = [
+  ['fx', c('有动效', 'Effects')],
+  ['frame', c('有花纹', 'Ornaments')],
+  ['sticker', c('有挂件', 'Stickers')],
+  ['pet', c('有桌宠', 'Pet')],
+].map(([id, text]) => `<button type="button" class="feat" data-feat="${id}" aria-pressed="false">${esc(text)}</button>`).join('')
+featGroup.append(featLab, featPills)
+$('#sort').closest('.fgroup').before(featGroup)
+featPills.addEventListener('click', e => { const b = e.target.closest('.feat'); if (b) set('feat', b.dataset.feat) })
 const label = item => LANG === 'en' ? item.en : item.name
 const option = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o }
 $('#styleCategory').replaceChildren(option('', t('全部风格')), ...UI_PROFILE_GROUPS.map(g => option(g.id, label(g))))
@@ -46,6 +76,10 @@ function matches(e) {
   if (state.pic === 'yes' && !e.picture) return false
   if (state.pic === 'no' && e.picture) return false
   if (state.src && e.kind !== state.src) return false
+  if (state.feat === 'fx' && !(e.effects?.particles || e.effects?.motion)) return false
+  if (state.feat === 'frame' && !(e.presentation?.frame && e.presentation.frame !== 'none')) return false
+  if (state.feat === 'sticker' && !(e.stickers?.length)) return false
+  if (state.feat === 'pet' && !e.pet) return false
   if (state.tag && ![...(e.tags || []), ...(e.en?.tags || [])].some(tag => tag.toLowerCase() === state.tag.toLowerCase())) return false
   const q = state.q.trim().toLowerCase()
   if (q) {
@@ -60,11 +94,12 @@ function sync() {
   syncProfiles()
   const p = new URLSearchParams(location.search)
   FILTERS.forEach(key => p.delete(key))
-  for (const k of FILTERS) if (state[k] && !(k === 'sort' && state[k] === 'new')) p.set(k, state[k])
+  for (const k of FILTERS) if (state[k] && !(k === 'sort' && state[k] === 'featured')) p.set(k, state[k])
   const qs = p.toString()
   history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash)
   document.querySelectorAll('[data-filter]').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state[g.dataset.filter]))))
   document.querySelectorAll('.hue').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hue === state.hue)))
+  document.querySelectorAll('.feat').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.feat === state.feat)))
   if ($('#q').value !== state.q) $('#q').value = state.q
   $('#sort').value = state.sort
 }
@@ -75,10 +110,13 @@ function render() {
   const list = [...catalog.themes, ...community].filter(matches).sort(state.sort === 'name'
     ? (a, b) => themeName(a).localeCompare(themeName(b), LANG === 'en' ? 'en' : 'zh-CN')
     : ['likes', 'downloads', 'views'].includes(state.sort) ? (a, b) => (b.stats?.[state.sort] || 0) - (a.stats?.[state.sort] || 0)
-      : (a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || '') || (a.kind === 'official' ? -1 : 1))
+      : state.sort === 'new' ? (a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || '') || (a.kind === 'official' ? -1 : 1)
+        : (a, b) => featuredRank(a) - featuredRank(b)
+          || ((b.stats?.likes || 0) + (b.stats?.downloads || 0)) - ((a.stats?.likes || 0) + (a.stats?.downloads || 0))
+          || (b.publishedAt || '').localeCompare(a.publishedAt || ''))
   const grid = $('#cards')
-  grid.replaceChildren(...list.map(e => {
-    if (!cardOf.has(e.id)) cardOf.set(e.id, themeCard(e, { base: BASE, order: catalog.tokenOrder }))
+  grid.replaceChildren(...list.map((e, idx) => {
+    if (!cardOf.has(e.id)) cardOf.set(e.id, themeCard(e, { base: BASE, order: catalog.tokenOrder, lazy: idx >= 8 }))
     return cardOf.get(e.id)
   }))
   const filtered = FILTERS.some(k => k !== 'sort' && state[k])
@@ -130,7 +168,7 @@ async function refreshCommunity(reset = true) {
   if (reset) { community = []; communityOffset = 0; communityTotal = 0; cardOf.clear() }
   more.disabled = true
   pagingMessage.textContent = c('正在读取社区作品…', 'Loading community works…')
-  const query = new URLSearchParams({ q: state.q.trim(), tag: state.tag, sort: state.sort === 'new' ? 'newest' : state.sort, limit: '24', offset: String(communityOffset) })
+  const query = new URLSearchParams({ q: state.q.trim(), tag: state.tag, sort: state.sort === 'new' || state.sort === 'featured' ? 'newest' : state.sort, limit: '24', offset: String(communityOffset) })
   try {
     const result = await api(BASE, 'api/themes?' + query)
     if (version !== communityRequest) return

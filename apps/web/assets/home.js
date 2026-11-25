@@ -3,12 +3,34 @@ import { putInbox } from '../shared/drafts.js'
 import { LANG, api, canLogin, esc, getApi, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
 import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
 import { c, node } from './community-i18n.js'
+import { mountDownloadCard } from '../shared/downloads.js'
+import { effectiveShellTheme } from '../shared/theme-toggle.js'
 
 const BASE = './'
 renderChrome({ base: BASE, active: 'home' })
 // The header floats over the showroom painting until the page scrolls (home.css).
 document.querySelector('[data-site-top]')?.classList.add('floating')
 const $ = s => document.querySelector(s)
+
+const heroDownload = $('#heroDownload')
+if (heroDownload) {
+  heroDownload.textContent = c('下载换肤器', 'Download manager')
+  heroDownload.hidden = false
+}
+mountDownloadCard($('#homeDownloadMount'), {
+  base: BASE,
+  onLoaded(manifest) {
+    const firstStep = document.querySelector('.install-steps li:first-child span')
+    if (firstStep && manifest) {
+      const name = manifest.windowsExe?.file || manifest.windowsZip?.file || 'cc-haha-skin-Setup.exe'
+      firstStep.innerHTML = c(
+        '点击上方按钮直接从本站下载 <code>{file}</code>（含 SHA-256 校验，无需跳转外站）。',
+        'Click the button above to download <code>{file}</code> directly from this site (with SHA-256 checksum).',
+        { file: esc(name) },
+      )
+    }
+  },
+})
 
 const frame = $('#frame')
 const cc = mountPreview(frame, { scene: 'home', label: t('套上主题的 cc-haha 界面示意图') })
@@ -61,8 +83,17 @@ function clearStatus(stage) {
   if (status?.dataset.stage === stage) status.hidden = true
 }
 
+const OFFICIAL_SHOWCASE_ORDER = [
+  'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
+  'official-harbor', 'official-aurora', 'official-dawn', 'official-stardust', 'official-sunset', 'official-ink', 'official-moss', 'official-press', 'official-slate',
+]
+function orderOfficial(list) {
+  const rank = id => { const i = OFFICIAL_SHOWCASE_ORDER.indexOf(id); return i < 0 ? 999 : i }
+  return [...list].sort((a, b) => rank(a.id) - rank(b.id))
+}
+
 function renderCatalog(catalog) {
-  const official = catalog.themes.filter(e => e.kind === 'official')
+  const official = orderOfficial(catalog.themes.filter(e => e.kind === 'official'))
   if (!official.length || official.some(e => !e.tokens?.light || !e.tokens?.dark || !['light', 'dark'].includes(e.defaultVariant))) throw new Error('Invalid official catalog')
   if (official.some(e => e.picture && e.layout && (!e.alphas?.light || !e.alphas?.dark))) throw new Error('Invalid official theme wallpaper')
   // Finish all fallible card rendering before publishing the hero or scheduling
@@ -77,7 +108,7 @@ function renderCatalog(catalog) {
   const first = official.find(e => e.id === 'official-astral') || official.find(e => e.id === 'official-harbor') || official[0]
   // The collection is artwork-led, but every action still resolves to a real
   // catalog entry. New illustrated works join without changing a theme count.
-  const illustrated = official.filter(entry => entry.tags?.some(tag => /^(anime|二次元)$/i.test(tag)))
+  const illustrated = official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag)))
   const illustratedHost = $('#illustratedCollection')
   if (illustratedHost) {
     const existing = new Map([...illustratedHost.children].map(el => [el.dataset.illustrated, el]))
@@ -86,17 +117,21 @@ function renderCatalog(catalog) {
       card.className = 'illustrated-work'; card.dataset.illustrated = entry.id
       const params = new URLSearchParams({ theme: entry.id })
       if (LANG === 'en') params.set('lang', LANG)
-      const knownPoster = ['official-astral', 'official-sakura'].includes(entry.id)
+      const knownPoster = ['official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'].includes(entry.id)
       const src = knownPoster ? `${BASE}assets/gallery/${entry.id.slice(9)}.jpg` : `${BASE}${entry.picture?.url || ''}`
       const artworkLabel = knownPoster ? t('界面示意') : t('背景图片')
-      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${t('插画')} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${BASE}studio/?${params}">${t('以此制作')} <span aria-hidden="true">↗</span></a></div>`
+      const originLabel = entry.aiGenerated ? c('AI 原创插画', 'AI original art') : t('插画')
+      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${esc(originLabel)} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${BASE}studio/?${params}">${t('以此制作')} <span aria-hidden="true">↗</span></a></div>`
       return card
     }))
     $('#illustrated').hidden = !illustrated.length
     $('.hero-collection').hidden = !illustrated.length
   }
   const picker = $('#picker')
-  let selected = first, variant = null
+  const explicitShell = document.documentElement.dataset.theme
+  const sakuraInitial = explicitShell === 'light' ? official.find(o => o.id === 'official-sakura') : null
+  let selected = sakuraInitial || first
+  let variant = effectiveShellTheme()
   const show = entry => {
     selected = entry
     const mode = variant || entry.defaultVariant
@@ -114,16 +149,30 @@ function renderCatalog(catalog) {
     const params = new URLSearchParams({ theme: entry.id })
     if (LANG === 'en') params.set('lang', LANG)
     if ($('#heroMake')) $('#heroMake').href = `${BASE}studio/?${params}`
-    $('#cap').innerHTML = `${t('界面示意（cc-haha v0.7.3）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
+    $('#cap').innerHTML = `${t('界面示意（cc-haha v0.7.9）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
   }
   picker.innerHTML = official.map(e => {
     const T = e.tokens[e.defaultVariant]
-    return `<button type="button" class="pick" data-id="${esc(e.id)}" aria-pressed="false">${e.picture?.url ? `<img class="pick-image" src="${esc(BASE + e.picture.url)}" alt="" width="112" height="70">` : ''}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.ac}"></i></span><span class="pick-name">${esc(themeName(e))}</span></button>`
+    const thumb = e.picture?.url
+      ? `<img class="pick-image" src="${esc(BASE + e.picture.url)}" alt="" width="112" height="70">`
+      : `<span class="pick-image pick-plain" aria-hidden="true" style="--p-bg:${T.bg};--p-s0:${T.s0};--p-s1:${T.s1};--p-bd:${T.bd};--p-t1:${T.t1};--p-t2:${T.t2};--p-ac:${T.ac}"><span class="pick-plain-side"><i></i><i></i><i></i></span><span class="pick-plain-main"><span class="pick-plain-line"></span><span class="pick-plain-comp"><b></b></span></span></span>`
+    return `<button type="button" class="pick" data-id="${esc(e.id)}" aria-pressed="false">${thumb}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.ac}"></i></span><span class="pick-name">${esc(themeName(e))}</span></button>`
   }).join('') + `<a class="more" href="${BASE}themes/">${t('更多主题 →')}</a>`
   picker.onclick = e => { const b = e.target.closest('.pick'); if (b) show(official.find(o => o.id === b.dataset.id)) }
   $('#heroLight').onclick = () => { variant = 'light'; show(selected) }
   $('#heroDark').onclick = () => { variant = 'dark'; show(selected) }
-  show(first)
+  // Sync homepage showroom smoothly when the visitor clicks the site-wide Day/Night toggle in the header.
+  window.addEventListener('cc-site-theme-change', e => {
+    const next = e.detail?.theme
+    if (next !== 'light' && next !== 'dark') return
+    variant = next
+    const astral = official.find(o => o.id === 'official-astral')
+    const sakura = official.find(o => o.id === 'official-sakura')
+    if (next === 'light' && selected?.id === 'official-astral' && sakura) show(sakura)
+    else if (next === 'dark' && selected?.id === 'official-sakura' && astral) show(astral)
+    else show(selected)
+  })
+  show(selected)
   // An optional comparison-module outage must not disable the whole homepage.
   let timer
   Promise.race([
@@ -138,15 +187,27 @@ function renderCatalog(catalog) {
   }).finally(() => clearTimeout(timer))
   $('#featured').replaceChildren(...cards)
   $('#allLink').textContent = t('全部主题 →')
-  // The Craft room loads its engine pieces only as it comes near the screen.
+  // The Craft room loads its engine pieces when it comes near the screen, or after first idle
+  // so full-page captures and quick jumps never see an empty section (animations stay paused off-screen).
   const craft = $('#craft')
-  if (craft && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return
-      io.disconnect()
+  if (craft) {
+    let loaded = false
+    const loadCraft = () => {
+      if (loaded) return
+      loaded = true
       import('./craft.js').then(m => m.initCraft(craft, catalog)).catch(error => console.warn('Craft room unavailable:', error))
-    }, { rootMargin: '600px 0px' })
-    io.observe(craft)
+    }
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(([e]) => {
+        if (!e.isIntersecting) return
+        io.disconnect()
+        loadCraft()
+      }, { rootMargin: '1600px 0px' })
+      io.observe(craft)
+      setTimeout(() => { io.disconnect(); loadCraft() }, 600)
+    } else {
+      loadCraft()
+    }
   }
 }
 

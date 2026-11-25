@@ -21,6 +21,7 @@ process.removeAllListeners('warning')
 process.on('warning', w => { if (w.name !== 'ExperimentalWarning') console.warn(w) })
 
 const { createApp, MAX_UPLOAD_BYTES } = await import('../src/app.ts')
+const { parseAiImageConfig } = await import('../src/ai-generate.ts')
 const { openSqlite, fileBlobs } = await import('./storage.mjs')
 const { SECURITY_HEADERS } = await import('../security-headers.mjs')
 
@@ -32,6 +33,7 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
   '.woff': 'font/woff', '.woff2': 'font/woff2',
   '.jpg': 'image/jpeg', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8',
+  '.exe': 'application/vnd.microsoft.portable-executable', '.ico': 'image/x-icon', '.sha256': 'text/plain; charset=utf-8',
 }
 
 export function readSettings(argv = process.argv.slice(2), env = process.env) {
@@ -58,6 +60,16 @@ export function readSettings(argv = process.argv.slice(2), env = process.env) {
     publicOrigin: pick('publicOrigin', 'PUBLIC_ORIGIN', undefined) || undefined,
     trustProxy: String(pick('trustProxy', 'TRUST_PROXY', '')) === 'true' || String(pick('trustProxy', 'TRUST_PROXY', '')) === '1',
     secret: pick('secret', 'SECRET', undefined),
+    aiImage: parseAiImageConfig({
+      provider: pick('aiImageProvider', 'AI_IMAGE_PROVIDER', undefined),
+      apiKey: pick('aiImageApiKey', 'AI_IMAGE_API_KEY', undefined),
+      baseUrl: pick('aiImageBaseUrl', 'AI_IMAGE_BASE_URL', undefined),
+      model: pick('aiImageModel', 'AI_IMAGE_MODEL', undefined),
+      dailyLimitPerUser: pick('aiImageDailyUserLimit', 'AI_IMAGE_DAILY_USER_LIMIT', undefined),
+      dailyLimitGlobal: pick('aiImageDailyGlobalLimit', 'AI_IMAGE_DAILY_GLOBAL_LIMIT', undefined),
+      adminOnly: pick('aiImageAdminOnly', 'AI_IMAGE_ADMIN_ONLY', undefined),
+      imageHostAllowlist: pick('aiImageAllowedHosts', 'AI_IMAGE_ALLOWED_HOSTS', undefined),
+    }, { allowLocalHttp: true }),
   }
   if (Array.isArray(file.adminLogins)) s.adminLogins = file.adminLogins
   return s
@@ -83,6 +95,7 @@ export async function start(settings) {
       xClientId: settings.xClientId, xClientSecret: settings.xClientSecret,
       firebaseApiKey: settings.firebaseApiKey, firebaseProjectId: settings.firebaseProjectId,
       adminLogins: settings.adminLogins, devLogin: !!settings.dev, secret, publicOrigin: settings.publicOrigin,
+      aiImage: settings.aiImage, allowLocalAiHttp: true,
     },
   })
   const siteRoot = settings.siteDir

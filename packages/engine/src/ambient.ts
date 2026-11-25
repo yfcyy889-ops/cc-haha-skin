@@ -44,14 +44,29 @@ export type AmbientParticles = {
   size: number
   opacity: number
   color: string | null
+  /** For `kind === 'custom'`: decoded image/canvas sprite. */
+  sprite?: CanvasImageSource | null
+  /** For `kind === 'custom'`: motion habit ('fall', 'rise', or 'float'). */
+  habit?: 'fall' | 'rise' | 'float'
+}
+
+export type AmbientWind = {
+  /** 0 (calm) to 1 (strong), default 0.5. */
+  strength: number
+  /** -1 (blowing left) to +1 (blowing right), default 0. */
+  direction: number
 }
 
 export type AmbientSpec = {
   particles: AmbientParticles | null
+  /** Optional wind override for wind-affected kinds (snow, petals, leaves, rain, embers, lanterns, bubbles). */
+  wind?: AmbientWind | null
   /** 0–1: how far the picture leans toward the pointer. */
   parallax: number
   /** 0–1: a multiplier the person sets in the manager (1 = as the theme says). */
   intensity?: number
+  /** Theme ground tone: lets default particle colours and blending stay clear on light themes too. */
+  tone?: 'light' | 'dark'
 }
 
 export type AmbientOptions = {
@@ -65,6 +80,8 @@ export type AmbientOptions = {
   still?: boolean
   /** Frames a second at most: 30 unless given (it runs all day beside someone's work); a showcase may ask for 60. */
   maxFps?: number
+  /** Gentle pointer breeze interaction on airborne particles (default true when moving). */
+  interactive?: boolean
 }
 
 export type Ambient = {
@@ -103,12 +120,23 @@ type P = {
 type Q = { x: number; y: number; vx: number; vy: number; r: number; a: number; age: number; life: number; rot: number; z: number; k: number; seed: number }
 
 const BASE_COUNT: Record<string, number> = {
-  snow: 140, stars: 170, fireflies: 40, petals: 54, rain: 170, bubbles: 30, embers: 64, leaves: 28, sparkles: 44,
-  aurora: 3, lanterns: 20, butterflies: 7, bokeh: 26, sunbeams: 4, meteors: 80,
+  snow: 144, stars: 175, fireflies: 42, petals: 56, rain: 195, bubbles: 34, embers: 68, leaves: 30, sparkles: 48,
+  aurora: 3, lanterns: 22, butterflies: 8, bokeh: 34, sunbeams: 5, meteors: 84,
+  mist: 14, dandelion: 36, ripples: 20, feathers: 28, clouds: 9, cranes: 10,
+  custom: 34,
 }
 const DEFAULT_COLOR: Record<string, string> = {
-  snow: '#FFFFFF', stars: '#FFF4D6', fireflies: '#E8F27A', petals: '#F6B8C8', rain: '#C9D8F0', bubbles: '#BFE6F5', embers: '#FFB068', leaves: '#E2A04E', sparkles: '#FFE7A3',
-  aurora: '#6FF2C2', lanterns: '#FFB45E', butterflies: '#9FC8FF', bokeh: '#FFD9A0', sunbeams: '#FFF0C8', meteors: '#DCE8FF',
+  snow: '#FFFFFF', stars: '#FFF4D6', fireflies: '#E8F27A', petals: '#F6B8C8', rain: '#CFE0F8', bubbles: '#BFE8FA', embers: '#FFB068', leaves: '#E2A04E', sparkles: '#FFE7A3',
+  aurora: '#62F5C8', lanterns: '#FFB04E', butterflies: '#9FC8FF', bokeh: '#FFD89C', sunbeams: '#FFF0C2', meteors: '#E2EEFF',
+  mist: '#DDE9F7', dandelion: '#FAF5E8', ripples: '#CBE6F8', feathers: '#FCF8F2', clouds: '#D4E0F0', cranes: '#F5EFE6',
+  custom: '#FFFFFF',
+}
+/** Refined adaptive palette when no custom colour is set and the theme ground is light. */
+const LIGHT_DEFAULT_COLOR: Record<string, string> = {
+  snow: '#7A9EC9', stars: '#C28A2A', fireflies: '#B89A22', petals: '#DE7C9A', rain: '#4E74A8', bubbles: '#4C9AC8', embers: '#DC6B2C', leaves: '#C4722C', sparkles: '#CA902C',
+  aurora: '#24A886', lanterns: '#E47B28', butterflies: '#5080D8', bokeh: '#DC9A3C', sunbeams: '#D8A03C', meteors: '#5678B8',
+  mist: '#7A90AC', dandelion: '#8E7858', ripples: '#4C7CA8', feathers: '#8494AA', clouds: '#788CA8', cranes: '#9C8268',
+  custom: '#FFFFFF',
 }
 /**
  * Broad soft light is drawn on a canvas of fewer pixels than the window and left to the browser to
@@ -205,6 +233,8 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   let nextMeteor = 1
   // Parallax: where the picture should lean, and where it is.
   const lean = { tx: 0, ty: 0, x: 0, y: 0 }
+  // Gentle pointer breeze wake for airborne particles (zero until pointer moves).
+  const breeze = { x: -9999, y: -9999, lx: -9999, ly: -9999, vx: 0, vy: 0, active: 0 }
   const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
   const still = () => Boolean(opts.still || reduce?.matches)
   // Anything that is not a sensible number of frames a second means the usual 30.
@@ -216,9 +246,34 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   const bell = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5
   const pick = (list: number[]) => list[Math.floor(Math.random() * list.length)]
   const kind = () => current.particles?.kind ?? ''
+  const isLight = () => current.tone === 'light'
   const strength = () => Math.max(0, Math.min(1, current.intensity ?? 1))
-  /** The wind at a place, px/s to the right: the tide plus gust fronts crossing from the left. */
-  const wind = (x: number, y: number) => tide * 16 + noise2((x - t * 70) / 520, y / 380 + t * 0.05) * 30
+  const windStrength = () => {
+    const v = current.wind?.strength
+    return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5
+  }
+  const windDirection = () => {
+    const v = current.wind?.direction
+    return typeof v === 'number' && Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0
+  }
+  /** The wind at a place, px/s to the right: the tide plus gust fronts, scaled by wind strength and biased by direction. */
+  const wind = (x: number, y: number) => {
+    const scale = windStrength() * 2
+    const dir = windDirection()
+    const front = dir < 0 ? x + t * 70 : x - t * 70
+    return (tide * 16 + noise2(front / 520, y / 380 + t * 0.05) * 30) * scale + dir * 40
+  }
+  /** Gentle swirling push from a moving pointer, strictly bounded so particles dance without scattering violently. */
+  const swirl = (p: P, dt: number, scale = 1) => {
+    if (breeze.active <= 0.02) return
+    const dx = p.x - breeze.x, dy = p.y - breeze.y
+    const d2 = dx * dx + dy * dy
+    const rad = 148
+    if (d2 >= rad * rad || d2 < 1) return
+    const f = Math.pow(1 - Math.sqrt(d2) / rad, 1.6) * breeze.active * scale * (0.45 + 0.55 * p.z)
+    p.vx += Math.max(-28, Math.min(28, breeze.vx * 0.35 + (dx / Math.sqrt(d2)) * 18)) * f * dt * 5
+    p.vy += Math.max(-22, Math.min(22, breeze.vy * 0.25 + (dy / Math.sqrt(d2)) * 12)) * f * dt * 4
+  }
   /** A place in the window, likelier where this session's density field is high: loose drifts, not an even sprinkle. */
   function scatter(): [number, number] {
     for (let i = 0; i < 4; i++) {
@@ -232,12 +287,17 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
 
   let base: RGB = [255, 255, 255]
   let colorKey = ''
+  let customSpriteRef: CanvasImageSource | null = null
   const sprites = new Map<string, HTMLCanvasElement>()
   function setColors() {
     const s = current.particles
-    const hex = s ? (s.color ?? DEFAULT_COLOR[s.kind] ?? '#FFFFFF') : '#FFFFFF'
-    if (hex === colorKey) return
-    colorKey = hex
+    const palette = isLight() ? LIGHT_DEFAULT_COLOR : DEFAULT_COLOR
+    const hex = s ? (s.color ?? palette[s.kind] ?? '#FFFFFF') : '#FFFFFF'
+    const sp = s?.kind === 'custom' ? (s.sprite ?? null) : null
+    const key = `${hex}|${isLight() ? 'L' : 'D'}`
+    if (key === colorKey && sp === customSpriteRef) return
+    colorKey = key
+    customSpriteRef = sp
     base = rgbOf(hex)
     sprites.clear()
     ramps.clear()
@@ -262,7 +322,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     sprites.set(key, s)
     return s
   }
-  /** A defocused light: an even disc with a slightly brighter rim, the way a lens draws it. */
+  /** A defocused optical lens bokeh disc: warm luminous center with a crisp chromatic rim ring. */
   function disc(c: RGB): HTMLCanvasElement | null {
     const key = `d${c.join(',')}`
     let s = sprites.get(key)
@@ -272,15 +332,113 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     s.width = s.height = 96
     const g = s.getContext('2d')
     if (!g) return null
-    // Mostly even, a faint brighter rim, and an edge that dissolves rather than stops.
-    const gr = g.createRadialGradient(48, 48, 0, 48, 48, 48)
-    gr.addColorStop(0, rgba(c, 0.26))
-    gr.addColorStop(0.62, rgba(c, 0.3))
-    gr.addColorStop(0.84, rgba(mixRgb(c, WHITE, 0.18), 0.42))
-    gr.addColorStop(0.93, rgba(c, 0.16))
+    const rim = mixRgb(c, WHITE, 0.42)
+    const gr = g.createRadialGradient(48, 48, 0, 48, 48, 46)
+    gr.addColorStop(0, rgba(mixRgb(c, WHITE, 0.25), 0.34))
+    gr.addColorStop(0.55, rgba(c, 0.28))
+    gr.addColorStop(0.8, rgba(rim, 0.62))
+    gr.addColorStop(0.9, rgba(rim, 0.26))
     gr.addColorStop(1, rgba(c, 0))
     g.fillStyle = gr
     g.fillRect(0, 0, 96, 96)
+    sprites.set(key, s)
+    return s
+  }
+  /** A cinema-lens hexagonal aperture bokeh with soft luminous interior and crisp bright rim. */
+  function hexBokeh(c: RGB): HTMLCanvasElement | null {
+    const key = `hb${c.join(',')}`
+    let s = sprites.get(key)
+    if (s) return s
+    if (typeof document === 'undefined') return null
+    s = document.createElement('canvas')
+    s.width = s.height = 96
+    const g = s.getContext('2d')
+    if (!g) return null
+    g.translate(48, 48)
+    g.filter = 'blur(1.4px)'
+    const poly = (rad: number) => {
+      g.beginPath()
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6 - Math.PI / 6
+        const px = Math.cos(a) * rad, py = Math.sin(a) * rad
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py)
+      }
+      g.closePath()
+    }
+    const gr = g.createRadialGradient(-4, -4, 0, 0, 0, 40)
+    gr.addColorStop(0, rgba(mixRgb(c, WHITE, 0.35), 0.38))
+    gr.addColorStop(0.68, rgba(c, 0.24))
+    gr.addColorStop(1, rgba(mixRgb(c, WHITE, 0.55), 0.55))
+    poly(38); g.fillStyle = gr; g.fill()
+    poly(37); g.strokeStyle = rgba(mixRgb(c, WHITE, 0.6), 0.58); g.lineWidth = 2.2; g.stroke()
+    sprites.set(key, s)
+    return s
+  }
+  /** A delicate 6-pointed crystalline snowflake sprite for midground depth flakes. */
+  function snowCrystal(c: RGB): HTMLCanvasElement | null {
+    const key = `sc${c.join(',')}`
+    let s = sprites.get(key)
+    if (s) return s
+    if (typeof document === 'undefined') return null
+    s = document.createElement('canvas')
+    s.width = s.height = 64
+    const g = s.getContext('2d')
+    if (!g) return null
+    g.translate(32, 32)
+    const bright = mixRgb(c, WHITE, 0.5)
+    const halo = g.createRadialGradient(0, 0, 0, 0, 0, 26)
+    halo.addColorStop(0, rgba(bright, 0.65)); halo.addColorStop(0.45, rgba(c, 0.22)); halo.addColorStop(1, rgba(c, 0))
+    g.fillStyle = halo; g.beginPath(); g.arc(0, 0, 26, 0, TAU); g.fill()
+    g.strokeStyle = rgba(bright, 0.92); g.lineWidth = 1.7; g.lineCap = 'round'
+    for (let i = 0; i < 6; i++) {
+      const a = (i * TAU) / 6, co = Math.cos(a), si = Math.sin(a)
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(co * 22, si * 22)
+      const bx = co * 13, by = si * 13
+      g.moveTo(bx, by); g.lineTo(bx + Math.cos(a + 0.62) * 6.5, by + Math.sin(a + 0.62) * 6.5)
+      g.moveTo(bx, by); g.lineTo(bx + Math.cos(a - 0.62) * 6.5, by + Math.sin(a - 0.62) * 6.5)
+      g.stroke()
+    }
+    sprites.set(key, s)
+    return s
+  }
+  /** An iridescent thin-film soap bubble sprite with prism interference crescents and curved glass specular glint. */
+  function bubbleSprite(c: RGB): HTMLCanvasElement | null {
+    const key = `bu${c.join(',')}`
+    let s = sprites.get(key)
+    if (s) return s
+    if (typeof document === 'undefined') return null
+    s = document.createElement('canvas')
+    s.width = s.height = 96
+    const g = s.getContext('2d')
+    if (!g) return null
+    const R = 42, cx = 48, cy = 48
+    const prismA = hueShift(mixRgb(c, WHITE, 0.22), 58)
+    const prismB = hueShift(mixRgb(c, WHITE, 0.22), -56)
+    const film = g.createRadialGradient(cx, cy, R * 0.15, cx, cy, R)
+    film.addColorStop(0, rgba(c, 0.02))
+    film.addColorStop(0.66, rgba(c, 0.08))
+    film.addColorStop(0.88, rgba(mixRgb(c, WHITE, 0.35), 0.36))
+    film.addColorStop(0.97, rgba(mixRgb(c, WHITE, 0.65), 0.72))
+    film.addColorStop(1, rgba(c, 0))
+    g.fillStyle = film; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fill()
+    // Thin-film rainbow interference crescent arcs along opposite inner rims.
+    g.lineWidth = 4.2; g.lineCap = 'round'
+    const arcA = g.createLinearGradient(cx - R, cy - R, cx + R * 0.4, cy)
+    arcA.addColorStop(0, rgba(prismA, 0)); arcA.addColorStop(0.5, rgba(prismA, 0.72)); arcA.addColorStop(1, rgba(prismA, 0))
+    g.strokeStyle = arcA; g.beginPath(); g.arc(cx, cy, R * 0.86, Math.PI * 0.88, Math.PI * 1.62); g.stroke()
+    const arcB = g.createLinearGradient(cx - R * 0.2, cy, cx + R, cy + R)
+    arcB.addColorStop(0, rgba(prismB, 0)); arcB.addColorStop(0.5, rgba(prismB, 0.68)); arcB.addColorStop(1, rgba(prismB, 0))
+    g.strokeStyle = arcB; g.beginPath(); g.arc(cx, cy, R * 0.86, -Math.PI * 0.08, Math.PI * 0.62); g.stroke()
+    // Crisp luminous outer rim + curved window specular highlight + bottom bounce bead.
+    const rim = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R)
+    rim.addColorStop(0, rgba(mixRgb(prismA, WHITE, 0.45), 0.88)); rim.addColorStop(0.5, rgba(mixRgb(c, WHITE, 0.35), 0.65)); rim.addColorStop(1, rgba(mixRgb(prismB, WHITE, 0.45), 0.88))
+    g.strokeStyle = rim; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, cy, R - 1, 0, TAU); g.stroke()
+    g.fillStyle = rgba(WHITE, 0.88)
+    g.beginPath(); g.ellipse(cx - R * 0.36, cy - R * 0.38, R * 0.24, R * 0.11, -0.72, 0, TAU); g.fill()
+    g.fillStyle = rgba(WHITE, 0.65)
+    g.beginPath(); g.arc(cx - R * 0.56, cy - R * 0.16, R * 0.055, 0, TAU); g.fill()
+    g.fillStyle = rgba(WHITE, 0.38)
+    g.beginPath(); g.ellipse(cx + R * 0.38, cy + R * 0.42, R * 0.14, R * 0.065, -0.72, 0, TAU); g.fill()
     sprites.set(key, s)
     return s
   }
@@ -295,12 +453,14 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   let auroraRows: [number, number] = [0, -1]
   const RAMP = 96
   const ramps = new Map<string, Float32Array>()
-  /** A curtain's colours from its crown (0) down to its hem (1), premultiplied: faint and violet-tinged above, the colour strengthening downward, near white at the hem, then nothing. */
+  /** A multi-spectral Nordic curtain ramp from violet-tinted crown (0) through radiant aqua mid-band down to a vivid luminous hem (1). */
   function ramp(lower: RGB, crown: RGB): Float32Array {
     const key = `${lower.join(',')}|${crown.join(',')}`
     let r = ramps.get(key)
     if (r) return r
-    const stops: Array<[number, RGB, number]> = [[0, crown, 0], [0.3, crown, 0.18], [0.62, lower, 0.4], [0.84, lower, 0.9], [0.91, mixRgb(lower, WHITE, 0.35), 1], [1, lower, 0]]
+    const mid = mixRgb(lower, crown, 0.28)
+    const rim = mixRgb(lower, WHITE, 0.46)
+    const stops: Array<[number, RGB, number]> = [[0, crown, 0], [0.22, crown, 0.28], [0.54, mid, 0.58], [0.8, lower, 0.96], [0.9, rim, 1], [1, lower, 0]]
     r = new Float32Array(RAMP * 4)
     for (let i = 0; i < RAMP; i++) {
       const v = (i + 0.5) / RAMP
@@ -430,9 +590,9 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         if (anywhere) [p.x, p.y] = scatter()
         else {
           // From a bough above the window, or already in the air upwind; closer together when a gust is passing.
-          if (Math.random() < 0.28) { p.x = -24; p.y = rnd(-10, h * 0.6) }
+          if (Math.random() < 0.28) { p.x = windDirection() < 0 ? w + 24 : -24; p.y = rnd(-10, h * 0.6) }
           else { p.x = w * (pick(sources) + bell() * 0.2); p.y = -16 }
-          p.wait = wind(w * 0.3, 0) > 14 ? rnd(0, 0.9) : rnd(0.3, 4.5)
+          p.wait = Math.abs(wind(w * 0.3, 0)) > 14 ? rnd(0, 0.9) : rnd(0.3, 4.5)
         }
         break
       }
@@ -474,10 +634,114 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         p.y = rnd(h * 0.15, h * 0.9); p.x = anywhere ? rnd(0, w) : (Math.random() < 0.5 ? -24 : w + 24)
         break
       case 'bokeh':
-        // Few bright, many dim; each comes into view, stays a while and goes.
-        p.r = rnd(14, 44) * size * (0.6 + 0.8 * z); p.a = 0.25 + 0.75 * Math.pow(Math.random(), 2); p.life = rnd(9, 22); p.age = anywhere ? rnd(0, p.life) : 0
+        // Jewel-like balanced cinema-lens orbs instead of oversized smudges.
+        p.r = rnd(8, 24) * size * (0.55 + 0.72 * z); p.a = 0.35 + 0.65 * Math.pow(Math.random(), 1.6); p.life = rnd(9, 22); p.age = anywhere ? rnd(1.5, p.life - 1.5) : 0
         ;[p.x, p.y] = scatter()
         break
+      case 'mist': {
+        // Layered translucent valley mist ribbons drifting low across the water & lower scene (scales gracefully with viewport).
+        p.z = Math.random()
+        const span = Math.max(46, Math.min(210, w * 0.22))
+        p.r = rnd(0.65, 1.15) * span * size * (0.65 + 0.55 * p.z)
+        p.u = rnd(8, 19) * speed * (0.55 + 0.65 * p.z)
+        p.a = 0.28 + 0.36 * p.z
+        p.life = rnd(18, 34); p.age = anywhere ? rnd(3, p.life - 3) : 0
+        p.y = rnd(h * 0.54, h * 0.94)
+        p.x = anywhere ? rnd(-p.r * 0.35, w + p.r * 0.35) : (windDirection() < 0 ? w + p.r * 1.4 : -p.r * 1.4)
+        break
+      }
+      case 'dandelion': {
+        // Light seeded pappus tufts carried across on the breeze, lifting on gusts.
+        p.r = rnd(8, 13.5) * size * near
+        p.vy = rnd(3, 11) * speed * near
+        p.u = rnd(14, 30) * speed * near
+        p.f = rnd(0.35, 0.85); p.amp = rnd(8, 22) * near
+        p.a = 0.62 + 0.38 * z
+        if (anywhere) [p.x, p.y] = scatter()
+        else {
+          if (Math.random() < 0.68) { p.x = windDirection() < 0 ? w + 24 : -24; p.y = rnd(h * 0.08, h * 0.92) }
+          else { p.x = rnd(0, w); p.y = -20 }
+          p.wait = rnd(0, 1.4)
+        }
+        break
+      }
+      case 'ripples': {
+        // Luminous rain-on-water concentric rings expanding and fading cleanly.
+        p.r = rnd(24, 58) * size * (0.68 + 0.55 * z)
+        p.life = rnd(2.2, 4.0) / (0.55 + 0.9 * s.speed)
+        p.a = 0.58 + 0.42 * z
+        ;[p.x, p.y] = scatter()
+        p.y = h * 0.16 + p.y * 0.8
+        if (anywhere) p.age = rnd(0.08 * p.life, 0.72 * p.life)
+        else p.wait = rnd(0.05, 1.0)
+        break
+      }
+      case 'feathers': {
+        // Lighter than petals: wide lazy arcs, slow rocking and soft buoyancy in gusts.
+        p.r = rnd(10, 15.5) * size * near
+        p.vy = rnd(11, 22) * speed * near
+        p.u = rnd(4, 14) * speed * near
+        p.f = rnd(0.75, 1.45); p.amp = rnd(26, 64) * near
+        p.life = Math.random() < 0.18 ? 1 : 0
+        p.spin = rnd(0.8, 1.9) * (Math.random() < 0.5 ? -1 : 1)
+        p.a = 0.62 + 0.38 * z
+        if (anywhere) [p.x, p.y] = scatter()
+        else {
+          if (Math.random() < 0.32) { p.x = windDirection() < 0 ? w + 30 : -30; p.y = rnd(-10, h * 0.55) }
+          else { p.x = w * (pick(sources) + bell() * 0.24); p.y = -24 }
+          p.wait = rnd(0, 2.2)
+        }
+        break
+      }
+      case 'clouds': {
+        // Distinct sculptural cumulus clouds drifting gracefully across the upper sky with clear sky between them.
+        p.z = Math.random()
+        const span = Math.max(36, Math.min(180, w * 0.18))
+        p.r = rnd(0.65, 1.15) * span * size * (0.68 + 0.48 * p.z)
+        p.u = rnd(9, 20) * speed * (0.55 + 0.55 * p.z)
+        p.a = 0.34 + 0.42 * p.z
+        p.y = rnd(h * 0.14, h * 0.52)
+        p.x = anywhere ? rnd(-p.r * 0.25, w + p.r * 0.25) : (windDirection() < 0 ? w + p.r * 1.4 : -p.r * 1.4)
+        break
+      }
+      case 'cranes': {
+        // Graceful origami paper cranes gliding in atmospheric arcs across the sky.
+        const right = windDirection() < -0.2 ? false : windDirection() > 0.2 ? true : Math.random() < 0.72
+        p.r = rnd(9, 14.5) * size * (0.55 + 0.65 * z)
+        p.vx = rnd(34, 60) * (0.5 + 0.9 * s.speed) * (0.65 + 0.55 * z) * (right ? 1 : -1)
+        p.rot = right ? rnd(-0.2, 0.14) : Math.PI + rnd(-0.14, 0.2)
+        p.u = p.rot
+        p.f = rnd(1.5, 2.5); p.phase = Math.random(); p.next = rnd(0.8, 2.6); p.lit = Math.random() < 0.35 ? rnd(0.6, 1.8) : 0
+        p.a = 0.58 + 0.42 * z
+        p.y = rnd(h * 0.12, h * 0.76)
+        p.x = anywhere ? rnd(w * 0.06, w * 0.94) : (right ? -48 - rnd(0, 120) : w + 48 + rnd(0, 120))
+        break
+      }
+      case 'custom': {
+        const habit = s.habit ?? 'fall'
+        if (habit === 'rise') {
+          p.z = Math.random(); p.r = rnd(10, 17) * size * (0.5 + p.z); p.vy = -rnd(10, 18) * speed * (0.5 + 0.6 * p.z); p.u = rnd(-3, 3)
+          p.f = rnd(0.25, 0.6); p.a = 0.55 + 0.45 * p.z
+          if (anywhere) { [p.x, p.y] = scatter(); p.y = h * 0.1 + p.y * 0.9 }
+          else { p.x = w * (pick(sources) + bell() * 0.16); p.y = h + 32; p.wait = rnd(0, 4) }
+        } else if (habit === 'float') {
+          p.r = rnd(12, 24) * size * (0.55 + 0.75 * z); p.a = 0.45 + 0.55 * z; p.life = rnd(9, 20); p.age = anywhere ? rnd(0, p.life) : 0
+          p.spin = rnd(-0.22, 0.22)
+          ;[p.x, p.y] = scatter()
+        } else {
+          // 'fall': petal-like rocking and gentle tumbling.
+          p.r = rnd(9, 16) * size * near; p.vy = rnd(20, 38) * speed * near; p.u = rnd(6, 20) * speed * near
+          p.f = rnd(1.2, 2.4); p.amp = rnd(14, 38) * near; p.life = Math.random() < 0.25 ? 1 : 0
+          p.spin = rnd(1.2, 3.0) * (Math.random() < 0.5 ? -1 : 1); p.a = 0.6 + 0.4 * z
+          if (anywhere) [p.x, p.y] = scatter()
+          else {
+            if (Math.random() < 0.28) { p.x = windDirection() < 0 ? w + 24 : -24; p.y = rnd(-10, h * 0.6) }
+            else { p.x = w * (pick(sources) + bell() * 0.2); p.y = -20 }
+            p.wait = Math.abs(wind(w * 0.3, 0)) > 14 ? rnd(0, 0.9) : rnd(0.2, 3.5)
+          }
+        }
+        break
+      }
     }
     return p
   }
@@ -551,18 +815,25 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     }
     const n = Math.round((BASE_COUNT[k] ?? 60) * amount * Math.min(1.6, Math.max(0.35, area)))
     for (let i = 0; i < Math.min(n, 180); i++) particles.push(spawn(true))
+    if (k === 'rain') {
+      // Seed a few initial water splashes along the lower rim so even the opening frame feels alive.
+      const splashCount = Math.min(8, Math.max(3, Math.round(6 * amount)))
+      for (let i = 0; i < splashCount; i++) {
+        const z = rnd(0.55, 1), gx = rnd(w * 0.08, w * 0.92), gy = h - rnd(4, 34) * (1 - z * 0.45)
+        extra.push({ x: gx, y: gy, vx: 0, vy: 0, r: rnd(4, 8) * (0.6 + z), a: 0.55 + 0.4 * z, age: rnd(0.04, 0.2), life: 0.38, rot: 0, z, k: 0, seed: 0 })
+      }
+    }
     if (k === 'meteors') {
-      nextMeteor = 0.4
-      // A still frame shows one in flight: a bright one, well inside the window.
-      if (still()) {
-        for (let i = 0; i < 24; i++) {
-          const m = meteor(1)
-          const hx = m.x + Math.cos(m.rot) * m.r * 0.7, hy = m.y + Math.sin(m.rot) * m.r * 0.7
-          if (i < 23 && (hx < w * 0.15 || hx > w * 0.85 || hy < h * 0.08 || hy > h * 0.6)) continue
-          m.a = Math.max(m.a, 0.9); m.z = Math.max(m.z, 1.2); m.age = (m.r / m.vx) * 0.7
-          extra.push(m)
-          break
-        }
+      nextMeteor = 0.55
+      // Always start with one vivid shooting star already crossing the sky (works both live and in still frames).
+      for (let i = 0; i < 24; i++) {
+        const m = meteor(1)
+        const hx = m.x + Math.cos(m.rot) * m.r * 0.62, hy = m.y + Math.sin(m.rot) * m.r * 0.62
+        if (i < 23 && (hx < w * 0.16 || hx > w * 0.84 || hy < h * 0.08 || hy > h * 0.64)) continue
+        m.a = Math.max(m.a, 0.94); m.z = Math.max(m.z, 1.25); m.k = Math.max(m.k, 1)
+        m.age = (m.r / m.vx) * (still() ? 0.68 : 0.35)
+        extra.push(m)
+        break
       }
     }
     if (k === 'stars') nextMeteor = rnd(6, 18)
@@ -596,8 +867,15 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     /** How much of the way to go this frame, for something easing toward a value at `rate` a second. */
     const ease = (rate: number) => Math.min(1, dt * rate)
     tide = noise(t * 0.05 + 3.1) * 0.7 + noise(t * 0.013 + 9.7) * 0.5
-    slant = 0.06 + tide * 0.1
+    const wScale = windStrength() * 2
+    const wDir = windDirection()
+    slant = (0.06 + tide * 0.1) * wScale + wDir * 0.18
     appear = Math.min(1, appear + dt / 0.9)
+    if (breeze.active > 0) {
+      const decay = Math.exp(-dt * 4.2)
+      breeze.vx *= decay; breeze.vy *= decay; breeze.active *= decay
+      if (breeze.active < 0.01) breeze.active = 0
+    }
     // What a slowly moving camera would do to lights far behind the glass.
     const camX = noise(t * 0.05 + 2.3) * 6, camY = noise(t * 0.04 + 8.1) * 3.5
     for (let i = 0; i < particles.length; i++) {
@@ -610,6 +888,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           // The flake takes a moment to follow the air it is in; its own wander never repeats.
           const air = wind(p.x, p.y) * (0.5 + 0.8 * p.z) + noise(t * p.f + p.seed) * p.amp + noise(t * p.f * 2.7 + p.seed * 1.7) * p.amp * 0.4
           p.vx += (air - p.vx) * ease(1.8)
+          swirl(p, dt, 1.1)
           p.x += p.vx * dt
           p.y += p.vy * (1 + 0.22 * noise(t * 0.3 + p.seed * 3.3)) * dt
           out = p.y > h + 24 || p.x < -w * 0.2 || p.x > w * 1.2
@@ -641,8 +920,10 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         case 'petals':
         case 'leaves': {
           const air = wind(p.x, p.y) * (0.7 + 0.7 * p.z)
-          p.vx += (p.u + air - p.vx) * ease(2.2)
-          const held = 1 - 0.3 * Math.max(0, Math.min(1, air / 36)) // a gust holds it up for a moment
+          const driftU = p.u * (wDir < 0 ? -1 : 1) * (wScale === 0 ? 0.25 : 1)
+          p.vx += (driftU + air - p.vx) * ease(2.2)
+          swirl(p, dt, 1.25)
+          const held = 1 - 0.3 * Math.max(0, Math.min(1, Math.abs(air) / 36)) // a gust holds it up for a moment
           if (p.life === 1) {
             // Tumbling: over and over, sliding off downwind and falling faster.
             p.turn += p.spin * dt; p.rot += p.spin * 0.35 * dt
@@ -663,22 +944,23 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           p.y += p.vy * dt; p.x += p.vx * dt
           if (p.y > h + 4) {
             out = true
-            if (p.z > 0.55 && extra.length < 30 && Math.random() < 0.6) {
-              const gx = p.x, gy = h - rnd(2, 40) * (1 - p.z * 0.5)
-              extra.push({ x: gx, y: gy, vx: 0, vy: 0, r: rnd(3, 6) * (0.6 + p.z), a: p.a, age: 0, life: 0.34, rot: 0, z: p.z, k: 0, seed: 0 })
-              // A droplet or two thrown up from where it landed.
-              for (let j = 0; j < 2; j++) extra.push({ x: gx, y: gy, vx: rnd(-46, 46), vy: -rnd(50, 110), r: rnd(0.5, 1) * (0.6 + p.z), a: p.a, age: 0, life: rnd(0.22, 0.34), rot: 0, z: p.z, k: 1, seed: 0 })
+            if (p.z > 0.48 && extra.length < 48 && Math.random() < 0.78) {
+              const gx = p.x, gy = h - rnd(3, 42) * (1 - p.z * 0.5)
+              extra.push({ x: gx, y: gy, vx: 0, vy: 0, r: rnd(4, 8.5) * (0.65 + p.z), a: Math.min(1, p.a * 1.25), age: 0, life: 0.38, rot: 0, z: p.z, k: 0, seed: 0 })
+              // Droplets thrown up from where it landed.
+              for (let j = 0; j < 2; j++) extra.push({ x: gx, y: gy, vx: rnd(-50, 50), vy: -rnd(56, 120), r: rnd(0.6, 1.2) * (0.65 + p.z), a: Math.min(1, p.a * 1.2), age: 0, life: rnd(0.24, 0.36), rot: 0, z: p.z, k: 1, seed: 0 })
             }
           }
           break
         case 'bubbles':
           p.phase += p.f * (0.8 + 0.4 * noise(t * 0.4 + p.seed)) * dt
           p.vx += (wind(p.x, p.y) * 0.3 - p.vx) * ease(1.2)
+          swirl(p, dt, 0.9)
           p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt; p.y += p.vy * dt
           if (p.age > p.life && p.y > 0 && p.y < h) {
             // It bursts: a ring that opens and is gone.
             out = true
-            if (extra.length < 12) extra.push({ x: p.x, y: p.y, vx: 0, vy: 0, r: p.r, a: 1, age: 0, life: 0.26, rot: 0, z: p.z, k: 0, seed: 0 })
+            if (extra.length < 14) extra.push({ x: p.x, y: p.y, vx: 0, vy: 0, r: p.r, a: 1, age: 0, life: 0.28, rot: 0, z: p.z, k: 0, seed: 0 })
           }
           if (p.y < -40) out = true
           break
@@ -687,6 +969,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           const ux = noise2(p.x / 140 + 3.7, p.y / 160 - t * 0.35) * 34 + wind(p.x, p.y) * 0.35
           const uy = -(30 + 40 * p.z) * sp + noise2(p.x / 150 - 7.1, p.y / 170 - t * 0.3) * 22
           p.vx += (ux - p.vx) * ease(1.4); p.vy += (uy - p.vy) * ease(1.1)
+          swirl(p, dt, 1.15)
           p.x += p.vx * dt; p.y += p.vy * dt
           out = p.age > p.life || p.y < -30
           break
@@ -729,6 +1012,110 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         case 'sunbeams':
           p.age += dt * (0.25 + s.speed)
           break
+        case 'mist': {
+          const dir = wDir < 0 ? -1 : 1
+          const targetVx = p.u * dir + wind(p.x, p.y) * (0.25 + 0.3 * p.z)
+          p.vx += (targetVx - p.vx) * ease(0.5)
+          p.x += p.vx * dt
+          p.y += noise(t * 0.12 + p.seed) * 4 * dt
+          out = p.age > p.life || p.x > w + p.r * 1.9 || p.x < -p.r * 1.9
+          break
+        }
+        case 'dandelion': {
+          const air = wind(p.x, p.y) * (0.85 + 0.65 * p.z)
+          const dir = wDir < 0 ? -1 : 1
+          const targetVx = p.u * dir * (wScale === 0 ? 0.35 : 0.85) + air
+          p.vx += (targetVx - p.vx) * ease(2.0)
+          swirl(p, dt, 1.35)
+          // Updrafts lift the tuft gently; calm air lets it drift slowly down.
+          const lift = noise2(p.x / 220 + p.seed * 0.1, p.y / 220 + t * 0.24) * 18 - Math.abs(air) * 0.14
+          p.vy += ((4 + 6 * p.z) * sp + lift - p.vy) * ease(1.3)
+          p.x += p.vx * dt
+          p.y += p.vy * dt
+          p.rot += (Math.max(-0.55, Math.min(0.55, p.vx * 0.008)) - p.rot) * ease(2.4)
+          out = p.y > h + 36 || p.y < -48 || p.x > w + 70 || p.x < -70
+          break
+        }
+        case 'ripples':
+          out = p.age > p.life
+          break
+        case 'feathers': {
+          const air = wind(p.x, p.y) * (0.8 + 0.7 * p.z)
+          const driftU = p.u * (wDir < 0 ? -1 : 1) * (wScale === 0 ? 0.2 : 0.9)
+          p.vx += (driftU + air - p.vx) * ease(1.6)
+          swirl(p, dt, 1.3)
+          // Gusts float a feather upward momentarily before it settles into its next long glide.
+          const buoy = 1 - 0.55 * Math.max(0, Math.min(1.15, Math.abs(air) / 34))
+          if (p.life === 1) {
+            p.turn += p.spin * dt; p.rot += p.spin * 0.25 * dt
+            p.x += (p.vx * 1.2 + Math.sin(p.turn) * 14) * dt
+            p.y += p.vy * buoy * dt
+          } else {
+            p.phase += p.f * (0.7 + 0.6 * (0.5 + 0.5 * noise(t * 0.2 + p.seed))) * dt
+            p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt
+            p.y += p.vy * (0.9 - 0.72 * Math.sin(2 * p.phase)) * buoy * dt
+          }
+          out = p.y > h + 36 || p.x > w + 100 || p.x < -100
+          break
+        }
+        case 'clouds': {
+          const dir = wDir < 0 ? -1 : 1
+          const targetVx = p.u * dir + wind(p.x, p.y) * (0.2 + 0.25 * p.z)
+          p.vx += (targetVx - p.vx) * ease(0.4)
+          p.x += p.vx * dt
+          p.y += noise(t * 0.08 + p.seed) * 2.5 * dt
+          out = p.x > w + p.r * 1.9 || p.x < -p.r * 1.9
+          break
+        }
+        case 'cranes': {
+          p.next -= dt
+          const headingRight = p.vx >= 0
+          if (p.next <= 0) {
+            const baseAngle = headingRight ? 0 : Math.PI
+            p.u = baseAngle + noise(t * 0.25 + p.seed) * 0.34
+            p.next = rnd(1.0, 2.8)
+            p.lit = Math.random() < 0.38 ? rnd(0.7, 1.9) : 0
+          }
+          p.rot += angDiff(p.u, p.rot) * ease(1.8)
+          if (p.lit > 0) p.lit -= dt
+          else p.phase = (p.phase + p.f * dt) % 1
+          const spd = Math.abs(p.vx) * (p.lit > 0 ? 1.08 : 0.88 + 0.22 * noise(t * 0.5 + p.seed))
+          const breeze = wind(p.x, p.y) * 0.16
+          const lift = p.lit > 0 ? 4 : p.phase < 0.45 ? -10 : 7
+          p.x += (Math.cos(p.rot) * spd + breeze) * dt
+          p.y += (Math.sin(p.rot) * spd * 0.55 + lift) * dt
+          out = p.x > w + 110 || p.x < -110 || p.y < -80 || p.y > h + 80
+          break
+        }
+        case 'custom': {
+          const habit = s.habit ?? 'fall'
+          if (habit === 'rise') {
+            p.vx += (p.u + wind(p.x, p.y) * (0.2 + 0.3 * p.z) - p.vx) * ease(0.6)
+            p.x += p.vx * dt; p.y += p.vy * (1 + 0.15 * noise(t * 0.2 + p.seed)) * dt
+            out = p.y < -50
+          } else if (habit === 'float') {
+            p.x += (camX * (0.4 + p.z) + noise(t * 0.12 + p.seed) * 4) * sp * dt
+            p.y += (camY * (0.4 + p.z) + noise(t * 0.12 + p.seed * 2.1) * 3) * sp * dt
+            p.rot += p.spin * dt
+            out = p.age > p.life
+          } else {
+            const air = wind(p.x, p.y) * (0.7 + 0.7 * p.z)
+            const driftU = p.u * (wDir < 0 ? -1 : 1) * (wScale === 0 ? 0.25 : 1)
+            p.vx += (driftU + air - p.vx) * ease(2.2)
+            const held = 1 - 0.3 * Math.max(0, Math.min(1, Math.abs(air) / 36))
+            if (p.life === 1) {
+              p.turn += p.spin * dt; p.rot += p.spin * 0.35 * dt
+              p.x += (p.vx * 1.3 + Math.sin(p.turn) * 10) * dt
+              p.y += p.vy * 1.25 * held * dt
+            } else {
+              p.phase += p.f * (0.75 + 0.5 * (0.5 + 0.5 * noise(t * 0.23 + p.seed))) * dt
+              p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt
+              p.y += p.vy * (1 - 0.8 * Math.sin(2 * p.phase)) * held * dt
+            }
+            out = p.y > h + 32 || p.x > w + 90 || p.x < -90
+          }
+          break
+        }
       }
       if (out) particles[i] = spawn(false)
     }
@@ -778,7 +1165,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     const leanOn = Boolean(opts.parallaxTarget) && current.parallax > 0
     const ox = (z: number) => (leanOn ? lean.x * (0.3 + 0.9 * z) : 0)
     const oy = (z: number) => (leanOn ? lean.y * (0.3 + 0.9 * z) : 0)
-    ctx.globalCompositeOperation = GLOWING.has(k) ? 'lighter' : 'source-over'
+    ctx.globalCompositeOperation = GLOWING.has(k) && !isLight() ? 'lighter' : 'source-over'
 
     /** A field of stars. They scintillate — an uneven shiver, stronger low in the sky and for the bright ones — rather than pulse. */
     const sky = () => {
@@ -831,13 +1218,16 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
 
     switch (k) {
       case 'snow': {
-        const dot = glow(c, 0.5), blob = disc(c)
+        const dot = glow(c, 0.55), blob = disc(c), crystal = snowCrystal(c)
         for (const p of particles) {
           if (p.wait > 0) continue
           const x = p.x + ox(p.z), y = p.y + oy(p.z), a = alpha * p.a
-          // Close to the glass a flake is a soft out-of-focus disc; further off, a small soft dot.
-          if (p.z > 0.84) blit(blob, x, y, p.r * 2.1, a * 0.9)
-          else blit(dot, x, y, p.r * 2.3, a)
+          // Near: soft bokeh snow disc; midground: crisp crystalline 6-point flake; distant: glowing powder dot.
+          if (p.z > 0.84) blit(blob, x, y, p.r * 2.1, a * 0.92)
+          else if (p.z > 0.44 && p.k === 0) {
+            stamp(crystal, x, y, p.r * 2.4, p.rot + t * p.spin * 0.35, 1, 1, a * 0.9)
+            plain()
+          } else blit(dot, x, y, p.r * 2.3, a)
         }
         break
       }
@@ -926,62 +1316,54 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         break
       }
       case 'rain': {
+        const glint = mixRgb(c, WHITE, 0.55)
         ctx.globalAlpha = 1
         ctx.lineCap = 'round'
         for (const p of particles) {
           const x = p.x + ox(p.z), y = p.y + oy(p.z)
-          // Drawn as the streak the eye makes of it, along the way it is falling: no dashes at any frame rate.
-          const len = p.vy * p.amp, tx = x - (p.vx / p.vy) * len, ty = y - len
-          // Sheets of heavier rain cross the window with the wind.
-          const a = alpha * p.a * (0.72 + 0.28 * (0.5 + 0.5 * noise2((p.x - t * 110) / 340, 0.5 + p.y / 1200)))
-          if (p.z > 0.5) {
-            // Near drops fade along their streak; far ones are plain hairlines.
+          const len = p.vy * p.amp * 1.15, tx = x - (p.vx / p.vy) * len, ty = y - len
+          const a = Math.min(1, alpha * p.a * 1.25 * (0.72 + 0.28 * (0.5 + 0.5 * noise2((p.x - t * 110) / 340, 0.5 + p.y / 1200))))
+          if (p.z > 0.42) {
             const g = ctx.createLinearGradient(x, y, tx, ty)
-            g.addColorStop(0, rgba(c, a)); g.addColorStop(1, rgba(c, 0))
+            g.addColorStop(0, rgba(glint, Math.min(1, a * 1.15)))
+            g.addColorStop(0.28, rgba(c, a * 0.85))
+            g.addColorStop(1, rgba(c, 0))
             ctx.strokeStyle = g
-          } else ctx.strokeStyle = rgba(c, a * 0.7)
-          ctx.lineWidth = 0.75 + p.z * 0.95
+          } else ctx.strokeStyle = rgba(c, a * 0.72)
+          ctx.lineWidth = 0.85 + p.z * 1.15
           ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke()
         }
-        // Where the near drops land: a small ring opening, and the droplets it throws up.
+        // Crisp landing rings & bouncing micro-droplets along the lower window ledge.
         for (const m of extra) {
           const f = m.age / m.life
           if (m.k === 1) {
-            ctx.fillStyle = rgba(c, alpha * m.a * (1 - f))
-            ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.fill()
+            ctx.fillStyle = rgba(glint, Math.min(1, alpha * m.a * (1 - f) * 1.25))
+            ctx.beginPath(); ctx.arc(m.x, m.y, m.r * 1.15, 0, TAU); ctx.fill()
           } else {
-            ctx.strokeStyle = rgba(c, alpha * m.a * (1 - f) * 0.8); ctx.lineWidth = 0.8
-            ctx.beginPath(); ctx.ellipse(m.x, m.y, m.r * (0.4 + f * 1.6), m.r * (0.12 + f * 0.45), 0, 0, TAU); ctx.stroke()
+            ctx.strokeStyle = rgba(glint, Math.min(1, alpha * m.a * (1 - f) * 1.05)); ctx.lineWidth = 1.05
+            ctx.beginPath(); ctx.ellipse(m.x, m.y, m.r * (0.45 + f * 1.85), m.r * (0.15 + f * 0.52), 0, 0, TAU); ctx.stroke()
           }
         }
         break
       }
       case 'bubbles': {
-        const other = hueShift(c, 34), third = hueShift(c, -30)
-        ctx.globalAlpha = 1
+        const sp = bubbleSprite(c)
+        const prism = hueShift(mixRgb(c, WHITE, 0.35), 42)
         for (const p of particles) {
           if (p.wait > 0) continue
-          // The skin quivers at the bubble's own rate, a small one faster than a large one.
           const wob = 1 + Math.sin(p.phase * 1.7 + p.seed) * 0.06
-          const x = p.x + ox(p.z), y = p.y + oy(p.z), rx = p.r * wob, ry = p.r / wob
-          // A thin film: its rim shifts colour round the bubble, its middle is nearly clear.
-          const g = ctx.createLinearGradient(x - rx, y - ry, x + rx, y + ry)
-          g.addColorStop(0, rgba(other, alpha * 0.5)); g.addColorStop(0.5, rgba(c, alpha * 0.32)); g.addColorStop(1, rgba(third, alpha * 0.5))
-          // Clear in the middle, a little denser towards the rim, the way a film thickens at the edge.
-          const film = ctx.createRadialGradient(x, y, 0, x, y, rx)
-          film.addColorStop(0, rgba(c, alpha * 0.015)); film.addColorStop(0.75, rgba(c, alpha * 0.05)); film.addColorStop(1, rgba(c, alpha * 0.16))
-          ctx.fillStyle = film
-          ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill()
-          ctx.strokeStyle = g; ctx.lineWidth = 0.7 + p.z * 0.5; ctx.stroke()
-          ctx.fillStyle = rgba(WHITE, alpha * 0.5)
-          ctx.beginPath(); ctx.ellipse(x - rx * 0.38, y - ry * 0.42, rx * 0.2, ry * 0.1, -0.7, 0, TAU); ctx.fill()
-          ctx.fillStyle = rgba(WHITE, alpha * 0.18)
-          ctx.beginPath(); ctx.ellipse(x + rx * 0.42, y + ry * 0.45, rx * 0.12, ry * 0.06, -0.7, 0, TAU); ctx.fill()
+          const x = p.x + ox(p.z), y = p.y + oy(p.z)
+          const a = Math.min(1, alpha * (0.68 + 0.32 * p.z) * 1.18)
+          if (sp) {
+            ctx.globalAlpha = a
+            ctx.drawImage(sp, x - p.r * wob, y - p.r / wob, p.r * 2 * wob, (p.r * 2) / wob)
+          }
         }
+        ctx.globalAlpha = 1
         for (const m of extra) {
           const f = m.age / m.life
-          ctx.strokeStyle = rgba(c, alpha * (1 - f) * 0.5); ctx.lineWidth = 0.7
-          ctx.beginPath(); ctx.arc(m.x, m.y, m.r * (1 + f * 0.55), 0, TAU); ctx.stroke()
+          ctx.strokeStyle = rgba(prism, Math.min(1, alpha * (1 - f) * 0.78)); ctx.lineWidth = 1.1
+          ctx.beginPath(); ctx.arc(m.x, m.y, m.r * (1 + f * 0.6), 0, TAU); ctx.stroke()
         }
         break
       }
@@ -1051,26 +1433,24 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         const sum = auroraSum
         sum.fill(0)
         let top = bh, bottom = -1
-        const crown = mixRgb(hueShift(c, 95), c, 0.3)
+        const crown = mixRgb(hueShift(c, 108), [190, 96, 255], 0.32)
         for (const p of particles) {
           const lut = ramp(hueShift(c, p.tone), crown)
           const tt = p.age
-          const swell = 0.7 + 0.3 * noise(tt * 0.17 + p.seed * 11)
+          const swell = 0.78 + 0.26 * noise(tt * 0.17 + p.seed * 11)
           const dx = ox(p.z * 0.4), dy = oy(p.z * 0.4)
           // One ray per canvas pixel across the window, and a little beyond each side.
           for (let i = -Math.ceil(bw * 0.08); i <= bw * 1.08; i++) {
             const x = i / ratio, u = x / w
             const patch = 0.5 + 0.5 * noise(u * 3.1 + tt * 0.12 * p.u + p.seed * 3)
-            const ray = 0.5 + 0.5 * noise(u * 46 * p.f + tt * 0.5 * p.u + p.seed * 5)
-            const fine = 0.5 + 0.5 * noise(u * 74 - tt * 0.9 * p.u + p.seed * 7)
-            const edge = Math.max(0, Math.min(1, Math.min(u + 0.06, 1.06 - u) * 5)) // fades out at the window's sides
-            const a = Math.min(1, alpha * p.a * swell * (0.25 + 0.75 * Math.pow(patch, 1.5)) * (0.5 + 0.5 * ray * ray) * (0.86 + 0.14 * fine) * edge * 1.5)
+            const ray = 0.5 + 0.5 * noise(u * 50 * p.f + tt * 0.55 * p.u + p.seed * 5)
+            const fine = 0.5 + 0.5 * noise(u * 82 - tt * 0.95 * p.u + p.seed * 7)
+            const edge = Math.max(0, Math.min(1, Math.min(u + 0.06, 1.06 - u) * 5))
+            const a = Math.min(1, alpha * p.a * swell * (0.34 + 0.66 * Math.pow(patch, 1.35)) * (0.45 + 0.55 * Math.pow(ray, 1.75)) * (0.84 + 0.16 * fine) * edge * 1.95)
             if (a <= 0.004) continue
             const y0 = p.y + h * 0.07 * noise(u * 2.2 * p.spin + tt * 0.08 + p.seed) + h * 0.025 * noise(u * 7 - tt * 0.21 + p.seed * 2)
-            const hh = p.r * (0.55 + 0.75 * patch) * (0.8 + 0.4 * ray) // tall where it is bright
-            const fold = w * 0.07 * noise(u * 2.6 + tt * 0.06 + p.seed * 9)
-            // In canvas pixels: the hem's row, the ray's height, and the column — shared between the two
-            // columns it falls between, so a fold that crowds the rays together is brighter, never striped.
+            const hh = p.r * (0.62 + 0.72 * patch) * (0.82 + 0.38 * ray)
+            const fold = w * 0.075 * noise(u * 2.6 + tt * 0.06 + p.seed * 9)
             const hem = (y0 + dy) * ratio, tall = hh * ratio, at = (x + fold + dx) * ratio
             const r0 = Math.max(0, Math.ceil(hem - tall)), r1 = Math.min(bh - 1, Math.floor(hem))
             if (r1 < r0 || tall < 0.5) continue
@@ -1103,22 +1483,20 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         break
       }
       case 'sunbeams': {
-        // Shafts fanning out from the one sun above the window. Something is always moving in front of
-        // it — leaves, cloud — so each shaft brightens and dims on its own, never in time with the others.
-        const warm = mixRgb(c, WHITE, 0.2)
+        // Volumetric shafts fanning out from the sun with a warm atmospheric bloom and dancing Tyndall dust.
+        const warm = mixRgb(c, WHITE, 0.34)
         const reach = Math.hypot(w * 1.3, h * 2.4)
         const hz = hazeCtx(0.25)
         if (hz) {
-          const g = hz.createRadialGradient(sun.x, sun.y, -sun.y * 0.95, sun.x, sun.y, -sun.y + h * 1.3)
-          g.addColorStop(0, rgba(warm, 0.5)); g.addColorStop(0.14, rgba(warm, 0.42)); g.addColorStop(0.5, rgba(c, 0.2)); g.addColorStop(0.82, rgba(c, 0.06)); g.addColorStop(1, rgba(c, 0))
+          const g = hz.createRadialGradient(sun.x, sun.y, -sun.y * 0.9, sun.x, sun.y, -sun.y + h * 1.35)
+          g.addColorStop(0, rgba(warm, 0.72)); g.addColorStop(0.16, rgba(warm, 0.56)); g.addColorStop(0.5, rgba(c, 0.28)); g.addColorStop(0.84, rgba(c, 0.09)); g.addColorStop(1, rgba(c, 0))
           hz.fillStyle = g
           for (const p of particles) {
-            const lit = 0.55 + 0.45 * noise(p.age * 0.25 * p.spin + p.seed)
+            const lit = 0.62 + 0.38 * noise(p.age * 0.25 * p.spin + p.seed)
             const at = p.rot + 0.012 * noise(p.age * 0.1 + p.seed * 3)
-            // Nested wedges, widest faintest: the light falls off across the shaft instead of stopping at an edge.
-            for (const [wide, a] of [[2.6, 0.1], [1.9, 0.14], [1.4, 0.18], [1, 0.22], [0.6, 0.26]]) {
-              const half = p.r * wide * (0.9 + 0.1 * lit)
-              hz.globalAlpha = Math.min(1, alpha * p.a * lit * a)
+            for (const [wide, a] of [[2.8, 0.13], [2.0, 0.18], [1.45, 0.23], [1, 0.28], [0.55, 0.34]]) {
+              const half = p.r * wide * (0.92 + 0.12 * lit)
+              hz.globalAlpha = Math.min(1, alpha * p.a * lit * a * 1.15)
               hz.beginPath(); hz.moveTo(sun.x + ox(p.z * 0.3), sun.y)
               hz.lineTo(sun.x + Math.cos(at - half) * reach, sun.y + Math.sin(at - half) * reach)
               hz.lineTo(sun.x + Math.cos(at + half) * reach, sun.y + Math.sin(at + half) * reach)
@@ -1127,55 +1505,68 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           }
           layHaze()
         }
-        // Dust shows only where it drifts through a shaft.
-        const halo = glow(warm, 0.6)
+        const halo = glow(warm, 0.72)
         for (const m of extra) {
-          let lit = 0.16
+          let lit = 0.22
           const at = Math.atan2(m.y - sun.y, m.x - sun.x)
           for (const p of particles) {
-            const off = Math.abs(angDiff(at, p.rot)), half = p.r * 1.5
-            if (off < half) lit = Math.max(lit, (1 - off / half) * (0.55 + 0.45 * noise(p.age * 0.25 * p.spin + p.seed)) + 0.16)
+            const off = Math.abs(angDiff(at, p.rot)), half = p.r * 1.6
+            if (off < half) lit = Math.max(lit, (1 - off / half) * (0.62 + 0.38 * noise(p.age * 0.25 * p.spin + p.seed)) + 0.24)
           }
-          const glint = 0.7 + 0.3 * noise(t * 1.3 + m.seed)
-          blit(halo, m.x + ox(m.z), m.y + oy(m.z), m.r * 3, alpha * m.a * lit * glint)
+          const glint = 0.72 + 0.28 * noise(t * 1.4 + m.seed)
+          blit(halo, m.x + ox(m.z), m.y + oy(m.z), m.r * 3.6, alpha * m.a * lit * glint * 1.15)
         }
         break
       }
       case 'lanterns': {
-        const halo = glow(c, 0.5)
-        const body = mixRgb(c, [120, 40, 10], 0.28), flame = mixRgb(c, [255, 240, 190], 0.6)
-        // A paper sky lantern: wider at the crown, open at the bottom, lit from inside — brightest low
-        // in the middle, the paper darker at its sides and crown, thin ribs showing through.
+        // Incandescent Tang sky lanterns: luminous golden flame core radiating through warm translucent mulberry paper.
+        const halo = glow(c, 0.62), coreHalo = glow([255, 242, 188], 0.85)
+        const crown = mixRgb(c, [140, 32, 8], 0.42), rim = mixRgb(c, [95, 24, 6], 0.56), flame = [255, 248, 212] as RGB
         const lantern = (g: CanvasRenderingContext2D) => {
           const r = UNIT
-          const outline = () => { g.beginPath(); g.moveTo(-r * 0.62, -r * 1.05); g.quadraticCurveTo(0, -r * 1.3, r * 0.62, -r * 1.05); g.lineTo(r * 0.44, r * 0.85); g.quadraticCurveTo(0, r * 0.98, -r * 0.44, r * 0.85); g.closePath() }
-          const grd = g.createLinearGradient(0, -r * 1.15, 0, r * 0.95)
-          grd.addColorStop(0, rgba(body, 0.95)); grd.addColorStop(0.5, rgba(c, 0.92)); grd.addColorStop(1, rgba(flame, 0.95))
+          const outline = () => {
+            g.beginPath()
+            g.moveTo(-r * 0.66, -r * 0.88)
+            g.bezierCurveTo(-r * 0.62, -r * 1.32, r * 0.62, -r * 1.32, r * 0.66, -r * 0.88)
+            g.bezierCurveTo(r * 0.7, -r * 0.1, r * 0.52, r * 0.46, r * 0.42, r * 0.88)
+            g.quadraticCurveTo(0, r * 1.0, -r * 0.42, r * 0.88)
+            g.bezierCurveTo(-r * 0.52, r * 0.46, -r * 0.7, -r * 0.1, -r * 0.66, -r * 0.88)
+            g.closePath()
+          }
+          const grd = g.createLinearGradient(0, -r * 1.24, 0, r * 0.96)
+          grd.addColorStop(0, rgba(crown, 0.96)); grd.addColorStop(0.45, rgba(c, 0.96)); grd.addColorStop(0.84, rgba(mixRgb(c, flame, 0.55), 0.98)); grd.addColorStop(1, rgba(flame, 1))
           outline(); g.fillStyle = grd; g.fill()
           g.globalCompositeOperation = 'source-atop'
-          const inside = g.createRadialGradient(0, r * 0.55, 0, 0, r * 0.4, r * 1.2)
-          inside.addColorStop(0, rgba(flame, 0.55)); inside.addColorStop(1, rgba(flame, 0))
+          const inside = g.createRadialGradient(0, r * 0.52, 0, 0, r * 0.35, r * 1.28)
+          inside.addColorStop(0, rgba(WHITE, 0.9)); inside.addColorStop(0.32, rgba(flame, 0.68)); inside.addColorStop(0.75, rgba(c, 0.15)); inside.addColorStop(1, rgba(c, 0))
           g.fillStyle = inside; g.fillRect(-r, -r * 1.4, r * 2, r * 2.6)
-          const sides = g.createLinearGradient(-r * 0.65, 0, r * 0.65, 0)
-          sides.addColorStop(0, rgba(body, 0.5)); sides.addColorStop(0.3, rgba(body, 0)); sides.addColorStop(0.7, rgba(body, 0)); sides.addColorStop(1, rgba(body, 0.5))
+          const sides = g.createLinearGradient(-r * 0.7, 0, r * 0.7, 0)
+          sides.addColorStop(0, rgba(rim, 0.55)); sides.addColorStop(0.26, rgba(rim, 0)); sides.addColorStop(0.74, rgba(rim, 0)); sides.addColorStop(1, rgba(rim, 0.55))
           g.fillStyle = sides; g.fillRect(-r, -r * 1.4, r * 2, r * 2.6)
-          g.strokeStyle = rgba(body, 0.28); g.lineWidth = 0.9
+          g.strokeStyle = rgba(rim, 0.32); g.lineWidth = 0.85
           g.beginPath()
-          for (const u of [-0.5, -0.17, 0.17, 0.5]) { g.moveTo(u * r * 1.1, -r * 1.12); g.lineTo(u * r * 0.82, r * 0.88) }
-          for (const v of [-0.4, 0.25]) { g.moveTo(-r * 0.7, v * r); g.lineTo(r * 0.7, v * r) }
+          for (const u of [-0.46, -0.15, 0.15, 0.46]) { g.moveTo(u * r * 1.12, -r * 1.1); g.quadraticCurveTo(u * r * 1.18, -r * 0.05, u * r * 0.78, r * 0.88) }
+          for (const v of [-0.42, 0.22]) { g.moveTo(-r * 0.7, v * r); g.quadraticCurveTo(0, v * r + r * 0.08, r * 0.7, v * r) }
           g.stroke()
           g.globalCompositeOperation = 'source-over'
-          g.fillStyle = rgba(flame, 0.9)
-          g.beginPath(); g.ellipse(0, r * 0.68, r * 0.13, r * 0.2, 0, 0, TAU); g.fill()
+          // Bamboo bottom rim ring + incandescent teardrop candle flame.
+          g.strokeStyle = rgba(rim, 0.7); g.lineWidth = 1.2
+          g.beginPath(); g.ellipse(0, r * 0.87, r * 0.41, r * 0.08, 0, 0, TAU); g.stroke()
+          g.fillStyle = rgba(WHITE, 0.96)
+          g.beginPath(); g.ellipse(0, r * 0.68, r * 0.13, r * 0.22, 0, 0, TAU); g.fill()
         }
         const imgs = BLUR.map((b, i) => shape(`ln${i}`, b, lantern))
+        const prevComp = ctx.globalCompositeOperation
         for (const p of particles) {
           if (p.wait > 0) continue
-          // The flame flutters unevenly; the lantern leans a little with the air that carries it, and looks smaller as it climbs away.
-          const a = alpha * p.a * (0.85 + 0.15 * noise(t * 5.5 + p.seed))
-          const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r * (0.72 + 0.28 * Math.max(0, Math.min(1, p.y / h)))
-          blit(halo, x, y + r * 0.3, r * 5, a * 0.6)
-          stamp(imgs[focus(p.z)], x, y, r, 0.07 * noise(t * p.f + p.seed * 2) + p.vx * 0.004, 1, 1, a)
+          const flicker = 0.86 + 0.14 * noise(t * 5.8 + p.seed)
+          const a = alpha * p.a * flicker
+          const x = p.x + ox(p.z), y = p.y + oy(p.z), r = p.r * (0.7 + 0.3 * Math.max(0, Math.min(1, p.y / h)))
+          if (!isLight()) ctx.globalCompositeOperation = 'lighter'
+          blit(halo, x, y + r * 0.26, r * 5.6, a * 0.74)
+          blit(coreHalo, x, y + r * 0.56, r * 2.1, a * 0.72)
+          ctx.globalCompositeOperation = prevComp
+          stamp(imgs[focus(p.z)], x, y, r, 0.08 * noise(t * p.f + p.seed * 2) + p.vx * 0.004, 1, 1, a)
           plain()
         }
         break
@@ -1227,13 +1618,17 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         break
       }
       case 'bokeh': {
-        // Close neighbours of the colour only: a lens never makes green discs out of warm light.
-        const tones = [disc(c), disc(mixRgb(c, [255, 238, 214], 0.4)), disc(hueShift(c, 10))]
+        // Cinema-lens bokeh: hexagonal aperture glow, luminous optical ring, and soft warm highlight orbs.
+        const tones = [hexBokeh(c), disc(mixRgb(c, [255, 240, 214], 0.35)), disc(hueShift(c, 16))]
+        const core = glow(c, 0.65)
         for (const p of particles) {
-          // Each light eases into view and out again, shimmers unevenly while it is there, and its focus drifts a little.
-          const e0 = Math.max(0, Math.min(1, p.age / 2.5, (p.life - p.age) / 2.5)), e = e0 * e0 * (3 - 2 * e0)
-          const shimmer = 0.78 + 0.22 * noise(t * 0.6 * p.tone + p.seed)
-          blit(tones[p.k], p.x + ox(p.z), p.y + oy(p.z), p.r * (1 + 0.06 * noise(t * 0.15 + p.seed * 2)), alpha * p.a * e * shimmer * (0.5 + 0.4 * (1 - p.z)))
+          const e0 = Math.max(0, Math.min(1, p.age / 2.2, (p.life - p.age) / 2.2)), e = e0 * e0 * (3 - 2 * e0)
+          const shimmer = 0.78 + 0.22 * noise(t * 0.65 * p.tone + p.seed)
+          const x = p.x + ox(p.z), y = p.y + oy(p.z)
+          const rad = p.r * (1 + 0.06 * noise(t * 0.15 + p.seed * 2))
+          const a = alpha * p.a * e * shimmer * (0.64 + 0.36 * (1 - p.z))
+          blit(tones[p.k], x, y, rad, a)
+          if (p.a > 0.65) blit(core, x, y, rad * 0.65, a * 0.42)
         }
         break
       }
@@ -1241,6 +1636,267 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
         sky()
         meteors()
         break
+      case 'mist': {
+        // Delicate multi-lobe mountain valley mist ribbons with soft moonlit crests, never washing out the scene.
+        const crest = mixRgb(c, WHITE, 0.28)
+        const bank = (g: CanvasRenderingContext2D) => {
+          const lobes: Array<[number, number, number, number, RGB]> = [
+            [-0.58, 0.08, 0.68, 0.2, c],
+            [-0.08, -0.05, 0.86, 0.26, crest],
+            [0.5, 0.06, 0.72, 0.21, c],
+            [0.06, 0.16, 0.82, 0.16, c],
+          ]
+          for (const [lx, ly, lr, la, col] of lobes) {
+            const cx = lx * UNIT, cy = ly * UNIT, cr = lr * UNIT
+            const grd = g.createRadialGradient(cx, cy, 0, cx, cy, cr)
+            grd.addColorStop(0, rgba(col, la)); grd.addColorStop(0.48, rgba(col, la * 0.46)); grd.addColorStop(1, rgba(col, 0))
+            g.fillStyle = grd; g.beginPath(); g.arc(cx, cy, cr, 0, TAU); g.fill()
+          }
+        }
+        const img = shape('mist0', 0, bank)
+        for (const p of particles) {
+          const e0 = Math.max(0, Math.min(1, p.age / 3.2, (p.life - p.age) / 3.2)), e = e0 * e0 * (3 - 2 * e0)
+          const drift = 0.85 + 0.15 * noise(t * 0.18 + p.seed)
+          stamp(img, p.x + ox(p.z), p.y + oy(p.z), p.r, 0, 2.3, 0.36, alpha * p.a * e * drift)
+        }
+        plain()
+        break
+      }
+      case 'dandelion': {
+        const seedDark = mixRgb(c, [95, 72, 46], 0.58), silk = mixRgb(c, WHITE, 0.62)
+        const tuft = (g: CanvasRenderingContext2D) => {
+          const r = UNIT
+          const halo = g.createRadialGradient(0, -r * 0.48, 0, 0, -r * 0.48, r * 0.92)
+          halo.addColorStop(0, rgba(WHITE, 0.45)); halo.addColorStop(0.5, rgba(silk, 0.2)); halo.addColorStop(1, rgba(c, 0))
+          g.fillStyle = halo; g.beginPath(); g.arc(0, -r * 0.48, r * 0.92, 0, TAU); g.fill()
+          g.strokeStyle = rgba(silk, 0.92); g.lineWidth = 1.45; g.lineCap = 'round'
+          g.beginPath(); g.moveTo(0, -r * 0.24); g.lineTo(0, r * 0.78); g.stroke()
+          g.fillStyle = rgba(seedDark, 0.96)
+          g.beginPath(); g.ellipse(0, r * 0.86, r * 0.13, r * 0.24, 0, 0, TAU); g.fill()
+          g.strokeStyle = rgba(silk, 0.92); g.lineWidth = 1.05
+          g.beginPath()
+          for (const deg of [-74, -58, -42, -26, -12, 0, 12, 26, 42, 58, 74]) {
+            const rad = (deg * Math.PI) / 180
+            g.moveTo(0, -r * 0.22)
+            g.quadraticCurveTo(Math.sin(rad) * r * 0.48, -r * 0.58, Math.sin(rad) * r * 0.94, -r * 0.22 - Math.cos(rad) * r * 0.74)
+          }
+          g.stroke()
+          g.fillStyle = rgba(WHITE, 0.88)
+          g.beginPath(); g.arc(0, -r * 0.22, r * 0.08, 0, TAU); g.fill()
+        }
+        const imgs = BLUR.map((b, i) => shape(`dn${i}`, b, tuft))
+        for (const p of particles) {
+          if (p.wait > 0) continue
+          const sway = p.rot + 0.14 * noise(t * p.f + p.seed)
+          stamp(imgs[focus(p.z)], p.x + ox(p.z), p.y + oy(p.z), p.r, sway, 1, 1, alpha * p.a)
+        }
+        plain()
+        break
+      }
+      case 'ripples': {
+        const hi = mixRgb(c, WHITE, 0.55)
+        ctx.globalAlpha = 1
+        for (const p of particles) {
+          if (p.wait > 0) continue
+          const f = Math.min(1, Math.max(0, p.age / p.life))
+          const fade = Math.min(1, f / 0.1) * Math.pow(1 - f, 1.25)
+          const x = p.x + ox(p.z * 0.5), y = p.y + oy(p.z * 0.5)
+          // Brief drop-impact crown flash at the centre when a drop first hits.
+          if (f < 0.18) {
+            const pop = 1 - f / 0.18
+            ctx.fillStyle = rgba(hi, Math.min(1, alpha * p.a * pop * 1.15))
+            ctx.beginPath(); ctx.arc(x, y - pop * 3, 1.5 + p.z * 1.2, 0, TAU); ctx.fill()
+          }
+          for (const [lag, weight, width] of [[0, 1.15, 1.55], [0.16, 0.68, 1.1], [0.32, 0.36, 0.8]] as const) {
+            const u = f - lag
+            if (u <= 0) continue
+            const rx = p.r * (0.14 + 0.94 * Math.sqrt(u))
+            const ry = rx * 0.36
+            const baseA = Math.min(1, alpha * p.a * fade * weight * 1.35)
+            // Soft outer caustic halo + crisp main water ring + bright specular crescent on the front rim.
+            ctx.strokeStyle = rgba(c, baseA * 0.32); ctx.lineWidth = width * 2.8 * (0.7 + 0.35 * p.z)
+            ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.stroke()
+            ctx.strokeStyle = rgba(c, baseA); ctx.lineWidth = width * (0.75 + 0.4 * p.z)
+            ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.stroke()
+            ctx.strokeStyle = rgba(hi, Math.min(1, baseA * 1.2)); ctx.lineWidth = width * 0.85
+            ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0.25, Math.PI * 0.78); ctx.stroke()
+          }
+        }
+        break
+      }
+      case 'feathers': {
+        // Sculpted natural bird plume with organic V-split barb notches, curved glowing rachis & fluffy quill base.
+        const quill = mixRgb(c, WHITE, 0.68), shade = mixRgb(c, [130, 125, 138], 0.32)
+        const feather = (g: CanvasRenderingContext2D) => {
+          const r = UNIT
+          const grd = g.createLinearGradient(-r * 1.05, r * 0.1, r, -r * 0.08)
+          grd.addColorStop(0, rgba(mixRgb(c, WHITE, 0.4), 0.45))
+          grd.addColorStop(0.24, rgba(c, 0.9))
+          grd.addColorStop(0.72, rgba(mixRgb(c, WHITE, 0.32), 0.95))
+          grd.addColorStop(1, rgba(mixRgb(c, WHITE, 0.55), 0.98))
+          g.fillStyle = grd
+          g.beginPath()
+          g.moveTo(-r * 0.86, r * 0.14)
+          // Upper vane with two delicate wind-split barb notches.
+          g.bezierCurveTo(-r * 0.58, -r * 0.28, -r * 0.24, -r * 0.44, 0.04 * r, -r * 0.42)
+          g.lineTo(-r * 0.06, -r * 0.18)
+          g.lineTo(r * 0.16, -r * 0.4)
+          g.bezierCurveTo(r * 0.48, -r * 0.38, r * 0.78, -r * 0.26, r * 1.02, -r * 0.04)
+          // Lower vane curving gracefully back with a softer split notch.
+          g.bezierCurveTo(r * 0.74, r * 0.26, r * 0.42, r * 0.38, r * 0.14, r * 0.36)
+          g.lineTo(r * 0.02, r * 0.14)
+          g.lineTo(-r * 0.08, r * 0.34)
+          g.bezierCurveTo(-r * 0.42, r * 0.32, -r * 0.68, r * 0.24, -r * 0.86, r * 0.14)
+          g.closePath(); g.fill()
+          // Fine radiating barbules clipped neatly onto the feather vane.
+          g.globalCompositeOperation = 'source-atop'
+          g.strokeStyle = rgba(shade, 0.34); g.lineWidth = 0.78
+          g.beginPath()
+          for (let i = -7; i <= 7; i++) {
+            const u = i * 0.115
+            const sy = -r * 0.04 + u * u * r * 0.08
+            g.moveTo(r * u, sy); g.quadraticCurveTo(r * (u + 0.12), sy - r * 0.18, r * (u + 0.28), sy - r * 0.42)
+            g.moveTo(r * u, sy); g.quadraticCurveTo(r * (u + 0.11), sy + r * 0.16, r * (u + 0.25), sy + r * 0.38)
+          }
+          g.stroke()
+          // Soft translucent edge rim glow.
+          const sheen = g.createLinearGradient(0, -r * 0.42, 0, r * 0.38)
+          sheen.addColorStop(0, rgba(WHITE, 0.42)); sheen.addColorStop(0.5, rgba(WHITE, 0)); sheen.addColorStop(1, rgba(shade, 0.26))
+          g.fillStyle = sheen; g.fillRect(-r * 1.1, -r * 0.5, r * 2.2, r)
+          g.globalCompositeOperation = 'source-over'
+          // Fluffy downy wisps near the quill base + curved tapered luminous rachis shaft.
+          g.strokeStyle = rgba(quill, 0.58); g.lineWidth = 0.7; g.lineCap = 'round'
+          g.beginPath()
+          for (const [bx, by, tx, ty] of [[-0.86, 0.14, -0.68, -0.14], [-0.8, 0.13, -0.58, 0.26], [-0.94, 0.16, -0.78, -0.06]]) {
+            g.moveTo(r * bx, r * by); g.quadraticCurveTo(r * ((bx + tx) / 2), r * by, r * tx, r * ty)
+          }
+          g.stroke()
+          g.strokeStyle = rgba(quill, 0.86); g.lineWidth = 1.25
+          g.beginPath(); g.moveTo(-r * 1.18, r * 0.2); g.quadraticCurveTo(-r * 0.08, -r * 0.06, r * 0.94, -r * 0.04); g.stroke()
+        }
+        const imgs = BLUR.map((b, i) => shape(`ft${i}`, b, feather))
+        for (const p of particles) {
+          if (p.wait > 0) continue
+          const tumbling = p.life === 1
+          const face = Math.cos(tumbling ? p.turn : p.turn + 0.9 * Math.sin(p.phase + 0.4))
+          const tilt = tumbling ? p.rot : p.rot + 0.55 * Math.sin(p.phase)
+          stamp(imgs[focus(p.z)], p.x + ox(p.z), p.y + oy(p.z), p.r, tilt, 1, 0.36 + 0.64 * Math.abs(face), alpha * p.a * p.tone)
+        }
+        plain()
+        break
+      }
+      case 'clouds': {
+        // Sculpted 6-lobe volumetric cumulus clouds with crisp silver-lined crowns and airy separation.
+        const crown = mixRgb(c, WHITE, 0.54), under = mixRgb(c, [46, 58, 86], 0.42)
+        const cloud = (g: CanvasRenderingContext2D) => {
+          const lobes: Array<[number, number, number, number, RGB]> = [
+            [-0.58, 0.16, 0.52, 0.24, under],
+            [0.56, 0.14, 0.54, 0.24, under],
+            [0.02, 0.2, 0.68, 0.22, under],
+            [-0.36, -0.02, 0.56, 0.34, c],
+            [0.34, -0.02, 0.54, 0.32, c],
+            [0.0, -0.18, 0.66, 0.44, crown],
+          ]
+          for (const [lx, ly, lr, la, col] of lobes) {
+            const cx = lx * UNIT, cy = ly * UNIT, cr = lr * UNIT
+            const grd = g.createRadialGradient(cx, cy - cr * 0.18, 0, cx, cy, cr)
+            grd.addColorStop(0, rgba(col, la)); grd.addColorStop(0.5, rgba(col, la * 0.52)); grd.addColorStop(1, rgba(col, 0))
+            g.fillStyle = grd; g.beginPath(); g.arc(cx, cy, cr, 0, TAU); g.fill()
+          }
+        }
+        const img = shape('cld0', 0, cloud)
+        for (const p of particles) {
+          const soft = 0.84 + 0.16 * noise(t * 0.12 + p.seed)
+          stamp(img, p.x + ox(p.z * 0.5), p.y + oy(p.z * 0.5), p.r, 0, 1.55, 0.64, alpha * p.a * soft)
+        }
+        plain()
+        break
+      }
+      case 'cranes': {
+        // Refined folded washi-paper origami cranes with warm sunlit facet, cool shaded fold & crisp crease highlights.
+        const shade = mixRgb(c, [86, 94, 124], 0.4)
+        const hi = mixRgb(c, WHITE, 0.52)
+        const warm = mixRgb(c, [255, 232, 206], 0.3)
+        const craneWing = (g: CanvasRenderingContext2D) => {
+          const r = UNIT
+          const fg = g.createLinearGradient(-r * 0.2, -r * 0.98, r * 0.4, 0)
+          fg.addColorStop(0, rgba(hi, 0.96)); fg.addColorStop(1, rgba(warm, 0.88))
+          g.fillStyle = fg
+          g.beginPath(); g.moveTo(0, 0); g.lineTo(-r * 0.24, -r * 0.98); g.lineTo(r * 0.42, -r * 0.22); g.closePath(); g.fill()
+          const bg = g.createLinearGradient(-r * 0.48, -r * 0.2, -r * 0.1, -r * 0.95)
+          bg.addColorStop(0, rgba(shade, 0.86)); bg.addColorStop(1, rgba(c, 0.78))
+          g.fillStyle = bg
+          g.beginPath(); g.moveTo(0, 0); g.lineTo(-r * 0.24, -r * 0.98); g.lineTo(-r * 0.46, -r * 0.16); g.closePath(); g.fill()
+          g.strokeStyle = rgba(WHITE, 0.55); g.lineWidth = 0.85
+          g.beginPath(); g.moveTo(0, 0); g.lineTo(-r * 0.24, -r * 0.98); g.stroke()
+        }
+        const craneBody = (g: CanvasRenderingContext2D) => {
+          const r = UNIT
+          const bg = g.createLinearGradient(-r, -r * 0.4, r, r * 0.2)
+          bg.addColorStop(0, rgba(hi, 0.94)); bg.addColorStop(0.55, rgba(warm, 0.92)); bg.addColorStop(1, rgba(c, 0.96))
+          g.fillStyle = bg
+          g.beginPath()
+          g.moveTo(r * 1.0, -r * 0.14)
+          g.lineTo(r * 0.72, -r * 0.3)
+          g.lineTo(r * 0.3, -r * 0.04)
+          g.lineTo(-r * 0.36, -r * 0.06)
+          g.lineTo(-r * 0.94, -r * 0.48)
+          g.lineTo(-r * 0.56, r * 0.12)
+          g.lineTo(r * 0.24, r * 0.16)
+          g.lineTo(r * 0.68, -r * 0.14)
+          g.closePath(); g.fill()
+          g.fillStyle = rgba(shade, 0.64)
+          g.beginPath(); g.moveTo(-r * 0.56, r * 0.12); g.lineTo(r * 0.24, r * 0.16); g.lineTo(0, -r * 0.05); g.closePath(); g.fill()
+          g.strokeStyle = rgba(WHITE, 0.45); g.lineWidth = 0.75
+          g.beginPath(); g.moveTo(-r * 0.94, -r * 0.48); g.lineTo(-r * 0.36, -r * 0.06); g.lineTo(r * 0.72, -r * 0.3); g.stroke()
+        }
+        const wings = BLUR.map((b, i) => shape(`cw${i}`, b, craneWing))
+        const bodies = BLUR.map((b, i) => shape(`cb${i}`, b, craneBody))
+        for (const p of particles) {
+          const x = p.x + ox(p.z), y = p.y + oy(p.z), f = focus(p.z), a = alpha * p.a * (0.65 + 0.35 * p.z)
+          const facingLeft = Math.cos(p.rot) < 0
+          const drawRot = facingLeft ? p.rot - Math.PI : p.rot
+          const sx = facingLeft ? -1 : 1
+          const wingFold = p.lit > 0 ? 0.78 + 0.08 * noise(t * 4 + p.seed) : 0.25 + 0.75 * Math.sin(p.phase * Math.PI)
+          stamp(wings[f], x, y, p.r, drawRot, sx, -wingFold * 0.74, a * 0.78)
+          stamp(bodies[f], x, y, p.r, drawRot, sx, 1, a)
+          stamp(wings[f], x, y, p.r, drawRot, sx, wingFold, a)
+        }
+        plain()
+        break
+      }
+      case 'custom': {
+        const sp = s.sprite
+        if (!sp) break
+        const dim = sp as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }
+        const sw = Number(dim.naturalWidth || dim.width || UNIT * 2)
+        const sh = Number(dim.naturalHeight || dim.height || UNIT * 2)
+        if (!sw || !sh) break
+        const imgs = BLUR.map((b, i) => shape(`cu${i}`, b, g => {
+          const sc = (UNIT * 2) / Math.max(sw, sh)
+          g.drawImage(sp, (-sw * sc) / 2, (-sh * sc) / 2, sw * sc, sh * sc)
+        }))
+        const habit = s.habit ?? 'fall'
+        for (const p of particles) {
+          if (p.wait > 0) continue
+          const x = p.x + ox(p.z), y = p.y + oy(p.z)
+          const img = imgs[focus(p.z)]
+          if (habit === 'rise') {
+            const a = alpha * p.a
+            const r = p.r * (0.76 + 0.24 * Math.max(0, Math.min(1, p.y / h)))
+            stamp(img, x, y, r, 0.08 * noise(t * p.f + p.seed * 2) + p.vx * 0.004, 1, 1, a)
+          } else if (habit === 'float') {
+            const e0 = Math.max(0, Math.min(1, p.age / 2.2, (p.life - p.age) / 2.2)), e = e0 * e0 * (3 - 2 * e0)
+            stamp(img, x, y, p.r, p.rot * 0.4, 1, 1, alpha * p.a * e)
+          } else {
+            const flip = p.life === 1 ? Math.cos(p.turn) : 0.72 + 0.28 * Math.sin(p.phase)
+            const tilt = p.life === 1 ? p.rot : 0.45 * Math.sin(p.phase) + 0.1 * noise(t + p.seed)
+            stamp(img, x, y, p.r, tilt, Math.sign(flip || 1) * Math.max(0.28, Math.abs(flip)), 1, alpha * p.a)
+          }
+          plain()
+        }
+        break
+      }
     }
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
@@ -1280,13 +1936,33 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
   }
 
   function onPointer(e: PointerEvent) {
-    if (!current.parallax || still()) return
-    const max = 4 + current.parallax * 16
-    lean.tx = -((e.clientX / (window.innerWidth || 1)) - 0.5) * 2 * max
-    lean.ty = -((e.clientY / (window.innerHeight || 1)) - 0.5) * 2 * max * 0.6
-    kick()
+    if (still()) return
+    if (opts.parallaxTarget && current.parallax) {
+      const max = 4 + current.parallax * 16
+      lean.tx = -((e.clientX / (window.innerWidth || 1)) - 0.5) * 2 * max
+      lean.ty = -((e.clientY / (window.innerHeight || 1)) - 0.5) * 2 * max * 0.6
+      kick()
+    }
+    if (opts.interactive !== false && current.particles && typeof canvas.getBoundingClientRect === 'function') {
+      const rect = canvas.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        const nx = ((e.clientX - rect.left) / rect.width) * w
+        const ny = ((e.clientY - rect.top) / rect.height) * h
+        if (nx >= -40 && nx <= w + 40 && ny >= -40 && ny <= h + 40) {
+          if (breeze.lx > -9000) {
+            breeze.vx = Math.max(-180, Math.min(180, (nx - breeze.lx) * 3.5))
+            breeze.vy = Math.max(-180, Math.min(180, (ny - breeze.ly) * 3.5))
+            const mag = Math.hypot(breeze.vx, breeze.vy)
+            if (mag > 4) breeze.active = Math.min(1, breeze.active + Math.min(0.6, mag / 140))
+          }
+          breeze.x = breeze.lx = nx
+          breeze.y = breeze.ly = ny
+        }
+      }
+    }
   }
-  if (opts.parallaxTarget && typeof window !== 'undefined') window.addEventListener('pointermove', onPointer, { passive: true })
+  const listenPointer = typeof window !== 'undefined' && (Boolean(opts.parallaxTarget) || (opts.interactive !== false && !opts.still))
+  if (listenPointer) window.addEventListener('pointermove', onPointer, { passive: true })
   const onMotionPref = () => { draw(); kick() }
   reduce?.addEventListener?.('change', onMotionPref)
 
@@ -1297,7 +1973,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
 
   return {
     update(next: AmbientSpec) {
-      const fresh = next.particles?.kind !== current.particles?.kind
+      const fresh = next.particles?.kind !== current.particles?.kind || next.particles?.habit !== current.particles?.habit
       const reseed = fresh || next.particles?.density !== current.particles?.density
         || next.particles?.size !== current.particles?.size || (next.intensity ?? 1) !== (current.intensity ?? 1)
       current = next
@@ -1317,8 +1993,8 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     destroy() {
       destroyed = true
       if (raf) cancelAnimationFrame(raf)
+      if (listenPointer && typeof window !== 'undefined') window.removeEventListener('pointermove', onPointer)
       if (opts.parallaxTarget) {
-        window.removeEventListener('pointermove', onPointer)
         opts.parallaxTarget.style.removeProperty('--skin-px')
         opts.parallaxTarget.style.removeProperty('--skin-py')
       }

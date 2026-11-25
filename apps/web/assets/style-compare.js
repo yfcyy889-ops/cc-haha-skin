@@ -145,14 +145,11 @@ export function initStyleCompare(host, catalog, base = './') {
     host.dataset.compareReady = 'true'
     paint()
   }
-  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
-    if (entries.some(entry => entry.isIntersecting)) { mount(); observer.disconnect() }
-  }, { rootMargin: '200px 0px' }) : null
-  if (observer) observer.observe(host); else mount()
+  mount()
   renderSelection(); setSplit(50)
   const dispose = () => {
     if (disposed) return
-    disposed = true; observer?.disconnect(); sizeObserver?.disconnect(); removed.disconnect()
+    disposed = true; sizeObserver?.disconnect(); removed.disconnect()
     if (before) destroyPreview(before)
     if (after) destroyPreview(after)
     removeEventListener('pagehide', onPageHide)

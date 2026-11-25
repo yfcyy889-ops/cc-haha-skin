@@ -45,3 +45,14 @@ PUBLIC_ORIGIN = "https://填这里"
 # 未填写时邮箱入口关闭；无需服务账号私钥。密码和令牌不存入 D1。
 FIREBASE_API_KEY = ""
 FIREBASE_PROJECT_ID = ""
+
+# 站内 AI 直接生图（默认关闭；仅配置服务商和 Secrets 后启用，密钥绝不写入此文件或前端）：
+# 可选服务商：bailian（百炼 DashScope 异步）/ ark（火山方舟）/ openai / openai-compat（可与 MC 建设站 BlockForge Studio 共用 OpenAI 兼容网关）
+# AI_IMAGE_PROVIDER = "openai-compat"
+# AI_IMAGE_BASE_URL = "https://你的共享网关域名/v1"
+# AI_IMAGE_MODEL = "gpt-image-1"
+# AI_IMAGE_DAILY_USER_LIMIT = "5"
+# AI_IMAGE_DAILY_GLOBAL_LIMIT = "50"
+# AI_IMAGE_ADMIN_ONLY = "true"
+# 密钥通过 Secrets 单独注入：
+#   npx wrangler secret put AI_IMAGE_API_KEY

@@ -10,7 +10,7 @@ import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   MARKER, NAMES, NPM_MIRROR, PIN, R2_NOT_ENABLED, compatibilityDate, consoleIO, findJson, githubVerdict, main,
-  normalizeOrigin, npmCommand, parseArgs, parseR2Buckets, pickWorkersDev, readHandWrittenToml, realSystem,
+  normalizeOrigin, npmCommand, parseArgs, parseR2Buckets, parseWindowsProxy, pickWorkersDev, readHandWrittenToml, realSystem,
   renderToml, validLogin,
 } from '../deploy-cloudflare.mjs'
 import { SECURITY_HEADERS } from '../../apps/api/security-headers.mjs'
@@ -581,6 +581,10 @@ describe('deploy-cloudflare', () => {
     assert.deepEqual(npmCommand({ env: {}, execPath: '/n/bin/node', platform: 'linux', exists: () => false }), { cmd: 'npm', args: [] })
     const near = path.join('/n', 'node_modules', 'npm', 'bin', 'npm-cli.js')
     assert.deepEqual(npmCommand({ env: {}, execPath: path.join('/n', 'node'), platform: 'win32', exists: p => p === near }), { cmd: path.join('/n', 'node'), args: [near] })
+
+    assert.deepEqual(parseWindowsProxy('    ProxyEnable    REG_DWORD    0x0\r\n    ProxyServer    REG_SZ    127.0.0.1:7890\r\n'), {})
+    assert.deepEqual(parseWindowsProxy('    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    127.0.0.1:7890\r\n'), { HTTP_PROXY: 'http://127.0.0.1:7890', HTTPS_PROXY: 'http://127.0.0.1:7890' })
+    assert.deepEqual(parseWindowsProxy('    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    http=127.0.0.1:7890;https=127.0.0.1:7891\r\n'), { HTTP_PROXY: 'http://127.0.0.1:7890', HTTPS_PROXY: 'http://127.0.0.1:7891' })
   })
 
   it('the real console refuses to ask when there is no console', async () => {

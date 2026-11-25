@@ -20,7 +20,7 @@
   const BackgroundFocus = /*FOCUS*/ null
   const PROFILE_GROUPS = /*PROFILES*/ []
 
-  const DARK_PALETTES = ['dark', 'ink-blue']
+  const DARK_PALETTES = ['dark', 'ink-blue', 'neutral-dark']
   const LIGHT_PALETTES = ['white', 'paper', 'warm-classic', 'celadon']
   const STYLE_ID = 'cc-haha-skin-style'
   const HOST_ID = 'cc-haha-skin-host'
@@ -30,6 +30,7 @@
     id: null, // the theme on the page (a hovered one while previewing)
     css: '',
     picture: null, // { sha256, mimeType }
+    frameImage: null, // { sha256, mimeType }
     presentation: null, // effective checked appearance, including background mode and focus
     focusCache: new Map(), // sha256 → Promise<local pixel analysis | null>
     focusKey: null,
@@ -51,8 +52,10 @@
     presentationDrafts: new Map(),
     presentationErrors: new Map(),
     presentationPending: null,
+    installPrompt: null,
+    installBusy: false,
     off: false, // pet window: nothing here
-    open: { tweaks: false, schedule: false, updates: false },
+    open: { tweaks: false, schedule: false, updates: false, backup: false },
   }
 
   const send = msg => {
@@ -67,22 +70,25 @@
       tabThemes: '主题', tabAppearance: '外观', tabSettings: '设置', searchThemes: '搜索主题名称、作者或风格', allThemes: '全部', favorites: '收藏', recent: '最近',
       favoriteAdd: '收藏「{name}」', favoriteRemove: '取消收藏「{name}」', noThemes: '没有匹配的主题。', currentTheme: '当前：{name}',
       appearanceEmpty: '先选择一个主题，再调整它的外观。', appearanceNote: '这些设置仅保存在本机。编辑后点击保存，主题包保持原样。',
-      ornamentTitle: '装饰与材质', readingTitle: '阅读', backgroundTitle: '聊天背景', frame: '边缘装饰', ornamentStrength: '装饰强度', material: '材质', font: '字体',
+      ornamentTitle: '装饰与材质', readingTitle: '阅读', backgroundTitle: '聊天背景', frame: '边缘装饰', ornamentStrength: '装饰强度', ornamentFinish: '纹样质感', ornamentColor: '纹样颜色', material: '材质', font: '字体',
+      finishAuto: '自动', finishMetallic: '鎏金浮雕', finishGlow: '星辉发光', finishFlat: '素雅线描',
+      colorAccent: '跟随强调色', colorGold: '暖鎏金', colorSilver: '冰银', colorCyan: '霓虹青', colorBlush: '樱粉',
       textSize: '正文字号', codeSize: '代码字号', lineHeight: '行高', density: '密度', workMode: '聊天页背景', focus: '背景焦点',
-      frameNone: '无装饰', frameFiligree: '雕花角饰', frameBaroque: '巴洛克卷饰', frameLace: '蕾丝', frameBotanical: '植物线饰', frameNouveau: '新艺术藤线', frameWave: '青海波与云纹', frameCelestial: '星图', frameDeco: '几何饰线', frameCircuit: '电路', framePrint: '印刷线',
+      frameNone: '无装饰', frameFiligree: '雕花角饰', frameBaroque: '巴洛克卷饰', frameLace: '蕾丝', frameBotanical: '植物线饰', frameNouveau: '新艺术藤线', frameWave: '青海波与云纹', frameCelestial: '星图', frameDeco: '几何饰线', frameCircuit: '电路', framePrint: '印刷线', frameFret: '回纹', frameCloud: '祥云', frameIcecrack: '冰裂', frameVine: '藤蔓', framePixel: '像素边', frameCustom: '自定义边框',
       materialPlain: '纯色', materialParchment: '纸张', materialLinen: '亚麻', materialBrushed: '拉丝', materialGlass: '玻璃',
       fontSystem: '系统字体', fontSerif: '衬线', fontHumanist: '人文无衬线', fontMono: '等宽', densityComfortable: '舒适', densityCompact: '紧凑',
       modeAmbient: '柔和遮罩', modeFull: '完整背景', modeOff: '关闭', focusTheme: '跟随主题', focusLeft: '偏左', focusRight: '偏右', focusAuto: '自动（本机分析）',
-      advancedCss: '高级：部件 CSS', cssHelp: '部件：sidebar、header、composer、message、code、starter、project、nav。可写 dark composer:hover 或 light composer:focus-within；不能用网页选择器、URL 或隐藏内容。最多 8192 字符。',
+      advancedCss: '高级：部件 CSS', cssHelp: '部件：sidebar、header、composer、message、code、starter、project、nav、button、popover、tab、scrollbar。可写 dark composer:hover 或 light composer:focus-within；不能用网页选择器、URL 或隐藏内容。最多 8192 字符。',
       cssExample: '例如 composer { border: 1px solid var(--cc-ac); }', cssReset: '恢复主题 CSS', appearanceSave: '保存外观', appearanceSaving: '正在保存…',
-      appearanceSaved: '外观已保存。', appearanceRestore: '恢复主题外观', appearanceInvalid: '没有保存：请检查外观值和部件 CSS。只支持指定部件及装饰属性，不能使用 URL、隐藏或任意选择器。', cssTooLong: '没有保存：部件 CSS 不能超过 8192 字符。', themeUnavailable: '主题已不可用，请重新选择。',
+      appearanceSaved: '外观已保存。', appearanceRestore: '恢复主题外观', editInStudio: '在在线工坊中二次创作 ↗',
+      backupTitle: '个人微调备份', backupNote: '导出或恢复你在本机保存的主题微调、外观覆盖、收藏与定时切换（不含图片和隐私路径）。', backupExport: '导出微调备份 .json', backupImport: '导入微调备份 .json', backupExported: '已导出个人微调备份。', backupImported: '已恢复个人微调配置（含 {n} 个主题设置）。', backupInvalid: '备份文件格式无效，未改动当前设置。', appearanceInvalid: '没有保存：请检查外观值和部件 CSS。只支持指定部件及装饰属性，不能使用 URL、隐藏或任意选择器。', cssTooLong: '没有保存：部件 CSS 不能超过 8192 字符。', themeUnavailable: '主题已不可用，请重新选择。',
       import: '导入主题包…', folder: '主题文件夹', importing: '正在导入…', imported: '已导入「{name}」', replaced: '已更新「{name}」',
       removed: '已删除「{name}」', remove: '删除', confirmRemove: '删除「{name}」？删除后要重新导入才能再用。', cancel: '取消',
       tooBig: '主题包超过 32 MB。', notZip: '请选择 .zip 主题包。', close: '关闭', random: '随机换一个', dropHere: '松开就导入这个主题包',
       unverified: '这个 cc-haha 版本（{version}）还没核对过，背景效果可能不完整；颜色不受影响。',
       noPicture: '纯配色', light: '浅色', dark: '深色', fx: '动效', stickers: '挂件', pet: '桌宠',
       tweaks: '我的微调', tweaksFor: '只改你这台电脑上的「{name}」，主题本身不变', surface: '背景', surfaceLess: '更通透', surfaceMore: '更清楚',
-      glass: '毛玻璃', effects: '动效强度', effectsOff: '关', motion: '背景缓缓移动、跟随鼠标', showStickers: '显示挂件', reset: '恢复主题原样',
+      glass: '毛玻璃', effects: '动效强度', effectsOff: '关', smoothMotion: '流畅动效（60 帧）', accent: '强调色', accentDefault: '默认', motion: '背景缓缓移动、跟随鼠标', showStickers: '显示挂件', reset: '恢复主题原样',
       schedule: '按时间切换', scheduleOn: '白天、夜晚自动换主题', day: '白天', night: '夜晚', from: '从',
       petHas: '这个主题附带桌宠「{name}」', petPut: '放进 cc-haha', petDone: '已放进 cc-haha 的桌宠里：在 cc-haha 设置的桌宠里选「{name}」。',
       petIn: '已放进 cc-haha，在设置的桌宠里可以选它', shortcut: 'Alt+Shift+T 打开或关上这里',
@@ -99,11 +105,27 @@
       updateError: '更新未完成，现有版本仍可使用。请重试或用本地更新包测试。',
       updatePrivate: '无法读取 GitHub 更新。私有仓库需本机已有并已登录的 GitHub CLI；也可能是网络暂不可用。',
       updateNoAsset: '这个 Release 尚未包含合格的换肤器更新包和校验和。', updateFailedStart: '上次更新未完成或已恢复旧版，可查看日志。',
+      installTitle: '从网页安装主题', installSwitchTitle: '切换到官方主题', installAuthor: '作者', installVersion: '版本',
+      installSource: '来源', installSize: '大小', installReadability: '可读性', installReadabilityVal: '浅色 {lp}/{lt} · 深色 {dp}/{dt}',
+      installRequiresWarn: '这个主题要求换肤器 {version} 或更高版本，当前版本可能无法完整显示。',
+      installAction: '安装并启用', installSwitchAction: '切换并启用', installReplaceAction: '更新并启用',
+      installInstalling: '正在安装…', installDone: '已安装并启用「{name}」', installSwitched: '已启用「{name}」',
       errors: {
         'not-a-zip': '这不是 .zip 文件，或者文件已损坏。',
         'unsafe-archive': '主题包里有不安全的内容（链接、奇怪的文件名或过大的文件），没有导入。',
-        'too-large': '主题包超过 32 MB。',
+        'too-large': '主题包超过大小限制，没有导入。',
         'checksum-mismatch': '主题包里的文件和清单对不上，可能下载不完整或被改过。',
+        'sha256-mismatch': '下载的主题包 SHA-256 校验和不匹配，没有安装。',
+        'origin-not-allowed': '来源站点不在官方白名单中，已拒绝安装。',
+        'cross-origin-redirect': '下载时跳转到非官方站点，已拒绝安装。',
+        'not-found': '找不到这个已审核的主题版本（可能未过审或已下架）。',
+        'version-mismatch': '请求的主题版本与官方目录不一致。',
+        'bad-metadata': '站点返回的主题元数据不完整或格式无效。',
+        timeout: '下载主题包超时（30 秒），请稍后重试。',
+        network: '无法连接到官方主题站，请检查网络后重试。',
+        'http-error': '主题站暂时无法提供下载，请稍后重试。',
+        expired: '这条安装请求已失效，请在网页重新点击“装进 cc-haha”。',
+        'apply-failed': '应用主题失败，已自动恢复之前的主题。',
         'no-theme-json': '主题包里没有 theme.json，不像是 cc-haha-skin 主题包。',
         'bad-json': '主题包里的 JSON 格式有误。',
         'not-a-theme': 'theme.json 读不懂，可能不是 cc-haha-skin 的主题。',
@@ -121,22 +143,25 @@
       tabThemes: 'Themes', tabAppearance: 'Appearance', tabSettings: 'Settings', searchThemes: 'Search theme name, author or style', allThemes: 'All', favorites: 'Favorites', recent: 'Recent',
       favoriteAdd: 'Favorite “{name}”', favoriteRemove: 'Unfavorite “{name}”', noThemes: 'No matching themes.', currentTheme: 'Current: {name}',
       appearanceEmpty: 'Choose a theme to customize its appearance.', appearanceNote: 'Saved on this computer only. Click Save after editing; the theme pack stays as made.',
-      ornamentTitle: 'Ornaments & material', readingTitle: 'Reading', backgroundTitle: 'Chat background', frame: 'Edge ornament', ornamentStrength: 'Ornament strength', material: 'Material', font: 'Font',
+      ornamentTitle: 'Ornaments & material', readingTitle: 'Reading', backgroundTitle: 'Chat background', frame: 'Edge ornament', ornamentStrength: 'Ornament strength', ornamentFinish: 'Ornament finish', ornamentColor: 'Ornament colour', material: 'Material', font: 'Font',
+      finishAuto: 'Auto', finishMetallic: 'Gilt', finishGlow: 'Glow', finishFlat: 'Flat',
+      colorAccent: 'Accent colour', colorGold: 'Warm gold', colorSilver: 'Ice silver', colorCyan: 'Neon cyan', colorBlush: 'Sakura blush',
       textSize: 'Text size', codeSize: 'Code size', lineHeight: 'Line height', density: 'Density', workMode: 'Chat background', focus: 'Picture focus',
-      frameNone: 'None', frameFiligree: 'Filigree', frameBaroque: 'Baroque scrolls', frameLace: 'Lace', frameBotanical: 'Botanical', frameNouveau: 'Art nouveau', frameWave: 'Waves and clouds', frameCelestial: 'Star chart', frameDeco: 'Geometric deco', frameCircuit: 'Circuit', framePrint: 'Print rules',
+      frameNone: 'None', frameFiligree: 'Filigree', frameBaroque: 'Baroque scrolls', frameLace: 'Lace', frameBotanical: 'Botanical', frameNouveau: 'Art nouveau', frameWave: 'Waves and clouds', frameCelestial: 'Star chart', frameDeco: 'Geometric deco', frameCircuit: 'Circuit', framePrint: 'Print rules', frameFret: 'Fretwork', frameCloud: 'Ruyi clouds', frameIcecrack: 'Ice crack', frameVine: 'Climbing vine', framePixel: 'Pixel border', frameCustom: 'Custom border',
       materialPlain: 'Plain', materialParchment: 'Parchment', materialLinen: 'Linen', materialBrushed: 'Brushed', materialGlass: 'Glass',
       fontSystem: 'System', fontSerif: 'Serif', fontHumanist: 'Humanist', fontMono: 'Monospace', densityComfortable: 'Comfortable', densityCompact: 'Compact',
       modeAmbient: 'Soft reading veil', modeFull: 'Full picture', modeOff: 'Off', focusTheme: 'Theme original', focusLeft: 'Left', focusRight: 'Right', focusAuto: 'Auto (analyzed locally)',
-      advancedCss: 'Advanced: component CSS', cssHelp: 'Parts: sidebar, header, composer, message, code, starter, project, nav. Optional: dark composer:hover or light composer:focus-within. Page selectors, URLs and hiding content are rejected. Maximum 8192 characters.',
+      advancedCss: 'Advanced: component CSS', cssHelp: 'Parts: sidebar, header, composer, message, code, starter, project, nav, button, popover, tab, scrollbar. Optional: dark composer:hover or light composer:focus-within. Page selectors, URLs and hiding content are rejected. Maximum 8192 characters.',
       cssExample: 'Example: composer { border: 1px solid var(--cc-ac); }', cssReset: 'Restore theme CSS', appearanceSave: 'Save appearance', appearanceSaving: 'Saving…',
-      appearanceSaved: 'Appearance saved.', appearanceRestore: 'Restore theme appearance', appearanceInvalid: 'Not saved: check the appearance values and component CSS. Only named parts and decorative properties are supported; URLs, hiding content and arbitrary selectors are rejected.', cssTooLong: 'Not saved: component CSS must be at most 8192 characters.', themeUnavailable: 'This theme is no longer available. Choose another theme.',
+      appearanceSaved: 'Appearance saved.', appearanceRestore: 'Restore theme appearance', editInStudio: 'Remix in online Studio ↗',
+      backupTitle: 'Backup personal adjustments', backupNote: 'Export or restore your local theme tweaks, appearance overrides, favorites and schedule (no images or paths).', backupExport: 'Export backup .json', backupImport: 'Import backup .json', backupExported: 'Exported personal adjustments backup.', backupImported: 'Restored personal adjustments ({n} theme settings).', backupInvalid: 'Invalid backup file; existing settings were kept.', appearanceInvalid: 'Not saved: check the appearance values and component CSS. Only named parts and decorative properties are supported; URLs, hiding content and arbitrary selectors are rejected.', cssTooLong: 'Not saved: component CSS must be at most 8192 characters.', themeUnavailable: 'This theme is no longer available. Choose another theme.',
       import: 'Import a theme pack…', folder: 'Themes folder', importing: 'Importing…', imported: 'Imported “{name}”', replaced: 'Updated “{name}”',
       removed: 'Deleted “{name}”', remove: 'Delete', confirmRemove: 'Delete “{name}”? You would have to import it again to use it.', cancel: 'Cancel',
       tooBig: 'The pack is larger than 32 MB.', notZip: 'Choose a .zip theme pack.', close: 'Close', random: 'Pick one at random', dropHere: 'Drop to import this theme pack',
       unverified: 'This cc-haha version ({version}) has not been checked yet; the picture may not show everywhere. Colours are not affected.',
       noPicture: 'Colours only', light: 'Light', dark: 'Dark', fx: 'Effects', stickers: 'Stickers', pet: 'Pet',
       tweaks: 'My adjustments', tweaksFor: 'Only “{name}” on this computer changes; the theme itself stays as it is', surface: 'Background', surfaceLess: 'More picture', surfaceMore: 'Clearer',
-      glass: 'Frosted glass', effects: 'Effects', effectsOff: 'Off', motion: 'Let the picture drift and follow the pointer', showStickers: 'Show stickers', reset: 'Back to the theme as made',
+      glass: 'Frosted glass', effects: 'Effects', effectsOff: 'Off', smoothMotion: 'Smooth motion (60 fps)', accent: 'Accent colour', accentDefault: 'Default', motion: 'Let the picture drift and follow the pointer', showStickers: 'Show stickers', reset: 'Back to the theme as made',
       schedule: 'By the clock', scheduleOn: 'Switch themes for day and night', day: 'Day', night: 'Night', from: 'from',
       petHas: 'This theme comes with a desktop pet, “{name}”', petPut: 'Add to cc-haha', petDone: 'Added to cc-haha’s pets: pick “{name}” under pets in cc-haha’s settings.',
       petIn: 'Added to cc-haha; pick it under pets in the settings', shortcut: 'Alt+Shift+T opens or closes this',
@@ -153,11 +178,27 @@
       updateError: 'The update did not complete. The current version remains usable. Retry or test a local update package.',
       updatePrivate: 'GitHub updates could not be read. Private repositories need an existing signed-in GitHub CLI, or the network may be unavailable.',
       updateNoAsset: 'This release does not include a valid manager update package and checksum yet.', updateFailedStart: 'The previous update failed or was rolled back. See the logs for details.',
+      installTitle: 'Install theme from site', installSwitchTitle: 'Switch to official theme', installAuthor: 'Author', installVersion: 'Version',
+      installSource: 'Source', installSize: 'Size', installReadability: 'Readability', installReadabilityVal: 'Light {lp}/{lt} · Dark {dp}/{dt}',
+      installRequiresWarn: 'This theme asks for manager {version} or newer; some details may not show in this build.',
+      installAction: 'Install & apply', installSwitchAction: 'Switch & apply', installReplaceAction: 'Update & apply',
+      installInstalling: 'Installing…', installDone: 'Installed and applied “{name}”', installSwitched: 'Applied “{name}”',
       errors: {
         'not-a-zip': 'This is not a .zip file, or it is damaged.',
         'unsafe-archive': 'The pack holds something unsafe (a link, an odd file name or an oversized file) and was not imported.',
-        'too-large': 'The pack is larger than 32 MB.',
+        'too-large': 'The pack exceeds the size limit and was not imported.',
         'checksum-mismatch': 'The files in the pack do not match its manifest; it may be incomplete or altered.',
+        'sha256-mismatch': 'The downloaded pack failed SHA-256 verification and was not installed.',
+        'origin-not-allowed': 'The source site is not on the allowlist; installation was refused.',
+        'cross-origin-redirect': 'The download redirected to another origin and was refused.',
+        'not-found': 'This approved theme version could not be found (it may be unapproved or removed).',
+        'version-mismatch': 'The requested theme version does not match the catalog.',
+        'bad-metadata': 'The site returned incomplete or invalid theme metadata.',
+        timeout: 'Downloading the theme pack timed out (30 s). Please try again.',
+        network: 'Could not reach the theme site. Check your connection and try again.',
+        'http-error': 'The theme site returned an error. Please try again later.',
+        expired: 'This install request expired. Click “Install in cc-haha” on the site again.',
+        'apply-failed': 'Could not apply the theme; restored your previous theme.',
         'no-theme-json': 'The pack has no theme.json; it does not look like a cc-haha-skin theme pack.',
         'bad-json': 'The pack has malformed JSON.',
         'not-a-theme': 'theme.json could not be read; it may not be a cc-haha-skin theme.',
@@ -188,11 +229,15 @@
     const palette = h.dataset.theme || ''
     if (DARK_PALETTES.includes(palette)) return 'dark'
     if (LIGHT_PALETTES.includes(palette)) return 'light'
-    // A palette this version does not know: measure cc-haha's own ground colour.
+    // A palette this version does not know: check color-scheme first, then measure cc-haha's own ground colour.
     const had = h.hasAttribute('data-skin')
     h.removeAttribute('data-skin')
-    const bg = getComputedStyle(h).getPropertyValue('--cc-bg').trim()
+    const cs = getComputedStyle(h)
+    const scheme = (cs.colorScheme || '').trim().toLowerCase()
+    const bg = cs.getPropertyValue('--cc-bg').trim()
     if (had) h.setAttribute('data-skin', '')
+    if (scheme === 'dark' || scheme === 'only dark') return 'dark'
+    if (scheme === 'light' || scheme === 'only light') return 'light'
     const m = /^#?([0-9a-f]{6})$/i.exec(bg)
     if (!m) return 'light'
     const n = parseInt(m[1], 16)
@@ -220,6 +265,7 @@
       h.removeAttribute('data-skin-look')
       h.removeAttribute('data-skin-idle')
       h.style.removeProperty('--skin-wall')
+      h.style.removeProperty('--skin-frame-image')
       renderBackgroundFocus(null)
       const s = document.getElementById(STYLE_ID)
       if (s) s.textContent = ''
@@ -239,6 +285,9 @@
       h.removeAttribute('data-skin-look')
       h.style.removeProperty('--skin-wall')
     }
+    const frameUrl = state.frameImage && state.pictures.get(state.frameImage.sha256)
+    if (frameUrl) h.style.setProperty('--skin-frame-image', `url("${frameUrl}")`)
+    else h.style.removeProperty('--skin-frame-image')
     renderBackgroundFocus(url)
     renderFx()
     renderStickers()
@@ -326,6 +375,7 @@
     state.id = msg.id || null
     state.css = msg.css || ''
     state.picture = msg.picture || null
+    state.frameImage = msg.frameImage || null
     state.presentation = msg.presentation && typeof msg.presentation === 'object' ? msg.presentation : null
     state.hero = typeof msg.hero === 'string' ? msg.hero : null
     state.effects = msg.effects && typeof msg.effects === 'object' ? msg.effects : null
@@ -336,35 +386,117 @@
     render()
     placeHero()
     if (state.picture) pictureUrl(state.picture.sha256).then(render)
+    if (state.frameImage) pictureUrl(state.frameImage.sha256).then(render)
     if (state.library && !msg.preview) { state.library.current = state.id; drawPanel() }
   }
 
   /* ── Effects in the air (engine: ambient.ts) ───────────────────── */
 
-  let fx = null // { canvas, ambient }
+  let fx = null // { canvas, ambient, maxFps }
+  let fx2 = null // { canvas, ambient, maxFps } — optional second layer behind primary
+  const fxSprites = new Map() // sha256 -> HTMLImageElement (loaded)
+  const fxSpriteLoading = new Set()
+
+  function spriteImageFor(sha) {
+    if (!sha) return null
+    const cached = fxSprites.get(sha)
+    if (cached) return cached
+    if (!fxSpriteLoading.has(sha) && typeof Image === 'function') {
+      fxSpriteLoading.add(sha)
+      pictureUrl(sha).then(url => {
+        const img = new Image()
+        img.onload = () => { fxSprites.set(sha, img); fxSpriteLoading.delete(sha); renderFx() }
+        img.onerror = () => { fxSpriteLoading.delete(sha) }
+        img.src = url
+      }).catch(() => { fxSpriteLoading.delete(sha) })
+    }
+    return null
+  }
+
+  function fxLayerParticles(p) {
+    if (!p) return null
+    if (p.kind !== 'custom') return { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null }
+    return { kind: 'custom', density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: null, habit: p.habit || 'fall', sprite: spriteImageFor(p.spriteSha256) }
+  }
 
   function fxSpec() {
     const e = state.effects || {}
-    return { particles: e.particles || null, parallax: Number(e.parallax) || 0, intensity: typeof e.intensity === 'number' ? e.intensity : 1 }
+    return {
+      particles: fxLayerParticles(e.particles || null),
+      wind: e.wind || null,
+      parallax: Number(e.parallax) || 0,
+      intensity: typeof e.intensity === 'number' ? e.intensity : 1,
+      tone: html().dataset.skinGround === 'light' ? 'light' : 'dark',
+    }
+  }
+
+  function fx2Spec() {
+    const e = state.effects || {}
+    const s = e.second || null
+    if (!s || !e.particles) return null
+    if (s.kind === e.particles.kind && (s.kind !== 'custom' || s.spriteSha256 === e.particles.spriteSha256)) return null
+    return {
+      particles: fxLayerParticles(s),
+      wind: e.wind || null,
+      parallax: 0,
+      intensity: typeof e.intensity === 'number' ? e.intensity : 1,
+      tone: html().dataset.skinGround === 'light' ? 'light' : 'dark',
+    }
   }
 
   function renderFx() {
     const spec = fxSpec()
-    const want = !state.off && state.id && Ambient && html().hasAttribute('data-skin-look') && (spec.particles || spec.parallax > 0) && document.body
-    if (!want) {
+    const spec2 = fx2Spec()
+    const maxFps = state.effects?.smooth ? 60 : 30
+    const baseOk = !state.off && state.id && Ambient && html().hasAttribute('data-skin-look') && document.body
+    const want = baseOk && (spec.particles || spec.parallax > 0)
+    const want2 = baseOk && Boolean(spec2?.particles)
+    if (!want && !want2) {
       if (fx) { fx.ambient.destroy(); fx.canvas.remove(); fx = null }
+      if (fx2) { fx2.ambient.destroy(); fx2.canvas.remove(); fx2 = null }
       return
     }
-    if (!fx) {
+    if (!want) {
+      if (fx) { fx.ambient.destroy(); fx.canvas.remove(); fx = null }
+    } else if (!fx) {
       const canvas = document.createElement('canvas')
       canvas.id = FX_ID
       canvas.setAttribute('aria-hidden', 'true')
       canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;transition:opacity .6s ease;'
       document.body.appendChild(canvas)
-      fx = { canvas, ambient: Ambient.startAmbient(canvas, spec, { parallaxTarget: html() }) }
+      fx = { canvas, ambient: Ambient.startAmbient(canvas, spec, { parallaxTarget: html(), maxFps }), maxFps }
     } else {
       if (!fx.canvas.isConnected) document.body.appendChild(fx.canvas)
-      fx.ambient.update(spec)
+      if (fx.maxFps !== maxFps) {
+        fx.ambient.destroy()
+        fx.ambient = Ambient.startAmbient(fx.canvas, spec, { parallaxTarget: html(), maxFps })
+        fx.maxFps = maxFps
+      } else {
+        fx.ambient.update(spec)
+      }
+    }
+    if (!want2) {
+      if (fx2) { fx2.ambient.destroy(); fx2.canvas.remove(); fx2 = null }
+    } else if (!fx2) {
+      const canvas = document.createElement('canvas')
+      canvas.id = FX_ID + '-2'
+      canvas.setAttribute('aria-hidden', 'true')
+      canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;transition:opacity .6s ease;'
+      if (fx?.canvas?.isConnected) fx.canvas.before(canvas)
+      else document.body.appendChild(canvas)
+      fx2 = { canvas, ambient: Ambient.startAmbient(canvas, spec2, { maxRatio: 1, maxFps }), maxFps }
+    } else {
+      if (!fx2.canvas.isConnected) {
+        if (fx?.canvas?.isConnected) fx.canvas.before(fx2.canvas)
+        else document.body.appendChild(fx2.canvas)
+      }
+      if (fx2.maxFps !== maxFps) {
+        fx2.ambient.destroy()
+        fx2.ambient = Ambient.startAmbient(fx2.canvas, spec2, { maxRatio: 1, maxFps })
+        fx2.maxFps = maxFps
+      } else {
+        fx2.ambient.update(spec2)
+      }
     }
     fxActivity()
   }
@@ -378,12 +510,19 @@
 
   /** Nothing moves while the window is in the background; effects meant for the new-session page rest during a conversation. */
   function fxActivity() {
-    const idle = document.hidden || !document.hasFocus()
+    const idle = document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus())
     if (state.id) html().toggleAttribute('data-skin-idle', idle)
-    if (!fx) return
-    const away = state.effects && state.effects.where !== 'always' && working()
-    fx.canvas.style.opacity = away ? '0' : '1'
-    fx.ambient.setActive(!idle && !away)
+    const busy = working()
+    if (fx) {
+      const away = state.effects && state.effects.where !== 'always' && busy
+      fx.canvas.style.opacity = away ? '0' : '1'
+      fx.ambient.setActive(!idle && !away)
+    }
+    if (fx2) {
+      const away2 = state.effects?.second?.where !== 'always' && busy
+      fx2.canvas.style.opacity = away2 ? '0' : '1'
+      fx2.ambient.setActive(!idle && !away2)
+    }
   }
 
   /* ── Stickers ──────────────────────────────────────────────────── */
@@ -578,6 +717,10 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
 .chip { justify-self: start; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--cc-bd, #ddd); background: var(--cc-s0, #fafafa); cursor: pointer; font-size: 12.5px; }
 .chip:hover { border-color: var(--cc-bd-strong, #bbb); }
 .chip.primary { background: var(--cc-ac, #c96442); color: var(--cc-on-ac, #fff); border-color: transparent; }
+.accent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.accent-dot { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(0,0,0,.18); padding: 0; cursor: pointer; }
+.accent-dot[aria-pressed="true"] { outline: 2px solid var(--cc-t1, #222); outline-offset: 2px; }
+.accent-hex { width: 82px; height: 26px; padding: 0 6px; border: 1px solid var(--cc-bd2, #ccc); border-radius: 6px; background: var(--cc-s2, #fafafa); font: 11.5px ui-monospace, Consolas, monospace; text-transform: uppercase; }
 .petrow { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--cc-bd, #e5e5e5); font-size: 12.5px; }
 .petrow span { flex: 1; min-width: 0; }
 .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 14px 6px; border-top: 1px solid var(--cc-bd, #e5e5e5); }
@@ -615,6 +758,15 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
 .confirm .actions { display: flex; gap: 8px; justify-content: flex-end; }
 .confirm .act { padding: 0 12px; }
 .confirm .danger { background: var(--cc-er, #c33); color: #fff; border-color: transparent; }
+.install-card { margin: 10px 12px 4px; padding: 12px; border-radius: 12px; border: 1px solid var(--cc-ac-border, #c96442); background: var(--cc-ac-soft, #fbeee8); display: grid; gap: 8px; }
+.install-card h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+.install-card .install-name { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.install-card dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; font-size: 12px; }
+.install-card dt { color: var(--cc-t3, #666); white-space: nowrap; }
+.install-card dd { margin: 0; color: var(--cc-t1, #222); overflow-wrap: anywhere; }
+.install-card .install-warn { padding: 6px 8px; border-radius: 6px; background: var(--cc-wn-soft, #fff4e0); color: var(--cc-wn-ink, #7a4b00); font-size: 11.5px; }
+.install-card .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px; }
+.install-card .act { padding: 4px 12px; }
 @media (prefers-reduced-motion: no-preference) { .panel { animation: rise .14s ease-out; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 `
@@ -678,15 +830,19 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const dock = document.querySelector('[data-testid="sidebar-settings-dock"]')
     const r = version?.getBoundingClientRect()
     const d = dock?.getBoundingClientRect()
+    const vw = document.documentElement.clientWidth || window.innerWidth
+    const vh = document.documentElement.clientHeight || window.innerHeight
+    const width = b.offsetWidth || 70
     let left, top
     if (r && d && r.width > 0 && d.width > 120) {
-      const width = b.offsetWidth || 70
       left = Math.max(d.left + 96, r.left - width - 6)
       top = d.top + (d.height - 28) / 2
     } else {
       left = 12
-      top = window.innerHeight - 40
+      top = vh - 40
     }
+    left = Math.max(8, Math.min(left, vw - width - 8))
+    top = Math.max(8, Math.min(top, vh - 36))
     b.style.left = `${Math.round(left)}px`
     b.style.top = `${Math.round(top)}px`
     if (ui.panel) placePanel()
@@ -695,10 +851,14 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
   function placePanel() {
     const b = ui.btn.getBoundingClientRect()
     const p = ui.panel
-    const left = Math.max(8, Math.min(b.left - 10, window.innerWidth - p.offsetWidth - 8))
+    const vw = document.documentElement.clientWidth || window.innerWidth
+    const vh = document.documentElement.clientHeight || window.innerHeight
+    const left = Math.max(8, Math.min(b.left - 10, vw - p.offsetWidth - 8))
+    const bottom = Math.max(8, Math.min(Math.max(8, vh - 96), vh - b.top + 8))
+    const maxH = Math.max(80, Math.min(700, vh - bottom - 8))
     p.style.left = `${Math.round(left)}px`
-    p.style.bottom = `${Math.round(window.innerHeight - b.top + 8)}px`
-    p.style.maxHeight = `${Math.max(80, Math.min(700, b.top - 16))}px`
+    p.style.bottom = `${Math.round(bottom)}px`
+    p.style.maxHeight = `${Math.round(maxH)}px`
   }
 
   function togglePanel(open = !state.panelOpen) {
@@ -775,6 +935,29 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const box = el('div', { class: 'box' }, [el('p', { class: 'hint', text: w('tweaksFor', { name: themeName(t) }) })])
     const cur = { ...tw }
     const commit = (patch, now) => { Object.assign(cur, patch); sendTweak(t.id, cur, now) }
+    const accentPresets = ['#C96442', '#2E7D6F', '#3A6EA5', '#7C5BB5', '#B56B8A', '#A8792A']
+    const accentHex = el('input', {
+      type: 'text', class: 'accent-hex', 'data-control': 'tweak-accent-hex', maxlength: '7',
+      value: cur.accent || '', placeholder: '#RRGGBB', 'aria-label': w('accent'),
+      onchange: () => {
+        const v = accentHex.value.trim()
+        if (!v) { delete cur.accent; sendTweak(t.id, cur, true); return }
+        if (/^#[0-9a-f]{6}$/i.test(v)) commit({ accent: v.toUpperCase() }, true)
+        else accentHex.value = cur.accent || ''
+      },
+    })
+    box.append(el('div', { class: 'field' }, [
+      el('span', { class: 'lab' }, [el('span', { text: w('accent') }), el('span', { text: cur.accent || w('accentDefault') })]),
+      el('div', { class: 'accent-row' }, [
+        ...accentPresets.map(hex => el('button', {
+          type: 'button', class: 'accent-dot', style: `background:${hex}`, 'data-control': `tweak-accent-${hex.slice(1)}`,
+          'aria-label': `${w('accent')} ${hex}`, 'aria-pressed': String(cur.accent === hex),
+          onclick: () => commit({ accent: hex }, true),
+        })),
+        accentHex,
+        cur.accent ? el('button', { class: 'chip', type: 'button', text: w('accentDefault'), onclick: () => { delete cur.accent; sendTweak(t.id, cur, true) } }) : null,
+      ]),
+    ]))
     if (t.hasPicture) {
       box.append(rangeField(w('surface'), cur.surface, -0.2, 0.2, 0.02, Object.assign((v, done) => commit({ surface: v }, done), { format: v => (v > 0 ? '+' : '') + Math.round(v * 100) }), [w('surfaceLess'), w('surfaceMore')]))
       const g = cur.glass ?? (typeof t.glass === 'number' ? t.glass : 16)
@@ -782,6 +965,8 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     }
     if (t.particles) {
       box.append(rangeField(w('effects'), cur.effects, 0, 1, 0.05, Object.assign((v, done) => commit({ effects: v }, done), { format: v => (v <= 0 ? w('effectsOff') : `${Math.round(v * 100)}%`) })))
+      const sm = el('input', { type: 'checkbox', 'data-control': 'tweak-smooth', checked: Boolean(cur.smooth), onchange: () => commit({ smooth: sm.checked }, true) })
+      box.append(el('label', { class: 'check' }, [sm, el('span', { text: w('smoothMotion') })]))
     }
     if (t.motion) {
       const c = el('input', { type: 'checkbox', checked: cur.motion, onchange: () => commit({ motion: c.checked }, true) })
@@ -828,9 +1013,27 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       draft = { value: { ...lib.presentation }, dirty: false }
       state.presentationDrafts.set(t.id, draft)
     }
-    const change = (key, value) => { draft.value[key] = value; draft.dirty = true; state.presentationErrors.delete(t.id) }
+    const change = (key, value) => {
+      if ((key === 'ornamentFinish' || key === 'ornamentColor') && !value) {
+        delete draft.value[key]
+      } else {
+        draft.value[key] = value
+      }
+      if (key === 'frame') {
+        if (value === 'custom' && lib.themePresentation?.frameImage) {
+          draft.value.frameImage = lib.themePresentation.frameImage
+          draft.value.frameSlice = lib.themePresentation.frameSlice || [24, 24, 24, 24]
+        } else {
+          delete draft.value.frameImage
+          delete draft.value.frameSlice
+        }
+      }
+      draft.dirty = true
+      state.presentationErrors.delete(t.id)
+    }
     const select = (key, title, options) => {
-      const input = el('select', { 'data-control': key, onchange: () => change(key, input.value) }, options.map(([value, label]) => el('option', { value, selected: draft.value[key] === value, text: w(label) })))
+      const cur = draft.value[key] ?? ''
+      const input = el('select', { 'data-control': key, onchange: () => change(key, input.value) }, options.map(([value, label]) => el('option', { value, selected: cur === value, text: label.startsWith('#') ? label : w(label) })))
       return el('label', { class: 'field' }, [el('span', { class: 'lab', text: w(title) }), input])
     }
     const range = (key, title, min, max, step, unit = '') => rangeField(w(title), draft.value[key], min, max, step,
@@ -857,10 +1060,19 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       el('summary', { text: w('advancedCss') }), el('p', { class: 'hint', text: w('cssHelp') }), css,
       el('button', { class: 'chip', type: 'button', text: w('cssReset'), onclick: () => { change('css', lib.themePresentation?.css || ''); drawPanel() } }),
     ])
+    const frameChoices = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print', 'fret', 'cloud', 'icecrack', 'vine', 'pixel',
+      ...(lib.themePresentation?.frame === 'custom' && lib.themePresentation.frameImage ? ['custom'] : [])]
+    const finishChoices = [['', 'finishAuto'], ['metallic', 'finishMetallic'], ['glow', 'finishGlow'], ['flat', 'finishFlat']]
+    const colorPresets = [['', 'colorAccent'], ['#D8B46C', 'colorGold'], ['#DCE6F5', 'colorSilver'], ['#5BE3EA', 'colorCyan'], ['#F2A8C2', 'colorBlush']]
+    const curOrnColor = draft.value.ornamentColor || ''
+    const colorChoices = curOrnColor && !colorPresets.some(([v]) => v.toLowerCase() === curOrnColor.toLowerCase())
+      ? [...colorPresets, [curOrnColor, curOrnColor.toUpperCase()]]
+      : colorPresets
     return el('section', { class: 'appearance', 'aria-label': w('tabAppearance') }, [
       el('p', { class: 'hint', text: w('appearanceNote') }),
       section('ornamentTitle', [
-        grid([select('frame', 'frame', options('frame', ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print'])), select('material', 'material', options('material', ['plain', 'parchment', 'linen', 'brushed', 'glass']))]),
+        grid([select('frame', 'frame', options('frame', frameChoices)), select('material', 'material', options('material', ['plain', 'parchment', 'linen', 'brushed', 'glass']))]),
+        grid([select('ornamentFinish', 'ornamentFinish', finishChoices), select('ornamentColor', 'ornamentColor', colorChoices)]),
         range('ornamentStrength', 'ornamentStrength', 0, 1, 0.05),
       ]),
       section('readingTitle', [
@@ -878,6 +1090,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
           state.presentationDrafts.delete(t.id); state.presentationErrors.delete(t.id); state.presentationPending = { id: t.id, snapshot: null }
           send({ t: 'presentation', id: t.id, presentation: null }); drawPanel()
         } }),
+        t.source === 'official' ? el('button', { class: 'act', type: 'button', 'data-control': 'edit-in-studio', text: w('editInStudio'), onclick: () => send({ t: 'open', what: 'studio', id: t.id }) }) : null,
       ]),
     ])
   }
@@ -930,6 +1143,32 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     ])
   }
 
+  function backupSection() {
+    const file = el('input', {
+      type: 'file', accept: '.json,application/json', hidden: true,
+      onchange: () => {
+        const f = file.files?.[0]; file.value = ''
+        if (!f) return
+        if (f.size > 256 * 1024) { toast(w('backupInvalid'), true); return }
+        const r = new FileReader()
+        r.onload = () => send({ t: 'settings-import', json: String(r.result || '') })
+        r.onerror = () => toast(w('backupInvalid'), true)
+        r.readAsText(f)
+      },
+    })
+    return el('details', { open: state.open.backup, ontoggle: e => { state.open.backup = e.currentTarget.open } }, [
+      el('summary', { class: 'sum' }, [el('span', { text: w('backupTitle') })]),
+      el('div', { class: 'box' }, [
+        el('p', { class: 'hint', text: w('backupNote') }),
+        el('div', { class: 'appearance-actions' }, [
+          el('button', { class: 'chip', type: 'button', 'data-control': 'backup-export', text: w('backupExport'), onclick: () => send({ t: 'settings-export' }) }),
+          el('button', { class: 'chip', type: 'button', 'data-control': 'backup-import', text: w('backupImport'), onclick: () => file.click() }),
+          file,
+        ]),
+      ]),
+    ])
+  }
+
   function readUpdateFile(file) {
     if (!file) return
     if (!/\.zip$/i.test(file.name) || file.size > 32 * 1024 * 1024) { toast(w('updateError'), true); return }
@@ -978,6 +1217,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     }))))
     const body = el('div', { class: 'panel-body', id: 'skin-panel-content', role: 'tabpanel', tabindex: '0', 'aria-labelledby': `skin-tab-${state.tab}` })
     panel.append(body)
+    if (state.installPrompt) body.append(installPromptCard(state.installPrompt))
     if (lib && !lib.verified && lib.version) body.append(el('div', { class: 'note', text: w('unverified', { version: lib.version }) }))
     const current = lib ? lib.current : state.id
     const chosen = (lib?.themes || []).find(t => t.id === current)
@@ -1032,12 +1272,12 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       body.append(list)
     } else if (state.tab === 'appearance') {
       if (chosen && lib.tweaks) {
-        body.append(profilesSection(chosen, lib.tweaks), appearanceSection(chosen, lib))
-        if (chosen.hasPicture || chosen.particles || chosen.motion || chosen.stickers) body.append(tweaksSection(chosen, lib.tweaks))
+        body.append(profilesSection(chosen, lib.tweaks), appearanceSection(chosen, lib), tweaksSection(chosen, lib.tweaks))
       } else body.append(el('p', { class: 'empty', text: w('appearanceEmpty') }))
     } else {
       if (lib && (lib.themes || []).length) body.append(scheduleSection(lib))
       if (state.update) body.append(updatesSection(state.update))
+      body.append(backupSection())
       if (chosen && chosen.pet) body.append(el('div', { class: 'petrow' }, [
           el('span', { text: chosen.petInstalled ? w('petIn') : w('petHas', { name: chosen.pet }) }),
           chosen.petInstalled ? null : el('button', { class: 'chip primary', type: 'button', text: w('petPut'), onclick: () => send({ t: 'pet', id: chosen.id }) }),
@@ -1071,6 +1311,45 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     clearTimeout(hoverTimer)
     hovered = null
     send({ t: 'use', id })
+  }
+
+  function fmtBytes(n) {
+    return n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+  }
+
+  function installPromptCard(p) {
+    const title = p.isOfficial && p.existing ? w('installSwitchTitle') : w('installTitle')
+    const actLabel = state.installBusy
+      ? w('installInstalling')
+      : p.isOfficial && p.existing
+        ? w('installSwitchAction')
+        : p.existing
+          ? w('installReplaceAction')
+          : w('installAction')
+    const rows = [
+      p.author ? [w('installAuthor'), p.author] : null,
+      [w('installVersion'), p.version + (p.license ? ` · ${p.license}` : '')],
+      [w('installSize'), fmtBytes(p.bytes)],
+      p.readability ? [w('installReadability'), w('installReadabilityVal', { lp: p.readability.light.pass, lt: p.readability.light.total, dp: p.readability.dark.pass, dt: p.readability.dark.total })] : null,
+      [w('installSource'), p.sourceUrl],
+    ].filter(Boolean)
+    const dl = el('dl', {}, rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]))
+    return el('section', { class: 'install-card', role: 'alertdialog', 'aria-label': title, 'data-control': 'install-prompt' }, [
+      el('h3', { text: title }),
+      el('div', { class: 'install-name', text: p.name }),
+      dl,
+      p.requiresWarning ? el('div', { class: 'install-warn', text: w('installRequiresWarn', { version: p.requiresManager }) }) : null,
+      el('div', { class: 'actions' }, [
+        el('button', {
+          class: 'act', type: 'button', 'data-control': 'install-cancel', text: w('cancel'), disabled: state.installBusy,
+          onclick: () => { send({ t: 'install-cancel', requestId: p.requestId }); state.installPrompt = null; drawPanel() },
+        }),
+        el('button', {
+          class: 'act primary', type: 'button', 'data-control': 'install-confirm', text: actLabel, disabled: state.installBusy,
+          onclick: () => { state.installBusy = true; drawPanel(); send({ t: 'install-confirm', requestId: p.requestId }) },
+        }),
+      ]),
+    ])
   }
 
   function askRemove(t) {
@@ -1131,8 +1410,37 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
         if (msg.update && typeof msg.update === 'object') state.update = msg.update
         drawPanel()
         break
+      case 'install-prompt':
+        if (msg.prompt && typeof msg.prompt === 'object') {
+          state.installPrompt = msg.prompt
+          state.installBusy = false
+          state.tab = 'themes'
+          if (!state.panelOpen) togglePanel(true)
+          else drawPanel()
+        }
+        break
+      case 'install-clear':
+        state.installPrompt = null
+        state.installBusy = false
+        drawPanel()
+        break
+      case 'settings-backup':
+        if (typeof msg.json === 'string') {
+          const blob = new Blob([msg.json], { type: 'application/json' })
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(blob)
+          a.download = 'cc-haha-skin-settings.json'
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+          toast(w('backupExported'))
+        }
+        break
       case 'result':
-        if (msg.op === 'presentation') {
+        if (msg.op === 'protocol-install') {
+          state.installBusy = false
+          if (msg.ok) toast(w(msg.replaced ? 'installSwitched' : 'installDone', { name: msg.name }))
+          else toast(msg.message && lang() === 'zh' ? msg.message : w('errors.' + msg.code), true)
+        } else if (msg.op === 'presentation') {
           const pending = state.presentationPending
           const id = pending?.id
           state.presentationPending = null
@@ -1150,6 +1458,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
           if (msg.ok) toast(w(msg.replaced ? 'replaced' : 'imported', { name: msg.name }))
           else toast(w('errors.' + msg.code), true)
         } else if (msg.op === 'remove' && msg.ok) toast(w('removed', { name: msg.name }))
+        else if (msg.op === 'settings-import') toast(msg.ok ? w('backupImported', { n: msg.count || 0 }) : w('backupInvalid'), !msg.ok)
         else if (msg.op === 'pet') toast(msg.ok ? w('petDone', { name: msg.name }) : w('errors.' + msg.code), !msg.ok)
         drawPanel()
         break
@@ -1161,7 +1470,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
   /* ── Start ─────────────────────────────────────────────────────── */
 
   if (INITIAL && INITIAL.id) {
-    state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null; state.hero = INITIAL.hero || null
+    state.id = INITIAL.id; state.css = INITIAL.css || ''; state.picture = INITIAL.picture || null; state.frameImage = INITIAL.frameImage || null; state.hero = INITIAL.hero || null
     state.presentation = INITIAL.presentation || null
     state.effects = INITIAL.effects || null; state.stickers = INITIAL.stickers || []; state.pet = INITIAL.pet || null; state.parts = INITIAL.parts || null
   }
@@ -1174,6 +1483,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     if (isPet()) { state.off = true; render(); return }
     render()
     if (state.picture) pictureUrl(state.picture.sha256).then(render)
+    if (state.frameImage) pictureUrl(state.frameImage.sha256).then(render)
     new MutationObserver(() => {
       if (isPet()) { state.off = true; host?.remove(); ui = null; render(); return }
       render()
@@ -1189,7 +1499,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       send({ t: 'hello', lang: lang() })
       let queued = false
       const reflow = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placeButton() }) }
-      window.addEventListener('resize', () => { fx?.ambient.resize(); reflow() })
+      window.addEventListener('resize', () => { fx?.ambient.resize(); fx2?.ambient.resize(); reflow() })
       new MutationObserver(reflow).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'class', 'style', 'inert', 'hidden'] })
       for (const ev of ['focus', 'blur']) window.addEventListener(ev, () => fxActivity())
       document.addEventListener('visibilitychange', () => fxActivity())

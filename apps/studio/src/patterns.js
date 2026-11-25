@@ -17,7 +17,13 @@ export const PATTERNS = [
   { id: 'floral', label: '花草线描' },
   { id: 'clouds', label: '祥云' },
   { id: 'starchart', label: '星图' },
+  { id: 'mesh', zh: '弥散极光', en: 'Mesh aura' },
+  { id: 'contour', zh: '地形等高线', en: 'Contour lines' },
+  { id: 'washi', zh: '和纸纤维', en: 'Washi paper' },
+  { id: 'terrazzo', zh: '水磨石韵', en: 'Terrazzo' },
 ];
+
+export const patternTitle = (p, lang = 'zh') => (p?.zh ? (lang === 'en' ? p.en : p.zh) : p?.label || '');
 
 export const PATTERN_W = 2400, PATTERN_H = 1500;
 
@@ -362,6 +368,199 @@ const DRAW = {
       for (const [a, b] of pts) sparkle(a, b, 3 + r() * 4, c.dark ? 0.95 : 0.75);
     }
     finish(x, w, h, c, r, { light: 0.4, vignette: 0.5 });
+  },
+
+  /** Flowing multi-anchor organic colour mesh with gossamer prism arcs: editorial & serene. */
+  mesh(x, w, h, c, r) {
+    ground(x, w, h, c, 0.55);
+    const small = document.createElement('canvas'); small.width = w / 8; small.height = h / 8;
+    const s = small.getContext('2d');
+    const sw = small.width, sh = small.height;
+    const palettes = [
+      mix(c.ac, [255, 255, 255], c.dark ? 0.14 : 0.08),
+      hue(c.ac, 28),
+      hue(c.ac, -26),
+      mix(hue(c.ac, 54), c.light, 0.28),
+      mix(hue(c.ac, -48), c.bg, c.dark ? 0.22 : 0.18),
+    ];
+    s.globalCompositeOperation = c.dark ? 'screen' : 'source-over';
+    for (let i = 0; i < 11; i++) {
+      const col = palettes[i % palettes.length];
+      const cx = (0.06 + r() * 0.88) * sw, cy = (0.06 + r() * 0.88) * sh;
+      const rx = (0.28 + r() * 0.36) * sw, ry = (0.22 + r() * 0.34) * sh;
+      const ang = (r() - 0.5) * Math.PI;
+      s.save(); s.translate(cx, cy); s.rotate(ang); s.scale(1, ry / rx);
+      const g = s.createRadialGradient(0, 0, 0, 0, 0, rx);
+      const a = c.dark ? (0.28 + r() * 0.18) : (0.32 + r() * 0.18);
+      g.addColorStop(0, css(col, a));
+      g.addColorStop(0.55, css(col, a * 0.36));
+      g.addColorStop(1, css(col, 0));
+      s.fillStyle = g;
+      s.beginPath(); s.arc(0, 0, rx, 0, Math.PI * 2); s.fill();
+      s.restore();
+    }
+    x.save(); x.filter = `blur(${(56 * x.getTransform().a).toFixed(2)}px)`; x.drawImage(small, -120, -120, w + 240, h + 240); x.restore();
+    // Delicate flowing luminous silk ribbons sweeping gently across the composition.
+    x.save();
+    for (let k = 0; k < 5; k++) {
+      const y0 = h * (0.14 + k * 0.18 + (r() - 0.5) * 0.06);
+      const c1y = y0 + (r() - 0.5) * 340, c2y = y0 + (r() - 0.5) * 340;
+      const y1 = y0 + (r() - 0.5) * 260;
+      const grad = x.createLinearGradient(0, y0, w, y1);
+      grad.addColorStop(0, css(c.light, 0));
+      grad.addColorStop(0.32, css(k % 2 ? c.light : mix(c.ac, [255, 255, 255], 0.45), c.dark ? 0.14 : 0.24));
+      grad.addColorStop(0.7, css(c.light, c.dark ? 0.09 : 0.16));
+      grad.addColorStop(1, css(c.light, 0));
+      x.strokeStyle = grad; x.lineWidth = 42 + r() * 58;
+      x.beginPath(); x.moveTo(-120, y0); x.bezierCurveTo(w * 0.33, c1y, w * 0.66, c2y, w + 120, y1); x.stroke();
+      x.strokeStyle = css(c.light, c.dark ? 0.16 : 0.28); x.lineWidth = 1.6;
+      x.beginPath(); x.moveTo(-120, y0 - 12); x.bezierCurveTo(w * 0.33, c1y - 14, w * 0.66, c2y + 10, w + 120, y1 - 8); x.stroke();
+    }
+    x.restore();
+    finish(x, w, h, c, r, { light: 0.55, grain: 0.045, vignette: 0.6 });
+  },
+
+  /** Topographic elevation contour lines: refined architectural ridge curves around calm peaks. */
+  contour(x, w, h, c, r) {
+    ground(x, w, h, c, 0.18);
+    // Build 4 smooth organic elevation peaks biased toward corners/edges so central reading stays tranquil.
+    const peaks = [
+      { x: w * (0.12 + r() * 0.18), y: h * (0.16 + r() * 0.22), rx: 460 + r() * 200, ry: 310 + r() * 140, rot: (r() - 0.5) * 1.1, p1: r() * 6, p2: r() * 6 },
+      { x: w * (0.76 + r() * 0.18), y: h * (0.18 + r() * 0.26), rx: 520 + r() * 220, ry: 340 + r() * 150, rot: (r() - 0.5) * 1.1, p1: r() * 6, p2: r() * 6 },
+      { x: w * (0.64 + r() * 0.24), y: h * (0.72 + r() * 0.18), rx: 540 + r() * 180, ry: 330 + r() * 130, rot: (r() - 0.5) * 1.1, p1: r() * 6, p2: r() * 6 },
+      { x: w * (0.18 + r() * 0.2), y: h * (0.74 + r() * 0.16), rx: 420 + r() * 180, ry: 290 + r() * 130, rot: (r() - 0.5) * 1.1, p1: r() * 6, p2: r() * 6 },
+    ];
+    const linePrimary = c.dark ? mix(c.ac, [255, 255, 255], 0.24) : mix(c.ink, c.ink2, 0.35);
+    const lineSubtle = c.dark ? c.ink2 : mix(c.ink2, c.ac, 0.22);
+    for (const pk of peaks) {
+      // Soft elevation wash underneath each ridge.
+      const wash = x.createRadialGradient(pk.x, pk.y, 0, pk.x, pk.y, pk.rx * 1.1);
+      wash.addColorStop(0, css(c.ac, c.dark ? 0.11 : 0.08));
+      wash.addColorStop(1, css(c.ac, 0));
+      x.fillStyle = wash; x.beginPath(); x.arc(pk.x, pk.y, pk.rx * 1.1, 0, Math.PI * 2); x.fill();
+      for (let ring = 1; ring <= 14; ring++) {
+        const sc = 0.12 + ring * 0.105;
+        const major = ring % 4 === 0;
+        x.save(); x.translate(pk.x, pk.y); x.rotate(pk.rot);
+        x.beginPath();
+        const steps = 96;
+        for (let i = 0; i <= steps; i++) {
+          const a = (i / steps) * Math.PI * 2;
+          const wobble = 1 + 0.11 * Math.sin(a * 3 + pk.p1 + ring * 0.14) + 0.065 * Math.cos(a * 5 + pk.p2 - ring * 0.1) + 0.03 * Math.sin(a * 7 + ring * 0.22);
+          const px = Math.cos(a) * pk.rx * sc * wobble;
+          const py = Math.sin(a) * pk.ry * sc * wobble;
+          i === 0 ? x.moveTo(px, py) : x.lineTo(px, py);
+        }
+        x.closePath();
+        x.strokeStyle = css(major ? linePrimary : lineSubtle, major ? (c.dark ? 0.36 : 0.32) : (c.dark ? 0.16 : 0.16));
+        x.lineWidth = major ? 2.1 : 1.1;
+        x.stroke();
+        x.restore();
+      }
+      // Subtle cartographic summit crosshairs.
+      x.strokeStyle = css(linePrimary, c.dark ? 0.44 : 0.4); x.lineWidth = 1.4;
+      x.beginPath(); x.moveTo(pk.x - 10, pk.y); x.lineTo(pk.x + 10, pk.y); x.moveTo(pk.x, pk.y - 10); x.lineTo(pk.x, pk.y + 10); x.stroke();
+      x.beginPath(); x.arc(pk.x, pk.y, 4, 0, Math.PI * 2); x.stroke();
+    }
+    finish(x, w, h, c, r, { light: 0.48, grain: 0.04, vignette: 0.72 });
+  },
+
+  /** Handmade Japanese washi mulberry paper: organic cloud washes, kozo silk fibres & delicate gold-leaf flecks. */
+  washi(x, w, h, c, r) {
+    ground(x, w, h, c, 0.25);
+    // Soft pulp cloud mottling (sukikomi paper thickness variations).
+    const small = document.createElement('canvas'); small.width = w / 10; small.height = h / 10;
+    const s = small.getContext('2d');
+    for (let i = 0; i < 26; i++) {
+      const px = r() * small.width, py = r() * small.height, rad = (0.14 + r() * 0.26) * small.width;
+      const tone = i % 3 === 0 ? c.light : i % 3 === 1 ? mix(c.bg, c.ac, 0.14) : c.shade;
+      const g = s.createRadialGradient(px, py, 0, px, py, rad);
+      g.addColorStop(0, css(tone, c.dark ? 0.14 : 0.2)); g.addColorStop(1, css(tone, 0));
+      s.fillStyle = g; s.fillRect(0, 0, small.width, small.height);
+    }
+    x.save(); x.filter = `blur(${(24 * x.getTransform().a).toFixed(2)}px)`; x.drawImage(small, -40, -40, w + 80, h + 80); x.restore();
+    // Layered curved kozo mulberry fibres.
+    x.lineCap = 'round';
+    const fibreBright = c.dark ? mix(c.light, [255, 250, 240], 0.45) : [255, 253, 248];
+    const fibreSoft = c.dark ? mix(c.ac, c.light, 0.3) : mix(c.ink2, c.ac, 0.28);
+    for (let i = 0; i < 420; i++) {
+      const px = r() * w, py = r() * h;
+      const len = 28 + r() * 145;
+      const ang = r() * Math.PI * 2;
+      const bend = (r() - 0.5) * len * 0.65;
+      const ex = px + Math.cos(ang) * len, ey = py + Math.sin(ang) * len;
+      const cx = (px + ex) / 2 - Math.sin(ang) * bend, cy = (py + ey) / 2 + Math.cos(ang) * bend;
+      const lightFibre = i % 3 !== 0;
+      x.strokeStyle = css(lightFibre ? fibreBright : fibreSoft, lightFibre ? (c.dark ? 0.17 : 0.5) : (c.dark ? 0.22 : 0.2));
+      x.lineWidth = 0.9 + r() * 2.2;
+      x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(cx, cy, ex, ey); x.stroke();
+    }
+    // Delicate scattered gold-leaf (kinpaku) & accent foil flecks.
+    const foil = c.dark ? mix(c.ac, [242, 214, 140], 0.55) : mix(c.ac, [206, 166, 86], 0.55);
+    const foilHi = mix(foil, [255, 248, 224], 0.5);
+    for (let i = 0; i < 62; i++) {
+      const px = r() * w, py = r() * h;
+      const sz = 5 + r() * 18;
+      x.save(); x.translate(px, py); x.rotate(r() * Math.PI * 2);
+      x.beginPath();
+      const sides = 4 + Math.floor(r() * 3);
+      for (let k = 0; k < sides; k++) {
+        const a = (k / sides) * Math.PI * 2 + (r() - 0.5) * 0.45;
+        const rad = sz * (0.45 + r() * 0.55);
+        k === 0 ? x.moveTo(Math.cos(a) * rad, Math.sin(a) * rad) : x.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      x.closePath();
+      x.fillStyle = css(i % 4 === 0 ? foilHi : foil, c.dark ? (0.16 + r() * 0.22) : (0.18 + r() * 0.22));
+      x.fill();
+      x.restore();
+    }
+    finish(x, w, h, c, r, { light: 0.58, grain: 0.065, vignette: 0.65 });
+  },
+
+  /** Artisanal terrazzo stone: calm mineral ground inlaid with harmonious faceted aggregate chips. */
+  terrazzo(x, w, h, c, r) {
+    ground(x, w, h, c, 0.12);
+    const chipPalette = [
+      mix(c.ac, c.bg, c.dark ? 0.35 : 0.45),
+      mix(hue(c.ac, 30), c.bg, c.dark ? 0.45 : 0.55),
+      mix(hue(c.ac, -28), c.bg, c.dark ? 0.42 : 0.52),
+      c.dark ? mix(c.light, c.bg, 0.55) : mix(c.light, c.panel, 0.25),
+      mix(c.ink2, c.bg, 0.32),
+    ];
+    // Jittered cell grid so larger mineral chips stay evenly balanced without harsh clumping.
+    const cols = 16, rows = 10, cw = w / cols, ch = h / rows;
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        if (r() < 0.22) continue;
+        const cx = (gx + 0.18 + r() * 0.64) * cw;
+        const cy = (gy + 0.18 + r() * 0.64) * ch;
+        const rad = 16 + r() * 34;
+        const sides = 5 + Math.floor(r() * 3);
+        const col = chipPalette[Math.floor(r() * chipPalette.length)];
+        const alpha = c.dark ? (0.28 + r() * 0.26) : (0.34 + r() * 0.28);
+        x.save(); x.translate(cx, cy); x.rotate(r() * Math.PI * 2);
+        x.beginPath();
+        for (let k = 0; k < sides; k++) {
+          const a = (k / sides) * Math.PI * 2 + (r() - 0.5) * 0.32;
+          const rr = rad * (0.52 + r() * 0.48);
+          k === 0 ? x.moveTo(Math.cos(a) * rr, Math.sin(a) * rr) : x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        x.closePath();
+        x.fillStyle = css(col, alpha); x.fill();
+        x.strokeStyle = css(c.light, c.dark ? 0.08 : 0.24); x.lineWidth = 1.2; x.stroke();
+        x.restore();
+      }
+    }
+    // Fine mineral flecks scattered across the polished matrix.
+    for (let i = 0; i < 380; i++) {
+      const px = r() * w, py = r() * h, sz = 2.5 + r() * 7;
+      const col = chipPalette[i % chipPalette.length];
+      x.save(); x.translate(px, py); x.rotate(r() * Math.PI);
+      x.beginPath(); x.moveTo(-sz, -sz * 0.4); x.lineTo(sz * 0.8, -sz * 0.7); x.lineTo(sz * 0.6, sz * 0.8); x.lineTo(-sz * 0.7, sz * 0.5); x.closePath();
+      x.fillStyle = css(col, c.dark ? 0.24 : 0.28); x.fill();
+      x.restore();
+    }
+    finish(x, w, h, c, r, { light: 0.5, grain: 0.05, vignette: 0.62 });
   },
 };
 
