@@ -15,7 +15,7 @@ export const PROMPT_STYLES: readonly PromptStyle[] = ['anime', 'watercolor', 'in
 const PROMPT = {
   zh: {
     style: {
-      anime: '日系二次元动画电影风格的手绘背景插画，光影和材质细节精致',
+      anime: '日系 ACG 动画电影风格的手绘背景插画，光影和材质细节精致',
       watercolor: '水彩绘本风格插画，纸张肌理柔和，晕染自然',
       ink: '国风水墨淡彩插画，留白讲究，笔触含蓄',
       photo: '写实风格摄影，自然光，浅景深，画面干净',

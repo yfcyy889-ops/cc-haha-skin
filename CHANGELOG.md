@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **新增 5 套原创 AI ACG 官方主题（11 → 16）与全站 AI 创作教学闭环**：
+  - **5 套全新原创 CC0 ACG 展示主题**：新增 `tactical`（战术终端 / Tactical Ops，工业机能雨暮甲板 + 发光电路边框 + 细雨）、`celadon`（青瓷仙舟 / Celadon Pavilion，新中式青瓷琼楼 + 鎏金祥云边框 + 孔明灯/落叶双层动效）、`neonstreet`（霓虹电玩街 / Neon Arcade，赛博雨夜天台 + 辉光像素边 + 光斑/细雨双层动效）、`rooftop`（碧空天台 / Skyline Rooftop，晴空海滨学园 + 几何细框 + 蒲公英）、`flowerfield`（苍蓝花海 / Azure Flowerfield，新月蓝花原野 + 鎏金新艺术花纹 + 蝴蝶/萤火双层动效）；首页 `N°01 ACG 主题` 展示墙升级为 7 套作品画廊网格，全部通过 54/54 可读性与 16:10 示意海报渲染，来源记录于 [docs/artwork-2026-11-25.md](docs/artwork-2026-11-25.md)。
+  - **全站「二次元 → ACG」统一命名与 AI 来源透明标注**：统一首页、主题库、工坊与英文词典命名；`apps/web/data/official.json` 与目录构建新增 `aiGenerated` 标记，14 套原创 AI 插画主题在首页卡片与详情页清晰标注「AI 原创插画」（纯配色主题铅字书房、墨石护眼不标此徽章）。
+  - **五合一 AI 全素材提示词工坊与网页端直观教学**：工坊 AI 提示词面板升级支持「背景图 / 边框花纹 / 动态粒子 / 界面挂件 / 桌宠形象」5 大页签与 34 条中英预制灵感词条（自动写入九宫格 70% 留白或纯白底一键抠图规则），支持一键直达 `03 部件` / `04 装饰` 上传位与 `?ai=<type>` URL 直达；帮助页新增 `#ai-creation`「AI 创作教程」（4 步流程卡 + 五类素材出图规格速查表），首页制作流程与工坊面板内嵌直达引导。
+  - **首页日月切换同步、工艺背景丝滑渐变与工坊启动提速**：修复顶部悬浮栏日/月图标对比度并打通首页 `#showroom` 日（樱庭画室）/ 夜（星穹书房）1.1s 丝滑交叉淡入；首页 21 种动效、15 套花纹与 12 种图案背景全面支持点击切换与 GPU 平滑背景过渡（图案卡片支持 `?pattern=<id>` 直达工坊自动重绘）；优化工坊模板缩略图按需解析，消除启动时同步聚类卡顿。
 - **网页内直接便捷下载安装 + 多端专属应用图标 + 自动防漂移构建同步**：
   - **多端统一品牌图标**：重制 `apps/manager/windows/installer/icon.svg`（深空蓝紫圆角底砖 + 鎏金双边菱框 + 四色主题色板棱镜 + 四芒星），通过 `node scripts/pack-windows.mjs --icon` 同步输出 4 端产物：`installer/icon.ico`（NSIS 安装器）、`windows/cc-haha-skin.ico`（嵌入本机编译的 `cc-haha-skin.exe` 启动器、桌面/开始菜单「cc-haha（主题版）」快捷方式与 `cc-haha-skin://` 协议图标）、`unix/cc-haha-skin.png`（Linux `.desktop` 启动器图标）及 `apps/web/assets/installer-icon.png`（网页下载卡片图标）。
   - **网页直连一键下载**：新增 `scripts/sync-downloads.mjs` 并接入 `scripts/build-site.mjs`，每次 `npm run build` 自动按源码指纹打包并同步最新 Windows `.exe` / `.zip`、macOS/Linux `.zip`、`.sha256` 与 `manifest.json` 至 `dist/site/downloads/`；新增共享卡片组件 `apps/web/shared/downloads.js`，同步接入全站顶栏「下载安装」、首页 Hero 与 `#install`、帮助页 `help/#install` 及详情页未安装回退卡片（按系统自动推荐主包、内置可复制 SHA-256 与 GitHub Releases 镜像）。
