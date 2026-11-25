@@ -9,9 +9,10 @@ import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
-import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText, AI_INSPIRATION_CHIPS, recommendAiRecipe, aiStudioText } from './craft-ui.js';
+import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText, AI_INSPIRATION_CHIPS, recommendAiRecipe, aiStudioText, phase8Text } from './craft-ui.js';
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 import { createThemeToggle } from '../../shared/theme-toggle.js';
+import { renderThemePoster } from '../../shared/poster.js';
 
 /** The site is running on this computer, so its links only open here. */
 const LOCAL_SITE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -650,6 +651,10 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   let hoverFxKind = null;
   let comparingOriginal = false;
+  let dualView = false;
+  let showSafeZones = false;
+  let ccTwin = null;
+  let safeOverlay = null;
   const origStudioCache = { light: null, dark: null };
   const studioOrigTokens = v => (origStudioCache[v] ??= HS.generate({ mode: v, nh: 250, nc: 0.004, ah: 24, acc: 0.11, boost: 0 }, v));
   function previewEffectsNow() {
@@ -662,25 +667,35 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       motion: base.motion,
     };
   }
-  function paint(T) {
+  function paintOne(target, variant, T) {
     if (comparingOriginal) {
-      paintPreview(cc, studioOrigTokens(S.mode), {
-        wall: null, radius: 1, order: HS.TOKEN_ORDER, presentation: null, frameImageUrl: null, variant: S.mode,
+      paintPreview(target, studioOrigTokens(variant), {
+        wall: null, radius: 1, order: HS.TOKEN_ORDER, presentation: null, frameImageUrl: null, variant,
         style: null, syntax: null, effects: null, stickers: [],
       });
-      setScene(cc, view.scene);
+      setScene(target, view.scene);
       return;
     }
     const img = currentImg();
     const pres = resolvedPresentation();
-    paintPreview(cc, T, {
-      wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(S.mode) } : null,
-      radius: S.radius, order: HS.TOKEN_ORDER, presentation: pres, frameImageUrl: pres?.frame === 'custom' ? liveFrameAsset()?.url || null : null, variant: S.mode,
-      style: S.style, syntax: S.style.syntax ? E.syntaxColors(T, S.mode) : null,
-      effects: previewEffectsNow(),
+    paintPreview(target, T, {
+      wall: img ? { url: ensureUrl(img), w: img.w, h: img.h, fx: S.fx, fy: S.fy, zoom: S.zoom, blur: S.blur, alphas: alphas(variant) } : null,
+      radius: S.radius, order: HS.TOKEN_ORDER, presentation: pres, frameImageUrl: pres?.frame === 'custom' ? liveFrameAsset()?.url || null : null, variant,
+      style: S.style, syntax: S.style.syntax ? E.syntaxColors(T, variant) : null,
+      effects: target === cc ? previewEffectsNow() : effectsNow(true),
       stickers: S.stickers.filter(x => ASSETS.has(x.asset)).map(x => ({ ...x, url: ASSETS.get(x.asset).url })),
     });
-    setScene(cc, view.scene);
+    setScene(target, view.scene);
+  }
+  function paint(T) {
+    paintOne(cc, S.mode, T);
+    if (dualView && ccTwin) {
+      const other = S.mode === 'dark' ? 'light' : 'dark';
+      paintOne(ccTwin, other, tokens()[other]);
+      const inner = $('#stageInner'), twinHost = $('#stageTwin');
+      if (inner) inner.dataset.dualTag = S.mode === 'dark' ? phase8Text.dualDark() : phase8Text.dualLight();
+      if (twinHost) twinHost.dataset.dualTag = S.mode === 'dark' ? phase8Text.dualLight() : phase8Text.dualDark();
+    }
   }
   const cmpBtn = $('#compareOrigBtn');
   if (cmpBtn) {
@@ -699,6 +714,47 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     cmpBtn.addEventListener('blur', () => setCompare(false));
     cmpBtn.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setCompare(true); } });
     cmpBtn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') setCompare(false); });
+  }
+  const dualBtn = $('#dualViewBtn');
+  if (dualBtn) {
+    dualBtn.textContent = phase8Text.dualBtn();
+    dualBtn.title = phase8Text.dualTitle();
+    dualBtn.onclick = () => {
+      dualView = !dualView;
+      dualBtn.setAttribute('aria-pressed', String(dualView));
+      $('#stage').classList.toggle('is-dual', dualView);
+      if (dualView && !ccTwin) {
+        const twinHost = document.createElement('div');
+        twinHost.className = 'stage-twin';
+        twinHost.id = 'stageTwin';
+        ccTwin = mountPreview(twinHost, { scene: view.scene, mini: true });
+        $('#stageInner').after(twinHost);
+      }
+      const twinHost = $('#stageTwin');
+      if (twinHost) twinHost.hidden = !dualView;
+      fit();
+      paint(tokens()[S.mode]);
+    };
+  }
+  const safeBtn = $('#safeZoneBtn');
+  if (safeBtn) {
+    safeBtn.textContent = phase8Text.safeBtn();
+    safeBtn.title = phase8Text.safeTitle();
+    safeBtn.onclick = () => {
+      showSafeZones = !showSafeZones;
+      safeBtn.setAttribute('aria-pressed', String(showSafeZones));
+      if (showSafeZones && !safeOverlay) {
+        safeOverlay = document.createElement('div');
+        safeOverlay.className = 'safe-zones';
+        safeOverlay.setAttribute('aria-hidden', 'true');
+        safeOverlay.innerHTML = `<span class="sz sz-side"><b>${phase8Text.safeSide()}</b></span>`
+          + `<span class="sz sz-center"><b>${phase8Text.safeCenter()}</b></span>`
+          + `<span class="sz sz-comp"><b>${phase8Text.safeComp()}</b></span>`
+          + `<span class="sz sz-char"><b>${phase8Text.safeChar()}</b></span>`;
+        $('#stageInner').appendChild(safeOverlay);
+      }
+      if (safeOverlay) safeOverlay.hidden = !showSafeZones;
+    };
   }
 
   function renderCands() {
@@ -2477,6 +2533,115 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }).catch(() => {});
   $('#tLicense').onchange = e => { S.license = e.target.value; commit(); };
   $('#dlZip').onclick = downloadZip;
+  const posterBtn = $('#dlPoster');
+  if (posterBtn) {
+    posterBtn.textContent = phase8Text.posterBtn();
+    posterBtn.onclick = async () => {
+      if (!canExport()) return;
+      posterBtn.disabled = true;
+      try {
+        const img = currentImg();
+        const fx = effectsNow();
+        const pres = resolvedPresentation();
+        const tags = [
+          S.mode === 'dark' ? t('深色') : t('浅色'),
+          ...(fx.particles ? [t(E.PARTICLE_DEFAULTS[fx.particles.kind]?.label || '动效')] : []),
+          ...(pres?.frame && pres.frame !== 'none' ? [studioExtraText.frameTag()] : []),
+        ];
+        const blob = await renderThemePoster({
+          name: themeName(),
+          author: S.author.trim(),
+          tags,
+          tokens: tokens(),
+          picture: img ? img.el : null,
+          layout: img ? { fx: S.fx, fy: S.fy, zoom: S.zoom } : null,
+          code: shareCode(),
+          lang: LANG,
+        });
+        const filename = themeName().replace(/[\\/:*?"<>|·\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') + '-poster.png';
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        toast(phase8Text.posterDone());
+      } catch {
+        toast(phase8Text.posterFail());
+      } finally {
+        posterBtn.disabled = false;
+      }
+    };
+  }
+  const gachaBtn = $('#gachaSkinBtn');
+  if (gachaBtn) {
+    gachaBtn.textContent = phase8Text.gachaBtn();
+    gachaBtn.title = phase8Text.gachaTitle();
+    const GACHA_ARCHETYPES = [
+      { mode: 'dark', nh: 238, nc: 0.014, ah: 44, acc: 0.125, profile: 'ornate', frame: 'baroque', finish: 'metallic', atmos: 'polar-starlight', pats: ['damask', 'starchart', 'mesh'] },
+      { mode: 'light', nh: 36, nc: 0.011, ah: 350, acc: 0.115, profile: 'illustrated', frame: 'botanical', finish: 'flat', atmos: 'sakura-breeze', pats: ['washi', 'floral', 'clouds'] },
+      { mode: 'dark', nh: 175, nc: 0.015, ah: 162, acc: 0.135, profile: 'glass', frame: 'wave', finish: 'glow', atmos: 'summer-fireflies', pats: ['mesh', 'seigaiha', 'contour'] },
+      { mode: 'dark', nh: 262, nc: 0.016, ah: 198, acc: 0.155, profile: 'neon', frame: 'circuit', finish: 'glow', atmos: 'jiangnan-rain', pats: ['mesh', 'contour', 'terrazzo'] },
+      { mode: 'light', nh: 86, nc: 0.009, ah: 152, acc: 0.105, profile: 'paper', frame: 'icecrack', finish: 'flat', atmos: 'ink-cranes', pats: ['washi', 'lattice', 'contour'] },
+      { mode: 'dark', nh: 28, nc: 0.013, ah: 34, acc: 0.13, profile: 'craft', frame: 'cloud', finish: 'metallic', atmos: 'lantern-night', pats: ['fans', 'damask', 'terrazzo'] },
+      { mode: 'dark', nh: 215, nc: 0.012, ah: 28, acc: 0.12, profile: 'soft', frame: 'lace', finish: 'metallic', atmos: 'hearth-snow', pats: ['glow', 'mesh', 'starchart'] },
+      { mode: 'light', nh: 62, nc: 0.01, ah: 138, acc: 0.11, profile: 'organic', frame: 'vine', finish: 'flat', atmos: 'butterfly-glade', pats: ['contour', 'terrazzo', 'washi'] },
+    ];
+    let lastGacha = -1;
+    gachaBtn.onclick = async () => {
+      gachaBtn.disabled = true;
+      try {
+        let idx = Math.floor(Math.random() * GACHA_ARCHETYPES.length);
+        if (idx === lastGacha) idx = (idx + 1) % GACHA_ARCHETYPES.length;
+        lastGacha = idx;
+        const arch = GACHA_ARCHETYPES[idx];
+        const jitter = () => Math.round((Math.random() - 0.5) * 18);
+        const nh = (arch.nh + jitter() + 360) % 360;
+        const ah = (arch.ah + jitter() + 360) % 360;
+        Object.assign(S, { mode: arch.mode, nh, nc: arch.nc, ah, acc: arch.acc, ov: { light: {}, dark: {} }, nameEdited: false, name: '' });
+        tokCache.key = null;
+        startProfile(arch.profile);
+        const basePres = resolvedPresentation() || E.presentationForProfile(arch.profile);
+        S.customFrame = false;
+        S.presentation = E.parsePresentation({ ...basePres, frame: arch.frame, ornamentFinish: arch.finish, ornamentStrength: 0.85 });
+        S.cssDraft = S.presentation.css;
+        S.style = { ...S.style, syntax: true, details: true, accentActive: true };
+        const preset = E.ATMOSPHERE_PRESETS.find(x => x.id === arch.atmos) || null;
+        if (preset) {
+          if (S.style.profile) S.style.customize = { ...S.style.customize, effects: true };
+          S.effects = {
+            particles: preset.effects.particles ? structuredClone(preset.effects.particles) : null,
+            second: preset.effects.second ? structuredClone(preset.effects.second) : null,
+            wind: preset.effects.wind ? structuredClone(preset.effects.wind) : null,
+            motion: preset.effects.motion ? structuredClone(preset.effects.motion) : { drift: 0, parallax: 0 },
+          };
+          secondOpen = Boolean(S.effects.second);
+        }
+        const patId = arch.pats[Math.floor(Math.random() * arch.pats.length)];
+        const c = document.createElement('canvas'); c.width = PATTERN_W; c.height = PATTERN_H;
+        patSeed = (patSeed * 7919 + 13) % 100003;
+        paintPattern(patId, c, patternColors(tokens()[S.mode]), patSeed, patScale);
+        const blob = await new Promise(res => c.toBlob(res, 'image/webp', 0.9));
+        if (blob) {
+          const img = await imageFromBlob(blob);
+          Object.assign(S, { img: img.key, useImage: true, tpl: 'pattern:' + patId, fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.72, dark: 0.72 }, lift: { light: {}, dark: {} } });
+        }
+        for (const v of ['light', 'dark']) {
+          const { tokens: fixed, changed } = HS.repair(tokens()[v], v);
+          for (const k of changed) S.ov[v][k] = fixed[k];
+          tokCache.key = null;
+          if (currentImg()) fitRegions(v);
+        }
+        showScene('home');
+        commit();
+        const patObj = PATTERNS.find(p => p.id === patId);
+        toast(phase8Text.gachaDone(patObj ? patDisplayName(patObj) : patId, preset ? atmosText.name(preset) : ''));
+      } catch (e) {
+        toast(e.message || t('这张图没能处理，请换一张试试。'));
+      } finally {
+        gachaBtn.disabled = false;
+      }
+    };
+  }
   $('#pickZip').onclick = () => $('#zipFile').click();
   $('#zipFile').onchange = e => { const f = e.target.files[0]; if (f) importZip(f); e.target.value = ''; };
 
@@ -2512,12 +2677,26 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   });
 
-  // scale the 1200×760 preview into the stage
+  // scale the 1200×760 preview into the stage (single or dual side-by-side light+dark view)
   function fit() {
     const r = stage.getBoundingClientRect();
-    const s = Math.max(0.1, Math.min((r.width - 24) / W, (r.height - 24) / H));
-    const inner = $('#stageInner'); inner.style.width = W * s + 'px'; inner.style.height = H * s + 'px';
-    cc.style.transform = `scale(${s})`;
+    const inner = $('#stageInner');
+    const twinHost = $('#stageTwin');
+    if (dualView && ccTwin && twinHost) {
+      const gap = 14;
+      const s = Math.max(0.1, Math.min((r.width - 24 - gap) / (W * 2), (r.height - 44) / H));
+      inner.style.width = W * s + 'px'; inner.style.height = H * s + 'px';
+      twinHost.style.width = W * s + 'px'; twinHost.style.height = H * s + 'px';
+      cc.style.transform = `scale(${s})`;
+      ccTwin.style.transform = `scale(${s})`;
+      inner.dataset.dualTag = S.mode === 'dark' ? phase8Text.dualDark() : phase8Text.dualLight();
+      twinHost.dataset.dualTag = S.mode === 'dark' ? phase8Text.dualLight() : phase8Text.dualDark();
+    } else {
+      const s = Math.max(0.1, Math.min((r.width - 24) / W, (r.height - 24) / H));
+      inner.style.width = W * s + 'px'; inner.style.height = H * s + 'px';
+      cc.style.transform = `scale(${s})`;
+      delete inner.dataset.dualTag;
+    }
   }
   new ResizeObserver(fit).observe(stage);
   new ResizeObserver(() => renderFocus()).observe(focus);

@@ -1,5 +1,6 @@
 import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, paintPreview, setScene } from '../shared/preview.js'
+import { renderThemePoster } from '../shared/poster.js'
 import { IS_LOCAL, LANG, REPO, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
@@ -256,6 +257,42 @@ function show(entry, catalog, extra = null) {
   }
   $('#copyLink').onclick = () => copy(location.href, IS_LOCAL ? t('链接已复制。这是你电脑上的本地网站，链接只能在本机打开。') : t('链接已复制，发给别人就能打开这个主题页。'))
   $('#copyCode').onclick = () => copy(entry.code, entry.picture ? t('主题码已复制：只含配色，不含背景图。') : t('主题码已复制，发给朋友就能看到同一套配色。'))
+  if (!$('#savePoster')) {
+    const posterBtn = document.createElement('button')
+    posterBtn.type = 'button'
+    posterBtn.id = 'savePoster'
+    posterBtn.className = 'icon-act'
+    const posterLab = c('保存展示海报 .png', 'Save showcase poster .png')
+    posterBtn.setAttribute('aria-label', posterLab)
+    posterBtn.title = posterLab
+    posterBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>'
+    $('#copyCode').after(posterBtn)
+    posterBtn.onclick = async () => {
+      posterBtn.disabled = true
+      try {
+        const blob = await renderThemePoster({
+          name,
+          author: entry.kind === 'code' ? '' : authorName(entry),
+          tags: [entry.defaultVariant === 'dark' ? t('深色') : t('浅色'), ...extrasOf(entry)],
+          tokens: entry.tokens,
+          picture: entry.picture?.url ? BASE + entry.picture.url : null,
+          layout: entry.layout,
+          code: entry.code,
+          lang: LANG,
+        })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = fileName(entry.name).replace(/\.zip$/i, '') + '-poster.png'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+        toast(c('展示海报已生成并开始下载。', 'Showcase poster downloaded.'))
+      } catch {
+        toast(c('海报生成失败，请稍后重试。', 'Could not render poster.'))
+      } finally {
+        posterBtn.disabled = false
+      }
+    }
+  }
 
   // licence, lineage, facts
   $('#lic').textContent = entry.license ? `${t(entry.license.label)}${t('。')}${LICENSE_TEXT[entry.license.id] || ''}` : t('主题码只带配色，不带作者和许可信息。')

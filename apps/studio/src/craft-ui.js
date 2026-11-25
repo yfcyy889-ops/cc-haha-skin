@@ -184,3 +184,24 @@ export const aiStudioText = {
   historyTitle: () => pick('本会话已生成（点击切换）', 'Generated this session (click to switch)'),
   historySwitched: () => pick('已切换到该次生成的背景图。', 'Switched to that generated background.'),
 }
+
+export const phase8Text = {
+  gachaBtn: () => pick('🎲 随机皮肤灵感', '🎲 Random skin'),
+  gachaTitle: () => pick('一键随机搭配图案、色系、界面风格、边框花纹与氛围套装，并自动修复可读性', 'Roll a complete harmonious skin (pattern, palette, style, frame & atmosphere) with auto readability check'),
+  gachaDone: (pat, atmos) => atmos
+    ? pick(`已随机生成原创皮肤：${pat} + ${atmos}（可读性已自动校准，可撤销）。`, `Rolled original skin: ${pat} + ${atmos} (readability checked; undoable).`)
+    : pick(`已随机生成极简原创皮肤：${pat}（可读性已自动校准，可撤销）。`, `Rolled minimal skin: ${pat} (readability checked; undoable).`),
+  dualBtn: () => pick('双版同看', 'Dual view'),
+  dualTitle: () => pick('在画布中同时并排预览浅色版与深色版', 'Preview light and dark variants side by side'),
+  dualLight: () => pick('浅色版', 'Light'),
+  dualDark: () => pick('深色版', 'Dark'),
+  safeBtn: () => pick('构图参考线', 'Safe zones'),
+  safeTitle: () => pick('在画布上显示侧栏、中央阅读区与右侧角色安全构图参考框', 'Show sidebar, central reading column and right-edge character safe zones'),
+  safeSide: () => pick('侧栏 18%（宜安静）', 'Sidebar 18% (quiet)'),
+  safeCenter: () => pick('标题与阅读区 60%（宜留白）', 'Title & reading 60% (calm)'),
+  safeComp: () => pick('输入框安全区', 'Composer zone'),
+  safeChar: () => pick('角色位', 'Character'),
+  posterBtn: () => pick('保存展示海报 .png', 'Save showcase poster .png'),
+  posterDone: () => pick('展示海报（1600×960 双版视图 + 色卡）已开始下载。', 'Showcase poster (1600×960 light + dark + swatches) downloaded.'),
+  posterFail: () => pick('海报生成失败，请稍后重试。', 'Could not generate poster.'),
+}

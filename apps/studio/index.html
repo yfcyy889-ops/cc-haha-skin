@@ -372,6 +372,8 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
         <button class="btn pick-preview-toggle" id="pickPreviewToggle" type="button" aria-pressed="true">点预览改颜色</button>
         <button class="btn compare-orig-btn" id="compareOrigBtn" type="button" aria-pressed="false"></button>
+        <button class="btn dual-view-btn" id="dualViewBtn" type="button" aria-pressed="false"></button>
+        <button class="btn safe-zone-btn" id="safeZoneBtn" type="button" aria-pressed="false"></button>
         <button class="btn focus-preview" id="focusPreview" type="button" aria-pressed="false"><span aria-hidden="true">⛶</span><span id="focusPreviewLabel">专注预览</span></button>
       </div>
       <div class="stage" id="stage">
@@ -386,7 +388,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       <div class="pbody" data-tab="basic" id="tools-basic" role="tabpanel" aria-labelledby="phase-basic">
         <div class="studio-guide" id="studioGuide" hidden></div>
         <div class="sec start-row" id="startRow">
-          <h3>从哪里开始<span class="aside">随时可以换</span></h3>
+          <h3>从哪里开始<button type="button" class="btn gacha-btn" id="gachaSkinBtn"></button></h3>
           <div class="start-grid">
             <button type="button" class="start" data-start="pick"><b>用我的图片</b><small>选一张，或拖进画布</small></button>
             <button type="button" class="start" data-start="tpl"><b>从官方主题改</b><small>十一套现成的起点</small></button>
@@ -636,6 +638,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <div class="export-ready" id="exportReady"></div>
           <p class="hint" id="presentationExportStatus" role="status" hidden></p>
           <button class="btn primary wide" id="dlZip"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-save"/></svg>下载主题包 .zip</button>
+          <button class="btn wide" type="button" id="dlPoster"></button>
           <p class="hint" id="dlHint">包含浅色、深色两版颜色、背景图和装饰，可以再导入继续修改。</p>
           <button class="btn wide" id="toSubmit" hidden>投稿到主题库</button>
           <div class="field"><span class="lab">主题码（不含图片，适合发到群里）</span><textarea id="codeOut" rows="3" readonly></textarea></div>
