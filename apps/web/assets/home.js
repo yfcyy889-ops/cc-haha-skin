@@ -4,6 +4,7 @@ import { LANG, api, canLogin, esc, getApi, paintEntry, renderChrome, t, themeCar
 import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
 import { c, node } from './community-i18n.js'
 import { mountDownloadCard } from '../shared/downloads.js'
+import { effectiveShellTheme } from '../shared/theme-toggle.js'
 
 const BASE = './'
 renderChrome({ base: BASE, active: 'home' })
@@ -107,7 +108,7 @@ function renderCatalog(catalog) {
   const first = official.find(e => e.id === 'official-astral') || official.find(e => e.id === 'official-harbor') || official[0]
   // The collection is artwork-led, but every action still resolves to a real
   // catalog entry. New illustrated works join without changing a theme count.
-  const illustrated = official.filter(entry => entry.tags?.some(tag => /^(anime|二次元)$/i.test(tag)))
+  const illustrated = official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag)))
   const illustratedHost = $('#illustratedCollection')
   if (illustratedHost) {
     const existing = new Map([...illustratedHost.children].map(el => [el.dataset.illustrated, el]))
@@ -126,7 +127,10 @@ function renderCatalog(catalog) {
     $('.hero-collection').hidden = !illustrated.length
   }
   const picker = $('#picker')
-  let selected = first, variant = null
+  const explicitShell = document.documentElement.dataset.theme
+  const sakuraInitial = explicitShell === 'light' ? official.find(o => o.id === 'official-sakura') : null
+  let selected = sakuraInitial || first
+  let variant = effectiveShellTheme()
   const show = entry => {
     selected = entry
     const mode = variant || entry.defaultVariant
@@ -156,7 +160,18 @@ function renderCatalog(catalog) {
   picker.onclick = e => { const b = e.target.closest('.pick'); if (b) show(official.find(o => o.id === b.dataset.id)) }
   $('#heroLight').onclick = () => { variant = 'light'; show(selected) }
   $('#heroDark').onclick = () => { variant = 'dark'; show(selected) }
-  show(first)
+  // Sync homepage showroom smoothly when the visitor clicks the site-wide Day/Night toggle in the header.
+  window.addEventListener('cc-site-theme-change', e => {
+    const next = e.detail?.theme
+    if (next !== 'light' && next !== 'dark') return
+    variant = next
+    const astral = official.find(o => o.id === 'official-astral')
+    const sakura = official.find(o => o.id === 'official-sakura')
+    if (next === 'light' && selected?.id === 'official-astral' && sakura) show(sakura)
+    else if (next === 'dark' && selected?.id === 'official-sakura' && astral) show(astral)
+    else show(selected)
+  })
+  show(selected)
   // An optional comparison-module outage must not disable the whole homepage.
   let timer
   Promise.race([

@@ -58,7 +58,7 @@ try {
       assert.equal(await page.locator('#picker .pick').count(), official.length)
       assert.equal(await page.locator('#heroMake').evaluate(el => new URL(el.href).searchParams.get('theme')), 'official-astral')
       const illustrated = page.locator('#illustratedCollection .illustrated-work')
-      assert.equal(await illustrated.count(), official.filter(entry => entry.tags?.includes('二次元') || entry.tags?.includes('anime')).length)
+      assert.equal(await illustrated.count(), official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag))).length)
       assert.ok(await illustrated.count() >= 2)
       for (const id of ['official-astral', 'official-sakura']) {
         const card = page.locator(`[data-illustrated="${id}"]`)

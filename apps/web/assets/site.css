@@ -60,7 +60,8 @@
 /* ── Base ─────────────────────────────────────────────────── */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; }
-body { margin: 0; background: var(--grain, none) var(--paper); color: var(--ink); font: 15px/1.75 var(--f-body); min-height: 100vh; display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--grain, none) var(--paper); color: var(--ink); font: 15px/1.75 var(--f-body); min-height: 100vh; display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; transition: background-color .42s var(--ease), color .42s var(--ease); }
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }
 [hidden] { display: none !important; }
 a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 4px; }
 a:hover { text-decoration-color: currentColor; }
@@ -316,7 +317,19 @@ textarea { resize: vertical; min-height: 72px; }
   .site-foot { margin-top: 64px; }
 }
 
-@media (prefers-reduced-motion: reduce) { .btn, .card, .card-shot, .site-top { transition: none; } }
+@media (prefers-reduced-motion: reduce) { body, .btn, .card, .card-shot, .site-top { transition: none; } }
+
+/* Floating header theme toggle over homepage showroom: glassy contrast in both Day and Night modes. */
+.site-top.floating:not(.scrolled) .theme-toggle {
+  background: rgba(var(--show-bg-rgb, 25, 29, 39), .38);
+  color: var(--show-t1, #ECF2FF);
+  border-color: color-mix(in srgb, var(--show-t1, #ECF2FF) 28%, transparent);
+  backdrop-filter: blur(8px);
+}
+.site-top.floating:not(.scrolled) .theme-toggle:hover {
+  background: rgba(var(--show-bg-rgb, 25, 29, 39), .62);
+  border-color: var(--show-ac, #CDA862);
+}
 
 /* ── Direct desktop manager download card (Home #install & Help #install) ── */
 .dl-card { display: grid; gap: 16px; padding: 20px 22px; margin: 4px 0 20px; border-radius: 16px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--brass) 45%, var(--line)); box-shadow: 0 12px 32px -20px rgba(24, 20, 14, .22), inset 0 1px 0 rgba(255, 255, 255, .14); min-width: 0; max-width: 100%; overflow: hidden; }

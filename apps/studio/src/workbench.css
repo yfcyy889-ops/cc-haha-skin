@@ -273,8 +273,15 @@ html, body { height: 100%; }
 .sc-list kbd { font: 500 11px var(--f-mono); padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--paper); color: var(--ink); white-space: nowrap; }
 .sc-list span { color: var(--ink-2); text-align: right; }
 
-/* Phase 7: AI inspiration chips, matched skin recipe card & session history */
-.prompt-sheet { width: min(500px, calc(100vw - 32px)); max-height: calc(100dvh - 36px); overflow-y: auto; }
+/* Phase 7+: 5-mode AI asset prompt studio, inspiration chips, matched skin recipe card & session history */
+.prompt-sheet { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 36px); overflow-y: auto; }
+.ai-asset-tabs { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px; border-radius: 11px; border: 1px solid var(--line); background: var(--paper); }
+.ai-asset-tab { flex: 1 1 auto; min-width: 0; border: 1px solid transparent; border-radius: 8px; padding: 6px 9px; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 500; white-space: nowrap; text-align: center; cursor: pointer; transition: background .16s ease, color .16s ease, border-color .16s ease; }
+.ai-asset-tab:hover { color: var(--ink); background: color-mix(in srgb, var(--panel) 65%, transparent); }
+.ai-asset-tab[aria-selected="true"] { background: var(--panel); color: var(--ink); font-weight: 600; border-color: color-mix(in srgb, var(--brass) 58%, var(--line)); box-shadow: 0 1px 4px rgba(0, 0, 0, .06); }
+.prompt-sheet .row { flex-wrap: wrap; }
+.ai-jump-upload { border-color: color-mix(in srgb, var(--brass) 55%, var(--line)); color: var(--brass-ink); background: color-mix(in srgb, var(--brass) 8%, var(--panel)); }
+.ai-jump-upload:hover { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 16%, var(--panel)); }
 .ai-ideas { display: grid; gap: 6px; }
 .ai-ideas .lab, .ai-history .lab { font-size: 12px; color: var(--ink-2); font-weight: 500; }
 .ai-idea-chips { display: flex; flex-wrap: wrap; gap: 5px; }
