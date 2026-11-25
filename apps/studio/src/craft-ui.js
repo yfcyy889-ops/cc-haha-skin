@@ -73,3 +73,114 @@ export const studioExtraText = {
     ['← / →', pick('在顶部阶段或调宽分隔条上移动', 'Navigate phase tabs or resize dock')],
   ],
 }
+
+export const AI_INSPIRATION_CHIPS = [
+  { id: 'obs', zh: '月夜天文台', en: 'Moonlit observatory', subjectZh: '月夜里的古典天文台书房，窗外群星与远山', subjectEn: 'Moonlit antique observatory study with distant stars and hills', style: 'anime', mood: 'dark', person: 'right' },
+  { id: 'sakura', zh: '樱花庭院', en: 'Sakura courtyard', subjectZh: '春日樱花飘落的木质画室庭院，柔和晨光', subjectEn: 'Spring courtyard studio with cherry blossoms and soft morning light', style: 'watercolor', mood: 'light', person: 'none' },
+  { id: 'rain', zh: '江南雨巷', en: 'Misty water town', subjectZh: '江南烟雨青瓦白墙与远山雾气，留白淡雅', subjectEn: 'Misty Jiangnan water town in soft ink wash with calm negative space', style: 'ink', mood: 'light', person: 'none' },
+  { id: 'cyber', zh: '赛博雨夜', en: 'Cyber rain night', subjectZh: '未来雨夜高空露台，远处霓虹城市天际线与微光', subjectEn: 'Rainy futuristic high-rise balcony overlooking distant neon skyline', style: 'anime', mood: 'dark', person: 'none' },
+  { id: 'snow', zh: '林间雪屋', en: 'Forest snow cabin', subjectZh: '冬夜松林里的温暖木屋窗景，壁炉微光与静雪', subjectEn: 'Cozy wooden cabin window in snowy pines with warm hearth glow', style: 'watercolor', mood: 'dark', person: 'none' },
+  { id: 'minimal', zh: '极简暖纸', en: 'Warm minimalist', subjectZh: '安静的极简美术馆墙面，斜射柔和午后光影与宣纸肌理', subjectEn: 'Quiet minimalist gallery wall with soft afternoon shadow and fine paper grain', style: 'minimal', mood: 'light', person: 'none' },
+  { id: 'pixel', zh: '像素星港', en: 'Pixel starport', subjectZh: '16 位复古像素风海边灯塔与璀璨星空', subjectEn: '16-bit pixel art coastal lighthouse under a clear starry sky', style: 'pixel', mood: 'dark', person: 'none' },
+  { id: 'harbor', zh: '花灯夜市', en: 'Lantern harbour', subjectZh: '古风河畔夜色与远处暖金灯火倒影，水面平静', subjectEn: 'Peaceful ancient riverside night with distant warm golden lantern reflections', style: 'ink', mood: 'dark', person: 'none' },
+]
+
+export function recommendAiRecipe({ style = 'anime', mood = 'dark', subject = '' }) {
+  const s = String(subject || '').toLowerCase()
+  const dark = mood === 'dark'
+  if (style === 'minimal') {
+    return {
+      profile: dark ? 'minimal' : 'paper',
+      frame: 'print', ornamentFinish: 'flat', atmosId: null,
+      summaryZh: dark ? '纯粹极简 · 印刷细线 · 零干扰' : '纸张印刷 · 素雅细线 · 专注阅读',
+      summaryEn: dark ? 'Minimal · Flat print line · Distraction-free' : 'Paper & print · Fine rule · Calm reading',
+    }
+  }
+  if (style === 'pixel') {
+    return {
+      profile: 'terminal',
+      frame: 'pixel', ornamentFinish: 'glow', atmosId: dark ? 'polar-starlight' : null,
+      summaryZh: dark ? '终端工坊 · 星辉像素边 · 极夜星河' : '终端工坊 · 像素边 · 利落清晰',
+      summaryEn: dark ? 'Terminal · Glowing pixel border · Polar starlight' : 'Terminal · Crisp pixel border',
+    }
+  }
+  if (style === 'ink') {
+    if (dark || /灯|夜|港|lantern/.test(s)) {
+      return {
+        profile: 'ornate', frame: 'cloud', ornamentFinish: 'metallic', atmosId: 'lantern-night',
+        summaryZh: '经典装饰 · 鎏金祥云 · 花灯夜市',
+        summaryEn: 'Classic ornament · Gilt ruyi clouds · Lantern night',
+      }
+    }
+    if (/雨|雾|rain|mist/.test(s)) {
+      return {
+        profile: 'paper', frame: 'icecrack', ornamentFinish: 'flat', atmosId: 'jiangnan-rain',
+        summaryZh: '纸张印刷 · 冰裂窗棂 · 江南烟雨',
+        summaryEn: 'Paper & print · Ice crack · Misty drizzle',
+      }
+    }
+    return {
+      profile: 'paper', frame: 'fret', ornamentFinish: 'flat', atmosId: 'ink-cranes',
+      summaryZh: '纸张印刷 · 回纹雅饰 · 水墨归鹤',
+      summaryEn: 'Paper & print · Fretwork · Ink cranes',
+    }
+  }
+  if (style === 'watercolor') {
+    if (/雪|冬|snow|cabin/.test(s)) {
+      return {
+        profile: 'soft', frame: 'lace', ornamentFinish: 'metallic', atmosId: 'hearth-snow',
+        summaryZh: '柔和界面 · 鎏金蕾丝 · 寒夜炉火',
+        summaryEn: 'Soft surfaces · Gilt lace · Hearth & snow',
+      }
+    }
+    if (!dark || /樱|花|春|sakura/.test(s)) {
+      return {
+        profile: 'illustrated', frame: 'botanical', ornamentFinish: 'flat', atmosId: 'sakura-breeze',
+        summaryZh: '叙事插画 · 植物枝叶 · 樱吹雪',
+        summaryEn: 'Illustrative · Botanical · Sakura breeze',
+      }
+    }
+    return {
+      profile: 'organic', frame: 'vine', ornamentFinish: 'metallic', atmosId: 'summer-fireflies',
+      summaryZh: '自然有机 · 鎏金藤蔓 · 夏夜萤火',
+      summaryEn: 'Organic · Gilt vine · Summer fireflies',
+    }
+  }
+  if (style === 'photo') {
+    return {
+      profile: 'glass', frame: 'deco', ornamentFinish: dark ? 'metallic' : 'flat', atmosId: dark ? 'summer-fireflies' : 'butterfly-glade',
+      summaryZh: dark ? '玻璃质感 · 几何饰线 · 夏夜萤火' : '玻璃质感 · 素雅几何 · 秘境蝶林',
+      summaryEn: dark ? 'Frosted glass · Deco frame · Summer fireflies' : 'Frosted glass · Subtle deco · Butterfly glade',
+    }
+  }
+  // anime default
+  if (/赛博|霓虹|cyber|neon/.test(s)) {
+    return {
+      profile: 'neon', frame: 'circuit', ornamentFinish: 'glow', atmosId: 'jiangnan-rain',
+      summaryZh: '霓虹界面 · 星辉电路 · 霓虹细雨',
+      summaryEn: 'Neon · Glowing circuit · Neon drizzle',
+    }
+  }
+  return dark
+    ? {
+        profile: 'ornate', frame: 'celestial', ornamentFinish: 'glow', atmosId: 'polar-starlight',
+        summaryZh: '经典装饰 · 星辉星图 · 极夜星河',
+        summaryEn: 'Classic ornament · Glowing star chart · Polar starlight',
+      }
+    : {
+        profile: 'illustrated', frame: 'nouveau', ornamentFinish: 'metallic', atmosId: 'sakura-breeze',
+        summaryZh: '叙事插画 · 鎏金新艺术 · 樱吹雪',
+        summaryEn: 'Illustrative · Gilt Art Nouveau · Sakura breeze',
+      }
+}
+
+export const aiStudioText = {
+  ideasLab: () => pick('一键灵感词条', 'Quick inspiration'),
+  recipeTitle: () => pick('配套整套皮肤配方', 'Matched full-skin recipe'),
+  recipeAuto: () => pick('站内生图后自动套用配套风格与氛围', 'Auto-apply matched style & atmosphere after generation'),
+  recipeApply: () => pick('立即套用这套风格与氛围', 'Apply matched style & atmosphere'),
+  recipeApplied: summary => pick(`已套用 AI 配套方案：${summary}`, `Applied matched recipe: ${summary}`),
+  quotaLine: (rem, limit) => pick(`今日剩余站内生图额度：${rem} / ${limit} 次`, `Daily in-site generation quota left: ${rem} / ${limit}`),
+  historyTitle: () => pick('本会话已生成（点击切换）', 'Generated this session (click to switch)'),
+  historySwitched: () => pick('已切换到该次生成的背景图。', 'Switched to that generated background.'),
+}

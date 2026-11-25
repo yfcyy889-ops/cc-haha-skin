@@ -678,5 +678,13 @@ export function createAiGenerateService({
     return blob
   }
 
-  return { createJob, getJob, getJobImage }
+  async function getQuota(user: User | null, admin: boolean): Promise<{ used: number; limit: number; remaining: number }> {
+    const { cfg, user: owner } = requireConfig(user, admin)
+    const today = now().toISOString().slice(0, 10)
+    const limit = cfg.dailyLimitPerUser ?? 5
+    const used = (await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM ai_image_jobs WHERE user_id = ? AND day = ? AND status != 'failed'", owner.id, today))?.n ?? 0
+    return { used, limit, remaining: Math.max(0, limit - used) }
+  }
+
+  return { createJob, getJob, getJobImage, getQuota }
 }

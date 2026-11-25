@@ -256,4 +256,25 @@ html, body { height: 100%; }
 .sc-list li:first-child { border-top: 0; padding-top: 0; }
 .sc-list kbd { font: 500 11px var(--f-mono); padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--paper); color: var(--ink); white-space: nowrap; }
 .sc-list span { color: var(--ink-2); text-align: right; }
+
+/* Phase 7: AI inspiration chips, matched skin recipe card & session history */
+.prompt-sheet { width: min(500px, calc(100vw - 32px)); max-height: calc(100dvh - 36px); overflow-y: auto; }
+.ai-ideas { display: grid; gap: 6px; }
+.ai-ideas .lab, .ai-history .lab { font-size: 12px; color: var(--ink-2); font-weight: 500; }
+.ai-idea-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ai-idea { border: 1px solid var(--line-2); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 3px 10px; font-size: 11.5px; cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
+.ai-idea:hover { border-color: var(--brass); color: var(--ink); background: var(--panel); }
+.ai-recipe { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--brass) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--brass) 6%, var(--paper)); }
+.ai-rec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ai-rec-head b { font-size: 12.5px; color: var(--ink); }
+.ai-rec-apply { padding: 4px 10px; font-size: 11.5px; }
+.ai-rec-sum { margin: 0; font-size: 12px; color: var(--brass-ink); font-weight: 500; }
+.ai-rec-check { font-size: 11.5px; color: var(--ink-2); }
+.ai-quota { font-weight: 500; color: var(--brass-ink); }
+.ai-history { display: grid; gap: 6px; }
+.ai-hist-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.ai-hist-item { display: grid; gap: 4px; padding: 4px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--paper); cursor: pointer; text-align: center; }
+.ai-hist-item[aria-pressed="true"] { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
+.ai-hist-item img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 5px; display: block; }
+.ai-hist-item small { font-size: 11px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pat { transition: none; } }

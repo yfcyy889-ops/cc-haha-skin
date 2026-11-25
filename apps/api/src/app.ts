@@ -761,9 +761,13 @@ const aiGen = (ctx: Ctx) => createAiGenerateService({
 })
 
 const createAiJob: Handler = async ctx => {
-  const res = await aiGen(ctx).createJob(ctx.user, isAdmin(ctx), await readJson(ctx.request, 8 * 1024))
-  return json({ job: res.job }, res.status)
+  const svc = aiGen(ctx)
+  const res = await svc.createJob(ctx.user, isAdmin(ctx), await readJson(ctx.request, 8 * 1024))
+  const quota = await svc.getQuota(ctx.user, isAdmin(ctx)).catch(() => null)
+  return json({ job: res.job, ...(quota ? { quota } : {}) }, res.status)
 }
+
+const getAiQuota: Handler = async ctx => json({ quota: await aiGen(ctx).getQuota(ctx.user, isAdmin(ctx)) })
 
 const getAiJob: Handler = async ctx => json({ job: await aiGen(ctx).getJob(ctx.user, ctx.params.id) })
 
@@ -778,6 +782,7 @@ const ROUTES: Array<[string, string, Handler]> = [
   ['GET', '/api/admin/ai-review-bundle', aiReviewBundle],
   ['POST', '/api/admin/ai-review-advice', aiReviewAdvice],
   ['POST', '/api/ai/jobs', createAiJob],
+  ['GET', '/api/ai/quota', getAiQuota],
   ['GET', '/api/ai/jobs/:id', getAiJob],
   ['GET', '/api/ai/jobs/:id/image', getAiJobImage],
   ['GET', '/api/health', health],

@@ -9,7 +9,7 @@ import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
-import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText } from './craft-ui.js';
+import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText, AI_INSPIRATION_CHIPS, recommendAiRecipe, aiStudioText } from './craft-ui.js';
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 import { createThemeToggle } from '../../shared/theme-toggle.js';
 
@@ -2196,14 +2196,104 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   /* ── where to start, and a prompt for an AI picture ─────── */
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const flash = el => { if (!el) return; el.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
-  const prompt = { style: 'anime', mood: null, person: 'none', lang: LANG === 'en' ? 'en' : 'zh' };
+  const prompt = { style: 'anime', mood: null, person: 'none', lang: LANG === 'en' ? 'en' : 'zh', autoRecipe: true };
+  const aiSessionHistory = [];
+  let aiEnabledOnServer = false;
+  function applyAiRecipeNow(recipe, silent = false) {
+    if (!recipe) return;
+    const mood = prompt.mood ?? (S.mode === 'dark' ? 'dark' : 'light');
+    S.mode = mood;
+    if (recipe.profile) startProfile(recipe.profile);
+    const basePres = resolvedPresentation() || E.presentationForProfile(S.style.profile);
+    const nextPres = E.parsePresentation({
+      ...basePres,
+      frame: recipe.frame || basePres.frame,
+      ...(recipe.ornamentFinish ? { ornamentFinish: recipe.ornamentFinish } : {}),
+    });
+    S.customFrame = false;
+    S.presentation = nextPres;
+    S.cssDraft = nextPres.css;
+    const preset = recipe.atmosId ? E.ATMOSPHERE_PRESETS.find(x => x.id === recipe.atmosId) : null;
+    if (preset) {
+      if (S.style.profile) S.style.customize = { ...S.style.customize, effects: true };
+      S.effects = {
+        particles: preset.effects.particles ? structuredClone(preset.effects.particles) : null,
+        second: preset.effects.second ? structuredClone(preset.effects.second) : null,
+        wind: preset.effects.wind ? structuredClone(preset.effects.wind) : null,
+        motion: preset.effects.motion ? structuredClone(preset.effects.motion) : { drift: 0, parallax: 0 },
+      };
+      secondOpen = Boolean(S.effects.second);
+      showScene('home');
+    } else if (recipe.atmosId === null) {
+      S.effects = { particles: null, second: null, wind: null, motion: { drift: 0, parallax: 0 } };
+      secondOpen = false;
+    }
+    commit();
+    if (!silent) toast(aiStudioText.recipeApplied(pick(recipe.summaryZh, recipe.summaryEn)));
+  }
+  function renderAiHistory() {
+    const box = $('#promptHistory');
+    if (!box) return;
+    box.hidden = !aiSessionHistory.length;
+    if (!aiSessionHistory.length) return;
+    box.innerHTML = `<span class="lab">${aiStudioText.historyTitle()}</span><div class="ai-hist-row">${aiSessionHistory.map((item, idx) => `<button type="button" class="ai-hist-item" data-idx="${idx}" aria-pressed="${String(S.img === item.img.key)}"><img src="${item.img.thumb}" alt=""><small></small></button>`).join('')}</div>`;
+    const labels = box.querySelectorAll('small');
+    aiSessionHistory.forEach((item, idx) => { if (labels[idx]) labels[idx].textContent = item.label; });
+    box.onclick = e => {
+      const b = e.target.closest('button[data-idx]'); if (!b) return;
+      const item = aiSessionHistory[Number(b.dataset.idx)]; if (!item) return;
+      useImage(item.img, null);
+      commit();
+      renderAiHistory();
+      toast(aiStudioText.historySwitched());
+    };
+  }
+  async function refreshAiQuota() {
+    const qEl = $('#promptQuota');
+    if (!qEl || !aiEnabledOnServer) return;
+    try {
+      const url = '../api/ai/quota';
+      const r = await fetch(url, { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(url) });
+      if (!r.ok) { qEl.hidden = true; return; }
+      const data = await r.json();
+      if (data?.quota && typeof data.quota.remaining === 'number') {
+        qEl.textContent = aiStudioText.quotaLine(data.quota.remaining, data.quota.limit);
+        qEl.hidden = false;
+      }
+    } catch { qEl.hidden = true; }
+  }
   function renderPrompt() {
     const mood = prompt.mood ?? (S.mode === 'dark' ? 'dark' : 'light');
     for (const [id, v] of [['#promptStyle', prompt.style], ['#promptMood', mood], ['#promptPerson', prompt.person]]) $$(`${id} button`).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === v)));
-    $('#promptOut').value = buildPrompt({ ...prompt, mood, subject: $('#promptSubject').value.trim(), hex: String(tokens()[S.mode].ac || '').toUpperCase() });
+    const subject = $('#promptSubject').value.trim();
+    $('#promptOut').value = buildPrompt({ ...prompt, mood, subject, hex: String(tokens()[S.mode].ac || '').toUpperCase() });
     $('#promptLang').textContent = prompt.lang === 'en' ? t('换成中文') : t('换成英文');
+    const ideas = $('#promptIdeas');
+    if (ideas && !ideas.childElementCount) {
+      ideas.innerHTML = `<span class="lab">${aiStudioText.ideasLab()}</span><div class="ai-idea-chips">${AI_INSPIRATION_CHIPS.map(ch => `<button type="button" class="ai-idea" data-idea="${ch.id}">${pick(ch.zh, ch.en)}</button>`).join('')}</div>`;
+      ideas.onclick = e => {
+        const b = e.target.closest('button[data-idea]'); if (!b) return;
+        const ch = AI_INSPIRATION_CHIPS.find(x => x.id === b.dataset.idea); if (!ch) return;
+        $('#promptSubject').value = pick(ch.subjectZh, ch.subjectEn);
+        prompt.style = ch.style;
+        prompt.mood = ch.mood;
+        prompt.person = ch.person;
+        renderPrompt();
+      };
+    }
+    const recipe = recommendAiRecipe({ style: prompt.style, mood, subject });
+    const rBox = $('#promptRecipeBox');
+    if (rBox) {
+      rBox.innerHTML = `<div class="ai-rec-head"><b>${aiStudioText.recipeTitle()}</b><button type="button" class="btn ai-rec-apply" id="promptApplyRecipe">${aiStudioText.recipeApply()}</button></div>`
+        + `<p class="ai-rec-sum"></p>`
+        + `<label class="check ai-rec-check"><input type="checkbox" id="promptAutoRecipe"${prompt.autoRecipe ? ' checked' : ''}><span>${aiStudioText.recipeAuto()}</span></label>`;
+      rBox.querySelector('.ai-rec-sum').textContent = pick(recipe.summaryZh, recipe.summaryEn);
+      rBox.querySelector('#promptAutoRecipe').onchange = e => { prompt.autoRecipe = e.target.checked; };
+      rBox.querySelector('#promptApplyRecipe').onclick = () => applyAiRecipeNow(recipe);
+    }
+    renderAiHistory();
   }
-  const openPrompt = open => { $('#promptSheet').hidden = !open; if (open) { openSheet(false); openDrafts(false); renderPrompt(); $('#promptSubject').focus(); } };
+  const openPrompt = open => { $('#promptSheet').hidden = !open; if (open) { openSheet(false); openDrafts(false); openShortcuts(false); renderPrompt(); refreshAiQuota(); $('#promptSubject').focus(); } };
   $('#promptClose').onclick = () => openPrompt(false);
   $('#promptSubject').addEventListener('input', renderPrompt);
   for (const [id, key] of [['#promptStyle', 'style'], ['#promptMood', 'mood'], ['#promptPerson', 'person']]) $(id).addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) { prompt[key] = b.dataset.v; renderPrompt(); } });
@@ -2287,7 +2377,23 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       }
       const blob = await imgRes.blob();
       const ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png';
-      await takeFile(new File([blob], `ai-background.${ext}`, { type: blob.type || 'image/png' }));
+      const img = await imageFromBlob(new File([blob], `ai-background.${ext}`, { type: blob.type || 'image/png' }));
+      useImage(img, null);
+      const subjectLabel = $('#promptSubject').value.trim().slice(0, 14) || `#${aiSessionHistory.length + 1}`;
+      aiSessionHistory.unshift({ img, label: subjectLabel });
+      if (aiSessionHistory.length > 3) aiSessionHistory.pop();
+      if (prompt.autoRecipe) {
+        applyAiRecipeNow(recommendAiRecipe({ style: prompt.style, mood, subject: $('#promptSubject').value.trim() }), true);
+      } else {
+        commit();
+      }
+      if (body?.quota && $('#promptQuota')) {
+        $('#promptQuota').textContent = aiStudioText.quotaLine(body.quota.remaining, body.quota.limit);
+        $('#promptQuota').hidden = false;
+      } else {
+        refreshAiQuota();
+      }
+      renderAiHistory();
       showStatus('');
       openPrompt(false);
       toast(t('已生成背景图并载入画布，可继续调整配色和可读性。'));
@@ -2356,6 +2462,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!h || h.api !== 1) return;
     $('#toSubmit').hidden = false;
     if (h.aiGenerate) {
+      aiEnabledOnServer = true;
       $('#promptGenBtn').hidden = false;
       $('#promptGenPrivacy').hidden = false;
       $('#promptCopy').classList.remove('primary');
