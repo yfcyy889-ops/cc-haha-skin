@@ -400,7 +400,10 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <h3><span class="n">1</span>放一张图<span class="aside">或从模板开始</span></h3>
           <div class="dropzone">
             <button class="btn" id="pick"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-image"/></svg>选择图片</button>
-            <p>也可以拖进画布预览区，或直接粘贴。<a class="art-guide-link" id="artGuideLink" href="../help/#art-guide" target="_blank" rel="noopener"></a></p>
+            <div class="dropzone-copy">
+              <p>也可以拖进画布预览区，或直接粘贴。</p>
+              <a class="art-guide-link" id="artGuideLink" href="../help/#art-guide" target="_blank" rel="noopener"></a>
+            </div>
             <input type="file" id="file" accept="image/*" hidden>
           </div>
           <div class="tpls" id="tpls"></div>

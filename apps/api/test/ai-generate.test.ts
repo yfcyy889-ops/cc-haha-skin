@@ -260,13 +260,25 @@ describe('in-site AI image generation (mocked providers, zero live calls)', () =
       mockFetch,
     )
 
+    // Quota endpoint requires login and reports live per-user remaining counts.
+    assert.equal((await call('GET', '/api/ai/quota')).status, 401)
+    const q0 = await call('GET', '/api/ai/quota', alice)
+    assert.equal(q0.status, 200)
+    assert.equal(q0.body.quota.used, 0)
+    assert.equal(q0.body.quota.limit, 2)
+    assert.equal(q0.body.quota.remaining, 2)
+
     // Same idempotencyKey returns existing job without calling upstream again.
     const r1 = await call('POST', '/api/ai/jobs', alice, { subject: '海边灯塔', idempotencyKey: 'idem-key-0001' })
     const r1Dup = await call('POST', '/api/ai/jobs', alice, { subject: '海边灯塔', idempotencyKey: 'idem-key-0001' })
     assert.equal(r1.status, 200)
+    assert.equal(r1.body.quota.remaining, 1)
     assert.equal(r1Dup.status, 200)
     assert.equal(r1Dup.body.job.id, r1.body.job.id)
     assert.equal(upstreamCount, 1)
+    const q1 = await call('GET', '/api/ai/quota', alice)
+    assert.equal(q1.body.quota.used, 1)
+    assert.equal(q1.body.quota.remaining, 1)
 
     // Network timeout records `unknown` and still counts toward quota (never auto-retries paid call).
     failMode = 'timeout'

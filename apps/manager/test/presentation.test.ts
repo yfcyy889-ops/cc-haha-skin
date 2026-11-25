@@ -160,6 +160,33 @@ describe('manager presentation settings', () => {
     assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentColor: '#12345' }).ok, false)
     assert.equal(lib.tweaks('official-dawn').presentation?.ornamentFinish, 'glow')
   })
+
+  it('exports and strictly validates portable settings backup JSON (tweaks, presentation, favorites & schedule)', () => {
+    const lib = fresh()
+    lib.setTweaks('official-dawn', { surface: -0.08, effects: 0.75, profile: 'paper' })
+    assert.equal(lib.setPresentation('official-dawn', { ...presentation, ornamentFinish: 'metallic', ornamentColor: '#D8B46C' }).ok, true)
+    lib.setFavorite('official-dawn', true)
+    lib.setSchedule({ on: true, day: 'official-dawn', night: 'official-harbor', dayAt: '08:00', nightAt: '20:00' })
+    const backup = lib.exportSettingsJson()
+    const target = fresh()
+    assert.equal(target.importSettingsJson(backup).ok, true)
+    assert.equal(target.tweaks('official-dawn').surface, -0.08)
+    assert.equal(target.tweaks('official-dawn').presentation?.ornamentFinish, 'metallic')
+    assert.equal(target.tweaks('official-dawn').presentation?.ornamentColor, '#D8B46C')
+    assert.deepEqual(target.settings().favorites, ['official-dawn'])
+    assert.equal(target.settings().schedule.on, true)
+    assert.equal(target.importSettingsJson('not json').ok, false)
+    assert.equal(target.importSettingsJson(JSON.stringify({ format: 'wrong', version: 1 })).ok, false)
+    assert.equal(target.importSettingsJson(JSON.stringify({ format: 'cc-haha-skin-settings', version: 1, tweaks: { 'official-dawn': { presentation: { ...presentation, css: 'composer { display: none; }' } } } })).ok, false)
+  })
+
+  it('accepts safe studio deep-link & settings messages while rejecting arbitrary URLs', () => {
+    assert.deepEqual(parsePageMessage(JSON.stringify({ t: 'open', what: 'studio', id: 'official-astral' })), { t: 'open', what: 'studio', id: 'official-astral' })
+    assert.deepEqual(parsePageMessage(JSON.stringify({ t: 'open', what: 'studio' })), { t: 'open', what: 'studio', id: null })
+    assert.equal(parsePageMessage(JSON.stringify({ t: 'open', what: 'studio', id: 'https://evil.example' })), null)
+    assert.deepEqual(parsePageMessage(JSON.stringify({ t: 'settings-export' })), { t: 'settings-export' })
+    assert.equal(parsePageMessage(JSON.stringify({ t: 'settings-import', json: '' })), null)
+  })
 })
 
 describe('isolated manager presentation protocol', () => {

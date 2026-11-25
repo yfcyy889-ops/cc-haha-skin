@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { CC_HAHA_PARTS, DEFAULT_PRESENTATION, SKIN_VERIFIED_VERSIONS, UI_PROFILE_GROUPS, applySkinTweaks, isCustomThemeId, presentationForProfile, type Presentation } from '../../../packages/engine/src/index.ts'
 import { CdpPipe, type CdpEvent } from './cdp.ts'
 import { Library, checkedPresentation, periodAt, type ThemeEntry } from './library.ts'
-import { inboxDir, readInbox, removeInboxItem, resolveAndDownloadInstall, type InstallCandidate } from './protocol.ts'
+import { DEFAULT_SITE_ORIGIN, inboxDir, readInbox, removeInboxItem, resolveAndDownloadInstall, type InstallCandidate } from './protocol.ts'
 import type { Updater } from './updates.ts'
 
 /**
@@ -52,6 +52,8 @@ export type ManagerOptions = {
   log: (line: string) => void
   /** Open the themes folder in the system file manager. */
   openFolder: (path: string) => void
+  /** Open a trusted https/http URL in the user's default browser (e.g. online Studio). */
+  openUrl?: (url: string) => void
   updater?: Updater
   /** Log every protocol message (long). */
   trace?: boolean
@@ -101,6 +103,9 @@ export type PageMessage =
   | { t: 'picture'; sha256: string }
   | { t: 'import'; data: string }
   | { t: 'open'; what: 'folder' }
+  | { t: 'open'; what: 'studio'; id: string | null }
+  | { t: 'settings-export' }
+  | { t: 'settings-import'; json: string }
   | { t: 'tweak'; id: string; tweak: Record<string, unknown> }
   | { t: 'presentation'; id: string; presentation: Presentation | null }
   | { t: 'favorite'; id: string; on: boolean }
@@ -172,7 +177,19 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
     case 'picture': return typeof m.sha256 === 'string' && /^[0-9a-f]{64}$/.test(m.sha256) ? { t: 'picture', sha256: m.sha256 } : null
     case 'import':
       return typeof m.data === 'string' && m.data.length <= MAX_IMPORT_BASE64 && /^[A-Za-z0-9+/]*={0,2}$/.test(m.data) ? { t: 'import', data: m.data } : null
-    case 'open': return m.what === 'folder' ? { t: 'open', what: 'folder' } : null
+    case 'open':
+      if (m.what === 'folder') return { t: 'open', what: 'folder' }
+      if (m.what === 'studio') {
+        if (m.id === undefined || m.id === null) return { t: 'open', what: 'studio', id: null }
+        return isCustomThemeId(m.id) ? { t: 'open', what: 'studio', id: m.id } : null
+      }
+      return null
+    case 'settings-export':
+      return Object.keys(m).length === 1 ? { t: 'settings-export' } : null
+    case 'settings-import':
+      return Object.keys(m).length === 2 && typeof m.json === 'string' && m.json.length > 0 && m.json.length <= 256 * 1024
+        ? { t: 'settings-import', json: m.json }
+        : null
     case 'install-confirm':
     case 'install-cancel':
       return Object.keys(m).length === 2 && typeof m.requestId === 'string' && /^[0-9a-f]{16}$/.test(m.requestId)
@@ -644,8 +661,26 @@ export class Manager {
         return
       }
       case 'open':
-        this.#o.openFolder(lib.themesDir)
+        if (msg.what === 'studio') {
+          const origin = (this.#o.protocol?.origin || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '')
+          const url = msg.id ? `${origin}/studio/?theme=${encodeURIComponent(msg.id)}` : `${origin}/studio/`
+          this.#o.openUrl?.(url)
+        } else {
+          this.#o.openFolder(lib.themesDir)
+        }
         return
+      case 'settings-export':
+        await this.#reply(page, { t: 'settings-backup', json: lib.exportSettingsJson() })
+        return
+      case 'settings-import': {
+        const res = lib.importSettingsJson(msg.json)
+        await this.#reply(page, { t: 'result', op: 'settings-import', ok: res.ok, ...(res.ok ? { count: res.count } : { code: res.code }) })
+        if (res.ok) {
+          if (this.#currentId) await this.#use(this.#currentId)
+          await this.#broadcast(await this.#libraryMessage())
+        }
+        return
+      }
       case 'install-cancel': {
         const candidate = this.#pendingInstalls.get(msg.requestId)
         if (candidate) {

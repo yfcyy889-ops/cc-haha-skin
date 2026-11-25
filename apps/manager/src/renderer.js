@@ -55,7 +55,7 @@
     installPrompt: null,
     installBusy: false,
     off: false, // pet window: nothing here
-    open: { tweaks: false, schedule: false, updates: false },
+    open: { tweaks: false, schedule: false, updates: false, backup: false },
   }
 
   const send = msg => {
@@ -80,7 +80,8 @@
       modeAmbient: '柔和遮罩', modeFull: '完整背景', modeOff: '关闭', focusTheme: '跟随主题', focusLeft: '偏左', focusRight: '偏右', focusAuto: '自动（本机分析）',
       advancedCss: '高级：部件 CSS', cssHelp: '部件：sidebar、header、composer、message、code、starter、project、nav、button、popover、tab、scrollbar。可写 dark composer:hover 或 light composer:focus-within；不能用网页选择器、URL 或隐藏内容。最多 8192 字符。',
       cssExample: '例如 composer { border: 1px solid var(--cc-ac); }', cssReset: '恢复主题 CSS', appearanceSave: '保存外观', appearanceSaving: '正在保存…',
-      appearanceSaved: '外观已保存。', appearanceRestore: '恢复主题外观', appearanceInvalid: '没有保存：请检查外观值和部件 CSS。只支持指定部件及装饰属性，不能使用 URL、隐藏或任意选择器。', cssTooLong: '没有保存：部件 CSS 不能超过 8192 字符。', themeUnavailable: '主题已不可用，请重新选择。',
+      appearanceSaved: '外观已保存。', appearanceRestore: '恢复主题外观', editInStudio: '在在线工坊中二次创作 ↗',
+      backupTitle: '个人微调备份', backupNote: '导出或恢复你在本机保存的主题微调、外观覆盖、收藏与定时切换（不含图片和隐私路径）。', backupExport: '导出微调备份 .json', backupImport: '导入微调备份 .json', backupExported: '已导出个人微调备份。', backupImported: '已恢复个人微调配置（含 {n} 个主题设置）。', backupInvalid: '备份文件格式无效，未改动当前设置。', appearanceInvalid: '没有保存：请检查外观值和部件 CSS。只支持指定部件及装饰属性，不能使用 URL、隐藏或任意选择器。', cssTooLong: '没有保存：部件 CSS 不能超过 8192 字符。', themeUnavailable: '主题已不可用，请重新选择。',
       import: '导入主题包…', folder: '主题文件夹', importing: '正在导入…', imported: '已导入「{name}」', replaced: '已更新「{name}」',
       removed: '已删除「{name}」', remove: '删除', confirmRemove: '删除「{name}」？删除后要重新导入才能再用。', cancel: '取消',
       tooBig: '主题包超过 32 MB。', notZip: '请选择 .zip 主题包。', close: '关闭', random: '随机换一个', dropHere: '松开就导入这个主题包',
@@ -152,7 +153,8 @@
       modeAmbient: 'Soft reading veil', modeFull: 'Full picture', modeOff: 'Off', focusTheme: 'Theme original', focusLeft: 'Left', focusRight: 'Right', focusAuto: 'Auto (analyzed locally)',
       advancedCss: 'Advanced: component CSS', cssHelp: 'Parts: sidebar, header, composer, message, code, starter, project, nav, button, popover, tab, scrollbar. Optional: dark composer:hover or light composer:focus-within. Page selectors, URLs and hiding content are rejected. Maximum 8192 characters.',
       cssExample: 'Example: composer { border: 1px solid var(--cc-ac); }', cssReset: 'Restore theme CSS', appearanceSave: 'Save appearance', appearanceSaving: 'Saving…',
-      appearanceSaved: 'Appearance saved.', appearanceRestore: 'Restore theme appearance', appearanceInvalid: 'Not saved: check the appearance values and component CSS. Only named parts and decorative properties are supported; URLs, hiding content and arbitrary selectors are rejected.', cssTooLong: 'Not saved: component CSS must be at most 8192 characters.', themeUnavailable: 'This theme is no longer available. Choose another theme.',
+      appearanceSaved: 'Appearance saved.', appearanceRestore: 'Restore theme appearance', editInStudio: 'Remix in online Studio ↗',
+      backupTitle: 'Backup personal adjustments', backupNote: 'Export or restore your local theme tweaks, appearance overrides, favorites and schedule (no images or paths).', backupExport: 'Export backup .json', backupImport: 'Import backup .json', backupExported: 'Exported personal adjustments backup.', backupImported: 'Restored personal adjustments ({n} theme settings).', backupInvalid: 'Invalid backup file; existing settings were kept.', appearanceInvalid: 'Not saved: check the appearance values and component CSS. Only named parts and decorative properties are supported; URLs, hiding content and arbitrary selectors are rejected.', cssTooLong: 'Not saved: component CSS must be at most 8192 characters.', themeUnavailable: 'This theme is no longer available. Choose another theme.',
       import: 'Import a theme pack…', folder: 'Themes folder', importing: 'Importing…', imported: 'Imported “{name}”', replaced: 'Updated “{name}”',
       removed: 'Deleted “{name}”', remove: 'Delete', confirmRemove: 'Delete “{name}”? You would have to import it again to use it.', cancel: 'Cancel',
       tooBig: 'The pack is larger than 32 MB.', notZip: 'Choose a .zip theme pack.', close: 'Close', random: 'Pick one at random', dropHere: 'Drop to import this theme pack',
@@ -1088,6 +1090,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
           state.presentationDrafts.delete(t.id); state.presentationErrors.delete(t.id); state.presentationPending = { id: t.id, snapshot: null }
           send({ t: 'presentation', id: t.id, presentation: null }); drawPanel()
         } }),
+        t.source === 'official' ? el('button', { class: 'act', type: 'button', 'data-control': 'edit-in-studio', text: w('editInStudio'), onclick: () => send({ t: 'open', what: 'studio', id: t.id }) }) : null,
       ]),
     ])
   }
@@ -1137,6 +1140,32 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     if (u.lastResult === 'failed' || u.lastResult === 'rolled-back') box.append(el('div', { class: 'hint', text: w('updateFailedStart') }))
     return el('details', { class: 'updates', open: state.open.updates, ontoggle: e => { state.open.updates = e.currentTarget.open } }, [
       el('summary', { class: 'sum' }, [el('span', { text: w('updateTitle') }), u.status === 'available' || u.pending ? el('span', { class: 'sub', text: '●' }) : null]), box,
+    ])
+  }
+
+  function backupSection() {
+    const file = el('input', {
+      type: 'file', accept: '.json,application/json', hidden: true,
+      onchange: () => {
+        const f = file.files?.[0]; file.value = ''
+        if (!f) return
+        if (f.size > 256 * 1024) { toast(w('backupInvalid'), true); return }
+        const r = new FileReader()
+        r.onload = () => send({ t: 'settings-import', json: String(r.result || '') })
+        r.onerror = () => toast(w('backupInvalid'), true)
+        r.readAsText(f)
+      },
+    })
+    return el('details', { open: state.open.backup, ontoggle: e => { state.open.backup = e.currentTarget.open } }, [
+      el('summary', { class: 'sum' }, [el('span', { text: w('backupTitle') })]),
+      el('div', { class: 'box' }, [
+        el('p', { class: 'hint', text: w('backupNote') }),
+        el('div', { class: 'appearance-actions' }, [
+          el('button', { class: 'chip', type: 'button', 'data-control': 'backup-export', text: w('backupExport'), onclick: () => send({ t: 'settings-export' }) }),
+          el('button', { class: 'chip', type: 'button', 'data-control': 'backup-import', text: w('backupImport'), onclick: () => file.click() }),
+          file,
+        ]),
+      ]),
     ])
   }
 
@@ -1248,6 +1277,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     } else {
       if (lib && (lib.themes || []).length) body.append(scheduleSection(lib))
       if (state.update) body.append(updatesSection(state.update))
+      body.append(backupSection())
       if (chosen && chosen.pet) body.append(el('div', { class: 'petrow' }, [
           el('span', { text: chosen.petInstalled ? w('petIn') : w('petHas', { name: chosen.pet }) }),
           chosen.petInstalled ? null : el('button', { class: 'chip primary', type: 'button', text: w('petPut'), onclick: () => send({ t: 'pet', id: chosen.id }) }),
@@ -1394,6 +1424,17 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
         state.installBusy = false
         drawPanel()
         break
+      case 'settings-backup':
+        if (typeof msg.json === 'string') {
+          const blob = new Blob([msg.json], { type: 'application/json' })
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(blob)
+          a.download = 'cc-haha-skin-settings.json'
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+          toast(w('backupExported'))
+        }
+        break
       case 'result':
         if (msg.op === 'protocol-install') {
           state.installBusy = false
@@ -1417,6 +1458,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
           if (msg.ok) toast(w(msg.replaced ? 'replaced' : 'imported', { name: msg.name }))
           else toast(w('errors.' + msg.code), true)
         } else if (msg.op === 'remove' && msg.ok) toast(w('removed', { name: msg.name }))
+        else if (msg.op === 'settings-import') toast(msg.ok ? w('backupImported', { n: msg.count || 0 }) : w('backupInvalid'), !msg.ok)
         else if (msg.op === 'pet') toast(msg.ok ? w('petDone', { name: msg.name }) : w('errors.' + msg.code), !msg.ok)
         drawPanel()
         break

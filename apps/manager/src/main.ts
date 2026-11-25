@@ -90,6 +90,16 @@ function lock(dataDir: string): { ours: boolean; release: () => void } {
   return { ours: true, release: () => { try { if (readFileSync(file, 'utf8').trim() === String(process.pid)) rmSync(file) } catch { /* gone */ } } }
 }
 
+function openUrl(url: string) {
+  if (!/^https?:\/\/[^\s"'<>]+$/i.test(url)) return
+  const [cmd, args] = process.platform === 'win32'
+    ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
+    : process.platform === 'darwin'
+      ? ['open', [url]]
+      : ['xdg-open', [url]]
+  spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref()
+}
+
 export async function main(argv = process.argv.slice(2)): Promise<number> {
   const o = parseArgs(argv)
   const dataDir = o.dataDir ? resolve(o.dataDir) : defaultDataDir()
@@ -144,6 +154,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     library,
     log,
     openFolder,
+    openUrl,
     trace: o.trace,
     updater,
     protocol: { origin: siteOrigin, allowedOrigins: [siteOrigin], managerVersion: readManagerVersion() },

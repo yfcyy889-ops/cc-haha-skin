@@ -87,6 +87,7 @@ function drawMockWindow(ctx, x, y, w, h, T, pic, layout, badgeText) {
     ctx.fillStyle = col
     ctx.fill()
   })
+  ctx.textAlign = 'left'
   ctx.fillStyle = T.t1
   ctx.font = '700 13px "Bricolage Grotesque", system-ui, sans-serif'
   ctx.fillText('cc-haha', x + 16, y + 46)

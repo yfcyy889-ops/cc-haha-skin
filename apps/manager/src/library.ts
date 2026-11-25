@@ -453,6 +453,53 @@ export class Library {
     return Boolean(folder && existsSync(join(root, folder, 'pet.json')))
   }
 
+  /** Portable JSON backup of personal tweaks, appearance overrides, favourites and day/night schedule (never exports paths or secrets). */
+  exportSettingsJson(): string {
+    const s = this.settings()
+    return JSON.stringify({
+      format: 'cc-haha-skin-settings',
+      version: 1,
+      tweaks: s.tweaks,
+      favorites: s.favorites,
+      schedule: s.schedule,
+    }, null, 2) + '\n'
+  }
+
+  /** Strictly validate and restore a portable settings backup JSON. Malformed backups leave existing settings untouched. */
+  importSettingsJson(raw: string): { ok: true; count: number } | { ok: false; code: string } {
+    if (typeof raw !== 'string' || raw.length === 0 || raw.length > 256 * 1024) return { ok: false, code: 'invalid-backup' }
+    let parsed: Record<string, unknown>
+    try { parsed = JSON.parse(raw) } catch { return { ok: false, code: 'invalid-backup' } }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, code: 'invalid-backup' }
+    if (parsed.format !== 'cc-haha-skin-settings' || parsed.version !== 1) return { ok: false, code: 'invalid-backup' }
+    const nextTweaks: Record<string, SkinTweaks> = {}
+    if (parsed.tweaks !== undefined) {
+      if (!parsed.tweaks || typeof parsed.tweaks !== 'object' || Array.isArray(parsed.tweaks)) return { ok: false, code: 'invalid-backup' }
+      const entries = Object.entries(parsed.tweaks as Record<string, unknown>)
+      if (entries.length > 200) return { ok: false, code: 'invalid-backup' }
+      for (const [id, val] of entries) {
+        if (!isCustomThemeId(id) || !val || typeof val !== 'object' || Array.isArray(val)) return { ok: false, code: 'invalid-backup' }
+        const rec = val as Record<string, unknown>
+        const tw = parseSkinTweaks(rec)
+        if ('presentation' in rec && rec.presentation !== undefined && rec.presentation !== null) {
+          const chk = checkedPresentation(rec.presentation)
+          if (!chk.ok) return { ok: false, code: 'invalid-backup' }
+          tw.presentation = chk.presentation
+        }
+        nextTweaks[id] = tw
+      }
+    }
+    const cur = this.settings()
+    const merged: Settings = {
+      ...cur,
+      tweaks: { ...cur.tweaks, ...nextTweaks },
+      favorites: parsed.favorites !== undefined ? themeIds(parsed.favorites, COLLECTION_LIMITS.favorites) : cur.favorites,
+      schedule: parsed.schedule !== undefined ? parseSchedule(parsed.schedule) : cur.schedule,
+    }
+    this.#save(merged)
+    return { ok: true, count: Object.keys(nextTweaks).length }
+  }
+
   /** A picture by its SHA-256: a background, a sticker, a custom particle sprite or a pet. */
   async asset(sha: string): Promise<Asset | null> {
     for (const e of await this.list()) {
