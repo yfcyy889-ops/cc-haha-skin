@@ -114,7 +114,15 @@ html:not([lang="en"]) .bi-en { display: none; }
   .d-info { display: flex; flex-direction: column; gap: 18px; }
   .d-title h1 { font-size: 30px; }
 }
-@media (max-width: 959px) {
+@media (min-width: 880px) and (max-width: 959px) {
+  .detail { grid-template-columns: minmax(0, 1fr) 296px; gap: 20px; }
+  .d-stage { position: sticky; top: 82px; }
+  .d-frame { margin: 6px; }
+  .d-info { display: flex; flex-direction: column; gap: 15px; }
+  .d-title h1 { font-size: 27px; }
+  .d-desc { font-size: 14.5px; line-height: 1.75; }
+}
+@media (max-width: 879px) {
   .detail { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .d-stage { position: static; }
   /* The label goes in two columns under the work: what it is on the left, the fine print on the right. */

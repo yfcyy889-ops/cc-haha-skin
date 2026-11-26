@@ -7,12 +7,12 @@
 给 [cc-haha](https://github.com/NanmiCoder/cc-haha) 换一整套外观：背景画、61 个颜色、会动的效果、边框花纹和界面风格，装在一个主题包里。
 不修改 cc-haha 的任何文件，不开网络端口；每套配色都逐条过可读性检查。
 
-**[在线主题库](https://cc-haha-skin.cc-haha-skin.workers.dev) · [主题工坊](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [安装（Windows 实测中）](#安装windows-实测中) · [English](README.en.md)**
+**[在线主题库](https://cc-haha-skin.cc-haha-skin.workers.dev) · [主题工坊](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [下载安装（Windows / Unix）](#安装) · [English](README.en.md)**
 
 ![许可 MIT](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
-![Windows 实测中](https://img.shields.io/badge/Windows-%E5%AE%9E%E6%B5%8B%E4%B8%AD-A07B3E?style=flat-square)
-![主题素材 CC0](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-CC0-7A5A26?style=flat-square)
+![Windows v0.1.3 已实测](https://img.shields.io/badge/Windows-v0.1.3%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
+![官方主题 21 套（16 CC0 · 5 仅自用）](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-21%20%E5%A5%97%EF%BC%8816%20CC0%20%C2%B7%205%20%E4%BB%85%E8%87%AA%E7%94%A8%EF%BC%89-7A5A26?style=flat-square)
 
 </div>
 
@@ -23,25 +23,29 @@
 
 <table>
 <tr>
-<td width="50%"><img src="apps/web/assets/gallery/astral.jpg" alt="星穹书房：月夜观星室、蓝金徽饰和玻璃输入框" width="100%"></td>
-<td width="50%"><img src="apps/web/assets/gallery/sakura.jpg" alt="樱庭画室：暖纸色、朱红标记和织边" width="100%"></td>
+<td width="50%"><img src="apps/web/assets/gallery/claudette.jpg" alt="Claude 娘 · 暖金书房：暖阳书房、鎏金雕花边框与晨光落叶" width="100%"></td>
+<td width="50%"><img src="apps/web/assets/gallery/hakimi.jpg" alt="Gemini 猫娘 · 哈基米星轨：蓝紫异瞳猫娘、鎏金星图边框与星光萤火" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><b>星穹书房</b> · 深色 · 蓝金徽饰与玻璃</td>
-<td align="center"><b>樱庭画室</b> · 浅色 · 暖纸与织边</td>
+<td align="center"><b>Claude 娘 · 暖金书房</b> · 浅色 · 鎏金雕花与晨光</td>
+<td align="center"><b>Gemini 猫娘 · 哈基米星轨</b> · 深色 · 星图边框与星光</td>
 </tr>
 </table>
 
-共十六套官方主题：十四套原创 AI 静态插画主题（含七套原创 ACG 角色主题，人物留在画面右侧、不挡对话、非 Live2D；来源见[星穹书房与樱庭画室](docs/artwork-2026-10-27.md)、[其余七套的新背景](docs/artwork-2026-11-10.md)与[五套新增 ACG 主题](docs/artwork-2026-11-25.md)），另附两套无背景图、零动效的纯配色护眼/排版主题（**铅字书房** 浅色衬线排版、**墨石护眼** 深色紧凑护眼）。以上是网站上的界面示意，不是真实对话。
+共二十一套官方主题：十六套 `CC0 1.0` 原创主题（含十四套原创 AI 静态插画主题，人物留在画面右侧、不挡对话、非 Live2D；来源见[星穹书房与樱庭画室](docs/artwork-2026-10-27.md)、[其余七套的新背景](docs/artwork-2026-11-10.md)与[五套新增 ACG 主题](docs/artwork-2026-11-25.md)，以及两套无背景图、零动效的纯配色主题 **铅字书房** 浅色衬线排版与 **墨石护眼** 深色紧凑护眼），另含五套「仅限个人使用（`personal`，不可二次改作或商用）」的 AI 拟人/萌猫官方主题（**Claude 娘 · 暖金书房**、**GPT 白龙娘 · 月白星庭**、**DeepSeek 鲸鱼娘 · 深海工坊**、**Gemini 猫娘 · 哈基米星轨**、**桌沿萌猫 · 午后猫咖**；来源见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) 与 [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)）。以上是网站上的界面示意，不是真实对话。
 
 <img src="docs/images/official-themes-2026-11.webp" alt="九套官方主题的新会话示意界面对照，各自使用默认的浅色或深色" width="100%">
 
 <details open>
-<summary><b>Windows 实机截图</b>（官方 cc-haha v0.7.9，Windows 11，通过换肤器打开）</summary>
+<summary><b>Windows 实机截图</b>（官方 cc-haha v0.7.9，Windows 11，通过 v0.1.3 换肤器打开）</summary>
 
-| 星穹书房 · 深色 | 樱庭画室 · 浅色 |
+| Claude 娘 · 暖金书房（浅色） | Gemini 猫娘 · 哈基米星轨（深色） |
 | --- | --- |
-| <img src="docs/images/manager-astral-home-win-zh.webp" alt="Windows 11 上星穹书房主题的 cc-haha v0.7.9" width="480"> | <img src="docs/images/manager-sakura-home-win-zh.webp" alt="Windows 11 上樱庭画室主题的 cc-haha v0.7.9" width="480"> |
+| <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Windows 11 上 Claude 娘 · 暖金书房主题的真实 cc-haha v0.7.9 界面" width="480"> | <img src="docs/images/manager-hakimi-home-win-zh.webp" alt="Windows 11 上 Gemini 猫娘 · 哈基米星轨主题的真实 cc-haha v0.7.9 界面" width="480"> |
+
+| GPT 白龙娘 · 月白星庭（浅色） | 桌沿萌猫 · 午后猫咖（浅色） |
+| --- | --- |
+| <img src="docs/images/manager-whitedragon-home-win-zh.webp" alt="Windows 11 上 GPT 白龙娘 · 月白星庭主题的真实 cc-haha v0.7.9 界面" width="480"> | <img src="docs/images/manager-deskcats-home-win-zh.webp" alt="Windows 11 上桌沿萌猫 · 午后猫咖主题的真实 cc-haha v0.7.9 界面" width="480"> |
 
 | “主题”面板（夜港） | 夜港 · 对话页 |
 | --- | --- |
@@ -51,7 +55,7 @@
   <img src="docs/images/readme/switch.webp" alt="在主题面板中连续切换星穹书房、樱庭画室与夜港三套主题的实机动画" width="720">
 </p>
 
-以上为**官方 cc-haha v0.7.9**（未修改原程序文件）在 Windows 11 隔离资料目录中通过换肤器打开后的真实截图与切换动图，对话为测试示例。Windows 安装程序界面仍在最终验收前夕，详见 [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) 与 [docs/screenshots.md](docs/screenshots.md)。
+以上为**官方 cc-haha v0.7.9**（未修改原程序文件）在 Windows 11 中通过换肤器打开后的真实截图与切换动图，对话为测试示例；详见 [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) 与 [docs/screenshots.md](docs/screenshots.md)。
 
 </details>
 
@@ -109,24 +113,24 @@
 
 放一张图会自动给出三套配色、按图片像素检查可读性并一键修复；“细调”里的十角色调色盘、页内取色器和“点预览改颜色”让你直接点画布挑任意颜色，所选主色逐字保留且同类派生色自动跟随；导出主题包 `.zip`，重新打开还能接着改。图片只在你的浏览器里处理，不上传。
 
-## 安装（Windows 实测中）
+## 安装
 
-主题库和工坊现在就能在浏览器里用，做好的主题导出成 `.zip`。把主题装进 cc-haha 要用换肤器，它**还没有发布安装包**：Linux 已验证，Windows 安装器和安装脚本待真机验证，macOS 未测。下面是发布后的安装步骤。
+主题库和工坊在浏览器里即开即用，做好的主题导出成 `.zip`。把主题装进桌面端 cc-haha 只需安装换肤器（Windows 11 已在官方 cc-haha v0.7.9 上完成静默安装、切肤、`cc-haha-skin://` 网页拉起与恢复原版实测，Linux 已测核心流程，macOS 真机待测）。
 
 先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9）。
 
-1. **安装程序正在 Windows 实机测试，发布后在 [Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) 下载。**
+1. 前往**[官网下载页](https://cc-haha-skin.cc-haha-skin.workers.dev/help/#install)**（本站直连）或 **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** 下载对应平台的最新版本（三方安装包 SHA-256 逐字节一致）：
+   - Windows：`cc-haha-skin-Setup-v*.exe`（推荐）或免安装绿色版 `cc-haha-skin-windows-v*.zip`（解压后双击 `cc-haha-skin-setup.cmd`）
+   - macOS / Linux：`cc-haha-skin-unix-v*.zip`（内含用户级 `install.sh`）
 2. 先完全退出 cc-haha（包括托盘图标），运行安装程序，按提示安装。只装在你自己的用户目录，不需要管理员权限，安装过程不联网。
-3. 点桌面上的 **“cc-haha（主题版）”**，在左下角 **“主题”** 里选一套（也可以按 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>）。
+3. 点桌面上的 **“cc-haha（主题版）”**，在左下角 **“主题”** 里选一套（也可以按 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>），或在官网任意主题页点击 **“装进 cc-haha”** 经显式确认后一键导入。
 
 > [!TIP]
-> Windows SmartScreen 可能显示“Windows 已保护你的电脑”。确认文件来自本仓库后，可点 **更多信息 → 仍要运行**。
-
-当前备选：下载[源码 ZIP](https://github.com/yfcyy889-ops/cc-haha-skin/archive/refs/heads/main.zip)，解压后双击 `cc-haha-skin-setup.cmd` 试用安装脚本；Windows 真机验证仍未完成。
+> Windows 安装包暂未购买商业代码签名，SmartScreen 可能提示“Windows 已保护你的电脑”。核对 SHA-256 与网站/Release 一致后，点 **更多信息 → 仍要运行** 即可（也可使用绿色 `.zip` 核对源码后运行）。
 
 - **导入主题 ZIP**：在“主题”里点“导入主题包…”，选择从主题库或工坊导出的 `.zip`。
 - **回到原版**：选“原版 cc-haha”，或用平时的 cc-haha 图标打开。
-- **卸载**：开始菜单 → cc-haha-skin → 卸载换肤器。
+- **卸载**：开始菜单 → cc-haha-skin → 卸载换肤器（可选保留已导入主题或全部清空）。
 
 macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零 `sudo`、不改原版文件），也可从命令行运行；Linux 已在官方 cc-haha 上实测核心流程，macOS 真机尚未实测。命令与日志位置见[换肤器说明](apps/manager/#macos-和-linux)。
 
@@ -145,8 +149,8 @@ macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零
 
 | 能力 | 状态 |
 | --- | --- |
-| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、回到原版；不改 cc-haha 的任何文件 | 测试版：Linux 上逐项测过；Windows 安装器和脚本待真机实测，尚无已发布的 Release；macOS 未测 |
-| 十一个官方主题：晨山、夜港、纸本、苔原、极光、星河、落日、星穹书房、樱庭画室（9 套原创 AI 静态插画 + 实时动效），另附铅字书房、墨石护眼（2 套无背景图极简排版/护眼主题）。夜港、纸本、星河带挂件，纸本带一只桌宠 | 素材来源与 CC0 说明见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
+| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.3 已发布）：Windows 11（cc-haha v0.7.9）与 Linux 已实测；macOS 真机待测 |
+| 二十一套官方主题：十六套 `CC0 1.0` 原创主题（星穹书房、樱庭画室、战术终端、青瓷仙舟、霓虹电玩街、碧空天台、苍蓝花海、晨山、夜港、纸本、苔原、极光、星河、落日，另附铅字书房、墨石护眼两套无背景图极简主题），以及五套 `仅限个人使用` AI 拟人/萌猫主题（Claude 娘 · 暖金书房、GPT 白龙娘 · 月白星庭、DeepSeek 鲸鱼娘 · 深海工坊、Gemini 猫娘 · 哈基米星轨、桌沿萌猫 · 午后猫咖）。夜港、纸本、星河带挂件，纸本带一只桌宠 | 素材来源与许可明细见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | 动效：飘雪、花瓣、落叶、细雨、羽毛、星光、流星雨、极光、光柱、光斑、闪光、萤火、薄雾、云影、涟漪、孔明灯、气泡、余烬、蒲公英、蝴蝶、纸鹤二十一种（另支持自定义粒子图与双层叠加），共用一阵风、各有各的节奏，远近分层、柔光绘制，可调数量、速度、大小、颜色与风场，可选只在新会话页；背景缓慢漂移、跟着鼠标轻微视差。系统“减少动态效果”时停下，cc-haha 在后台时暂停 | 可用 |
 | 界面细节：消息气泡五种样式、输入框发光、侧栏选中项用强调色、代码高亮和终端颜色跟着配色（每种颜色都过可读性）、滚动条和选中文字染色、圆角 | 可用 |
 | 部件外观：雕花、巴洛克、蕾丝、植物、新艺术、青海波、星图、几何、电路、印刷、回纹、祥云、冰裂、藤蔓、像素边十五套边框花纹（另支持自定义 PNG/WebP 九宫格边框图），搭配材质、字体、正文/代码字号、行高、密度与聊天背景 | 工坊可编辑，导入后在桌面使用 |
@@ -184,7 +188,7 @@ macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零
 
 主题包格式见 [docs/theme-format.md](docs/theme-format.md)。
 
-**尚未实现的能力：** Live2D、全新布局运行器与人物一键换装（网站“装进 cc-haha”一键安装协议已实现并待发布首个 Windows 安装包后启用）。当前不能把任意作品文件夹压成 ZIP 后直接运行；自己的图片、配色、十角色调色盘和受限部件外观可以自由制作，不必从预设开始。见[自定义作品的边界](docs/desktop-presentation.md#自定义作品规划未实现)和 [ROADMAP](ROADMAP.md)。
+**尚未实现的能力：** Live2D、全新布局运行器与人物一键换装（网站“装进 cc-haha”一键安装协议已随 Windows 安装包正式启用）。当前不能把任意作品文件夹压成 ZIP 后直接运行；自己的图片、配色、十角色调色盘和受限部件外观可以自由制作，不必从预设开始。见[自定义作品的边界](docs/desktop-presentation.md#自定义作品规划未实现)和 [ROADMAP](ROADMAP.md)。
 
 ## 常见问题
 
@@ -247,6 +251,6 @@ docs/                主题包格式、架构、安装、隐私
 ## 许可
 
 - 代码使用 [MIT](LICENSE)。
-- 图片等素材各自声明许可，官方主题为 CC0 1.0，见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
+- 图片等素材各自声明许可：16 套官方主题为 CC0 1.0，5 套 AI 拟人/萌猫官方主题为仅限个人使用（不可商用或再发布），详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
 - 换肤器启动你自己安装的 cc-haha，不包含、不修改、不分发 cc-haha 的文件。
 - cc-haha 使用 Community Source License 1.0；[原型补丁](integrations/cc-haha/)中本项目写的代码按 MIT 提供，打补丁后的 cc-haha 仍适用其自身许可。本仓库不分发修改版程序，试用脚本只在本机构建。

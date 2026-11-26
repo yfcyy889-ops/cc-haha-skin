@@ -150,7 +150,7 @@
   "background": {
     "file": "background.webp",
     "focus": {
-      "x": 0.55,
+      "x": 0.48,
       "y": 0.5
     },
     "zoom": 1,

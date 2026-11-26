@@ -216,6 +216,20 @@ function describeError(error: unknown): { code: string; message: string } {
   return { code: 'unreadable', message: error instanceof Error ? error.message : String(error) }
 }
 
+export const FEATURED_OFFICIAL_SLUGS = ['claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats'] as const
+
+function sortOfficialFolders(names: string[]): string[] {
+  const rank = new Map<string, number>(FEATURED_OFFICIAL_SLUGS.map((slug, idx) => [slug, idx]))
+  return [...names].sort((a, b) => {
+    const ra = rank.get(a)
+    const rb = rank.get(b)
+    if (ra !== undefined && rb !== undefined) return ra - rb
+    if (ra !== undefined) return -1
+    if (rb !== undefined) return 1
+    return a.localeCompare(b)
+  })
+}
+
 export class Library {
   readonly dataDir: string
   readonly officialDir: string | null
@@ -237,12 +251,12 @@ export class Library {
   get themesDir() { return join(this.dataDir, 'themes') }
   get settingsFile() { return join(this.dataDir, 'settings.json') }
 
-  /** Every theme that loads cleanly, official first. A pack that no longer passes the checks is left out and logged. */
+  /** Every theme that loads cleanly, official first (featured flagship themes at the top). A pack that no longer passes the checks is left out and logged. */
   async list(): Promise<ThemeEntry[]> {
     const out: ThemeEntry[] = []
     const seen = new Set<string>()
     if (this.officialDir && existsSync(this.officialDir)) {
-      for (const name of readdirSync(this.officialDir).sort()) {
+      for (const name of sortOfficialFolders(readdirSync(this.officialDir))) {
         const dir = join(this.officialDir, name)
         if (!statSync(dir).isDirectory() || !existsSync(join(dir, 'theme.json'))) continue
         try {

@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
 import { buildThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { CdpPipe } from '../src/cdp.ts'
-import { Library, ccHahaPetsRoot, defaultDataDir, periodAt } from '../src/library.ts'
+import { FEATURED_OFFICIAL_SLUGS, Library, ccHahaPetsRoot, defaultDataDir, periodAt } from '../src/library.ts'
 import { png } from '../../../packages/engine/test/fixtures/png.ts'
 import { candidatePaths, isCcHahaExecutable, locateCcHaha, parseRegQuery } from '../src/locate.ts'
 import { parseArgs } from '../src/main.ts'
@@ -124,11 +124,15 @@ describe('theme library', () => {
     return new Library({ dataDir, officialDir: join(ROOT, 'themes'), officialNames: { 'official-dawn': 'Dawn Hills' } })
   }
 
-  it('lists the official themes first, with English names where known', async () => {
+  it('lists the official themes first (featured flagship themes at the top), with English names where known', async () => {
     const lib = fresh()
     const list = await lib.list()
-    const shipped = readdirSync(join(ROOT, 'themes'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => `official-${d.name}`).sort()
+    const raw = readdirSync(join(ROOT, 'themes'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)
+    const featured = FEATURED_OFFICIAL_SLUGS.filter(slug => raw.includes(slug))
+    const rest = raw.filter(slug => !featured.includes(slug as (typeof FEATURED_OFFICIAL_SLUGS)[number])).sort()
+    const shipped = [...featured, ...rest].map(slug => `official-${slug}`)
     assert.deepEqual(list.map(t => t.id), shipped)
+    assert.deepEqual(list.slice(0, featured.length).map(t => t.id), featured.map(slug => `official-${slug}`))
     assert.ok(shipped.length >= 7)
     const dawn = list.find(t => t.id === 'official-dawn')!
     assert.equal(dawn.nameEn, 'Dawn Hills')

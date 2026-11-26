@@ -7,12 +7,12 @@
 A whole look for [cc-haha](https://github.com/NanmiCoder/cc-haha) in one theme pack: a painting, 61 colours, things that move, ornamental borders and an interface style.
 It never changes cc-haha's files and opens no network port, and every palette is checked rule by rule for readability.
 
-**[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev/?lang=en) · [Theme studio](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/?lang=en) · [Install (Windows testing in progress)](#install-windows-testing-in-progress) · [中文](README.md)**
+**[Theme library](https://cc-haha-skin.cc-haha-skin.workers.dev/?lang=en) · [Theme studio](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/?lang=en) · [Install (Windows / Unix)](#install) · [中文](README.md)**
 
 ![MIT licence](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
-![Windows testing in progress](https://img.shields.io/badge/Windows-testing-A07B3E?style=flat-square)
-![Official themes CC0](https://img.shields.io/badge/official%20themes-CC0-7A5A26?style=flat-square)
+![Windows v0.1.3 verified](https://img.shields.io/badge/Windows-v0.1.3%20verified-2E6F45?style=flat-square)
+![21 official themes (16 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-21%20(16%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
 </div>
 
@@ -23,25 +23,29 @@ It never changes cc-haha's files and opens no network port, and every palette is
 
 <table>
 <tr>
-<td width="50%"><img src="apps/web/assets/gallery/astral.jpg" alt="Astral Study: a moonlit observatory, navy and brass crests, a glass composer" width="100%"></td>
-<td width="50%"><img src="apps/web/assets/gallery/sakura.jpg" alt="Sakura Atelier: warm paper, vermilion marks and a woven edge" width="100%"></td>
+<td width="50%"><img src="apps/web/assets/gallery/claudette.jpg" alt="Claude Muse · Honey Study: sunlit study, gilt filigree ornaments and morning sunbeams" width="100%"></td>
+<td width="50%"><img src="apps/web/assets/gallery/hakimi.jpg" alt="Gemini Neko · Hakimi: heterochromia cat-eared astronomer, celestial brass frame and starlight" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><b>Astral Study</b> · dark · navy, brass and glass</td>
-<td align="center"><b>Sakura Atelier</b> · light · warm paper and woven edge</td>
+<td align="center"><b>Claude Muse · Honey Study</b> · light · gilt filigree and sunbeams</td>
+<td align="center"><b>Gemini Neko · Hakimi</b> · dark · celestial brass and starlight</td>
 </tr>
 </table>
 
-Sixteen official themes ship with the project: fourteen use original, static AI illustrations (including seven original ACG character themes whose figures stay to the right so the conversation stays clear; they are not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), and [the five new ACG themes](docs/artwork-2026-11-25.md)), plus two picture-free, motion-free minimal themes (**Letterpress** for light serif reading and **Slate Focus** for low-glare dark coding). These are website mock previews, not real conversations.
+Twenty-one official themes ship with the project: sixteen under `CC0 1.0` (fourteen original, static AI illustrations whose figures stay to the right so the conversation stays clear — not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), and [the five new ACG themes](docs/artwork-2026-11-25.md), plus two picture-free, motion-free minimal themes **Letterpress** and **Slate Focus**), along with five personal-use (`personal`, no remixing or commercial redistribution) AI mascot and cat themes (**Claude Muse · Honey Study**, **GPT White Dragon**, **DeepSeek Whale Atelier**, **Gemini Neko · Hakimi**, **Desk Cats Café** — see [ASSETS-LICENSE.md](ASSETS-LICENSE.md) and [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)). These are website mock previews, not real conversations.
 
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
 <details open>
-<summary><b>Real Windows screenshots</b> (official cc-haha v0.7.9 on Windows 11, opened through the manager)</summary>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.7.9 on Windows 11, opened through the v0.1.3 manager)</summary>
 
-| Astral Study · dark | Sakura Atelier · light |
+| Claude Muse · Honey Study (light) | Gemini Neko · Hakimi (dark) |
 | --- | --- |
-| <img src="docs/images/manager-astral-home-win-en.webp" alt="cc-haha v0.7.9 on Windows 11 wearing Astral Study" width="480"> | <img src="docs/images/manager-sakura-home-win-en.webp" alt="cc-haha v0.7.9 on Windows 11 wearing Sakura Atelier" width="480"> |
+| <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Claude Muse · Honey Study" width="480"> | <img src="docs/images/manager-hakimi-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Gemini Neko · Hakimi" width="480"> |
+
+| GPT White Dragon (light) | Desk Cats Café (light) |
+| --- | --- |
+| <img src="docs/images/manager-whitedragon-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing GPT White Dragon" width="480"> | <img src="docs/images/manager-deskcats-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Desk Cats Café" width="480"> |
 
 | Themes panel (Night Harbour) | Night Harbour · conversation |
 | --- | --- |
@@ -51,7 +55,7 @@ Sixteen official themes ship with the project: fourteen use original, static AI 
   <img src="docs/images/readme/switch.webp" alt="Switching between Astral Study, Sakura Atelier and Night Harbour inside the Themes panel" width="720">
 </p>
 
-Captured on **Windows 11** running the unmodified **official cc-haha v0.7.9** in an isolated profile through the manager, using a sample conversation. The Windows Setup GUI still awaits final user acceptance; see [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) and [docs/screenshots.md](docs/screenshots.md).
+Captured on **Windows 11** running the unmodified **official cc-haha v0.7.9** through the manager with a sample conversation; see [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) and [docs/screenshots.md](docs/screenshots.md).
 
 </details>
 
@@ -109,24 +113,24 @@ A default-OFF server-side AI generation adapter and Studio UI are now implemente
 
 A picture gets three palettes, a pixel-level readability check with one-click fixes, and exports as a `.zip` you can reopen and keep editing. In “Tune”, a ten-role palette, shared in-page colour picker and click-to-recolour preview let you pick any hex verbatim while follower tokens follow automatically. Pictures are processed in your browser and never uploaded.
 
-## Install (Windows testing in progress)
+## Install
 
-The library and the studio work in the browser today, and a finished theme exports as a `.zip`. Putting a theme into cc-haha takes the manager, which **has no published installer yet**: verified on Linux, awaiting Windows machine testing for the installer and setup script, and untested on macOS. The steps below are for use after release.
+The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (verified end-to-end on Windows 11 with official cc-haha v0.7.9 — silent setup, theme switching, `cc-haha-skin://` one-click install and restore — plus Linux core flow; native macOS testing is still pending).
 
 Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9).
 
-1. **The installer is undergoing Windows machine testing; download it from [Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases) once published.**
+1. Download the latest release directly from the **[site download page](https://cc-haha-skin.cc-haha-skin.workers.dev/help/?lang=en#install)** or **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** (byte-identical SHA-256 across both):
+   - Windows: `cc-haha-skin-Setup-v*.exe` (recommended) or the portable `cc-haha-skin-windows-v*.zip` (extract and double-click `cc-haha-skin-setup.cmd`)
+   - macOS / Linux: `cc-haha-skin-unix-v*.zip` (per-user `install.sh`)
 2. Quit cc-haha completely (including its tray icon), then run the installer and follow the prompts. It installs into your own user folder, without administrator rights or a network connection during setup.
-3. Open **"cc-haha (themes)"** from the desktop and pick a theme under **Themes** at the bottom left (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>).
+3. Open **"cc-haha (themes)"** from the desktop and pick a theme under **Themes** at the bottom left (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>), or click **"Install into cc-haha"** on any theme page on the website for an explicit confirmation prompt.
 
 > [!TIP]
-> Windows SmartScreen may say "Windows protected your PC". Once you have checked that the file came from this repository, choose **More info → Run anyway**.
-
-Current alternative: download the [source ZIP](https://github.com/yfcyy889-ops/cc-haha-skin/archive/refs/heads/main.zip), extract it and double-click `cc-haha-skin-setup.cmd` to try the setup script. Windows machine validation is still pending.
+> The Windows installer does not carry a commercial code-signing certificate yet, so SmartScreen may say "Windows protected your PC". Verify the SHA-256 against the site or Release, then choose **More info → Run anyway** (or inspect and run the portable `.zip`).
 
 - **Import a theme ZIP**: under Themes, choose "Import theme pack…" and select a `.zip` from the library or studio.
 - **Return to the original**: choose "Original cc-haha" or use your usual cc-haha icon.
-- **Uninstall**: Start menu → cc-haha-skin → Uninstall manager.
+- **Uninstall**: Start menu → cc-haha-skin → Uninstall manager (choose whether to keep imported themes or remove everything).
 
 macOS and Linux include a per-user setup script (`apps/manager/unix/install.sh`, no `sudo`, zero changes to cc-haha) as well as direct command-line launch. Core manager flow has been tested with official cc-haha on Linux; native macOS testing is still pending. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
 
@@ -145,8 +149,8 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 
 | Feature | Status |
 | --- | --- |
-| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs and goes back to the original look; no cc-haha file is changed | Beta: every step tested on Linux; Windows installer and setup script await machine testing, with no published release yet; macOS untested |
-| Eleven official themes: Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, Astral Study and Sakura Atelier (9 original static AI illustrations with live effects), plus Letterpress and Slate Focus (2 picture-free minimal typography and eye-care themes). Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and CC0 terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
+| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs and goes back to the original look; no cc-haha file is changed | Available (v0.1.3 released): verified on Windows 11 (official cc-haha v0.7.9) and Linux; native macOS pending |
+| Twenty-one official themes: sixteen under `CC0 1.0` (Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Honey Study, GPT White Dragon, DeepSeek Whale Atelier, Gemini Neko · Hakimi, Desk Cats Café). Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
@@ -184,7 +188,7 @@ Choose ornaments, materials and reading settings in the studio's Components tab.
 
 The pack format is described in [docs/theme-format.md](docs/theme-format.md).
 
-**Not implemented yet:** Live2D, a new layout runtime, or character outfit switching (one-click `cc-haha-skin://` installation from the website is implemented and activates once the first Windows installer is released). Zipping an arbitrary project folder does not make it runnable; you can use your own picture, ten-role palette and restricted component settings without starting from a preset. See [component appearance](docs/desktop-presentation.md#自定义作品规划未实现) and the [roadmap](ROADMAP.md).
+**Not implemented yet:** Live2D, a new layout runtime, or character outfit switching (one-click `cc-haha-skin://` installation from the website is live with the Windows installer). Zipping an arbitrary project folder does not make it runnable; you can use your own picture, ten-role palette and restricted component settings without starting from a preset. See [component appearance](docs/desktop-presentation.md#自定义作品规划未实现) and the [roadmap](ROADMAP.md).
 
 ## FAQ
 
@@ -247,6 +251,6 @@ Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING
 ## Licence
 
 - Code is [MIT](LICENSE).
-- Pictures and other assets carry their own licences; official themes are CC0 1.0. See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
+- Pictures and other assets carry their own licences: 16 official themes are CC0 1.0, and 5 AI mascot/cat official themes are personal use only (no commercial use or redistribution). See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 - The manager starts the cc-haha you installed yourself; it contains, changes and distributes no cc-haha files.
 - cc-haha uses Community Source License 1.0. Our code in the [prototype patch](integrations/cc-haha/) is MIT; a patched cc-haha remains subject to its own licence. This repository distributes no modified builds, and the trial script builds only on your computer.
