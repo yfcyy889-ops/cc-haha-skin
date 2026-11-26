@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-hakimi",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Gemini 猫娘 · 哈基米星轨",
   "author": "yfcyy889-ops",
   "license": {
@@ -25,12 +25,12 @@
     {
       "path": "theme.json",
       "bytes": 8140,
-      "sha256": "74fb195c0f1f11a76d5ffb504242464c055adca36185bb8880fe0c7187d64446"
+      "sha256": "fcabb6d95a3aae8ade846809492f46a8120e18d669191e5e726f06353a34d771"
     },
     {
       "path": "background.webp",
-      "bytes": 242532,
-      "sha256": "b24e25f9b03c34e5ff5ff827cff94d24182ab8d71f6da3b0d8cff1425140304c"
+      "bytes": 253194,
+      "sha256": "4ac8ccb1b9413b2fb434643459dcb99e22f05e55b13edf1589ed891059b08224"
     }
   ]
 }

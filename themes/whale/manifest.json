@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-whale",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "DeepSeek 鲸鱼娘 · 深海工坊",
   "author": "yfcyy889-ops",
   "license": {
@@ -29,8 +29,8 @@
     },
     {
       "path": "background.webp",
-      "bytes": 289416,
-      "sha256": "427c107ccdceb175eb65a728e3591a1442ee6d1c7aa3c4ba5605f9ebc5bacf93"
+      "bytes": 303344,
+      "sha256": "e7b8f7561530b12e988cbecdcf5a2b2e640d42d60284b3d53d382202f2061ae7"
     }
   ]
 }

@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-deskcats",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "桌沿萌猫 · 午后猫咖",
   "author": "yfcyy889-ops",
   "license": {
@@ -29,8 +29,8 @@
     },
     {
       "path": "background.webp",
-      "bytes": 179820,
-      "sha256": "fd8938d6c826297b3e2ec440a9d66961de3187f452ad3dd8c56f967c3269aef3"
+      "bytes": 166558,
+      "sha256": "e6e2538298d3b3a5e1490d4480da8d38d77d2dfe12dd8a0ec5857b1299a1f5c9"
     }
   ]
 }
