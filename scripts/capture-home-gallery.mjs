@@ -23,6 +23,11 @@ const base = `http://127.0.0.1:${server.address().port}`
 await mkdir(out, { recursive: true })
 const cases = [
   ['harbor', 'harbor', null, 'dark', 'home'],
+  ['claudette', 'claudette', null, 'light', 'home'],
+  ['whitedragon', 'whitedragon', null, 'light', 'home'],
+  ['whale', 'whale', null, 'dark', 'home'],
+  ['hakimi', 'hakimi', null, 'dark', 'home'],
+  ['deskcats', 'deskcats', null, 'light', 'home'],
   ['astral', 'astral', null, 'dark', 'home'],
   ['sakura', 'sakura', null, 'light', 'home'],
   ['tactical', 'tactical', null, 'dark', 'home'],

@@ -1,11 +1,12 @@
 // scripts/pack-windows.mjs: the Windows downloads carry what install.ps1 needs, and nothing of the installer's own sources.
 import assert from 'node:assert/strict'
-import { readFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { PAYLOAD, packWindows, stagePayload, windowsVersion } from '../pack-windows.mjs'
-import { PACK_LIMITS, readZip } from '../../packages/engine/src/pack.ts'
+import { PAYLOAD, packWindows, readCommunityPacks, stagePayload, windowsVersion } from '../pack-windows.mjs'
+import { PACK_LIMITS, readZip, writeZip } from '../../packages/engine/src/pack.ts'
 
 describe('Windows downloads', () => {
   it('keeps release and manual version data out of the workflow shell source', () => {
@@ -38,7 +39,46 @@ describe('Windows downloads', () => {
         assert.ok(files.includes(f), `${f} staged`)
       assert.ok(files.some(f => f.startsWith('themes/')) && files.some(f => f.startsWith('packages/engine/src/')))
       assert.ok(!files.some(f => f.includes('/installer/')), 'the installer sources stay out')
+      assert.ok(!files.some(f => f.startsWith('community-packs/')), 'normal builds have no community bundle')
     } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('validates optional pack IDs and seeds missing imports without replacing user files', async t => {
+    const tmp = mkdtempSync(join(tmpdir(), 'community bundle '))
+    t.after(() => rmSync(tmp, { recursive: true, force: true }))
+    const input = join(tmp, 'input')
+    mkdirSync(input)
+    const fixture = new URL('../../themes/astral/', import.meta.url)
+    for (const id of ['community-existing', 'community-new']) {
+      const files = readdirSync(fixture).map(path => {
+        const data = readFileSync(new URL(path, fixture))
+        if (path !== 'manifest.json') return { path, data }
+        return { path, data: Buffer.from(JSON.stringify({ ...JSON.parse(data), id })) }
+      })
+      writeFileSync(join(input, id + '.zip'), writeZip(files))
+    }
+    const packs = await readCommunityPacks(input)
+    assert.deepEqual(packs.map(p => p.name), ['community-existing.zip', 'community-new.zip'])
+    renameSync(join(input, 'community-new.zip'), join(input, 'community-wrong.zip'))
+    await assert.rejects(readCommunityPacks(input), /id must match its filename/)
+
+    const stage = join(tmp, 'staged')
+    const files = stagePayload(stage, undefined, [], '0.1.0', packs)
+    assert.deepEqual(files.filter(f => f.startsWith('community-packs/')), packs.map(p => 'community-packs/' + p.name))
+    if (process.platform !== 'win32') return
+    const data = join(tmp, 'manager data')
+    const library = join(data, 'themes')
+    mkdirSync(library, { recursive: true })
+    const existing = join(library, 'community-existing.zip')
+    writeFileSync(existing, 'my imported copy')
+    execFileSync(join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+      join(stage, 'apps/manager/windows/install.ps1'), '-PayloadOnly', data,
+    ], { windowsHide: true, timeout: 25_000 })
+    assert.equal(readFileSync(existing, 'utf8'), 'my imported copy')
+    assert.deepEqual(readFileSync(join(library, 'community-new.zip')), packs[1].data)
+    assert.ok(existsSync(join(data, 'app/apps/manager/version.json')))
+    assert.equal(existsSync(join(data, 'cc-haha-skin.exe')), false)
   })
 
   it('includes the setup command and the requested manager version in the .zip', async () => {

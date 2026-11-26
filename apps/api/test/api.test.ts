@@ -348,6 +348,9 @@ for (const backend of BACKENDS) {
       const official = await hank.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 310, remixOf: { id: 'official-harbor', name: '夜港', author: 'cc-haha-skin' } }))) })
       assert.equal(official.status, 201)
       assert.ok(official.body.checks.some((c: any) => c.id === 'remix' && c.ok))
+      const personal = await hank.json('POST', '/api/submissions', { form: form(await packOf(design({ ah: 320, remixOf: { id: 'official-claudette', name: '暖金书房', author: 'yfcyy889-ops' } }))) })
+      assert.equal(personal.status, 422)
+      assert.ok(personal.body.checks.some((c: any) => c.id === 'remix' && !c.ok && c.level === 'error'))
     })
 
     it('protects accounts: same-origin writes, dev login on localhost only, admin rights, daily limits', async () => {

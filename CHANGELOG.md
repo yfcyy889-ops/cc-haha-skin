@@ -6,6 +6,24 @@
 
 ### 新增
 
+- **新增 5 套精选 AI 看板娘与萌猫官方内置主题（16 → 21）与全站展位重排**：
+  - 新增 `claudette`（Claude 娘 · 暖金书房 / Claude Muse · Honey Study，暖阳书房半身特写 + 鎏金雕花边框 + 晨光光柱与落叶）、`whitedragon`（GPT 白龙娘 · 月白星庭 / GPT White Dragon，清冷月华冰晶庭院 + 冰裂边框 + 飘雪与星光）、`whale`（DeepSeek 鲸鱼娘 · 深海工坊 / DeepSeek Whale Atelier，蔚蓝海窗深海工坊 + 辉光波纹边框 + 气泡与涟漪）、`hakimi`（Gemini 猫娘 · 哈基米星轨 / Gemini Neko · Hakimi，蓝紫异瞳星轨观测台 + 鎏金星图边框 + 流星雨与闪光）、`deskcats`（桌沿萌猫 · 午后猫咖 / Desk Cats Café，午后暖阳三花猫与布偶猫 + 素雅印记边框 + 蒲公英）；全部通过 54/54 可读性与 16:10 示意海报渲染，采用「仅限个人使用（`personal`）」许可（禁止二次改作与商用，详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) 与 [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)）。
+  - 首页 Hero 展厅默认切换为「日：Claude 娘 · 暖金书房 / 夜：Gemini 猫娘 · 哈基米星轨」并保持平滑交叉淡入；首页 `N°01 ACG 主题` 精选 7 套代表作，主题库默认推荐首位展示 5 套精选主题，原 16 套 CC0 官方主题全部保留且直链兼容。
+- **首页社区精选展区前置与主题库投稿入口**：
+  - 将首页社区作品展区（`#communityWorks`）提至 `N°01 ACG 主题` 正下方并默认展示「下载热度 / 最多点赞 / 最新发布」排序切换与「投稿角色主题 →」引导，主题库页头同步新增「投稿主题」直达按钮。
+- **本地壁纸一键社区主题打包工具与个人包支持**：
+  - 新增 `scripts/pack-community-theme.mjs` 与对应单元测试，支持单图或整文件夹按角色关键词自动匹配预设、OKLCH 配色提取、1600×1000 WebP 裁切、54/54 可读性校验并输出兼容桌面换肤器与社区投稿的 `community-*.zip` 主题包。
+  - Windows 安装脚本 `apps/manager/windows/install.ps1` 支持 `-PayloadOnly` 与保留用户已导入的 `community-*` 主题；`scripts/pack-windows.mjs` 支持 `--community-packs <dir>` 打包可选个人社区主题。
+
+### 修复
+
+- **中屏（1024px）顶栏单行防换行**：优化 `881px–1200px` 紧凑导航排布与按钮留白，仅在 `<=880px` 窄屏才折行。
+- **首页切换深色主题保留原生暗色外观**：点击首页底部缩略图（`#picker`）切换深色内置主题时自动同步应用其 `defaultVariant`，避免深色插画在浅色壳下被洗白；`personal` 官方主题卡片按钮正确指向「查看主题 →」并由后端拒绝非法改作投稿。
+
+## [0.1.0] - 2026-11-25
+
+### 新增
+
 - **新增 5 套原创 AI ACG 官方主题（11 → 16）与全站 AI 创作教学闭环**：
   - **5 套全新原创 CC0 ACG 展示主题**：新增 `tactical`（战术终端 / Tactical Ops，工业机能雨暮甲板 + 发光电路边框 + 细雨）、`celadon`（青瓷仙舟 / Celadon Pavilion，新中式青瓷琼楼 + 鎏金祥云边框 + 孔明灯/落叶双层动效）、`neonstreet`（霓虹电玩街 / Neon Arcade，赛博雨夜天台 + 辉光像素边 + 光斑/细雨双层动效）、`rooftop`（碧空天台 / Skyline Rooftop，晴空海滨学园 + 几何细框 + 蒲公英）、`flowerfield`（苍蓝花海 / Azure Flowerfield，新月蓝花原野 + 鎏金新艺术花纹 + 蝴蝶/萤火双层动效）；首页 `N°01 ACG 主题` 展示墙升级为 7 套作品画廊网格，全部通过 54/54 可读性与 16:10 示意海报渲染，来源记录于 [docs/artwork-2026-11-25.md](docs/artwork-2026-11-25.md)。
   - **全站「二次元 → ACG」统一命名与 AI 来源透明标注**：统一首页、主题库、工坊与英文词典命名；`apps/web/data/official.json` 与目录构建新增 `aiGenerated` 标记，14 套原创 AI 插画主题在首页卡片与详情页清晰标注「AI 原创插画」（纯配色主题铅字书房、墨石护眼不标此徽章）。

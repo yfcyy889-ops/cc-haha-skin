@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-claudette",
+  "version": "1.0.0",
+  "name": "Claude 娘 · 暖金书房",
+  "author": "yfcyy889-ops",
+  "license": {
+    "id": "personal",
+    "label": "仅限个人使用"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-11-26T02:28:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 7951,
+      "sha256": "44049b66481dab048437e4b43fc70e30d7e97fe31320ea80f8b95c3d9de62417"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 271748,
+      "sha256": "f1ef8636373e0078187077837c9d87ad5f8c543d786336d79444641517439d35"
+    }
+  ]
+}

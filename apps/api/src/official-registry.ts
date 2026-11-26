@@ -1,3 +1,7 @@
+export const PERSONAL_OFFICIAL_IDS: readonly string[] = Object.freeze([
+  'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats',
+])
+
 /** Server-owned website IDs, mirrored from apps/web/data/official.json.
  * These are website IDs, never replacements for IDs inside immutable ZIP files.
  */
@@ -7,4 +11,5 @@ export const OFFICIAL_WORK_IDS: readonly string[] = Object.freeze([
   'official-dawn', 'official-harbor', 'official-ink', 'official-moss',
   'official-aurora', 'official-stardust', 'official-sunset',
   'official-press', 'official-slate',
+  ...PERSONAL_OFFICIAL_IDS,
 ])

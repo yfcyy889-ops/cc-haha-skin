@@ -73,7 +73,7 @@ export function makeRelease({ version, out, build }, repo = root) {
     '',
     '## 附件 / Files',
     '',
-    `- \`cc-haha-skin-themes-v${version}/\`：官方主题包（CC0 1.0）/ official theme packs (CC0 1.0)`,
+    `- \`cc-haha-skin-themes-v${version}/\`：官方主题包（16 套 CC0 1.0 + 5 套仅限个人使用，详见 ASSETS-LICENSE.md）/ official theme packs (16 CC0 1.0 + 5 personal-use; see ASSETS-LICENSE.md)`,
     `- \`cc-haha-skin-manager-v${version}.zip\`：换肤器程序更新包 / manager program update (upload this asset to the Release)`,
     '- `0001-custom-themes.patch`：cc-haha 原生自定义主题的原型补丁 / prototype patch for native custom themes in cc-haha (v0.7.3)',
     '- `LICENSE-cc-haha.txt`：补丁修改的是 cc-haha 源码，适用 cc-haha 的许可（Based on cc-haha: https://github.com/NanmiCoder/cc-haha）/ the patch modifies cc-haha source, which is under this licence',

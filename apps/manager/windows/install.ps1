@@ -14,7 +14,7 @@
 # Must run in Windows PowerShell 5.1 (powershell.exe), which can compile the
 # launcher; the .cmd takes care of that.
 
-param([switch]$Quiet)
+param([switch]$Quiet, [string]$PayloadOnly)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
@@ -25,6 +25,54 @@ $Home_ = Join-Path $env:LOCALAPPDATA 'cc-haha-skin'
 $App = Join-Path $Home_ 'app'
 $Logs = Join-Path $Home_ 'logs'
 $Zh = (Get-Culture).Name -like 'zh*' -or (Get-UICulture).Name -like 'zh*'
+
+# Shared by normal setup and package verification in a fresh, explicit directory.
+function Copy-ThemePayload([string]$Repo, [string]$App, [string]$DataDir) {
+  $parts = @(
+    @('apps\manager\src', 'apps\manager\src'),
+    @('apps\manager\version.json', 'apps\manager\version.json'),
+    @('packages\engine\src', 'packages\engine\src'),
+    @('themes', 'themes'),
+    @('apps\web\data\official.json', 'apps\web\data\official.json')
+  )
+  foreach ($p in $parts) {
+    $from = Join-Path $Repo $p[0]
+    $to = Join-Path $App $p[1]
+    if (-not (Test-Path $from)) { throw "missing $from" }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+    Copy-Item -Recurse -Force -Path $from -Destination $to
+  }
+  Get-ChildItem -Recurse -File $App | Unblock-File
+
+  $bundle = Join-Path $Repo 'community-packs'
+  if (!(Test-Path -LiteralPath $bundle -PathType Container)) { return }
+  $library = Join-Path $DataDir 'themes'
+  [IO.Directory]::CreateDirectory($library) | Out-Null
+  foreach ($pack in Get-ChildItem -LiteralPath $bundle -File -Filter 'community-*.zip') {
+    $dest = Join-Path $library $pack.Name
+    if ([IO.File]::Exists($dest)) { continue }
+    # Publish a complete file without overwriting an import created concurrently.
+    $pending = Join-Path $library ([Guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+      [IO.File]::Copy($pack.FullName, $pending)
+      try { [IO.File]::Move($pending, $dest) }
+      catch [IO.IOException] { if (![IO.File]::Exists($dest)) { throw } }
+    } finally {
+      if ([IO.File]::Exists($pending)) { [IO.File]::Delete($pending) }
+    }
+  }
+}
+
+if ($PSBoundParameters.ContainsKey('PayloadOnly')) {
+  if (!$PayloadOnly -or ![IO.Path]::IsPathRooted($PayloadOnly)) { throw 'PayloadOnly requires an absolute destination.' }
+  $isolated = [IO.Path]::GetFullPath($PayloadOnly)
+  $isolatedApp = Join-Path $isolated 'app'
+  if ((Test-Path -LiteralPath $isolatedApp) -or $isolated.TrimEnd('\') -eq $Home_.TrimEnd('\')) {
+    throw 'PayloadOnly requires a fresh app location outside the live manager home.'
+  }
+  Copy-ThemePayload $Repo $isolatedApp $isolated
+  exit 0
+}
 
 New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 $LogFile = Join-Path $Logs 'install.log'
@@ -106,21 +154,7 @@ if ($Busy) {
   exit 1
 }
 if (Test-Path $App) { Remove-Item -Recurse -Force $App }
-$parts = @(
-  @('apps\manager\src', 'apps\manager\src'),
-  @('apps\manager\version.json', 'apps\manager\version.json'),
-  @('packages\engine\src', 'packages\engine\src'),
-  @('themes', 'themes'),
-  @('apps\web\data\official.json', 'apps\web\data\official.json')
-)
-foreach ($p in $parts) {
-  $from = Join-Path $Repo $p[0]
-  $to = Join-Path $App $p[1]
-  if (-not (Test-Path $from)) { throw "missing $from" }
-  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
-  Copy-Item -Recurse -Force -Path $from -Destination $to
-}
-Get-ChildItem -Recurse -File $App | Unblock-File
+Copy-ThemePayload $Repo $App $Home_
 Copy-Item -LiteralPath (Join-Path $Here 'bootstrap.ts') -Destination (Join-Path $Home_ 'start.ts') -Force
 Set-Content -Path (Join-Path $Home_ 'cc-haha-path.txt') -Value $Exe -Encoding UTF8
 Copy-Item -Force (Join-Path $Here 'uninstall.ps1') (Join-Path $Home_ 'uninstall.ps1')

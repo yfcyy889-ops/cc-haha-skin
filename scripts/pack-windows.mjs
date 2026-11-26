@@ -1,6 +1,6 @@
 // Windows downloads for a release, so nobody has to download the whole repository:
 //
-//   npm run pack:windows -- --version 0.1.0 [--out dist/windows] [--require-exe]
+//   npm run pack:windows -- --version 0.1.0 [--out dist/windows] [--require-exe] [--community-packs <directory>]
 //
 // → dist/windows/
 //     cc-haha-skin-Setup-v0.1.0.exe        installer (NSIS, per user), when makensis is available
@@ -19,7 +19,8 @@ import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { writeZip } from '../packages/engine/src/pack.ts'
+import { PACK_LIMITS, readZip, writeZip } from '../packages/engine/src/pack.ts'
+import { readThemePack } from '../packages/engine/src/theme-file.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const INSTALLER = join(ROOT, 'apps', 'manager', 'windows', 'installer')
@@ -40,8 +41,24 @@ export function windowsVersion(version) {
   return [m[1], m[2], m[3], m[4] ?? '0'].map(n => String(Math.min(65535, Number(n)))).join('.')
 }
 
+/** Validate an opt-in directory of manager-ready ZIPs before producing either download. */
+export async function readCommunityPacks(dir) {
+  const packs = []
+  for (const file of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!file.isFile() || !/^community-[a-z0-9][a-z0-9-]*\.zip$/.test(file.name)) continue
+    const path = join(dir, file.name)
+    if (statSync(path).size > PACK_LIMITS.maxArchiveBytes) throw new Error(`community theme is too large: ${file.name}`)
+    const data = readFileSync(path)
+    const { info } = await readThemePack(await readZip(data))
+    if (info?.id !== file.name.slice(0, -4)) throw new Error(`community theme id must match its filename: ${file.name}`)
+    packs.push({ name: file.name, data })
+  }
+  if (!packs.length) throw new Error(`no community-*.zip theme packs in ${dir}`)
+  return packs
+}
+
 /** Copy the payload into `dir`, keeping the repository layout. Returns the relative paths copied. */
-export function stagePayload(dir, repo = ROOT, extras = [], version) {
+export function stagePayload(dir, repo = ROOT, extras = [], version, communityPacks = []) {
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   const copied = []
@@ -63,6 +80,14 @@ export function stagePayload(dir, repo = ROOT, extras = [], version) {
     const info = JSON.parse(readFileSync(metadata, 'utf8'))
     writeFileSync(metadata, JSON.stringify({ ...info, version }, null, 2) + '\n')
   }
+  if (communityPacks.length) {
+    mkdirSync(join(dir, 'community-packs'), { recursive: true })
+    for (const pack of communityPacks) {
+      const rel = 'community-packs/' + pack.name
+      writeFileSync(join(dir, rel), pack.data)
+      copied.push(rel)
+    }
+  }
   return copied
 }
 
@@ -76,14 +101,14 @@ function writeSum(file) {
   return sum
 }
 
-export function packWindows({ version, out = join(ROOT, 'dist', 'windows'), requireExe = false, makensis = process.env.MAKENSIS || 'makensis' }, repo = ROOT) {
+export function packWindows({ version, out = join(ROOT, 'dist', 'windows'), requireExe = false, communityPacks = [], makensis = process.env.MAKENSIS || 'makensis' }, repo = ROOT) {
   const v4 = windowsVersion(version)
   mkdirSync(out, { recursive: true })
   const result = { zip: null, exe: null }
 
   // The .zip: payload + the .cmd and licences at the top.
   const zipStage = join(out, 'stage-zip')
-  const files = stagePayload(zipStage, repo, ZIP_EXTRAS, version)
+  const files = stagePayload(zipStage, repo, ZIP_EXTRAS, version, communityPacks)
   const top = `cc-haha-skin-windows-v${version}`
   const zip = writeZip(files.map(f => ({ path: `${top}/${f}`, data: new Uint8Array(readFileSync(join(zipStage, f))) })))
   result.zip = join(out, `${top}.zip`)
@@ -94,7 +119,7 @@ export function packWindows({ version, out = join(ROOT, 'dist', 'windows'), requ
   // The installer.
   if (hasMakensis(makensis)) {
     const stage = join(out, 'stage-exe')
-    stagePayload(stage, repo, [], version)
+    stagePayload(stage, repo, [], version, communityPacks)
     result.exe = join(out, `cc-haha-skin-Setup-v${version}.exe`)
     execFileSync(makensis, ['-V2', '-INPUTCHARSET', 'UTF8', `-DVERSION=${version}`, `-DVERSION4=${v4}`, `-DPAYLOAD=${resolve(stage)}`, `-DOUTFILE=${resolve(result.exe)}`, join(INSTALLER, 'setup.nsi')], { stdio: 'inherit' })
     writeSum(result.exe)
@@ -155,11 +180,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     else {
       let version = JSON.parse(readFileSync(join(ROOT, 'apps', 'manager', 'version.json'), 'utf8')).version
       let out
+      let communityPacks = []
       for (let i = 0; i < args.length; i++) {
         if (args[i] === '--version') version = args[++i]
         else if (args[i] === '--out') out = resolve(args[++i])
+        else if (args[i] === '--community-packs') {
+          const dir = args[++i]
+          if (!dir || dir.startsWith('--')) throw new Error('--community-packs requires a directory')
+          communityPacks = await readCommunityPacks(resolve(dir))
+        }
       }
-      const r = packWindows({ version, out, requireExe: args.includes('--require-exe') })
+      const r = packWindows({ version, out, communityPacks, requireExe: args.includes('--require-exe') })
       console.log(`windows downloads → ${r.exe ?? '(no .exe)'}, ${r.zip}`)
     }
   } catch (error) {

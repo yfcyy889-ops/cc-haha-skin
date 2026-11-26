@@ -14,7 +14,7 @@ import { createAiGenerateService } from './ai-generate.ts'
 import { createUserAdmin } from './user-admin.ts'
 import { deleteLocalAccount, readAccountAssets, readAccountForDeletion } from './account-deletion.ts'
 import { directPublishStatement, readReviewRequired, setReviewRequired } from './review-settings.ts'
-import { OFFICIAL_WORK_IDS } from './official-registry.ts'
+import { OFFICIAL_WORK_IDS, PERSONAL_OFFICIAL_IDS } from './official-registry.ts'
 import type { Env, RequestInfo, SqlValue, Statement, User } from './types.ts'
 
 /**
@@ -475,7 +475,9 @@ const submit: Handler = async ctx => {
 
   const remix = inspection.pack?.info?.remixOf ?? null
   if (remix) {
-    if (remix.id.startsWith('official-')) items.push({ id: 'remix', label: '改作关系', ok: true, level: 'info', ...withDetail('改自官方主题「{t_name}」（CC0）', { t_name: remix.name }) })
+    if (PERSONAL_OFFICIAL_IDS.includes(remix.id)) {
+      items.push({ id: 'remix', label: '原作允许改作', ok: false, level: 'error', ...withDetail('「{name}」的作者没有允许改作。', { name: remix.name }) })
+    } else if (OFFICIAL_WORK_IDS.includes(remix.id)) items.push({ id: 'remix', label: '改作关系', ok: true, level: 'info', ...withDetail('改自官方主题「{t_name}」（CC0）', { t_name: remix.name }) })
     else {
       const orig = await ctx.env.db.get<{ license: string; status: string; name: string }>(
         'SELECT v.license, t.status, v.name FROM themes t JOIN versions v ON v.id = t.current_version_id WHERE t.id = ?', remix.id)

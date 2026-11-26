@@ -292,7 +292,21 @@ textarea { resize: vertical; min-height: 72px; }
   .site-foot .wrap { grid-template-columns: minmax(0, 1fr); }
   .site-foot nav { justify-content: start; }
 }
-@media (min-width: 721px) and (max-width: 1100px) {
+@media (min-width: 881px) and (max-width: 1200px) {
+  .site-top .wrap { gap: 10px; }
+  .site-top .tag { display: none; }
+  .brand { gap: 8px; }
+  .brand b { font-size: 18px; }
+  .site-nav { gap: 0; }
+  .site-nav a { padding: 7px 8px; font-size: 13.5px; }
+  .site-nav a[aria-current="page"]::after { left: 8px; right: 8px; }
+  .site-nav .repo-link span, .site-nav .repo-link.ext::after { display: none; }
+  .site-nav .repo-link { padding: 7px 8px; }
+  .site-nav .lang { padding: 4px 9px; margin-left: 4px; font-size: 12.5px; }
+  .site-nav .theme-toggle { width: 30px; height: 30px; margin-left: 4px; }
+  .acct .btn { min-height: 34px; padding: 5px 12px; font-size: 13.5px; }
+}
+@media (min-width: 721px) and (max-width: 880px) {
   .site-top .wrap { height: auto; min-height: 60px; flex-wrap: wrap; gap: 2px 12px; padding-block: 10px 4px; }
   .site-top .tag { display: none; }
   .site-nav { width: 100%; order: 3; margin-inline: -10px; overflow-x: auto; scrollbar-width: none; }
