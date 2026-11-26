@@ -52,4 +52,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" dist/windows/*.exe dist/windows/*.zip dist/windows/*.sha256 --clobber
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "cc-haha-skin-Setup-v${VERSION}.exe"; then
+            echo "Windows installer already attached to $TAG; skipping upload to preserve release/site SHA-256 parity."
+            exit 0
+          fi
+          gh release upload "$TAG" dist/windows/*.exe dist/windows/*.zip dist/windows/*.sha256

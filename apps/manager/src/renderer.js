@@ -1193,7 +1193,10 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const lib = state.library
     const oldBody = ui.panel?.querySelector('.panel-body')
     state.scrolls ||= {}
-    if (ui.panel) state.scrolls[ui.panel.dataset.tab] = oldBody?.scrollTop ?? 0
+    const reset = Boolean(state.scrollReset)
+    state.scrollReset = false
+    if (ui.panel && !reset) state.scrolls[ui.panel.dataset.tab] = oldBody?.scrollTop ?? 0
+    if (reset) state.scrolls[state.tab] = 0
     const keep = state.scrolls[state.tab] ?? 0
     const focusedKey = ui.root.activeElement?.dataset.focusKey
     const selection = ui.root.activeElement && 'selectionStart' in ui.root.activeElement ? [ui.root.activeElement.selectionStart, ui.root.activeElement.selectionEnd] : null
@@ -1415,6 +1418,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
           state.installPrompt = msg.prompt
           state.installBusy = false
           state.tab = 'themes'
+          state.scrollReset = true
           if (!state.panelOpen) togglePanel(true)
           else drawPanel()
         }
