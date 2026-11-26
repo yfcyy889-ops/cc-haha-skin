@@ -150,7 +150,7 @@
   "background": {
     "file": "background.webp",
     "focus": {
-      "x": 0.65,
+      "x": 0.55,
       "y": 0.5
     },
     "zoom": 1,
@@ -191,7 +191,7 @@
     "lineHeight": 1.82,
     "density": "comfortable",
     "workMode": "ambient",
-    "focus": "right",
+    "focus": "theme",
     "css": ""
   },
   "style": {
