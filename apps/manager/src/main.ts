@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { Library, defaultDataDir } from './library.ts'
 import { locateCcHaha } from './locate.ts'
 import { Manager } from './manager.ts'
-import { DEFAULT_SITE_ORIGIN, PROTOCOL_SCHEME, enqueueInstallRequest, normalizeAllowedOrigin, parseInstallUri } from './protocol.ts'
+import { DEFAULT_ALLOWED_ORIGINS, DEFAULT_SITE_ORIGIN, PROTOCOL_SCHEME, enqueueInstallRequest, normalizeAllowedOrigin, parseInstallUri } from './protocol.ts'
 import { Updater } from './updates.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -166,7 +166,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     openUrl,
     trace: o.trace,
     updater,
-    protocol: { origin: siteOrigin, allowedOrigins: [siteOrigin], managerVersion: readManagerVersion() },
+    protocol: { origin: siteOrigin, allowedOrigins: configuredOrigin ? [configuredOrigin] : [...DEFAULT_ALLOWED_ORIGINS], managerVersion: readManagerVersion() },
   })
   const updateTimer = setTimeout(() => { void updater.maybeCheck() }, 1500)
   updateTimer.unref()

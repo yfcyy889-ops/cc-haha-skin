@@ -2,6 +2,15 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.6] - 2026-11-27
+
+### 变更
+
+- **正式启用独立主域名 `https://cc-haha-skin.com`**：
+  - `wrangler.toml` 绑定 Cloudflare Custom Domain `cc-haha-skin.com` 并将 `PUBLIC_ORIGIN` 切换为 `https://cc-haha-skin.com`，彻底摆脱 `*.workers.dev` 国内访问受限问题。
+  - 桌面换肤器 `apps/manager/src/protocol.ts` 将默认站点源 `DEFAULT_SITE_ORIGIN` 切换为 `https://cc-haha-skin.com`（同步覆盖「在在线工坊中二次创作」与网页一键安装默认来源），并在 `DEFAULT_ALLOWED_ORIGINS` 中兼容保留旧 `https://cc-haha-skin.cc-haha-skin.workers.dev` 平滑过渡。
+  - 同步更新中英文 README、API OAuth 回调文档、站点说明与三端安装包至 `v0.1.6`。
+
 ## [0.1.5] - 2026-11-27
 
 ### 修复与优化

@@ -7,11 +7,11 @@
 给 [cc-haha](https://github.com/NanmiCoder/cc-haha) 换一整套外观：背景画、61 个颜色、会动的效果、边框花纹和界面风格，装在一个主题包里。
 不修改 cc-haha 的任何文件，不开网络端口；每套配色都逐条过可读性检查。
 
-**[在线主题库](https://cc-haha-skin.cc-haha-skin.workers.dev) · [主题工坊](https://cc-haha-skin.cc-haha-skin.workers.dev/studio/) · [下载安装（Windows / Unix）](#安装) · [English](README.en.md)**
+**[在线主题库](https://cc-haha-skin.com) · [主题工坊](https://cc-haha-skin.com/studio/) · [下载安装（Windows / Unix）](#安装) · [English](README.en.md)**
 
 ![许可 MIT](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
-![Windows v0.1.5 已实测](https://img.shields.io/badge/Windows-v0.1.5%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
+![Windows v0.1.6 已实测](https://img.shields.io/badge/Windows-v0.1.6%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
 ![官方主题 22 套（17 CC0 · 5 仅自用）](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-22%20%E5%A5%97%EF%BC%8817%20CC0%20%C2%B7%205%20%E4%BB%85%E8%87%AA%E7%94%A8%EF%BC%89-7A5A26?style=flat-square)
 
 </div>
@@ -37,7 +37,7 @@
 <img src="docs/images/official-themes-2026-11.webp" alt="九套官方主题的新会话示意界面对照，各自使用默认的浅色或深色" width="100%">
 
 <details open>
-<summary><b>Windows 实机截图</b>（官方 cc-haha v0.7.9，Windows 11，通过 v0.1.5 换肤器打开）</summary>
+<summary><b>Windows 实机截图</b>（官方 cc-haha v0.7.9，Windows 11，通过 v0.1.6 换肤器打开）</summary>
 
 | Claude 娘 · 暖金书房（浅色） | Gemini 猫娘 · 哈基米星轨（深色） |
 | --- | --- |
@@ -119,7 +119,7 @@
 
 先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9）。
 
-1. 前往**[官网下载页](https://cc-haha-skin.cc-haha-skin.workers.dev/help/#install)**（本站直连）或 **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** 下载对应平台的最新版本（三方安装包 SHA-256 逐字节一致）：
+1. 前往**[官网下载页](https://cc-haha-skin.com/help/#install)**（本站直连）或 **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** 下载对应平台的最新版本（三方安装包 SHA-256 逐字节一致）：
    - Windows：`cc-haha-skin-Setup-v*.exe`（推荐）或免安装绿色版 `cc-haha-skin-windows-v*.zip`（解压后双击 `cc-haha-skin-setup.cmd`）
    - macOS / Linux：`cc-haha-skin-unix-v*.zip`（内含用户级 `install.sh`）
 2. 先完全退出 cc-haha（包括托盘图标），运行安装程序，按提示安装。只装在你自己的用户目录，不需要管理员权限，安装过程不联网。
@@ -149,7 +149,7 @@ macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零
 
 | 能力 | 状态 |
 | --- | --- |
-| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.5 已发布）：Windows 11（cc-haha v0.7.9）与 Linux 已实测；macOS 真机待测 |
+| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.6 已发布）：Windows 11（cc-haha v0.7.9）与 Linux 已实测；macOS 真机待测 |
 | 二十二套官方主题：十七套 `CC0 1.0` 原创主题（云海星港 · 晨曦浮岛、星穹书房、樱庭画室、战术终端、青瓷仙舟、霓虹电玩街、碧空天台、苍蓝花海、晨山、夜港、纸本、苔原、极光、星河、落日，另附铅字书房、墨石护眼两套无背景图极简主题），以及五套 `仅限个人使用` AI 拟人/萌猫主题（Claude 娘 · 暖金书房、GPT 龙娘 · 月白星庭、DeepSeek 鲸鱼娘 · 深海工坊、Gemini 猫娘 · 哈基米星轨、桌沿萌猫 · 午后猫咖）。夜港、纸本、星河带挂件，纸本带一只桌宠 | 素材来源与许可明细见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | 动效：飘雪、花瓣、落叶、细雨、羽毛、星光、流星雨、极光、光柱、光斑、闪光、萤火、薄雾、云影、涟漪、孔明灯、气泡、余烬、蒲公英、蝴蝶、纸鹤二十一种（另支持自定义粒子图与双层叠加），共用一阵风、各有各的节奏，远近分层、柔光绘制，可调数量、速度、大小、颜色与风场，可选只在新会话页；背景缓慢漂移、跟着鼠标轻微视差。系统“减少动态效果”时停下，cc-haha 在后台时暂停 | 可用 |
 | 界面细节：消息气泡五种样式、输入框发光、侧栏选中项用强调色、代码高亮和终端颜色跟着配色（每种颜色都过可读性）、滚动条和选中文字染色、圆角 | 可用 |

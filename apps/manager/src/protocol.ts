@@ -18,7 +18,9 @@ import {
 } from '../../../packages/engine/src/index.ts'
 
 export const PROTOCOL_SCHEME = 'cc-haha-skin'
-export const DEFAULT_SITE_ORIGIN = 'https://cc-haha-skin.cc-haha-skin.workers.dev'
+export const DEFAULT_SITE_ORIGIN = 'https://cc-haha-skin.com'
+export const LEGACY_SITE_ORIGINS = ['https://cc-haha-skin.cc-haha-skin.workers.dev'] as const
+export const DEFAULT_ALLOWED_ORIGINS = [DEFAULT_SITE_ORIGIN, ...LEGACY_SITE_ORIGINS] as const
 export const LOCAL_OFFICIAL_SOURCE = 'local://official'
 export const ONE_CLICK_MAX_BYTES = 16 * 1024 * 1024
 export const ONE_CLICK_TIMEOUT_MS = 30_000
@@ -328,7 +330,7 @@ export async function resolveAndDownloadInstall(
   } = {},
 ): Promise<ResolveInstallResult> {
   const allowLoopback = opts.allowLoopbackHttp === true
-  const rawAllowed = opts.allowedOrigins?.length ? opts.allowedOrigins : [DEFAULT_SITE_ORIGIN]
+  const rawAllowed = opts.allowedOrigins?.length ? opts.allowedOrigins : [...DEFAULT_ALLOWED_ORIGINS]
   const allowed = rawAllowed.map(o => normalizeAllowedOrigin(o, allowLoopback)).filter((x): x is string => Boolean(x))
   const chosen = normalizeAllowedOrigin(opts.origin ?? allowed[0] ?? DEFAULT_SITE_ORIGIN, allowLoopback)
   if (!chosen || !allowed.includes(chosen)) {

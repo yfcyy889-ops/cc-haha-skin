@@ -63,5 +63,5 @@
 - [x] 换肤器核对 cc-haha 0.7.4、0.7.5、0.7.8、0.7.9（含深灰 `neutral-dark` 与 `color-scheme` 兜底）
 - [x] macOS / Linux 用户级安装卸载脚本与打包流程（`apps/manager/unix/install.sh`、`npm run pack:unix`，待真机环境实测）
 - [ ] 在 Windows 真机上完成安装向导 GUI 终验并发布首个 Release（隔离实机 E2E 与 Windows 截图已完成）
-- [x] 网站上线（Cloudflare Workers + D1 + R2，支持邮箱/Google/GitHub/X 登录）；自定义域名待绑定
+- [x] 网站上线（Cloudflare Workers + D1 + R2，已绑定独立域名 `https://cc-haha-skin.com`，支持邮箱/Google/GitHub/X 登录）
 - [x] 网站上的“装进 cc-haha”一键安装协议（`cc-haha-skin://`）与面板确认流程（待发布安装包后启用）

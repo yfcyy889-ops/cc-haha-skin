@@ -8,7 +8,7 @@ npm run site         # 只有页面
 npm run check:site   # 浏览器检查（需要 Playwright）
 ```
 
-线上地址：<https://cc-haha-skin.cc-haha-skin.workers.dev/>（部署见根目录的 `deploy-cloudflare.cmd`）。
+线上地址：<https://cc-haha-skin.com/>（部署见根目录的 `deploy-cloudflare.cmd`）。
 
 ## 结构
 

@@ -16,7 +16,8 @@ import {
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 const WEBP = new Uint8Array(Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=', 'base64'))
-const ORIGIN = 'https://cc-haha-skin.cc-haha-skin.workers.dev'
+const ORIGIN = 'https://cc-haha-skin.com'
+const LEGACY_ORIGIN = 'https://cc-haha-skin.cc-haha-skin.workers.dev'
 
 function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
@@ -138,10 +139,23 @@ describe('bounded same-origin download & pack verification', () => {
     const zip = await makePack({}, 'hs-redir-ok')
     const sum = sha256(zip)
 
-    // 1. Untrusted origin
+    // 1. Untrusted origin rejected; legacy workers.dev origin remains allowlisted for transition compatibility
     const badOrigin = await resolveAndDownloadInstall({ id: 'official-dawn', version: '1.7.0' }, { origin: 'https://evil.example' })
     assert.equal(badOrigin.ok, false)
     if (!badOrigin.ok) assert.equal(badOrigin.code, 'origin-not-allowed')
+    const legacyOk = await resolveAndDownloadInstall(
+      { id: 't-legacy1', version: '1.2.0' },
+      {
+        origin: LEGACY_ORIGIN,
+        fetchImpl: fakeFetch({
+          [`${LEGACY_ORIGIN}/api/themes/t-legacy1`]: () => Response.json({
+            versions: [{ version: '1.2.0', bytes: zip.length, sha256: sum, url: 'api/themes/t-legacy1/versions/1.2.0/pack' }],
+          }),
+          [`${LEGACY_ORIGIN}/api/themes/t-legacy1/versions/1.2.0/pack`]: () => new Response(Buffer.from(zip), { status: 200 }),
+        }),
+      },
+    )
+    assert.equal(legacyOk.ok, true)
 
     // 2. Cross-origin redirect
     const xOrigin = await resolveAndDownloadInstall(

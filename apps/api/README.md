@@ -39,22 +39,22 @@ GitHub、Google、X 和邮箱分别配置，不需要用户把个人平台 token
 
 ### 正式回调地址
 
-当前站点 origin 是 `https://cc-haha-skin.cc-haha-skin.workers.dev`。提供商控制台中的回调必须逐字对应：
+当前站点 origin 是 `https://cc-haha-skin.com`。提供商控制台中的回调必须逐字对应：
 
 | 提供商 | 回调地址 | 服务端配置 |
 | --- | --- | --- |
-| GitHub | `https://cc-haha-skin.cc-haha-skin.workers.dev/api/auth/github/callback` | `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` |
-| Google | `https://cc-haha-skin.cc-haha-skin.workers.dev/api/auth/google/callback` | `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` |
-| X | `https://cc-haha-skin.cc-haha-skin.workers.dev/api/auth/x/callback` | `X_CLIENT_ID`、`X_CLIENT_SECRET` |
+| GitHub | `https://cc-haha-skin.com/api/auth/github/callback` | `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` |
+| Google | `https://cc-haha-skin.com/api/auth/google/callback` | `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` |
+| X | `https://cc-haha-skin.com/api/auth/x/callback` | `X_CLIENT_ID`、`X_CLIENT_SECRET` |
 
-正式配置同时设置 `PUBLIC_ORIGIN=https://cc-haha-skin.cc-haha-skin.workers.dev`。换域名时同时修改它和三个应用的回调；授权请求须从这个 origin 发起。Workers 要求 HTTPS origin，Client ID 和 secret 必须成对提供。`/api/health` 的 `providers` 只表示配置是否齐全，不证明真实授权已成功。
+正式配置同时设置 `PUBLIC_ORIGIN=https://cc-haha-skin.com`。换域名时同时修改它和三个应用的回调；授权请求须从这个 origin 发起。Workers 要求 HTTPS origin，Client ID 和 secret 必须成对提供。`/api/health` 的 `providers` 只表示配置是否齐全，不证明真实授权已成功。
 
 ### GitHub
 
 1. 登录 GitHub，打开右上角头像 → **Settings** → 左侧最下面 **Developer settings** → **OAuth Apps** → **New OAuth App**。
 2. 填写：
    - **Application name**：随便，比如 `cc-haha-skin`
-   - **Homepage URL**：`https://cc-haha-skin.cc-haha-skin.workers.dev`
+   - **Homepage URL**：`https://cc-haha-skin.com`
    - **Authorization callback URL**：上表的 GitHub 回调。
 3. 点 **Register application**。页面上的 **Client ID** 抄下来；再点 **Generate a new client secret**，把生成的 secret 抄下来（只显示一次）。
 4. **secret 相当于密码**，不要发给别人，不要提交到 GitHub 仓库。
