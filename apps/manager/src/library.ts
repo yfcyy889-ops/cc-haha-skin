@@ -216,7 +216,7 @@ function describeError(error: unknown): { code: string; message: string } {
   return { code: 'unreadable', message: error instanceof Error ? error.message : String(error) }
 }
 
-export const FEATURED_OFFICIAL_SLUGS = ['claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats'] as const
+export const FEATURED_OFFICIAL_SLUGS = ['skyport', 'claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats'] as const
 
 function sortOfficialFolders(names: string[]): string[] {
   const rank = new Map<string, number>(FEATURED_OFFICIAL_SLUGS.map((slug, idx) => [slug, idx]))

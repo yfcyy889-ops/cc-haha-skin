@@ -14,11 +14,11 @@
 
 ---
 
-## 2. GPT 白龙娘 · 月白星庭（浅色 · 月白薰衣草）
+## 2. GPT 龙娘 · 月白星庭（浅色 · 月白薰衣草）
 
 - **建议目录/ID**：`whitedragon` / `official-whitedragon`
 - **中文提示词**：
-  > 16:10 横屏高清日系二次元视觉小说插画。画面最右侧三分之一是一位清冷优雅的白发紫瞳白龙少女（GPT 白龙娘）：丝滑珍珠白长发、通透淡紫眼眸、精致分节银白龙角、背后收拢半透明淡紫翼膜、身穿月白色配淡紫银结丝带长裙，静立于月白汉白玉露台栏杆旁，微风拂动发丝。画面左侧与中央三分之二为大片空灵安静的月白与淡紫藤晨雾晴空、点缀极稀疏银星微光，确保浅色阅读区极度清爽清晰。无文字、无水印、无假 UI。
+  > 16:10 横屏高清日系二次元视觉小说插画。画面最右侧三分之一是一位清冷优雅的白发紫瞳龙少女（GPT 龙娘）：丝滑珍珠白长发、通透淡紫眼眸、精致分节银白龙角、背后收拢半透明淡紫翼膜、身穿月白色配淡紫银结丝带长裙，静立于月白汉白玉露台栏杆旁，微风拂动发丝。画面左侧与中央三分之二为大片空灵安静的月白与淡紫藤晨雾晴空、点缀极稀疏银星微光，确保浅色阅读区极度清爽清晰。无文字、无水印、无假 UI。
 - **English Prompt**：
   > High-craft 16:9 widescreen modern anime visual-novel desktop wallpaper. Place the character cleanly in the right third (x = 66%–98%). An iconic ethereal white dragon girl: silky pearl-white long hair, luminous amethyst-violet eyes, sculpted segmented silver-white curved dragon horns, subtle translucent pale-lavender wings folded behind her shoulders, flowing moon-white dress with silver-cord knot ribbons, standing gracefully beside a pearl-stone balustrade. Keep the left 20% and center 45% wide open luminous moon-white and pale wisteria-lavender twilight sky with delicate mist for clean light-mode readability. Strictly no text, no watermarks, no UI.
 

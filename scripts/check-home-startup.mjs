@@ -7,7 +7,7 @@ import { launchOptions, loadPlaywright } from './lib/playwright.mjs'
 
 const root = resolve(import.meta.dirname, '..'), built = join(root, 'dist/site')
 const official = JSON.parse(await readFile(join(built, 'data/catalog.json'), 'utf8')).themes.filter(entry => entry.kind === 'official')
-const defaultTheme = official.find(entry => entry.id === 'official-claudette') || official.find(entry => entry.id === 'official-astral') || official[0]
+const defaultTheme = official.find(entry => entry.id === 'official-skyport') || official.find(entry => entry.id === 'official-claudette') || official.find(entry => entry.id === 'official-astral') || official[0]
 const out = resolve(process.env.HOME_STARTUP_CHECK_OUT || join(root, 'dist/check-home-startup'))
 const { chromium } = loadPlaywright(root)
 const observe = process.argv.includes('--observe'), snapshots = [], denied = [], checks = []

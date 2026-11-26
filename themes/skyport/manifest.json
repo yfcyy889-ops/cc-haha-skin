@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-skyport",
+  "version": "1.7.0",
+  "name": "云海星港 · 晨曦浮岛",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-11-27T00:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 8174,
+      "sha256": "1268512faf7e0db2b47d50421a4378ea949b8aea9272ff2a2081b968e6c15d93"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 138938,
+      "sha256": "b6d76f3e686178b7d66fb2af88629579e328a0aa1c001a170df37d787a0bf567"
+    }
+  ]
+}

@@ -11,8 +11,8 @@ It never changes cc-haha's files and opens no network port, and every palette is
 
 ![MIT licence](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
-![Windows v0.1.3 verified](https://img.shields.io/badge/Windows-v0.1.3%20verified-2E6F45?style=flat-square)
-![21 official themes (16 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-21%20(16%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
+![Windows v0.1.4 verified](https://img.shields.io/badge/Windows-v0.1.4%20verified-2E6F45?style=flat-square)
+![22 official themes (17 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-22%20(17%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
 </div>
 
@@ -23,29 +23,29 @@ It never changes cc-haha's files and opens no network port, and every palette is
 
 <table>
 <tr>
-<td width="50%"><img src="apps/web/assets/gallery/claudette.jpg" alt="Claude Muse · Honey Study: sunlit study, gilt filigree ornaments and morning sunbeams" width="100%"></td>
+<td width="50%"><img src="apps/web/assets/gallery/skyport.jpg" alt="Cloud Sea Skyport: dawn floating isles above a sunlit cloud sea, gilded celestial border and sunbeams" width="100%"></td>
 <td width="50%"><img src="apps/web/assets/gallery/hakimi.jpg" alt="Gemini Neko · Hakimi: heterochromia cat-eared astronomer, celestial brass frame and starlight" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><b>Claude Muse · Honey Study</b> · light · gilt filigree and sunbeams</td>
+<td align="center"><b>Cloud Sea Skyport</b> · light · flagship Hero (CC0)</td>
 <td align="center"><b>Gemini Neko · Hakimi</b> · dark · celestial brass and starlight</td>
 </tr>
 </table>
 
-Twenty-one official themes ship with the project: sixteen under `CC0 1.0` (fourteen original, static AI illustrations whose figures stay to the right so the conversation stays clear — not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), and [the five new ACG themes](docs/artwork-2026-11-25.md), plus two picture-free, motion-free minimal themes **Letterpress** and **Slate Focus**), along with five personal-use (`personal`, no remixing or commercial redistribution) AI mascot and cat themes (**Claude Muse · Honey Study**, **GPT White Dragon**, **DeepSeek Whale Atelier**, **Gemini Neko · Hakimi**, **Desk Cats Café** — see [ASSETS-LICENSE.md](ASSETS-LICENSE.md) and [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)). These are website mock previews, not real conversations.
+Twenty-two official themes ship with the project: seventeen under `CC0 1.0` (fifteen original, static AI illustrations whose figures stay to the right so the conversation stays clear — not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), [the five new ACG themes](docs/artwork-2026-11-25.md), and [Cloud Sea Skyport](docs/artwork-2026-11-27.md), plus two picture-free, motion-free minimal themes **Letterpress** and **Slate Focus**), along with five personal-use (`personal`, no remixing or commercial redistribution) AI mascot and cat themes (**Claude Muse · Honey Study**, **GPT Dragon**, **DeepSeek Whale Atelier**, **Gemini Neko · Hakimi**, **Desk Cats Café** — see [ASSETS-LICENSE.md](ASSETS-LICENSE.md) and [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)). These are website mock previews, not real conversations.
 
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
 <details open>
-<summary><b>Real Windows screenshots</b> (official cc-haha v0.7.9 on Windows 11, opened through the v0.1.3 manager)</summary>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.7.9 on Windows 11, opened through the v0.1.4 manager)</summary>
 
 | Claude Muse · Honey Study (light) | Gemini Neko · Hakimi (dark) |
 | --- | --- |
 | <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Claude Muse · Honey Study" width="480"> | <img src="docs/images/manager-hakimi-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Gemini Neko · Hakimi" width="480"> |
 
-| GPT White Dragon (light) | Desk Cats Café (light) |
+| GPT Dragon (light) | Desk Cats Café (light) |
 | --- | --- |
-| <img src="docs/images/manager-whitedragon-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing GPT White Dragon" width="480"> | <img src="docs/images/manager-deskcats-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Desk Cats Café" width="480"> |
+| <img src="docs/images/manager-whitedragon-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing GPT Dragon" width="480"> | <img src="docs/images/manager-deskcats-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Desk Cats Café" width="480"> |
 
 | Themes panel (Night Harbour) | Night Harbour · conversation |
 | --- | --- |
@@ -149,8 +149,8 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 
 | Feature | Status |
 | --- | --- |
-| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs and goes back to the original look; no cc-haha file is changed | Available (v0.1.3 released): verified on Windows 11 (official cc-haha v0.7.9) and Linux; native macOS pending |
-| Twenty-one official themes: sixteen under `CC0 1.0` (Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Honey Study, GPT White Dragon, DeepSeek Whale Atelier, Gemini Neko · Hakimi, Desk Cats Café). Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
+| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs and goes back to the original look; no cc-haha file is changed | Available (v0.1.4 released): verified on Windows 11 (official cc-haha v0.7.9) and Linux; native macOS pending |
+| Twenty-two official themes: seventeen under `CC0 1.0` (Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Honey Study, GPT Dragon, DeepSeek Whale Atelier, Gemini Neko · Hakimi, Desk Cats Café). Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
@@ -251,6 +251,6 @@ Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING
 ## Licence
 
 - Code is [MIT](LICENSE).
-- Pictures and other assets carry their own licences: 16 official themes are CC0 1.0, and 5 AI mascot/cat official themes are personal use only (no commercial use or redistribution). See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
+- Pictures and other assets carry their own licences: 17 official themes are CC0 1.0 (including flagship Cloud Sea Skyport), and 5 AI mascot/cat official themes are personal use only (no commercial use or redistribution). See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 - The manager starts the cc-haha you installed yourself; it contains, changes and distributes no cc-haha files.
 - cc-haha uses Community Source License 1.0. Our code in the [prototype patch](integrations/cc-haha/) is MIT; a patched cc-haha remains subject to its own licence. This repository distributes no modified builds, and the trial script builds only on your computer.

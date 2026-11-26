@@ -23,6 +23,7 @@ const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts'))
  * fails if any readability check does).
  */
 export const LOOK = {
+  skyport: { read: { light: 0.9, dark: 0.94 }, lift: { light: { side: 0.88, scrim: 0.72 }, dark: { side: 0.94, scrim: 0.88 } }, glass: 15, workBlur: 9, blur: 0 },
   dawn: { read: { light: 0.52, dark: 0.9 }, lift: { light: {}, dark: { side: 0.82, scrim: 0.86 } }, glass: 18, workBlur: 8, blur: 0 },
   harbor: { read: { light: 0.82, dark: 0.68 }, lift: { light: { side: 0.74, scrim: 0.76 }, dark: {} }, glass: 18, workBlur: 8, blur: 0 },
   ink: { read: { light: 0.52, dark: 0.9 }, lift: { light: {}, dark: { side: 0.82, scrim: 0.86 } }, glass: 14, workBlur: 6, blur: 0 },
@@ -46,10 +47,11 @@ export const LOOK = {
  * pet are drawn by scripts/art/decor.py.
  */
 const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
-const PROFILES = { dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', tactical: 'terminal', celadon: 'retro', neonstreet: 'neon', rooftop: 'vivid', flowerfield: 'soft', press: 'paper', slate: 'line' }
+const PROFILES = { skyport: 'glass', dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', tactical: 'terminal', celadon: 'retro', neonstreet: 'neon', rooftop: 'vivid', flowerfield: 'soft', press: 'paper', slate: 'line' }
 // Art direction belongs to the whole work: frame placement, type and material
 // are chosen together, rather than putting the same border over every picture.
 const PRESENTATIONS = {
+  skyport: { frame: 'celestial', ornamentStrength: 0.62, ornamentFinish: 'metallic', ornamentColor: '#C59B48', material: 'glass', font: 'humanist', textSize: 15, lineHeight: 1.82, focus: 'theme' },
   dawn: { frame: 'print', ornamentStrength: 0.36, material: 'plain', font: 'humanist', textSize: 15, lineHeight: 1.8 },
   harbor: { frame: 'deco', ornamentStrength: 0.64, material: 'brushed', font: 'system', textSize: 15, lineHeight: 1.75 },
   moss: { frame: 'botanical', ornamentStrength: 0.48, material: 'plain', font: 'humanist' },
@@ -74,6 +76,14 @@ const ART_DIRECTION = {
   sunset: { nh: 58, nc: 0.012, ah: 40, acc: 0.11 },
 }
 export const DECOR = {
+  skyport: {
+    style: { bubble: 'glass', glow: 0.24, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'sunbeams', density: 0.32, speed: 0.18, size: 0.52, opacity: 0.42, color: '#FFF0C8', where: 'home' },
+      second: { kind: 'sparkles', density: 0.14, speed: 0.18, size: 0.28, opacity: 0.45, color: '#FFE7A8', where: 'home' },
+      motion: null,
+    },
+  },
   astral: {
     style: { bubble: 'glass', glow: 0.3, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
     effects: { particles: { kind: 'stars', density: 0.16, speed: 0.14, size: 0.25, opacity: 0.4, color: '#E9D6A9', where: 'home' }, motion: null },
@@ -158,6 +168,7 @@ export const DECOR = {
 
 /** Official themes added after the first five: created from these when their folder has no theme.json yet. */
 export const NEW = {
+  skyport: { name: '云海星港 · 晨曦浮岛', mode: 'light', nh: 222, nc: 0.014, ah: 232, acc: 0.11, createdAt: '2026-11-27T00:00:00Z' },
   astral: { name: '星穹书房', mode: 'dark', nh: 268, nc: 0.022, ah: 83, acc: 0.075, createdAt: '2026-10-27T00:00:00Z' },
   sakura: { name: '樱庭画室', mode: 'light', nh: 75, nc: 0.015, ah: 18, acc: 0.085, createdAt: '2026-10-27T00:00:00Z' },
   tactical: { name: '战术终端', mode: 'dark', nh: 242, nc: 0.015, ah: 52, acc: 0.115, createdAt: '2026-11-25T00:00:00Z' },
