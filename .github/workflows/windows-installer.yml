@@ -36,26 +36,43 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Test the packaging
         run: node --test scripts/test/pack-windows.test.mjs
-      - name: Build
+      - name: Build formal Windows and Unix release artifacts
         env:
           VERSION: ${{ steps.v.outputs.version }}
-        run: node scripts/pack-windows.mjs --version "$VERSION" --out dist/windows --require-exe
+        run: |
+          node scripts/pack-windows.mjs --version "$VERSION" --out dist/release-downloads --require-exe
+          node scripts/pack-unix.mjs --version "$VERSION" --out dist/release-downloads
+          node scripts/verify-release-assets.mjs --version "$VERSION" --dir dist/release-downloads
       - uses: actions/upload-artifact@v4
         with:
-          name: cc-haha-skin-windows-${{ steps.v.outputs.version }}
+          name: cc-haha-skin-downloads-${{ steps.v.outputs.version }}
           path: |
-            dist/windows/*.exe
-            dist/windows/*.zip
-            dist/windows/*.sha256
-      - name: Attach to the release
+            dist/release-downloads/*.exe
+            dist/release-downloads/*.zip
+            dist/release-downloads/*.sha256
+      - name: Reconcile and attach missing formal artifacts to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
           VERSION: ${{ steps.v.outputs.version }}
         run: |
-          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "cc-haha-skin-Setup-v${VERSION}.exe"; then
-            echo "Windows installer already attached to $TAG; skipping upload to preserve release/site SHA-256 parity."
+          gh release view "$TAG" --json assets > dist/release-assets.json
+          set +e
+          node scripts/verify-release-assets.mjs --version "$VERSION" --dir dist/release-downloads --release-json dist/release-assets.json > dist/reconcile.json
+          rc=$?
+          set -e
+          cat dist/reconcile.json
+          if [ "$rc" -eq 0 ]; then
+            echo "All formal release assets and checksums already match $TAG with identical SHA-256."
             exit 0
           fi
-          gh release upload "$TAG" dist/windows/*.exe dist/windows/*.zip dist/windows/*.sha256
+          if [ "$rc" -ne 10 ]; then
+            echo "Refusing to upload: release asset hash mismatch or invalid local artifacts." >&2
+            exit 1
+          fi
+          missing_files=$(node -e "const r = JSON.parse(require('node:fs').readFileSync('dist/reconcile.json','utf8')); for (const f of r.missing) console.log('dist/release-downloads/' + f);")
+          if [ -n "$missing_files" ]; then
+            # shellcheck disable=SC2086
+            gh release upload "$TAG" $missing_files
+          fi

@@ -59,6 +59,7 @@ export async function mountDownloadCard(container, { base = './', onLoaded } = {
   card.id = container.dataset.cardId || 'directDownloadCard'
 
   const ver = manifest?.version ? `v${manifest.version}` : ''
+  const compat = manifest?.supportedCcHaha || '0.7.3–0.8.0'
   const winExe = manifest?.windowsExe || null
   const winZip = manifest?.windowsZip || null
   const unixZip = manifest?.unixZip || null
@@ -90,6 +91,7 @@ export async function mountDownloadCard(container, { base = './', onLoaded } = {
         <div class="dl-title-row">
           <h3>${esc(c('cc-haha-skin 桌面换肤器', 'cc-haha-skin Desktop Manager'))}</h3>
           ${ver ? `<span class="dl-ver mono">${esc(ver)}</span>` : ''}
+          <span class="dl-compat mono">${esc(c('已适配 cc-haha {range}', 'Adapted for cc-haha {range}', { range: compat }))}</span>
           <span class="dl-badge">${esc(c('本站直连下载', 'Direct download'))}</span>
         </div>
         <p class="dl-sub">${esc(c('免管理员权限 · 不改动 cc-haha 原文件 · 随时切换回原版 · 支持网页一键安装主题', 'No admin required · Never modifies cc-haha · Instant restore · Supports one-click web install'))}</p>

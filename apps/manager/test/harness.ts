@@ -65,7 +65,12 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
   const opened: string[] = []
   const manager = new Manager({
     app: APP, env, library, log: l => logs.push(l), openFolder: p => opened.push(p),
-    args: [`--user-data-dir=${join(home, 'electron')}`, '--no-sandbox', `--lang=${opts.lang === 'en' ? 'en-US' : 'zh-CN'}`],
+    args: [
+      `--user-data-dir=${join(home, 'electron')}`,
+      '--no-sandbox',
+      `--lang=${opts.lang === 'en' ? 'en-US' : 'zh-CN'}`,
+      ...(process.env.CC_HAHA_OFFSCREEN === '1' ? ['--window-position=-32000,-32000'] : []),
+    ],
   })
   const done = manager.run()
   const cdp = () => manager.connection.cdp!

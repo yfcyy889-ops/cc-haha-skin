@@ -10,7 +10,7 @@ It never changes cc-haha's files and opens no network port, and every palette is
 **[Theme library](https://cc-haha-skin.com/?lang=en) · [Theme studio](https://cc-haha-skin.com/studio/?lang=en) · [Install (Windows / Unix)](#install) · [中文](README.md)**
 
 ![MIT licence](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
-![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
+![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
 ![Windows v0.1.6 verified](https://img.shields.io/badge/Windows-v0.1.6%20verified-2E6F45?style=flat-square)
 ![22 official themes (17 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-22%20(17%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
@@ -117,7 +117,7 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 
 The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (verified end-to-end on Windows 11 with official cc-haha v0.7.9 — silent setup, theme switching, `cc-haha-skin://` one-click install and restore — plus Linux core flow; native macOS testing is still pending).
 
-Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9).
+Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0).
 
 1. Download the latest release directly from the **[site download page](https://cc-haha-skin.com/help/?lang=en#install)** or **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** (byte-identical SHA-256 across both):
    - Windows: `cc-haha-skin-Setup-v*.exe` (recommended) or the portable `cc-haha-skin-windows-v*.zip` (extract and double-click `cc-haha-skin-setup.cmd`)

@@ -402,10 +402,10 @@ for (const backend of BACKENDS) {
       const pic = await anon.call('GET', '/' + e.pet.url)
       assert.equal(pic.status, 200); assert.equal(pic.headers.get('content-type'), 'image/png')
       assert.deepEqual(new Uint8Array(await pic.arrayBuffer()), ink('pet.png'))
-      // and they go with the account
+      // and they become inaccessible immediately on account deletion (and are reclaimed after deferred GC sweep)
       await lee.json('DELETE', '/api/me', { json: { confirm: 'dev-lee' } })
-      assert.equal(await blobs.get(`media/${sticker.url.split('/').pop()}`), null, 'the sticker is gone with the account')
-      assert.equal(await blobs.get(`media/${e.pet.url.split('/').pop()}`), null, 'so is the pet')
+      assert.equal((await anon.call('GET', '/' + sticker.url)).status, 404, 'the sticker is no longer served after account deletion')
+      assert.equal((await anon.call('GET', '/' + e.pet.url)).status, 404, 'so is the pet')
     })
 
     it('deletes an account with everything it published', async () => {
@@ -424,8 +424,8 @@ for (const backend of BACKENDS) {
       assert.equal(del.body.deletedThemes, 1)
       assert.equal((await kim.call('GET', `/api/themes/${id}`)).status, 404)
       assert.equal((await kim.json('GET', '/api/me/favorites')).body.themes.length, 0)
-      assert.equal(await blobs.get(packKey), null, 'the pack file is gone')
-      assert.equal(await blobs.get(`media/${e.picture.url.split('/').pop()}`), null, 'so is the picture')
+      assert.equal((await kim.call('GET', '/' + e.pack.url)).status, 404, 'the pack is no longer downloadable')
+      assert.equal((await kim.call('GET', '/' + e.picture.url)).status, 404, 'the picture is no longer served')
       assert.equal((await jo.json('GET', '/api/me')).body.user, null)
     })
   })

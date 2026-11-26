@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
+import { spawn } from 'node:child_process'
 import { buildThemePack, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { Library } from '../src/library.ts'
+import { acquireManagerLock } from '../src/main.ts'
 import { Manager, parsePageMessage } from '../src/manager.ts'
 import {
   INBOX_MAX_QUEUE, INBOX_TTL_MS, compareSemverCore, enqueueInstallRequest, inboxDir,
@@ -358,7 +360,7 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
       assert.equal(mgr.currentId, 'hs-cloud-sea')
       assert.ok(await lib.get('hs-cloud-sea'))
       assert.equal(existsSync(enq2.ok ? enq2.file : ''), false)
-      assert.deepEqual(resultMsg, { t: 'result', op: 'protocol-install', ok: true, name: '云海流光', replaced: false })
+      assert.deepEqual(resultMsg, { t: 'result', op: 'protocol-install', requestId: prompt2.prompt.requestId, ok: true, name: '云海流光', replaced: false })
     } finally {
       host.close()
       await running
@@ -410,7 +412,9 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
         if (!errMsg) await new Promise(r => setTimeout(r, 20))
       }
       assert.equal(mgr.currentId, 'official-dawn', 'rolled back to previous theme')
-      assert.deepEqual(errMsg, { t: 'result', op: 'protocol-install', ok: false, code: 'apply-failed' })
+      assert.equal(existsSync(join(lib.themesDir, 'hs-rollback-test.zip')), false, 'new failed import must not leave zip behind')
+      assert.equal(await lib.get('hs-rollback-test'), null, 'new failed import must not stay cached')
+      assert.deepEqual(errMsg, { t: 'result', op: 'protocol-install', requestId: prompt.prompt.requestId, ok: false, code: 'apply-failed' })
     } finally {
       host.close()
       await running
@@ -438,6 +442,7 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
         NO_PROXY: 'localhost,127.0.0.1',
         NODE_USE_ENV_PROXY: '1',
         CC_HAHA_SKIN_PROXY_ENV: 'HTTPS_PROXY,NO_PROXY,NODE_USE_ENV_PROXY',
+        CC_HAHA_SKIN_LAUNCHER_CAP: 'proxy-v2',
       },
       library: lib,
       log: () => {},
@@ -459,6 +464,7 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
       assert.equal(spawnedEnv?.NO_PROXY, undefined)
       assert.equal(spawnedEnv?.NODE_USE_ENV_PROXY, undefined)
       assert.equal(spawnedEnv?.CC_HAHA_SKIN_PROXY_ENV, undefined)
+      assert.equal(spawnedEnv?.CC_HAHA_SKIN_LAUNCHER_CAP, undefined)
       assert.equal(spawnedEnv?.HTTP_PROXY, 'http://127.0.0.1:7890')
 
       // 1. Matching bundled official theme resolves locally with zero network calls, still prompts & never switches silently.
@@ -490,6 +496,393 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
       host.close()
       await running
       rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses mismatched official version after remote download (local whitedragon 1.0.0 vs requested 1.1.1) and succeeds only on exact local official match', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'skin-mgr-offver-'))
+    const officialDir = mkdtempSync(join(tmpdir(), 'skin-offdir-'))
+    const writeOfficialFolder = async (slug: string, over: Partial<ThemeDesign>) => {
+      const files = await buildThemePack(
+        {
+          mode: 'light', nh: 220, nc: 0.01, ah: 210, acc: 0.12, radius: 1, overrides: { light: {}, dark: {} },
+          background: { fx: 0.5, fy: 0.5, zoom: 1, blur: 4, read: { light: 0.85, dark: 0.85 } },
+          name: '白龙娘', author: 'cc-haha-skin', license: 'personal', version: '1.0.0', remixOf: null, ...over,
+        },
+        { data: WEBP, ext: 'webp' },
+        { createdAt: '2026-11-24T00:00:00Z', id: `official-${slug}` },
+      )
+      const dir = join(officialDir, slug)
+      mkdirSync(dir, { recursive: true })
+      for (const f of files) writeFileSync(join(dir, f.path), f.data)
+    }
+    try {
+      await writeOfficialFolder('dawn', { name: '晨山', version: '1.0.0', ah: 40 })
+      await writeOfficialFolder('whitedragon', { name: '白龙娘 1.0.0', version: '1.0.0', ah: 200 })
+
+      const remoteZip111 = await makePack({ name: '白龙娘 1.1.1', version: '1.1.1', ah: 320, license: 'personal' }, 'official-whitedragon')
+      const sum111 = sha256(remoteZip111)
+      let remoteCalls = 0
+      const fetchImpl = fakeFetch({
+        [`${ORIGIN}/data/catalog.json`]: () => {
+          remoteCalls++
+          return Response.json({
+            themes: [{
+              id: 'official-whitedragon', kind: 'official', version: '1.1.1',
+              pack: { url: 'packs/whitedragon.zip', sha256: sum111, bytes: remoteZip111.length },
+            }],
+          })
+        },
+        [`${ORIGIN}/packs/whitedragon.zip`]: () => new Response(Buffer.from(remoteZip111), { status: 200 }),
+      })
+
+      const lib = new Library({ dataDir, officialDir })
+      lib.setCurrent('official-dawn')
+      const host = fakeHost()
+      const mgr = new Manager({
+        app: 'fake-cc-haha',
+        library: lib,
+        log: () => {},
+        openFolder: () => {},
+        spawnImpl: (() => host.child) as never,
+        protocol: { origin: ORIGIN, allowedOrigins: [ORIGIN], fetchImpl },
+      })
+      const running = mgr.run()
+      try {
+        await new Promise(r => setTimeout(r, 80))
+        host.sendFromPage({ t: 'hello', lang: 'zh' })
+        await new Promise(r => setTimeout(r, 50))
+
+        // Local is 1.0.0, web asks 1.1.1 -> downloads & verifies 1.1.1, confirm must NOT fall back to 1.0.0 or report ok.
+        enqueueInstallRequest(dataDir, { id: 'official-whitedragon', version: '1.1.1' })
+        await mgr.processInbox()
+        assert.equal(remoteCalls, 1)
+        const prompt = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string; version: string; sourceUrl: string } } | undefined
+        assert.ok(prompt)
+        assert.equal(prompt.prompt.version, '1.1.1')
+        assert.equal(prompt.prompt.sourceUrl, `${ORIGIN}/packs/whitedragon.zip`)
+
+        host.sendFromPage({ t: 'install-confirm', requestId: prompt.prompt.requestId })
+        let resMsg: Record<string, unknown> | undefined
+        for (let i = 0; i < 100 && !resMsg; i++) {
+          resMsg = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install' && m.requestId === prompt.prompt.requestId)
+          if (!resMsg) await new Promise(r => setTimeout(r, 20))
+        }
+        assert.equal(resMsg?.ok, false, 'must never report success when local official version mismatches')
+        assert.equal(resMsg?.code, 'official-update-required')
+        assert.match(String(resMsg?.message ?? ''), /更新换肤器/)
+        assert.equal(mgr.currentId, 'official-dawn', 'must not fall back to local 1.0.0 official theme')
+
+        // Now upgrade local official folder to 1.1.1 and verify matching request succeeds with exact 1.1.1 version & CSS content.
+        await writeOfficialFolder('whitedragon', { name: '白龙娘 1.1.1', version: '1.1.1', ah: 320, overrides: { light: { ac: '#cc2288' }, dark: { ac: '#ee44aa' } } })
+        await lib.list()
+        const beforeRemote = remoteCalls
+        enqueueInstallRequest(dataDir, { id: 'official-whitedragon', version: '1.1.1' })
+        await mgr.processInbox()
+        assert.equal(remoteCalls, beforeRemote, 'matching local official 1.1.1 uses local fast-path without network')
+        const promptMatch = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string; version: string; sourceUrl: string } }
+        assert.equal(promptMatch.prompt.sourceUrl, 'local://official')
+        assert.equal(promptMatch.prompt.version, '1.1.1')
+
+        host.sendFromPage({ t: 'install-confirm', requestId: promptMatch.prompt.requestId })
+        let okMsg: Record<string, unknown> | undefined
+        for (let i = 0; i < 100 && !okMsg; i++) {
+          okMsg = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install' && m.requestId === promptMatch.prompt.requestId)
+          if (!okMsg) await new Promise(r => setTimeout(r, 20))
+        }
+        assert.equal(okMsg?.ok, true)
+        assert.equal(mgr.currentId, 'official-whitedragon')
+        const loaded = await lib.get('official-whitedragon')
+        assert.equal(loaded?.entry.source, 'official')
+        assert.equal(loaded?.entry.version, '1.1.1')
+        assert.equal(loaded?.entry.name, '白龙娘 1.1.1')
+        const themeMsg = host.received.findLast(m => m.t === 'theme' && m.id === 'official-whitedragon') as { css: string } | undefined
+        assert.ok(themeMsg && themeMsg.css.includes('#CC2288') && themeMsg.css.includes('#EE44AA'), 'applied theme CSS must match 1.1.1 content')
+      } finally {
+        host.close()
+        await running
+      }
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true })
+      rmSync(officialDir, { recursive: true, force: true })
+    }
+  })
+
+  it('restores exact old ZIP SHA-256, cache and selection when same-ID update fails during apply', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'skin-mgr-sameid-rb-'))
+    const zipV1 = await makePack({ name: '老版本主题', version: '1.0.0', overrides: { light: { ac: '#114477' }, dark: { ac: '#2266aa' } } }, 'hs-same-id')
+    const zipV2 = await makePack({ name: '新版本主题', version: '2.0.0', overrides: { light: { ac: '#992211' }, dark: { ac: '#cc3322' } } }, 'hs-same-id')
+    const shaV1 = sha256(zipV1)
+    const shaV2 = sha256(zipV2)
+    assert.notEqual(shaV1, shaV2)
+    const fetchImpl = fakeFetch({
+      [`${ORIGIN}/api/themes/t-sameid`]: () => Response.json({
+        versions: [{ version: '2.0.0', bytes: zipV2.length, sha256: shaV2, url: 'api/themes/t-sameid/versions/2.0.0/pack' }],
+      }),
+      [`${ORIGIN}/api/themes/t-sameid/versions/2.0.0/pack`]: () => new Response(Buffer.from(zipV2), { status: 200 }),
+    })
+    const lib = new Library({ dataDir, officialDir: join(ROOT, 'themes') })
+    const initialImport = await lib.import(zipV1)
+    assert.equal(initialImport.ok, true)
+    lib.setCurrent('hs-same-id')
+    const zipPath = join(lib.themesDir, 'hs-same-id.zip')
+    assert.equal(sha256(readFileSync(zipPath)), shaV1)
+
+    const origGet = lib.get.bind(lib)
+    let failNextV2Get = false
+    lib.get = async (id: string) => {
+      const loaded = await origGet(id)
+      if (failNextV2Get && id === 'hs-same-id' && loaded?.entry.version === '2.0.0') {
+        failNextV2Get = false
+        return null
+      }
+      return loaded
+    }
+
+    const host = fakeHost()
+    const mgr = new Manager({
+      app: 'fake-cc-haha',
+      library: lib,
+      log: () => {},
+      openFolder: () => {},
+      spawnImpl: (() => host.child) as never,
+      protocol: { origin: ORIGIN, allowedOrigins: [ORIGIN], fetchImpl },
+    })
+    const running = mgr.run()
+    try {
+      await new Promise(r => setTimeout(r, 80))
+      host.sendFromPage({ t: 'hello', lang: 'zh' })
+      await new Promise(r => setTimeout(r, 50))
+
+      enqueueInstallRequest(dataDir, { id: 't-sameid', version: '2.0.0' })
+      await mgr.processInbox()
+      const prompt = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string } }
+      assert.ok(prompt)
+
+      failNextV2Get = true
+      host.sendFromPage({ t: 'install-confirm', requestId: prompt.prompt.requestId })
+      let errMsg: Record<string, unknown> | undefined
+      for (let i = 0; i < 100 && !errMsg; i++) {
+        errMsg = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install' && m.requestId === prompt.prompt.requestId)
+        if (!errMsg) await new Promise(r => setTimeout(r, 20))
+      }
+      assert.equal(errMsg?.ok, false)
+      assert.equal(errMsg?.code, 'apply-failed')
+      assert.equal(mgr.currentId, 'hs-same-id')
+      assert.equal(sha256(readFileSync(zipPath)), shaV1, 'old ZIP SHA-256 must be restored byte-for-byte')
+      const restored = await origGet('hs-same-id')
+      assert.equal(restored?.entry.version, '1.0.0', 'library cache must be restored to v1.0.0')
+      assert.equal(restored?.entry.name, '老版本主题')
+    } finally {
+      host.close()
+      await running
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it('serializes sequential install prompts with requestId-scoped install-clear so B stays interactive for confirm or cancel', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'skin-mgr-seq-'))
+    const zipA = await makePack({ name: '连续主题 A', version: '1.0.0' }, 'hs-seq-a')
+    const zipB = await makePack({ name: '连续主题 B', version: '1.0.0' }, 'hs-seq-b')
+    const zipC = await makePack({ name: '连续主题 C', version: '1.0.0' }, 'hs-seq-c')
+    const sumA = sha256(zipA), sumB = sha256(zipB), sumC = sha256(zipC)
+    const fetchImpl = fakeFetch({
+      [`${ORIGIN}/api/themes/t-seq-a`]: () => Response.json({ versions: [{ version: '1.0.0', bytes: zipA.length, sha256: sumA, url: 'api/themes/t-seq-a/versions/1.0.0/pack' }] }),
+      [`${ORIGIN}/api/themes/t-seq-a/versions/1.0.0/pack`]: () => new Response(Buffer.from(zipA), { status: 200 }),
+      [`${ORIGIN}/api/themes/t-seq-b`]: () => Response.json({ versions: [{ version: '1.0.0', bytes: zipB.length, sha256: sumB, url: 'api/themes/t-seq-b/versions/1.0.0/pack' }] }),
+      [`${ORIGIN}/api/themes/t-seq-b/versions/1.0.0/pack`]: () => new Response(Buffer.from(zipB), { status: 200 }),
+      [`${ORIGIN}/api/themes/t-seq-c`]: () => Response.json({ versions: [{ version: '1.0.0', bytes: zipC.length, sha256: sumC, url: 'api/themes/t-seq-c/versions/1.0.0/pack' }] }),
+      [`${ORIGIN}/api/themes/t-seq-c/versions/1.0.0/pack`]: () => new Response(Buffer.from(zipC), { status: 200 }),
+    })
+    const lib = new Library({ dataDir, officialDir: join(ROOT, 'themes') })
+    lib.setCurrent('official-dawn')
+    // Inject async delay into beginImport so concurrent processInbox calls happen while A is confirming.
+    const origBegin = lib.beginImport.bind(lib)
+    lib.beginImport = async (bytes: Uint8Array) => {
+      await new Promise(r => setTimeout(r, 40))
+      return origBegin(bytes)
+    }
+    const host = fakeHost()
+    const mgr = new Manager({
+      app: 'fake-cc-haha',
+      library: lib,
+      log: () => {},
+      openFolder: () => {},
+      spawnImpl: (() => host.child) as never,
+      protocol: { origin: ORIGIN, allowedOrigins: [ORIGIN], fetchImpl },
+    })
+    const running = mgr.run()
+    try {
+      await new Promise(r => setTimeout(r, 80))
+      host.sendFromPage({ t: 'hello', lang: 'zh' })
+      await new Promise(r => setTimeout(r, 50))
+
+      const now = Date.now()
+      enqueueInstallRequest(dataDir, { id: 't-seq-a', version: '1.0.0' }, now)
+      enqueueInstallRequest(dataDir, { id: 't-seq-b', version: '1.0.0' }, now + 10)
+      enqueueInstallRequest(dataDir, { id: 't-seq-c', version: '1.0.0' }, now + 20)
+      await mgr.processInbox()
+
+      const promptA = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string; id: string } }
+      assert.equal(promptA.prompt.id, 't-seq-a')
+
+      // Confirm A and try to trigger processInbox mid-flight.
+      host.sendFromPage({ t: 'install-confirm', requestId: promptA.prompt.requestId })
+      void mgr.processInbox()
+
+      let promptB: { prompt: { requestId: string; id: string } } | undefined
+      for (let i = 0; i < 150 && !promptB; i++) {
+        const candidate = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string; id: string } } | undefined
+        if (candidate?.prompt.id === 't-seq-b') promptB = candidate
+        else await new Promise(r => setTimeout(r, 20))
+      }
+      assert.ok(promptB, 'B prompt must appear after A completes')
+      const idxClearA = host.received.findIndex(m => m.t === 'install-clear' && m.requestId === promptA.prompt.requestId)
+      const idxPromptB = host.received.findIndex(m => m.t === 'install-prompt' && (m.prompt as { requestId: string }).requestId === promptB!.prompt.requestId)
+      assert.ok(idxClearA >= 0, 'A must emit install-clear with requestId')
+      assert.ok(idxClearA < idxPromptB, 'A clear must be broadcast strictly before B prompt is sent')
+
+      // Cancel B -> clears B with reqB, then releases C.
+      host.sendFromPage({ t: 'install-cancel', requestId: promptB.prompt.requestId })
+      let promptC: { prompt: { requestId: string; id: string } } | undefined
+      for (let i = 0; i < 150 && !promptC; i++) {
+        const candidate = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string; id: string } } | undefined
+        if (candidate?.prompt.id === 't-seq-c') promptC = candidate
+        else await new Promise(r => setTimeout(r, 20))
+      }
+      assert.ok(promptC, 'C prompt must appear after B is cancelled')
+      assert.equal(await lib.get('hs-seq-b'), null, 'cancelled B must not be installed')
+
+      // Confirm C -> succeeds and applies C.
+      host.sendFromPage({ t: 'install-confirm', requestId: promptC.prompt.requestId })
+      let resC: Record<string, unknown> | undefined
+      for (let i = 0; i < 150 && !resC; i++) {
+        resC = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install' && m.requestId === promptC!.prompt.requestId)
+        if (!resC) await new Promise(r => setTimeout(r, 20))
+      }
+      assert.equal(resC?.ok, true)
+      assert.equal(mgr.currentId, 'hs-seq-c')
+      const idxClearB = host.received.findIndex(m => m.t === 'install-clear' && m.requestId === promptB.prompt.requestId)
+      const idxPromptC = host.received.findIndex(m => m.t === 'install-prompt' && (m.prompt as { requestId: string }).requestId === promptC.prompt.requestId)
+      assert.ok(idxClearB >= 0 && idxClearB < idxPromptC)
+    } finally {
+      host.close()
+      await running
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it('acquires manager lock exclusively, enforces owner-only release, detects PID reuse, and processes both protocol requests on dual cold start', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skin-lock-'))
+    try {
+      // 1. Exclusive acquisition & owner-only release.
+      const l1 = acquireManagerLock(dir, {
+        pid: 10001, execPath: '/bin/cc-haha', argv1: '/app/main.ts', now: () => 1_700_000_000_000, processStartTimeMs: 1_700_000_000_000,
+        inspectProcess: () => ({ alive: true, execPath: '/bin/cc-haha', commandLine: '/bin/cc-haha /app/main.ts', startTimeMs: 1_700_000_000_000 }),
+      })
+      assert.equal(l1.ours, true)
+      const l2 = acquireManagerLock(dir, {
+        pid: 10002, execPath: '/bin/cc-haha', argv1: '/app/main.ts', now: () => 1_700_000_001_000, processStartTimeMs: 1_700_000_001_000,
+        inspectProcess: () => ({ alive: true, execPath: '/bin/cc-haha', commandLine: '/bin/cc-haha /app/main.ts', startTimeMs: 1_700_000_000_000 }),
+      })
+      assert.equal(l2.ours, false)
+      l2.release()
+      assert.equal(existsSync(join(dir, 'manager.lock')), true, 'non-holder release must not delete lock')
+
+      // 2. PID reuse detection: same PID is alive, but started later / different executable -> stale, reclaimed cleanly.
+      const l3 = acquireManagerLock(dir, {
+        pid: 10003, execPath: '/bin/cc-haha', argv1: '/app/main.ts', now: () => 1_700_000_060_000, processStartTimeMs: 1_700_000_060_000,
+        inspectProcess: () => ({ alive: true, execPath: '/usr/bin/other-app', commandLine: 'other-app --serve', startTimeMs: 1_700_000_050_000 }),
+      })
+      assert.equal(l3.ours, true, 'PID reused by unrelated process must be reclaimed as stale')
+      // Stale l1.release() must NOT remove l3's lock.
+      l1.release()
+      assert.equal(existsSync(join(dir, 'manager.lock')), true, 'old holder release must not remove new holder lock')
+      l3.release()
+      assert.equal(existsSync(join(dir, 'manager.lock')), false)
+
+      // 3. Real simultaneous dual cold-start with two valid protocol URIs.
+      const raceDir = mkdtempSync(join(tmpdir(), 'skin-dual-cold-'))
+      try {
+        const mainPath = join(ROOT, 'apps', 'manager', 'src', 'main.ts')
+        const protoPath = join(ROOT, 'apps', 'manager', 'src', 'protocol.ts')
+        const raceWorker = join(raceDir, 'race-worker.mjs')
+        writeFileSync(raceWorker, `
+          import { appendFileSync } from 'node:fs';
+          import { pathToFileURL } from 'node:url';
+          const { acquireManagerLock } = await import(pathToFileURL(${JSON.stringify(mainPath)}).href);
+          const { parseInstallUri, enqueueInstallRequest } = await import(pathToFileURL(${JSON.stringify(protoPath)}).href);
+          const [dataDir, uri, outLog] = process.argv.slice(2);
+          const parsed = parseInstallUri(uri);
+          if (parsed.ok) enqueueInstallRequest(dataDir, parsed.request);
+          const lock = acquireManagerLock(dataDir);
+          appendFileSync(outLog, JSON.stringify({ pid: process.pid, ours: lock.ours, uri }) + '\\n');
+          if (lock.ours) {
+            await new Promise(r => setTimeout(r, 350));
+            lock.release();
+          }
+        `)
+        const raceLog = join(raceDir, 'race.jsonl')
+        const runWorker = (uri: string) => new Promise<number>(resolve => {
+          const c = spawn(process.execPath, [raceWorker, raceDir, uri, raceLog], { stdio: 'ignore', windowsHide: true })
+          c.once('exit', code => resolve(code ?? 1))
+        })
+        const [c1, c2] = await Promise.all([
+          runWorker('cc-haha-skin://install?id=official-dawn&v=1.7.0'),
+          runWorker('cc-haha-skin://install?id=official-skyport&v=1.7.0'),
+        ])
+        assert.equal(c1, 0)
+        assert.equal(c2, 0)
+        const entries = readFileSync(raceLog, 'utf8').trim().split('\n').map(l => JSON.parse(l) as { ours: boolean })
+        assert.equal(entries.length, 2)
+        assert.equal(entries.filter(e => e.ours).length, 1, 'simultaneous cold starts must produce exactly one lock winner')
+
+        // Both valid protocol requests are queued in inbox and processed sequentially by the single Manager.
+        const queued = readInbox(raceDir)
+        assert.deepEqual(queued.map(q => q.id).sort(), ['official-dawn', 'official-skyport'])
+        const lib = new Library({ dataDir: raceDir, officialDir: join(ROOT, 'themes') })
+        const host = fakeHost()
+        const mgr = new Manager({
+          app: 'fake-cc-haha',
+          library: lib,
+          log: () => {},
+          openFolder: () => {},
+          spawnImpl: (() => host.child) as never,
+          protocol: { origin: ORIGIN, allowedOrigins: [ORIGIN] },
+        })
+        const running = mgr.run()
+        try {
+          await new Promise(r => setTimeout(r, 80))
+          host.sendFromPage({ t: 'hello', lang: 'zh' })
+          const seenIds: string[] = []
+          for (let step = 0; step < 2; step++) {
+            let prompt: { prompt: { requestId: string; id: string } } | undefined
+            for (let i = 0; i < 100 && !prompt; i++) {
+              const p = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string; id: string } } | undefined
+              if (p && !seenIds.includes(p.prompt.id)) prompt = p
+              else await new Promise(r => setTimeout(r, 20))
+            }
+            assert.ok(prompt, `expected prompt #${step + 1}`)
+            seenIds.push(prompt.prompt.id)
+            host.sendFromPage({ t: 'install-confirm', requestId: prompt.prompt.requestId })
+          }
+          assert.deepEqual(seenIds.sort(), ['official-dawn', 'official-skyport'])
+          let doneCount = 0
+          for (let i = 0; i < 100 && doneCount < 2; i++) {
+            doneCount = host.received.filter(m => m.t === 'result' && m.op === 'protocol-install' && m.ok === true).length
+            if (doneCount < 2) await new Promise(r => setTimeout(r, 20))
+          }
+          assert.equal(doneCount, 2, 'single manager must process both queued protocol requests')
+          assert.equal(readInbox(raceDir).length, 0)
+        } finally {
+          host.close()
+          await running
+        }
+      } finally {
+        rmSync(raceDir, { recursive: true, force: true })
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })

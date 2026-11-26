@@ -164,6 +164,8 @@ export function parseSkinTheme(raw: unknown): { ok: true; theme: SkinTheme } | {
  */
 export type CcHahaParts = {
   shell: string
+  /** Main right-hand viewport container (cc-haha 0.8.0 paints bg-[var(--color-surface)] on #content-area). */
+  contentArea?: string
   sidebar: string
   /** Inside the sidebar; gets colour without a second blur (nested backdrop filters misdraw). */
   sidebarDock: string
@@ -189,21 +191,25 @@ export type CcHahaParts = {
   userBubble: string
   /** The column the conversation is read in (stickers keep out of it). */
   readingColumn: string
-  /** The greeting of a new session opened in a tab (it sits on a conversation page with nothing in it yet). */
+  /** The greeting of a new session opened in a tab (and from 0.8.0, on the new-session page too). */
   emptyHero: string
 }
 
-const HOME = 'div:has(> [data-testid="empty-session-composer-shell"])'
+const LEGACY_HOME = 'div:has(> [data-testid="empty-session-composer-shell"])'
+const EMPTY_HERO = '[data-testid="empty-session-hero"]'
 
 export const CC_HAHA_PARTS: CcHahaParts = {
   shell: '.app-shell',
+  contentArea: '#content-area',
   sidebar: '.sidebar-panel',
   sidebarDock: '[data-testid="sidebar-settings-dock"]',
   tabBar: '[data-testid="tab-bar"]',
-  home: HOME,
-  hero: `${HOME} > div:has(> div > h1)`,
-  heroTitle: `${HOME} > div > div > h1`,
-  heroSubtitle: `${HOME} > div > div > h1 + p`,
+  // 0.7.x (and 0.8.0 mobile) puts bg-[var(--color-surface)] directly on the parent of empty-session-composer-shell;
+  // 0.8.0 desktop wraps empty-session-composer-shell in an inner `.scrollbar-autohide` scroll container inside that bg wrapper.
+  home: `:is(${LEGACY_HOME}:not(.scrollbar-autohide), div:has(> div.scrollbar-autohide > [data-testid="empty-session-composer-shell"]))`,
+  hero: `:is(${LEGACY_HOME} > div:has(> div > h1), ${EMPTY_HERO})`,
+  heroTitle: `${LEGACY_HOME} > div > div > h1, ${EMPTY_HERO} h1`,
+  heroSubtitle: `${LEGACY_HOME} > div > div > h1 + p, ${EMPTY_HERO} h1 + p`,
   homeComposer: '[data-testid="empty-session-composer-panel"]',
   starters: '[data-testid="new-session-starter"] button',
   starterArea: '[data-testid="new-session-starter"]',
@@ -216,7 +222,7 @@ export const CC_HAHA_PARTS: CcHahaParts = {
   workPage: '[data-testid="active-session-chat-column"]',
   userBubble: '[data-message-body="user"]',
   readingColumn: '[data-testid="message-list"] > .chat-scroll-area > .mx-auto',
-  emptyHero: '[data-testid="empty-session-hero"]',
+  emptyHero: EMPTY_HERO,
 }
 
 /**
@@ -245,14 +251,14 @@ export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationP
     button: `${p.composer} button${safe}, ${p.homeComposer} button${safe}, ${p.sessionHeader} button${safe}`,
     popover: `[role="menu"]${safe}, [data-radix-popper-content-wrapper] > div${safe}, [data-testid*="popover"]${safe}`,
     tab: `${p.tabBar} [role="tab"]${safe}, ${p.tabBar} button${safe}, [role="tablist"] [role="tab"]${safe}`,
-    scrollbar: `${p.scrollArea}${safe}, ${p.sidebar} .projects${safe}, ${p.sidebar} [class*="overflow-y"]${safe}`,
+    scrollbar: `${p.scrollArea}${safe}, ${p.sidebar} .projects${safe}, ${p.sidebar} [data-testid="sidebar-session-scroll-area"]${safe}, ${p.sidebar} [class*="overflow-y"]${safe}`,
     banner: p.sessionHeader,
     greeting: p.heroSubtitle,
   }
 }
 
 /** Official cc-haha releases the look was checked against, by screenshot and computed style. */
-export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5', '0.7.8', '0.7.9']
+export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5', '0.7.8', '0.7.9', '0.8.0']
 
 /** cc-haha's built-in palettes that sit on a dark ground. Others are found by measuring (see the manager). */
 export const CC_HAHA_DARK_PALETTES: readonly string[] = DARK_PALETTE_NAMES
@@ -340,7 +346,9 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
   const glass = Math.round(clamp(look.glass, 0, SKIN_LIMITS.glass))
   const blur = Math.round(clamp(p.blur, 0, CUSTOM_THEME_MAX_BLUR))
   const work = Math.round(clamp(look.workBlur, 0, SKIN_LIMITS.workBlur))
-  const frost = glass ? `backdrop-filter: blur(${glass}px) saturate(1.15);\n  -webkit-backdrop-filter: blur(${glass}px) saturate(1.15);` : ''
+  const frost = glass
+    ? `backdrop-filter: blur(${glass}px) saturate(1.15);\n  -webkit-backdrop-filter: blur(${glass}px) saturate(1.15);`
+    : `backdrop-filter: none;\n  -webkit-backdrop-filter: none;`
   const x = (p.focusX * 100).toFixed(1) + '%'
   const y = (p.focusY * 100).toFixed(1) + '%'
   // Profiled scenes use a broad lighting gradient instead of a small dark oval
@@ -386,7 +394,8 @@ ${LOOK} ${WORK}::before {
   ${LOOK}[data-skin-idle] body::before { animation-play-state: paused; }
 }` : ''}
 ${LOOK} #root,
-${LOOK} ${P.shell} {
+${LOOK} ${P.shell},
+${LOOK} ${P.contentArea ?? '#content-area'} {
   background-color: transparent;
 }`)
 
@@ -394,10 +403,12 @@ ${LOOK} ${P.shell} {
 ${LOOK} ${P.sidebar},
 ${LOOK} ${P.tabBar} {
   background-color: rgba(var(--skin-side-rgb), var(--skin-side));
+  background-image: none;
   ${frost}
 }
 ${LOOK} ${P.sidebarDock} {
   background-color: rgba(var(--skin-side-rgb), calc(var(--skin-side) * 0.6));
+  background-image: none;
 }
 /* With no conversation open the tab bar has nothing to hold: let the picture run to the top. */
 ${LOOK} body:not(:has(${onScreen(P.workPage)})) ${P.tabBar} {
@@ -472,8 +483,8 @@ ${LOOK} ${P.composerShell}::before {
 }`)
 
   const { title, subtitle } = look.hero
-  if (title) out.push(heroText(`${LOOK} ${P.heroTitle}`, title, 26, 1.3))
-  if (subtitle) out.push(heroText(`${LOOK} ${P.heroSubtitle}`, subtitle, 14, 1.7))
+  if (title) out.push(heroText(LOOK, P.heroTitle, title, 26, 1.3))
+  if (subtitle) out.push(heroText(LOOK, P.heroSubtitle, subtitle, 14, 1.7))
 
   if (presentation?.workMode === 'off') out.push(`${LOOK} ${WORK} { --skin-wall: none; }`)
   if (presentation?.workMode === 'full') out.push(`${LOOK} ${WORK}::before { filter: blur(${blur}px); }`)
@@ -481,12 +492,15 @@ ${LOOK} ${P.composerShell}::before {
 }
 
 /** Words of the theme's own in place of cc-haha's; the original stays in the page for screen readers. */
-function heroText(selector: string, text: string, size: number, lineHeight: number): string {
-  return `${selector} {
+function heroText(scope: string, selectorList: string, text: string, size: number, lineHeight: number): string {
+  const parts = selectorList.split(',').map(s => s.trim()).filter(Boolean)
+  const base = parts.map(s => `${scope} ${s}`).join(',\n')
+  const after = parts.map(s => `${scope} ${s}::after`).join(',\n')
+  return `${base} {
   font-size: 0 !important;
   line-height: 0 !important;
 }
-${selector}::after {
+${after} {
   content: ${cssString(text)};
   display: block;
   font-size: ${size}px;

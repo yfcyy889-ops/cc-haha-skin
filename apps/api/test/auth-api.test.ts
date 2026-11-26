@@ -203,3 +203,56 @@ test('HTTP development and OAuth logins share IDs that never reuse a deleted acc
     assert.equal((await s.db.get("SELECT id FROM users WHERE login='legacy-user'")).id, 900)
   } finally { s.db.close() }
 })
+
+test('Item 12: legacy workers.dev OAuth start redirects to canonical origin without writing tx/cookies while keeping strict callback and same-origin downloads', async () => {
+  const CANONICAL = 'https://cc-haha-skin.com'
+  const LEGACY = 'https://cc-haha-skin.cc-haha-skin.workers.dev'
+  const s = setup({ origin: CANONICAL, config: { ...configured, publicOrigin: CANONICAL } })
+  try {
+    // 0. /api/health advertises canonical publicOrigin for frontend link building.
+    const health = await (await s.app.fetch(new Request(`${LEGACY}/api/health`))).json() as { publicOrigin: string | null }
+    assert.equal(health.publicOrigin, CANONICAL)
+
+    // 1. Legacy workers.dev OAuth start GET redirects to canonical origin with safe return path,
+    //    WITHOUT creating any oauth_transactions row or setting any cookie on workers.dev!
+    const startLegacy = await s.app.fetch(new Request(`${LEGACY}/api/auth/google?return=${encodeURIComponent('/submit/?from=studio')}&switch=1`))
+    assert.equal(startLegacy.status, 302)
+    assert.equal(startLegacy.headers.get('location'), `${CANONICAL}/api/auth/google?return=%2Fsubmit%2F%3Ffrom%3Dstudio&switch=1`)
+    assert.equal(startLegacy.headers.getSetCookie().length, 0, 'legacy redirect must not set cookies')
+    assert.equal((await s.db.get('SELECT COUNT(*) AS n FROM oauth_transactions')).n, 0, 'legacy redirect must not create oauth transaction')
+
+    // 2. Unsafe return path on legacy domain is sanitized to /me/ before redirecting.
+    for (const bad of ['https://evil.example/steal', '//evil.example/x', '/%5cevil.example']) {
+      const res = await s.app.fetch(new Request(`${LEGACY}/api/auth/github?return=${encodeURIComponent(bad)}`))
+      assert.equal(res.status, 302)
+      assert.equal(res.headers.get('location'), `${CANONICAL}/api/auth/github?return=%2Fme%2F`)
+      assert.equal(res.headers.getSetCookie().length, 0)
+    }
+
+    // 3. Following the redirect on canonical origin creates tx + cookie and completes login.
+    const client = s.browser()
+    const cbPath = await client.start('google')
+    assert.equal((await s.db.get('SELECT COUNT(*) AS n FROM oauth_transactions')).n, 1)
+
+    // 4. Callback on legacy workers.dev STILL fails closed (never relaxes callback origin check).
+    const badCallback = await s.app.fetch(new Request(`${LEGACY}${cbPath}`, { headers: { cookie: client.cookie() } }))
+    assert.equal(badCallback.status, 302)
+    assert.match(badCallback.headers.get('location')!, /login_error=not-configured/)
+    assert.equal(badCallback.headers.getSetCookie().some(c => c.startsWith('hs_session=')), false)
+
+    // 5. Completing callback on canonical origin succeeds; cross-origin POST remains 403.
+    const okCallback = await client.call('GET', cbPath)
+    assert.equal(okCallback.status, 302)
+    assert.equal(okCallback.headers.get('location'), '/submit/')
+    assert.ok(await client.me())
+    const csrfBlocked = await s.app.fetch(new Request(`${CANONICAL}/api/auth/logout`, {
+      method: 'POST', headers: { origin: LEGACY, cookie: client.cookie() },
+    }))
+    assert.equal(csrfBlocked.status, 403)
+
+    // 6. Legacy domain API theme/pack reads stay 200 (NEVER redirect — old desktop managers require same-origin downloads).
+    const listOnLegacy = await s.app.fetch(new Request(`${LEGACY}/api/themes`))
+    assert.equal(listOnLegacy.status, 200)
+    assert.equal(listOnLegacy.headers.get('location'), null)
+  } finally { s.db.close() }
+})

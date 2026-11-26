@@ -62,4 +62,25 @@ describe('manager update packages', () => {
     await assert.rejects(readZip(zip), /more than 32 files/)
     assert.equal((await feature.readManagerUpdate(zip)).files.size, many.length + 1)
   })
+
+  it('precisely allows themes/<id>/LICENSE.txt while rejecting other .txt files and traversal', async () => {
+    assert.ok(feature)
+    assert.equal(feature.isUpdatePath('themes/claudette/LICENSE.txt'), true)
+    assert.equal(feature.isUpdatePath('themes/whitedragon/LICENSE.txt'), true)
+    for (const bad of [
+      'themes/claudette/README.txt',
+      'themes/claudette/license.txt',
+      'themes/claudette/notes.txt',
+      'themes/../LICENSE.txt',
+      'apps/manager/src/LICENSE.txt',
+    ]) {
+      assert.equal(feature.isUpdatePath(bad), false, `must reject: ${bad}`)
+    }
+    const zip = feature.createManagerUpdate(
+      [...files(), { path: 'themes/claudette/LICENSE.txt', data: text('Personal use only.') }],
+      { version: '1.0.2' },
+    )
+    const parsed = await feature.readManagerUpdate(zip)
+    assert.deepEqual(parsed.files.get('themes/claudette/LICENSE.txt'), text('Personal use only.'))
+  })
 })

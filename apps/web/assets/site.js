@@ -50,7 +50,7 @@ export function renderChrome({ base, active }) {
         <a href="${REPO}" rel="noopener">GitHub</a>
         <a href="${REPO}/blob/main/ASSETS-LICENSE.md" rel="noopener">${t('素材许可')}</a>
       </nav>
-      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</span><span class="mono">cc-haha 0.7.3 – 0.7.9</span></div>
+      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</span><span class="mono">cc-haha 0.7.3 – 0.8.0</span></div>
     </div>`
   }
   loginErrorNote()
@@ -181,7 +181,12 @@ export async function openLogin(base, why = '', { emailMode = 'login', switchAcc
     document.body.appendChild(dlg)
   }
   if (dlg.open) return
-  const back = location.pathname + location.search + location.hash
+  const rawBack = location.pathname + location.search + location.hash
+  const back = rawBack.startsWith('/') && !rawBack.startsWith('//') && !/[\\\u0000-\u0020\u007f]/.test(rawBack) ? rawBack : '/me/'
+  let oauthBase = base
+  if (typeof health?.publicOrigin === 'string' && /^https:\/\/[^/\s]+$/.test(health.publicOrigin) && health.publicOrigin !== location.origin && location.hostname.toLowerCase().endsWith('.workers.dev')) {
+    oauthBase = health.publicOrigin + '/'
+  }
   const providers = ['google', 'github', 'x'].filter(provider => health?.providers?.[provider] ?? (provider === 'github' && health?.github))
   const hasAccountMethods = health?.providers?.email || providers.length > 0
   const loginLabel = t(switchAccount ? '切换账号' : '登录')
@@ -197,7 +202,7 @@ export async function openLogin(base, why = '', { emailMode = 'login', switchAcc
       <p class="hint" id="loginWhy">${esc(why || t('浏览、下载、制作都不用登录。登录后可以投稿和收藏。'))}</p>
     </header>
     <div class="auth-panel" id="authPanel">
-    ${providers.length ? `<div class="auth-providers" id="authProviders">${providers.map(provider => `<a class="btn auth-provider auth-provider-${provider}" href="${base}api/auth/${provider}?return=${encodeURIComponent(back)}${switchAccount ? '&amp;switch=1' : ''}">${providerIcon(provider, base)}<span>${c('用 {provider} 继续', 'Continue with {provider}', { provider: { google: 'Google', github: 'GitHub', x: 'X' }[provider] })}</span></a>`).join('')}</div>` : ''}
+    ${providers.length ? `<div class="auth-providers" id="authProviders">${providers.map(provider => `<a class="btn auth-provider auth-provider-${provider}" href="${oauthBase}api/auth/${provider}?return=${encodeURIComponent(back)}${switchAccount ? '&amp;switch=1' : ''}">${providerIcon(provider, base)}<span>${c('用 {provider} 继续', 'Continue with {provider}', { provider: { google: 'Google', github: 'GitHub', x: 'X' }[provider] })}</span></a>`).join('')}</div>` : ''}
     ${providers.length && health?.providers?.email ? `<div class="auth-divider" id="authDivider"><span>${t('或用邮箱')}</span></div>` : ''}
     ${health?.providers?.email ? `<form id="emailForm" class="email-form">
       <h3 id="emailHeading" hidden></h3>

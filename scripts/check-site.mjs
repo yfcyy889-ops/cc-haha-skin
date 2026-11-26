@@ -231,6 +231,108 @@ const readZipEntries = async (page, path) => page.evaluate(async b64 => {
   await page.close()
 }
 
+// Item 15 regression: repeated switching between image drafts stabilizes caches,
+// reuses stable keys, revokes evicted Blob URLs, and preserves undo / redo / export.
+{
+  const lcCtx = await browser.newContext({ acceptDownloads: true, locale: 'zh-CN' })
+  await lcCtx.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
+  await lcCtx.addInitScript(() => {
+    window.__revokedBlobUrls = []
+    const origRevoke = URL.revokeObjectURL.bind(URL)
+    URL.revokeObjectURL = (u) => {
+      if (typeof u === 'string' && u.startsWith('blob:')) window.__revokedBlobUrls.push(u)
+      return origRevoke(u)
+    }
+  })
+  const page = await lcCtx.newPage()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  await page.goto(BASE + 'studio/', { waitUntil: 'networkidle' })
+  await page.waitForURL(/draft=/)
+  await page.waitForTimeout(300)
+
+  // Draft A: upload picture A + custom sticker
+  await page.setInputFiles('#file', join(root, 'themes/dawn/background.webp'))
+  await page.waitForTimeout(700)
+  await page.click('.ptabs [data-tab="decor"]')
+  await page.setInputFiles('#stkFile', join(root, 'themes/ink/sticker-1.png'))
+  await page.waitForTimeout(900)
+  const draftAId = new URL(page.url()).searchParams.get('draft')
+  const statsA0 = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  ok(statsA0.userImgs.length === 1 && statsA0.userAssets.length === 1, `draft A starts with 1 user image and 1 user sticker (${statsA0.userImgs.length}/${statsA0.userAssets.length})`)
+  const keyA = statsA0.userImgs[0]
+  const stickerKeyA = statsA0.userAssets[0]
+
+  // Draft B: create new draft and upload picture B
+  await page.click('#draftsBtn')
+  await page.waitForSelector('#newDraft')
+  await page.click('#newDraft')
+  await page.waitForTimeout(600)
+  await page.setInputFiles('#file', join(root, 'themes/harbor/background.webp'))
+  await page.waitForTimeout(900)
+  const draftBId = new URL(page.url()).searchParams.get('draft')
+  const statsB0 = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  ok(draftBId !== draftAId && statsB0.userImgs.length === 1 && statsB0.userAssets.length === 0, `switching to draft B prunes draft A image and sticker (${statsB0.userImgs.length}/${statsB0.userAssets.length})`)
+  const keyB = statsB0.userImgs[0]
+  ok(keyA !== keyB, 'draft A and draft B have distinct content-addressed keys')
+
+  // Repeatedly switch between Draft A and Draft B 6 times via the Drafts drawer (isolated IndexedDB has only A and B)
+  const openOtherDraft = async () => {
+    await page.click('#draftsBtn')
+    await page.waitForSelector('#draftList li:not([aria-current="true"]) .open')
+    await page.locator('#draftList li:not([aria-current="true"]) .open').first().click()
+    await page.waitForTimeout(600)
+  }
+  const maxUserImgs = []
+  const seenKeysA = []
+  for (let i = 0; i < 6; i++) {
+    await openOtherDraft()
+    const st = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+    maxUserImgs.push(st.userImgs.length)
+    if (st.draftId === draftAId) seenKeysA.push({ img: st.currentImg, asset: st.userAssets[0] })
+  }
+  const revokedCount = await page.evaluate(() => window.__revokedBlobUrls.length)
+  ok(maxUserImgs.every(n => n === 1), `repeated image draft switching keeps user image cache stabilized at 1 (${maxUserImgs.join(',')})`)
+  ok(seenKeysA.length === 3 && seenKeysA.every(x => x.img === keyA && x.asset === stickerKeyA), 'reopening the same image draft reuses exact stable image and asset keys')
+  ok(revokedCount >= 3, `evicted user asset Blob URLs are revoked on draft switches (${revokedCount})`)
+
+  // Ensure we are on Draft A, then test undo, redo, redo-branch eviction, and ZIP export
+  const curStats = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  if (curStats.draftId !== draftAId) await openOtherDraft()
+  await page.setInputFiles('#file', join(root, 'themes/harbor/background.webp'))
+  await page.waitForTimeout(600)
+  const afterReplace = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  ok(afterReplace.currentImg === keyB && afterReplace.userImgs.length === 2, 'undo stack retains both previous and new user images')
+  await page.keyboard.press('Control+z')
+  await page.waitForTimeout(300)
+  const afterUndo = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  ok(afterUndo.currentImg === keyA, 'Ctrl+Z undo restores draft A image')
+  await page.keyboard.press('Control+y')
+  await page.waitForTimeout(300)
+  const afterRedo = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  ok(afterRedo.currentImg === keyB, 'Ctrl+Y redo restores draft B image')
+  await page.keyboard.press('Control+z')
+  await page.waitForTimeout(300)
+  // Trigger a new edit from the undone state so the redo branch (keyB) is truncated and pruned
+  await page.click('.ptabs [data-tab="out"]')
+  await page.fill('#tName', '生命周期回归')
+  await page.press('#tName', 'Tab')
+  await page.waitForTimeout(300)
+  const afterTruncate = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  ok(afterTruncate.currentImg === keyA && afterTruncate.userImgs.length === 1, `truncating redo branch prunes evicted user image (${afterTruncate.userImgs.length})`)
+  const dl = page.waitForEvent('download')
+  await page.click('#dlZip')
+  const expPath = join(shots, 'lifecycle-export.zip')
+  await (await dl).saveAs(expPath)
+  const exported = await readZipEntries(page, expPath)
+  ok(Boolean(exported['theme.json']) && Boolean(exported['background.webp']) && Boolean(exported['sticker-1.png']), 'ZIP export still succeeds with background and custom sticker after repeated draft switches and undo/redo')
+  ok(errors.length === 0, 'studio lifecycle regression: no script errors' + (errors.length ? ' — ' + errors.join(' | ') : ''))
+  await page.close()
+  await lcCtx.close()
+}
+
 /* ── 5. keyboard ─────────────────────────────────────────────── */
 console.log('Keyboard')
 {

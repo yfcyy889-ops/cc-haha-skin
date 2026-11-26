@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix, resolve, win32 } from 'node:path'
@@ -155,6 +156,34 @@ describe('theme library', () => {
     const payload = Library.payload(t!)
     assert.match(payload.css, /--cc-bg:/)
     assert.match(payload.css, /var\(--skin-wall\)/)
+  })
+
+  it('resolves official-over-imported source priority identically in list() and get(), while preserving the user ZIP on disk', async () => {
+    const lib = fresh()
+    const userZip = await pack({ name: '用户旧导入版晨山', version: '0.9.0', author: 'old-user' }, 'official-dawn')
+    const userZipSha = createHash('sha256').update(userZip).digest('hex')
+    const userZipPath = join(lib.themesDir, 'official-dawn.zip')
+    writeFileSync(userZipPath, userZip)
+
+    // Both list()-then-get() and get()-first on a cold Library must return the official theme.
+    const entries = await lib.list()
+    const matching = entries.filter(e => e.id === 'official-dawn')
+    assert.equal(matching.length, 1)
+    assert.equal(matching[0].source, 'official')
+    const loaded = await lib.get('official-dawn')
+    assert.equal(loaded?.entry.source, 'official')
+    assert.notEqual(loaded?.entry.name, '用户旧导入版晨山')
+
+    const coldLib = new Library({ dataDir: lib.dataDir, officialDir: join(ROOT, 'themes'), officialNames: { 'official-dawn': 'Dawn Hills' } })
+    const coldLoaded = await coldLib.get('official-dawn')
+    assert.equal(coldLoaded?.entry.source, 'official')
+    assert.equal(coldLoaded?.entry.nameEn, 'Dawn Hills')
+
+    // User's original ZIP remains untouched on disk, and remove() refuses to delete an official theme or its shadowed user ZIP.
+    assert.equal(existsSync(userZipPath), true)
+    assert.equal(createHash('sha256').update(readFileSync(userZipPath)).digest('hex'), userZipSha)
+    assert.equal(await coldLib.remove('official-dawn'), false)
+    assert.equal(existsSync(userZipPath), true)
   })
 
   it('refuses what is not a theme pack, damaged packs and official ids, and writes nothing', async () => {

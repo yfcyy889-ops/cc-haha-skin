@@ -12,7 +12,10 @@ import { createCommunityContent, type ContentActor } from './community-content.t
 import { createAiReviewService } from './ai-review.ts'
 import { createAiGenerateService } from './ai-generate.ts'
 import { createUserAdmin } from './user-admin.ts'
-import { deleteLocalAccount, readAccountAssets, readAccountForDeletion } from './account-deletion.ts'
+import {
+  clearConfirmedAccountDeletion, deleteLocalAccount, readAccountAssets, readAccountForDeletion,
+  recordAccountDeletionProgress, resumePendingAccountDeletion,
+} from './account-deletion.ts'
 import { directPublishStatement, readReviewRequired, setReviewRequired } from './review-settings.ts'
 import { OFFICIAL_WORK_IDS, PERSONAL_OFFICIAL_IDS } from './official-registry.ts'
 import type { Env, RequestInfo, SqlValue, Statement, User } from './types.ts'
@@ -187,6 +190,7 @@ const health: Handler = async ctx => json({
   providers: ctx.auth.providers(),
   reviewRequired: await readReviewRequired(ctx.env.db),
   devLogin: ctx.env.config.devLogin && isLocalHost(ctx.request),
+  publicOrigin: ctx.env.config.publicOrigin ?? null,
   aiGenerate: !!ctx.env.config.aiImage,
   aiProvider: ctx.env.config.aiImage?.provider ?? null,
   aiAdminOnly: ctx.env.config.aiImage ? (ctx.env.config.aiImage.adminOnly ?? true) : true,
@@ -508,16 +512,33 @@ const submit: Handler = async ctx => {
 
   const id = themeId ?? 't-' + randomToken(9).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10).padEnd(10, '0')
   const packKey = `packs/${sha}.zip`
+  const pictureKey = inspection.picture
+    ? `media/${await sha256Hex(inspection.picture.data)}.${inspection.picture.ext}`
+    : null
+  const uploadKeys = [...new Set([packKey, ...(pictureKey ? [pictureKey] : []), ...inspection.media.map(m => m.key)])]
+  const leaseId = randomToken(12)
+  const nowIso = iso(ctx.now)
+  const leaseExpires = iso(new Date(ctx.now.getTime() + 10 * 60 * 1000))
+  // Register content-hash upload leases BEFORE writing shared objects to R2 so deferred GC
+  // never sweeps an object while an upload is in flight.
+  const leaseWrites: Statement[] = [stmt('DELETE FROM blob_upload_leases WHERE expires_at <= ?', nowIso)]
+  for (let i = 0; i < uploadKeys.length; i += 20) {
+    const chunk = uploadKeys.slice(i, i + 20)
+    const ph = chunk.map(() => '(?, ?, ?, ?, ?)').join(', ')
+    const p: SqlValue[] = []
+    for (const k of chunk) p.push(k, leaseId, user.id, nowIso, leaseExpires)
+    leaseWrites.push(stmt(`INSERT OR REPLACE INTO blob_upload_leases (blob_key, lease_id, user_id, created_at, expires_at) VALUES ${ph}`, ...p))
+  }
+  await ctx.env.db.batch(leaseWrites)
+
   await ctx.env.blobs.put(packKey, data, 'application/zip')
-  let pictureKey: string | null = null
-  if (inspection.picture) {
-    pictureKey = `media/${await sha256Hex(inspection.picture.data)}.${inspection.picture.ext}`
+  if (inspection.picture && pictureKey) {
     await ctx.env.blobs.put(pictureKey, inspection.picture.data, inspection.picture.mimeType)
   }
   for (const m of inspection.media) await ctx.env.blobs.put(m.key, m.data, m.mimeType)
   const info = inspection.pack.info!
   const writes: Statement[] = []
-  if (isNew) writes.push(stmt('INSERT INTO themes (id, owner_id, status, created_at) VALUES (?, ?, ?, ?)', id, user.id, 'unlisted', iso(ctx.now)))
+  if (isNew) writes.push(stmt('INSERT INTO themes (id, owner_id, status, created_at) VALUES (?, ?, ?, ?)', id, user.id, 'unlisted', nowIso))
   writes.push(stmt(`INSERT INTO versions (theme_id, version, status, name, description, tags, license, source_note, has_people, people_note, remix_of,
       pack_key, pack_sha256, pack_bytes, picture_key, summary, checks, submitted_at)
     VALUES ((SELECT t.id FROM themes t JOIN users u ON u.id=t.owner_id
@@ -525,16 +546,33 @@ const submit: Handler = async ctx => {
       WHERE t.id=? AND t.owner_id=? AND t.status<>'removed' AND b.user_id IS NULL),
       ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   id, user.id, version, info.name ?? id, description, JSON.stringify(tags), info.license ?? 'reserved', sourceNote, hasPeople ? 1 : 0, peopleNote,
-  remix ? JSON.stringify(remix) : null, packKey, sha, data.length, pictureKey, JSON.stringify(inspection.summary), JSON.stringify(items), iso(ctx.now)))
+  remix ? JSON.stringify(remix) : null, packKey, sha, data.length, pictureKey, JSON.stringify(inspection.summary), JSON.stringify(items), nowIso))
   writes.push(auditStmt(ctx, 'submit', id, `${info.name} ${version}`))
-  writes.push(directPublishStatement(id, version, sha, iso(ctx.now)))
+  writes.push(directPublishStatement(id, version, sha, nowIso))
+  writes.push(stmt('DELETE FROM blob_upload_leases WHERE lease_id = ?', leaseId))
+  for (let i = 0; i < uploadKeys.length; i += 90) {
+    const chunk = uploadKeys.slice(i, i + 90)
+    writes.push(stmt(`DELETE FROM blob_gc_deferred WHERE blob_key IN (${chunk.map(() => '?').join(', ')})`, ...chunk))
+  }
   try {
     await ctx.env.db.batch(writes)
   } catch (error) {
-    // The null theme ID rolls back the batch when a deletion, ban or take-down
-    // makes the submission ineligible during upload.
-    if (error instanceof Error && error.message.includes('NOT NULL constraint failed: versions.theme_id')) {
-      throw new HttpError(409, 'submission-stale', '投稿条件已经变化，请刷新后重试。')
+    await ctx.env.db.run('DELETE FROM blob_upload_leases WHERE lease_id = ?', leaseId).catch(() => {})
+    if (error instanceof Error) {
+      // The null theme ID rolls back the batch when a deletion, ban or take-down
+      // makes the submission ineligible during upload.
+      if (error.message.includes('NOT NULL constraint failed: versions.theme_id')) {
+        throw new HttpError(409, 'submission-stale', '投稿条件已经变化，请刷新后重试。')
+      }
+      if (error.message.includes('UNIQUE constraint failed: versions.theme_id, versions.version')) {
+        throw new HttpError(409, 'version-exists', '这个版本号已经提交过了，请把版本号改大后重试。')
+      }
+      if (
+        error.message.includes('UNIQUE constraint failed: versions.theme_id') ||
+        error.message.includes('versions_one_pending_per_theme')
+      ) {
+        throw new HttpError(409, 'pending', '这个主题还有一个版本在等审核。先撤回它，再投新版本。')
+      }
     }
     throw error
   }
@@ -544,19 +582,59 @@ const submit: Handler = async ctx => {
 
 const mySubmissions: Handler = async ctx => {
   const user = needUser(ctx)
-  const themes = await ctx.env.db.all<{ id: string; status: string; removed_reason: string | null; current_version_id: number | null }>(
-    'SELECT id, status, removed_reason, current_version_id FROM themes WHERE owner_id = ? ORDER BY created_at DESC', user.id)
-  const out = []
-  for (const t of themes) {
-    const versions = await ctx.env.db.all<{ id: number; version: string; status: string; name: string; submitted_at: string; reviewed_at: string | null; review_reason: string | null; checks: string }>(
-      'SELECT id, version, status, name, submitted_at, reviewed_at, review_reason, checks FROM versions WHERE theme_id = ? ORDER BY id DESC', t.id)
-    const latest = versions[0] ? await ctx.env.db.get<EntryRow>(entrySql('WHERE t.id = ?', { join: 'v.id = ?' }), versions[0].id, t.id) : null
-    out.push({
-      id: t.id, status: t.status, removedReason: t.removed_reason, listedVersionId: t.current_version_id,
-      preview: latest ? entry(latest) : null,
-      versions: versions.map(v => ({ id: v.id, version: v.version, status: v.status, name: v.name, submittedAt: v.submitted_at, reviewedAt: v.reviewed_at, reason: v.review_reason, checks: JSON.parse(v.checks) })),
-    })
+  const hasPaging = ctx.url.searchParams.has('limit') || ctx.url.searchParams.has('offset')
+  const page = hasPaging ? paging(ctx, 50) : null
+  const themes = page
+    ? await ctx.env.db.all<{ id: string; status: string; removed_reason: string | null; current_version_id: number | null }>(
+      'SELECT id, status, removed_reason, current_version_id FROM themes WHERE owner_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
+      user.id, page.limit, page.offset)
+    : await ctx.env.db.all<{ id: string; status: string; removed_reason: string | null; current_version_id: number | null }>(
+      'SELECT id, status, removed_reason, current_version_id FROM themes WHERE owner_id = ? ORDER BY created_at DESC',
+      user.id)
+  if (!themes.length) return json({ themes: [] })
+
+  // Constant set queries keyed by owner_id (1-3 bind params regardless of theme count) so
+  // 25/100+ works always stay far inside D1's 50-query & 100-bind-parameter limits.
+  const scopeFilter = page
+    ? 't.id IN (SELECT id FROM themes WHERE owner_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?)'
+    : 't.owner_id = ?'
+  const scopeParams: SqlValue[] = page ? [user.id, page.limit, page.offset] : [user.id]
+
+  const allVersions = await ctx.env.db.all<{
+    id: number; theme_id: string; version: string; status: string; name: string
+    submitted_at: string; reviewed_at: string | null; review_reason: string | null; checks: string
+  }>(
+    `SELECT v.id, v.theme_id, v.version, v.status, v.name, v.submitted_at, v.reviewed_at, v.review_reason, v.checks
+     FROM versions v JOIN themes t ON t.id = v.theme_id
+     WHERE ${scopeFilter}
+     ORDER BY v.id DESC`,
+    ...scopeParams,
+  )
+  const latestRows = await ctx.env.db.all<EntryRow>(
+    entrySql(`WHERE ${scopeFilter}`, { join: 'v.id = (SELECT MAX(v2.id) FROM versions v2 WHERE v2.theme_id = t.id)' }),
+    ...scopeParams,
+  )
+
+  const versionsByTheme = new Map<string, typeof allVersions>()
+  for (const v of allVersions) {
+    let list = versionsByTheme.get(v.theme_id)
+    if (!list) { list = []; versionsByTheme.set(v.theme_id, list) }
+    list.push(v)
   }
+  const previewByTheme = new Map<string, ReturnType<typeof entry>>()
+  for (const row of latestRows) previewByTheme.set(row.theme_id, entry(row))
+
+  const out = themes.map(t => {
+    const versions = versionsByTheme.get(t.id) ?? []
+    return {
+      id: t.id, status: t.status, removedReason: t.removed_reason, listedVersionId: t.current_version_id,
+      preview: previewByTheme.get(t.id) ?? null,
+      versions: versions.map(v => ({
+        id: v.id, version: v.version, status: v.status, name: v.name,
+        submittedAt: v.submitted_at, reviewedAt: v.reviewed_at, reason: v.review_reason, checks: JSON.parse(v.checks),
+      })),
+    }
+  })
   return json({ themes: out })
 }
 
@@ -576,26 +654,58 @@ const withdraw: Handler = async ctx => {
 const myFavorites: Handler = async ctx => {
   const user = needUser(ctx)
   const rows = await ctx.env.db.all<EntryRow>(entrySql("JOIN favorites f2 ON f2.theme_id = t.id WHERE f2.user_id = ? AND t.status = 'listed' ORDER BY f2.created_at DESC"), user.id)
-  const ids = await ctx.env.db.all<{ theme_id: string }>('SELECT theme_id FROM favorites WHERE user_id = ? ORDER BY created_at DESC,theme_id ASC', user.id)
+  const ids = await ctx.env.db.all<{ theme_id: string; has_theme: number }>(
+    `SELECT f.theme_id, CASE WHEN t.id IS NOT NULL THEN 1 ELSE 0 END AS has_theme
+     FROM favorites f LEFT JOIN themes t ON t.id = f.theme_id
+     WHERE f.user_id = ? ORDER BY f.created_at DESC, f.theme_id ASC`,
+    user.id,
+  )
   const community = new Set(rows.map(row => row.theme_id))
   const workIds: string[] = []
   for (const row of ids) {
     if (community.has(row.theme_id)) workIds.push(row.theme_id)
-    else if (OFFICIAL_WORK_IDS.includes(row.theme_id) && !await ctx.env.db.get('SELECT id FROM themes WHERE id = ?', row.theme_id)) workIds.push(row.theme_id)
+    else if (OFFICIAL_WORK_IDS.includes(row.theme_id) && !row.has_theme) workIds.push(row.theme_id)
   }
   return json({ themes: rows.map(entry), workIds })
 }
 
 /** Delete the account and everything it published. Copies people already downloaded stay theirs. */
 const deleteMe: Handler = async ctx => {
-  const user = needUser(ctx)
   const body = await readJson(ctx.request)
+  if (!ctx.user) {
+    // Allow idempotent recovery when remote Firebase deletion already succeeded but the previous
+    // local D1 transaction failed (so Firebase lookup can no longer verify the session).
+    const pendingUser = await ctx.auth.pendingDeletionSessionUser(ctx.request)
+    if (!pendingUser) throw new HttpError(401, 'login-required', '请先登录。')
+    if (body.confirm !== pendingUser.login) throw new HttpError(400, 'confirm', `请输入你的用户名 ${pendingUser.login} 确认删除。`)
+    const clearOAuth = await ctx.auth.cancelPending(ctx.request)
+    const recovered = await resumePendingAccountDeletion(ctx.env, pendingUser.id, iso(ctx.now))
+    return withCookies(
+      json({ ok: true, recovered: recovered.recovered, deletedThemes: recovered.deletedThemes }),
+      [clearOAuth, setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })],
+    )
+  }
+  const user = ctx.user
   if (body.confirm !== user.login) throw new HttpError(400, 'confirm', `请输入你的用户名 ${user.login} 确认删除。`)
   const assets = await readAccountAssets(ctx.env.db, user.id)
   const clearOAuth = await ctx.auth.cancelPending(ctx.request)
-  // Finish local preflight before removing the remote identity; Firebase cannot share the database transaction.
-  await ctx.auth.deleteEmailAccount(ctx.request, user, body.password, ctx.info.clientIp)
-  await deleteLocalAccount(ctx.env, user.id, iso(ctx.now), assets)
+  const nowIso = iso(ctx.now)
+  if (user.auth_email_uid) {
+    // Verify fresh credentials first, persist confirmed deletion progress (without any password)
+    // BEFORE removing the remote Firebase identity, then complete local D1 cleanup idempotently.
+    const reauth = await ctx.auth.reauthEmailForDeletion(ctx.request, user, body.password, ctx.info.clientIp)
+    if (reauth) {
+      await recordAccountDeletionProgress(ctx.env.db, user.id, reauth.uid, 'confirmed', nowIso)
+      try {
+        await ctx.auth.deleteEmailIdentity(reauth.idToken)
+      } catch (error) {
+        await clearConfirmedAccountDeletion(ctx.env.db, user.id).catch(() => {})
+        throw error
+      }
+      await recordAccountDeletionProgress(ctx.env.db, user.id, reauth.uid, 'remote-deleted', nowIso).catch(() => {})
+    }
+  }
+  await deleteLocalAccount(ctx.env, user.id, nowIso, assets)
   return withCookies(json({ ok: true, deletedThemes: assets.themes }), [clearOAuth, setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })])
 }
 
@@ -663,6 +773,23 @@ const decide: Handler = async ctx => {
   const id = Number(ctx.params.id)
   if (decision !== 'approve' && decision !== 'reject') throw new HttpError(400, 'bad-decision', '只能“通过”或“驳回”。')
   if (decision === 'reject' && reason.length < 2) throw new HttpError(400, 'need-reason', '驳回时请写明原因，作者会看到。')
+  if (decision === 'approve') {
+    const row = await ctx.env.db.get<{
+      id: number; status: string; version: string; current_version_id: number | null; current_version: string | null
+    }>(
+      `SELECT v.id, v.status, v.version, t.current_version_id, cv.version AS current_version
+       FROM versions v
+       JOIN themes t ON t.id = v.theme_id
+       LEFT JOIN versions cv ON cv.id = t.current_version_id
+       WHERE v.id = ?`,
+      id,
+    )
+    if (!row) throw new HttpError(404, 'not-found', '找不到这个投稿。')
+    if (row.status !== 'pending') throw new HttpError(409, 'decided', '这个投稿已经处理过了。')
+    if (row.current_version && (compareVersions(row.version, row.current_version) <= 0 || (row.current_version_id !== null && row.id < row.current_version_id))) {
+      throw new HttpError(409, 'version-superseded', `当前公开版本已是 ${row.current_version}，不能把公开版本倒退到 ${row.version}。请驳回该旧待审版本。`)
+    }
+  }
   const changed = await ctx.env.db.run("UPDATE versions SET status = ?, reviewed_at = ?, reviewer_id = ?, review_reason = ? WHERE id = ? AND status = 'pending'",
     decision === 'approve' ? 'approved' : 'rejected', iso(ctx.now), ctx.user!.id, reason || null, id)
   if (changed.changes !== 1) {

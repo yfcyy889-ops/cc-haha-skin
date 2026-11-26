@@ -12,15 +12,17 @@
 // Exit codes, for the launcher to explain: 0 cc-haha closed normally; 2 cc-haha
 // not found; 3 cc-haha already running without the manager; 4 this cc-haha
 // does not accept the debugging pipe; 1 anything else.
-import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { appendFileSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Library, defaultDataDir } from './library.ts'
 import { locateCcHaha } from './locate.ts'
 import { Manager } from './manager.ts'
 import { DEFAULT_ALLOWED_ORIGINS, DEFAULT_SITE_ORIGIN, PROTOCOL_SCHEME, enqueueInstallRequest, normalizeAllowedOrigin, parseInstallUri } from './protocol.ts'
 import { Updater } from './updates.ts'
+import { materializeBundledLicenses } from './bundled-licenses.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(here, '..', '..', '..')
@@ -77,17 +79,246 @@ export function officialNames(): Record<string, string> {
   } catch { return {} }
 }
 
-/** A pid file while a manager runs, so a second click on the shortcut is not mistaken for "cc-haha opened by hand". */
-function lock(dataDir: string): { ours: boolean; release: () => void } {
-  const file = join(dataDir, 'manager.pid')
-  if (existsSync(file)) {
-    const pid = Number(readFileSync(file, 'utf8').trim())
-    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) {
-      try { process.kill(pid, 0); return { ours: false, release: () => {} } } catch { /* stale */ }
+export type ProcessIdentity = {
+  alive: boolean
+  execPath?: string | null
+  commandLine?: string | null
+  startTimeMs?: number | null
+}
+
+export type ManagerLockOptions = {
+  pid?: number
+  execPath?: string
+  argv1?: string
+  now?: () => number
+  processStartTimeMs?: number
+  inspectProcess?: (pid: number) => ProcessIdentity
+}
+
+type LockRecord = {
+  v: 1
+  pid: number
+  token: string
+  execPath: string | null
+  argv1: string | null
+  startedAt: number
+  processStartTimeMs: number | null
+}
+
+function sleepSync(ms: number) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  } catch { /* fallback if SharedArrayBuffer unavailable */ }
+}
+
+function normalizePathKey(p: string): string {
+  const norm = resolve(p)
+  return process.platform === 'win32' ? norm.toLowerCase() : norm
+}
+
+function defaultInspectProcess(pid: number): ProcessIdentity {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return { alive: false }
+  if (pid === process.pid) {
+    return {
+      alive: true,
+      execPath: process.execPath,
+      commandLine: process.argv.join(' '),
+      startTimeMs: Math.round(Date.now() - process.uptime() * 1000),
     }
   }
-  writeFileSync(file, String(process.pid))
-  return { ours: true, release: () => { try { if (readFileSync(file, 'utf8').trim() === String(process.pid)) rmSync(file) } catch { /* gone */ } } }
+  try {
+    process.kill(pid, 0)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { alive: false }
+  }
+  if (process.platform === 'linux') {
+    try {
+      const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0+/g, ' ').trim()
+      let execPath: string | null = null
+      try { execPath = readlinkSync(`/proc/${pid}/exe`) } catch { /* ignore */ }
+      let startTimeMs: number | null = null
+      try { startTimeMs = Math.round(statSync(`/proc/${pid}`).ctimeMs) } catch { /* ignore */ }
+      return { alive: true, execPath, commandLine: cmdline || null, startTimeMs }
+    } catch {
+      return { alive: false }
+    }
+  }
+  if (process.platform === 'win32') {
+    try {
+      const ps = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+      const out = execFileSync(
+        ps,
+        [
+          '-NoProfile', '-NonInteractive', '-Command',
+          `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" -ErrorAction SilentlyContinue; if ($p) { $dt = $null; if ($p.CreationDate) { $dt = ([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds() }; [PSCustomObject]@{ exe=$p.ExecutablePath; cmd=$p.CommandLine; start=$dt } | ConvertTo-Json -Compress }`,
+        ],
+        { encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+      ).trim()
+      if (!out) return { alive: false }
+      const info = JSON.parse(out) as { exe?: unknown; cmd?: unknown; start?: unknown }
+      return {
+        alive: true,
+        execPath: typeof info.exe === 'string' && info.exe ? info.exe : null,
+        commandLine: typeof info.cmd === 'string' && info.cmd ? info.cmd : null,
+        startTimeMs: typeof info.start === 'number' && Number.isFinite(info.start) ? info.start : null,
+      }
+    } catch {
+      return { alive: true }
+    }
+  }
+  return { alive: true }
+}
+
+function isLockHolderStillOwner(record: LockRecord, info: ProcessIdentity): boolean {
+  if (!info.alive) return false
+  if (typeof info.startTimeMs === 'number' && Number.isFinite(info.startTimeMs)) {
+    if (typeof record.processStartTimeMs === 'number' && Math.abs(info.startTimeMs - record.processStartTimeMs) > 5_000) {
+      return false
+    }
+    // A process started strictly after the lock was created cannot be the original owner (PID reuse).
+    if (info.startTimeMs > record.startedAt + 5_000) {
+      return false
+    }
+  }
+  if (info.execPath && record.execPath) {
+    if (normalizePathKey(info.execPath) !== normalizePathKey(record.execPath)) return false
+  }
+  if (info.commandLine) {
+    const cmdLower = info.commandLine.toLowerCase()
+    const markers = ['main.ts', 'run.ts', 'start.ts', 'cc-haha-skin']
+    if (record.argv1) markers.push(basename(record.argv1).toLowerCase())
+    if (!markers.some(m => m && cmdLower.includes(m))) return false
+  }
+  return true
+}
+
+function parseLockRecord(raw: string): LockRecord | null {
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    if (parsed.v !== 1 || !Number.isSafeInteger(parsed.pid) || (parsed.pid as number) <= 0) return null
+    if (typeof parsed.token !== 'string' || !parsed.token) return null
+    if (typeof parsed.startedAt !== 'number' || !Number.isFinite(parsed.startedAt)) return null
+    return {
+      v: 1,
+      pid: parsed.pid as number,
+      token: parsed.token,
+      execPath: typeof parsed.execPath === 'string' && parsed.execPath ? parsed.execPath : null,
+      argv1: typeof parsed.argv1 === 'string' && parsed.argv1 ? parsed.argv1 : null,
+      startedAt: parsed.startedAt,
+      processStartTimeMs: typeof parsed.processStartTimeMs === 'number' && Number.isFinite(parsed.processStartTimeMs) ? parsed.processStartTimeMs : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Acquire the exclusive manager lock via atomic `wx` file creation.
+ * Only the token holder can release it; stale lock reclamation verifies instance identity
+ * (start time, executable path, command line) to avoid PID-reuse misidentification.
+ * Keeps `manager.pid` updated for compatibility with `install.ps1` and `update-install.ts`.
+ */
+export function acquireManagerLock(dataDir: string, opts: ManagerLockOptions = {}): { ours: boolean; token?: string; release: () => void } {
+  mkdirSync(dataDir, { recursive: true })
+  const lockFile = join(dataDir, 'manager.lock')
+  const reclaimFile = join(dataDir, 'manager.lock.reclaim')
+  const pidFile = join(dataDir, 'manager.pid')
+  const pid = opts.pid ?? process.pid
+  const execPath = opts.execPath ?? process.execPath
+  const argv1 = opts.argv1 ?? (process.argv[1] || null)
+  const now = opts.now ?? Date.now
+  const inspect = opts.inspectProcess ?? defaultInspectProcess
+  const startedAt = now()
+  const processStartTimeMs = opts.processStartTimeMs ?? (pid === process.pid ? Math.round(startedAt - process.uptime() * 1000) : startedAt)
+  const token = randomBytes(16).toString('hex')
+  const payload = JSON.stringify({ v: 1, pid, token, execPath, argv1, startedAt, processStartTimeMs }) + '\n'
+
+  const makeRelease = () => {
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      try {
+        const cur = parseLockRecord(readFileSync(lockFile, 'utf8'))
+        if (cur && cur.token === token && cur.pid === pid) rmSync(lockFile, { force: true })
+      } catch { /* gone or replaced */ }
+      try {
+        if (readFileSync(pidFile, 'utf8').trim() === String(pid)) rmSync(pidFile, { force: true })
+      } catch { /* gone */ }
+    }
+  }
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      writeFileSync(lockFile, payload, { flag: 'wx' })
+      try { writeFileSync(pidFile, String(pid)) } catch { /* non-fatal */ }
+      return { ours: true, token, release: makeRelease() }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+    }
+
+    let raw = ''
+    let lockMtimeMs = 0
+    try {
+      raw = readFileSync(lockFile, 'utf8')
+      lockMtimeMs = statSync(lockFile).mtimeMs
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue
+      return { ours: false, release: () => {} }
+    }
+
+    const record = parseLockRecord(raw)
+    if (!record) {
+      // Another process may be mid-write right after O_EXCL create; give it a moment before reclaiming.
+      if (now() - lockMtimeMs < 2_000 && attempt < 4) {
+        sleepSync(20)
+        continue
+      }
+    } else {
+      if (record.pid === pid && record.token !== token) {
+        // Already held by this process under a different token.
+        return { ours: false, release: () => {} }
+      }
+      if (isLockHolderStillOwner(record, inspect(record.pid))) {
+        return { ours: false, release: () => {} }
+      }
+    }
+
+    // Stale lock detected: coordinate cleanup via an exclusive reclaim marker so concurrent
+    // starters never delete a newly acquired lock.
+    let gotReclaim = false
+    try {
+      writeFileSync(reclaimFile, `${pid}:${token}\n`, { flag: 'wx' })
+      gotReclaim = true
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') {
+        try {
+          if (now() - statSync(reclaimFile).mtimeMs > 10_000) rmSync(reclaimFile, { force: true })
+        } catch { /* ignore */ }
+        sleepSync(20)
+        continue
+      }
+      return { ours: false, release: () => {} }
+    }
+    try {
+      let currentRaw = ''
+      try { currentRaw = readFileSync(lockFile, 'utf8') } catch { continue }
+      if (currentRaw === raw) {
+        rmSync(lockFile, { force: true })
+        if (record) {
+          try {
+            if (readFileSync(pidFile, 'utf8').trim() === String(record.pid)) rmSync(pidFile, { force: true })
+          } catch { /* ignore */ }
+        }
+      }
+    } finally {
+      if (gotReclaim) {
+        try { rmSync(reclaimFile, { force: true }) } catch { /* ignore */ }
+      }
+    }
+  }
+  return { ours: false, release: () => {} }
 }
 
 function openUrl(url: string) {
@@ -131,7 +362,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   const app = locateCcHaha({ explicit: o.app })
   if (!app) { log('cc-haha not found'); return EXIT.notFound }
 
-  const held = lock(dataDir)
+  const held = acquireManagerLock(dataDir)
   if (!held.ours) {
     // Another manager already has cc-haha open; starting cc-haha again just brings its window forward.
     log('a manager is already running; asking cc-haha to come forward')
@@ -146,9 +377,14 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       }
     }
     delete env.CC_HAHA_SKIN_PROXY_ENV
+    delete env.CC_HAHA_SKIN_LAUNCHER_CAP
     spawn(app, o.passthrough, { env, detached: true, stdio: 'ignore' }).unref()
     return EXIT.ok
   }
+
+  // Ensure official theme LICENSE.txt files exist in the active app/ directory even when
+  // an older v0.1.6 updater extracted the compat-mode transition package.
+  try { await materializeBundledLicenses(ROOT) } catch { /* non-fatal on read-only checkouts */ }
 
   const configuredOrigin = process.env.CC_HAHA_SKIN_SITE_ORIGIN
     ? normalizeAllowedOrigin(process.env.CC_HAHA_SKIN_SITE_ORIGIN, false)

@@ -105,9 +105,11 @@
       updateError: '更新未完成，现有版本仍可使用。请重试或用本地更新包测试。',
       updatePrivate: '无法读取 GitHub 更新。私有仓库需本机已有并已登录的 GitHub CLI；也可能是网络暂不可用。',
       updateNoAsset: '这个 Release 尚未包含合格的换肤器更新包和校验和。', updateFailedStart: '上次更新未完成或已恢复旧版，可查看日志。',
+      updateLauncherOutdated: '当前 Windows 启动器（cc-haha-skin.exe）仍是旧版，内置更新只替换了 app/，无法更新启动器的系统代理支持。请下载并运行一次最新完整安装包（cc-haha-skin-Setup.exe 或 cc-haha-skin-setup.cmd）；已导入的主题与个人微调会完整保留。',
       installTitle: '从网页安装主题', installSwitchTitle: '切换到官方主题', installAuthor: '作者', installVersion: '版本',
       installSource: '来源', installSourceLocal: '本机内置官方主题（无需下载）', installSize: '大小', installReadability: '可读性', installReadabilityVal: '浅色 {lp}/{lt} · 深色 {dp}/{dt}',
       installRequiresWarn: '这个主题要求换肤器 {version} 或更高版本，当前版本可能无法完整显示。',
+      installOfficialUpdateWarn: '当前换肤器内置的官方主题版本与网页请求不同，不能直接替换内置官方包；请先在「设置 → 版本与更新」升级换肤器。',
       installAction: '安装并启用', installSwitchAction: '切换并启用', installReplaceAction: '更新并启用',
       installInstalling: '正在安装…', installDone: '已安装并启用「{name}」', installSwitched: '已启用「{name}」',
       errors: {
@@ -131,6 +133,7 @@
         'not-a-theme': 'theme.json 读不懂，可能不是 cc-haha-skin 的主题。',
         'bad-picture': '主题包里的挂件或桌宠图片不合格（只能是 PNG 或 WebP 静态图，尺寸和大小有上限）。',
         'official-id': '这个主题包和官方主题用了同一个编号，没有导入。',
+        'official-update-required': '本机内置的官方主题版本与网页请求不一致，请先更新换肤器后再使用。',
         'no-pet': '这个主题没有桌宠。',
         'pet-exists': 'cc-haha 的桌宠里已经有同名的文件夹，不是换肤器放的，没有覆盖。',
         'pet-folder': 'cc-haha 的桌宠文件夹不是普通文件夹，没有写入。',
@@ -178,9 +181,11 @@
       updateError: 'The update did not complete. The current version remains usable. Retry or test a local update package.',
       updatePrivate: 'GitHub updates could not be read. Private repositories need an existing signed-in GitHub CLI, or the network may be unavailable.',
       updateNoAsset: 'This release does not include a valid manager update package and checksum yet.', updateFailedStart: 'The previous update failed or was rolled back. See the logs for details.',
+      updateLauncherOutdated: 'Your Windows launcher (cc-haha-skin.exe) is from an older build. In-app updates only replace app/ and cannot update launcher proxy forwarding. Run the latest full installer (cc-haha-skin-Setup.exe or cc-haha-skin-setup.cmd) once; your themes and settings are preserved.',
       installTitle: 'Install theme from site', installSwitchTitle: 'Switch to official theme', installAuthor: 'Author', installVersion: 'Version',
       installSource: 'Source', installSourceLocal: 'Built-in official theme (local)', installSize: 'Size', installReadability: 'Readability', installReadabilityVal: 'Light {lp}/{lt} · Dark {dp}/{dt}',
       installRequiresWarn: 'This theme asks for manager {version} or newer; some details may not show in this build.',
+      installOfficialUpdateWarn: 'The bundled official theme version in this manager differs from the requested version. Update the manager under Settings → Version & updates first.',
       installAction: 'Install & apply', installSwitchAction: 'Switch & apply', installReplaceAction: 'Update & apply',
       installInstalling: 'Installing…', installDone: 'Installed and applied “{name}”', installSwitched: 'Applied “{name}”',
       errors: {
@@ -204,6 +209,7 @@
         'not-a-theme': 'theme.json could not be read; it may not be a cc-haha-skin theme.',
         'bad-picture': 'A sticker or pet picture in the pack is not usable (still PNG or WebP only, within the size limits).',
         'official-id': 'The pack uses the id of an official theme and was not imported.',
+        'official-update-required': 'The bundled official theme version does not match the requested version. Update the theme manager first.',
         'no-pet': 'This theme has no pet.',
         'pet-exists': 'cc-haha already has a pet folder of that name that the manager did not make; it was left alone.',
         'pet-folder': 'cc-haha’s pet folder is not a plain folder; nothing was written.',
@@ -504,7 +510,7 @@
   /** A conversation is open, with something in it (a new session in a tab still greets like the new-session page). */
   // cc-haha keeps pages it is not showing mounted, transparent and `inert` (from 0.7.5 the last
   // conversation stays behind the new-session page): those are not on screen (engine: onScreen).
-  const live = e => !e.closest('[inert]')
+  const live = e => !e.closest('[inert], [hidden]')
   const shown = sel => [...document.querySelectorAll(sel)].some(live)
   const working = () => Boolean(state.parts && state.parts.workPage && shown(state.parts.workPage) && !(state.parts.emptyHero && shown(state.parts.emptyHero)))
 
@@ -591,8 +597,9 @@
     const W = window.innerWidth, H = window.innerHeight
     const busy = working()
     const side = rectOf(P.sidebar)
-    const sideOpen = side && side.width > 120 && side.left < 40
-    const mainLeft = sideOpen ? side.right : 0
+    const sideVisible = Boolean(side && side.width > 0 && side.left < 40)
+    const sideOpen = Boolean(sideVisible && side.width > 120)
+    const mainLeft = sideVisible ? side.right : 0
     const comp = rectOf(P.composer) || rectOf(P.homeComposer)
     const column = busy ? rectOf(P.column) : null
     const hero = busy ? null : heroRect()
@@ -828,6 +835,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const b = ui.btn
     const version = document.querySelector('[data-testid="sidebar-app-version"]')
     const dock = document.querySelector('[data-testid="sidebar-settings-dock"]')
+    const side = rectOf(state.parts?.sidebar || '.sidebar-panel')
     const r = version?.getBoundingClientRect()
     const d = dock?.getBoundingClientRect()
     const vw = document.documentElement.clientWidth || window.innerWidth
@@ -837,6 +845,11 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     if (r && d && r.width > 0 && d.width > 120) {
       left = Math.max(d.left + 96, r.left - width - 6)
       top = d.top + (d.height - 28) / 2
+    } else if (side && side.width > 0 && side.left < 40) {
+      // cc-haha 0.8.0 collapses the sidebar into a 72px icon rail with a bottom settings icon;
+      // place the Themes button cleanly to the right of the rail so it never overlaps the dock icon.
+      left = side.right + 12
+      top = d && d.height > 0 ? d.top + (d.height - 28) / 2 : vh - 40
     } else {
       left = 12
       top = vh - 40
@@ -1138,8 +1151,9 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
     const file = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { readUpdateFile(file.files?.[0]); file.value = '' } })
     box.append(el('button', { class: 'chip', type: 'button', text: w('updateLocal'), disabled: busy || Boolean(u.pending), onclick: () => file.click() }), file)
     if (u.lastResult === 'failed' || u.lastResult === 'rolled-back') box.append(el('div', { class: 'hint', text: w('updateFailedStart') }))
+    if (u.launcherOutdated) box.append(el('div', { class: 'note', 'data-control': 'launcher-outdated-notice', text: w('updateLauncherOutdated') }))
     return el('details', { class: 'updates', open: state.open.updates, ontoggle: e => { state.open.updates = e.currentTarget.open } }, [
-      el('summary', { class: 'sum' }, [el('span', { text: w('updateTitle') }), u.status === 'available' || u.pending ? el('span', { class: 'sub', text: '●' }) : null]), box,
+      el('summary', { class: 'sum' }, [el('span', { text: w('updateTitle') }), u.status === 'available' || u.pending || u.launcherOutdated ? el('span', { class: 'sub', text: '●' }) : null]), box,
     ])
   }
 
@@ -1321,10 +1335,12 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
   }
 
   function installPromptCard(p) {
-    const title = p.isOfficial && p.existing ? w('installSwitchTitle') : w('installTitle')
+    const localOfficial = p.isOfficial && p.sourceUrl === 'local://official'
+    const remoteOfficial = p.isOfficial && !localOfficial
+    const title = localOfficial ? w('installSwitchTitle') : w('installTitle')
     const actLabel = state.installBusy
       ? w('installInstalling')
-      : p.isOfficial && p.existing
+      : localOfficial
         ? w('installSwitchAction')
         : p.existing
           ? w('installReplaceAction')
@@ -1334,18 +1350,23 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       [w('installVersion'), p.version + (p.license ? ` · ${p.license}` : '')],
       [w('installSize'), fmtBytes(p.bytes)],
       p.readability ? [w('installReadability'), w('installReadabilityVal', { lp: p.readability.light.pass, lt: p.readability.light.total, dp: p.readability.dark.pass, dt: p.readability.dark.total })] : null,
-      [w('installSource'), p.sourceUrl === 'local://official' ? w('installSourceLocal') : p.sourceUrl],
+      [w('installSource'), localOfficial ? w('installSourceLocal') : p.sourceUrl],
     ].filter(Boolean)
     const dl = el('dl', {}, rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]))
-    return el('section', { class: 'install-card', role: 'alertdialog', 'aria-label': title, 'data-control': 'install-prompt' }, [
+    return el('section', { class: 'install-card', role: 'alertdialog', 'aria-label': title, 'data-control': 'install-prompt', 'data-request-id': p.requestId }, [
       el('h3', { text: title }),
       el('div', { class: 'install-name', text: p.name }),
       dl,
       p.requiresWarning ? el('div', { class: 'install-warn', text: w('installRequiresWarn', { version: p.requiresManager }) }) : null,
+      remoteOfficial ? el('div', { class: 'install-warn', text: w('installOfficialUpdateWarn') }) : null,
       el('div', { class: 'actions' }, [
         el('button', {
           class: 'act', type: 'button', 'data-control': 'install-cancel', text: w('cancel'), disabled: state.installBusy,
-          onclick: () => { send({ t: 'install-cancel', requestId: p.requestId }); state.installPrompt = null; drawPanel() },
+          onclick: () => {
+            send({ t: 'install-cancel', requestId: p.requestId })
+            if (state.installPrompt?.requestId === p.requestId) { state.installPrompt = null; state.installBusy = false }
+            drawPanel()
+          },
         }),
         el('button', {
           class: 'act primary', type: 'button', 'data-control': 'install-confirm', text: actLabel, disabled: state.installBusy,
@@ -1424,9 +1445,11 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
         }
         break
       case 'install-clear':
-        state.installPrompt = null
-        state.installBusy = false
-        drawPanel()
+        if (!msg.requestId || state.installPrompt?.requestId === msg.requestId) {
+          state.installPrompt = null
+          state.installBusy = false
+          drawPanel()
+        }
         break
       case 'settings-backup':
         if (typeof msg.json === 'string') {
@@ -1441,7 +1464,9 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
         break
       case 'result':
         if (msg.op === 'protocol-install') {
-          state.installBusy = false
+          if (!msg.requestId || !state.installPrompt || state.installPrompt.requestId === msg.requestId) {
+            state.installBusy = false
+          }
           if (msg.ok) toast(w(msg.replaced ? 'installSwitched' : 'installDone', { name: msg.name }))
           else toast(msg.message && lang() === 'zh' ? msg.message : w('errors.' + msg.code), true)
         } else if (msg.op === 'presentation') {

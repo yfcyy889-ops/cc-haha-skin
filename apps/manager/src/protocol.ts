@@ -204,7 +204,7 @@ export type LocalOfficialTheme = {
  */
 export function candidateFromLocalOfficial(loaded: LocalOfficialTheme): InstallCandidate {
   const checkVariant = (tokens: Record<string, string>) => {
-    const res = check(tokens)
+    const res = check(tokens as Parameters<typeof check>[0])
     return { pass: res.filter(r => r.pass).length, total: res.length }
   }
   let bytes = new TextEncoder().encode(JSON.stringify(loaded.theme)).byteLength
@@ -424,6 +424,13 @@ export async function resolveAndDownloadInstall(
   const packId = read.info?.id || request.id
   if (!isOfficial && OFFICIAL_ID.test(packId)) {
     return { ok: false, code: 'official-id', message: '社区主题不能冒用官方主题编号。' }
+  }
+  if (isOfficial && packId !== request.id) {
+    return { ok: false, code: 'bad-metadata', message: '官方主题包编号与请求不一致。' }
+  }
+  const packVersion = read.info?.version ?? null
+  if (request.version && packVersion && packVersion !== request.version) {
+    return { ok: false, code: 'version-mismatch', message: '主题包内版本号与请求版本不一致。' }
   }
 
   const tokens = designTokens(read.design)

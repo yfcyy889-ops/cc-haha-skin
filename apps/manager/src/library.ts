@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, posix, resolve, win32 } from 'node:path'
@@ -142,6 +142,10 @@ export type ImportResult =
   | { ok: true; entry: ThemeEntry; replaced: boolean }
   | { ok: false; code: string; message: string }
 
+export type StagedImport =
+  | { ok: true; entry: ThemeEntry; replaced: boolean; commit: () => void; rollback: () => void }
+  | { ok: false; code: string; message: string }
+
 /** Where the manager keeps its own files: imported themes, settings, logs. */
 export function defaultDataDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   if (env.CC_HAHA_SKIN_HOME) return env.CC_HAHA_SKIN_HOME
@@ -254,16 +258,15 @@ export class Library {
   /** Every theme that loads cleanly, official first (featured flagship themes at the top). A pack that no longer passes the checks is left out and logged. */
   async list(): Promise<ThemeEntry[]> {
     const out: ThemeEntry[] = []
-    const seen = new Set<string>()
+    const nextCache = new Map<string, LoadedTheme>()
     if (this.officialDir && existsSync(this.officialDir)) {
       for (const name of sortOfficialFolders(readdirSync(this.officialDir))) {
         const dir = join(this.officialDir, name)
         if (!statSync(dir).isDirectory() || !existsSync(join(dir, 'theme.json'))) continue
         try {
           const t = await loadFiles(readFolder(dir), 'official', `official-${name}`, this.#names)
-          if (seen.has(t.entry.id)) continue
-          seen.add(t.entry.id)
-          this.#cache.set(t.entry.id, t)
+          if (nextCache.has(t.entry.id)) continue
+          nextCache.set(t.entry.id, t)
           out.push(t.entry)
         } catch (e) { this.#log(`official theme ${name} skipped: ${describeError(e).message}`) }
       }
@@ -271,18 +274,18 @@ export class Library {
     for (const name of readdirSync(this.themesDir).filter(n => n.endsWith('.zip')).sort()) {
       try {
         const t = await this.#loadZip(join(this.themesDir, name), name.slice(0, -4))
-        if (seen.has(t.entry.id)) continue
-        seen.add(t.entry.id)
+        // Official themes (and earlier duplicates) take priority; keep the user's original .zip on disk untouched.
+        if (nextCache.has(t.entry.id)) continue
+        nextCache.set(t.entry.id, t)
         out.push(t.entry)
       } catch (e) { this.#log(`imported theme ${name} skipped: ${describeError(e).message}`) }
     }
+    this.#cache = nextCache
     return out
   }
 
   async #loadZip(path: string, fallbackId: string): Promise<LoadedTheme> {
-    const t = await loadFiles(await readZip(new Uint8Array(readFileSync(path))), 'imported', fallbackId, {})
-    this.#cache.set(t.entry.id, t)
-    return t
+    return loadFiles(await readZip(new Uint8Array(readFileSync(path))), 'imported', fallbackId, {})
   }
 
   /** A theme by id, loaded and checked. */
@@ -292,8 +295,12 @@ export class Library {
     return this.#cache.get(id) ?? null
   }
 
-  /** Check a .zip the way the website does and keep it. Same id as an imported theme: replaced. Same id as an official one: refused. */
-  async import(bytes: Uint8Array): Promise<ImportResult> {
+  /**
+   * Stage an import (validate, preserve any existing same-ID .zip for rollback, and activate
+   * the new pack in cache/disk). Call `commit()` once the theme has been applied, or
+   * `rollback()` to restore the previous .zip bytes & cache (or undo a newly added .zip).
+   */
+  async beginImport(bytes: Uint8Array): Promise<StagedImport> {
     if (bytes.length > PACK_LIMITS.maxArchiveBytes) return { ok: false, code: 'too-large', message: 'The pack is larger than 32 MB.' }
     let t: LoadedTheme
     try {
@@ -309,17 +316,73 @@ export class Library {
     if (official) return { ok: false, code: 'official-id', message: `This pack uses the id of an official theme (${id}).` }
     const target = join(this.themesDir, `${id}.zip`)
     const replaced = existsSync(target)
-    const tmp = `${target}.${process.pid}.tmp`
-    writeFileSync(tmp, bytes)
-    renameSync(tmp, target)
+    const previousCache = this.#cache.get(id) ?? null
+    const previousBytes = replaced ? new Uint8Array(readFileSync(target)) : null
+    const nonce = `${process.pid}.${randomBytes(4).toString('hex')}`
+    const stagedFile = `${target}.${nonce}.stage.tmp`
+    const backupFile = replaced ? `${target}.${nonce}.bak.tmp` : null
+    let swapped = false
+    try {
+      writeFileSync(stagedFile, bytes)
+      if (backupFile) renameSync(target, backupFile)
+      renameSync(stagedFile, target)
+      swapped = true
+    } catch (e) {
+      try { if (existsSync(stagedFile)) rmSync(stagedFile, { force: true }) } catch { /* ignore */ }
+      if (backupFile && existsSync(backupFile) && !existsSync(target)) {
+        try { renameSync(backupFile, target) } catch { /* ignore */ }
+      }
+      return { ok: false, ...describeError(e) }
+    }
     this.#cache.set(id, t)
-    this.#log(`imported ${id} (${bytes.length} bytes)${replaced ? ', replacing the earlier copy' : ''}`)
-    return { ok: true, entry: t.entry, replaced }
+    let settled = false
+    const commit = () => {
+      if (settled) return
+      settled = true
+      if (backupFile) {
+        try { rmSync(backupFile, { force: true }) } catch { /* ignore */ }
+      }
+      this.#log(`imported ${id} (${bytes.length} bytes)${replaced ? ', replacing the earlier copy' : ''}`)
+    }
+    const rollback = () => {
+      if (settled) return
+      settled = true
+      try { if (existsSync(stagedFile)) rmSync(stagedFile, { force: true }) } catch { /* ignore */ }
+      if (replaced) {
+        if (backupFile && existsSync(backupFile)) {
+          try { rmSync(target, { force: true }) } catch { /* ignore */ }
+          try {
+            renameSync(backupFile, target)
+          } catch {
+            if (previousBytes) writeFileSync(target, previousBytes)
+            try { rmSync(backupFile, { force: true }) } catch { /* ignore */ }
+          }
+        } else if (previousBytes) {
+          writeFileSync(target, previousBytes)
+        }
+        if (previousCache) this.#cache.set(id, previousCache)
+        else this.#cache.delete(id)
+      } else if (swapped) {
+        try { rmSync(target, { force: true }) } catch { /* ignore */ }
+        this.#cache.delete(id)
+      }
+    }
+    return { ok: true, entry: t.entry, replaced, commit, rollback }
+  }
+
+  /** Check a .zip the way the website does and keep it. Same id as an imported theme: replaced. Same id as an official one: refused. */
+  async import(bytes: Uint8Array): Promise<ImportResult> {
+    const staged = await this.beginImport(bytes)
+    if (!staged.ok) return staged
+    staged.commit()
+    return { ok: true, entry: staged.entry, replaced: staged.replaced }
   }
 
   /** Delete an imported theme. Official ones cannot be deleted. Its pet, if it put one into cc-haha, goes too. */
   async remove(id: string): Promise<boolean> {
     if (!isCustomThemeId(id)) return false
+    const loaded = await this.get(id)
+    if (loaded?.entry.source === 'official') return false
     const target = join(this.themesDir, `${id}.zip`)
     if (!existsSync(target)) return false
     rmSync(target, { force: true })

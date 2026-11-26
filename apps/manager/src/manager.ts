@@ -206,6 +206,8 @@ type Page = { sessionId: string; scriptId: string | null; contextId: number | nu
 export class Manager {
   #o: ManagerOptions
   #cdp: CdpPipe | null = null
+  #child: ReturnType<typeof spawn> | null = null
+  #stopTimer: ReturnType<typeof setTimeout> | null = null
   #pages = new Map<string, Page>()
   #version: string | null = null
   #currentId: string | null = null
@@ -248,11 +250,13 @@ export class Manager {
       }
     }
     delete env.CC_HAHA_SKIN_PROXY_ENV
+    delete env.CC_HAHA_SKIN_LAUNCHER_CAP
     const child = (o.spawnImpl ?? spawn)(o.app, ['--remote-debugging-pipe', ...(o.args ?? [])], {
       env,
       stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
       windowsHide: false,
     })
+    this.#child = child
     const exited = new Promise<number | null>(resolve => {
       child.once('exit', code => resolve(code))
       child.once('error', err => { o.log(`could not start cc-haha: ${err.message}`); resolve(-1) })
@@ -300,6 +304,8 @@ export class Manager {
     this.#startClock()
     this.#startInbox()
     const code = await exited
+    if (this.#stopTimer) { clearTimeout(this.#stopTimer); this.#stopTimer = null }
+    this.#child = null
     this.#stopInbox()
     this.#stopClock()
     cdp.close()
@@ -307,11 +313,23 @@ export class Manager {
     return { status: 'closed', code }
   }
 
-  /** Ask cc-haha to quit (closing the pipe does that). */
+  /** Ask cc-haha to quit cleanly (Browser.close + closing the debugging pipe). */
   stop() {
     this.#stopInbox()
     this.#stopClock()
-    this.#cdp?.close()
+    const cdp = this.#cdp
+    const child = this.#child
+    if (cdp) {
+      void cdp.send('Browser.close').catch(() => {})
+      setTimeout(() => { cdp.close() }, 150).unref?.()
+    }
+    if (child && !this.#stopTimer) {
+      this.#stopTimer = setTimeout(() => {
+        this.#stopTimer = null
+        try { child.kill() } catch { /* already gone */ }
+      }, 4000)
+      this.#stopTimer.unref?.()
+    }
   }
 
   #startInbox() {
@@ -363,7 +381,12 @@ export class Manager {
       let candidate: InstallCandidate | null = null
       if (isOfficialThemeId(item.id)) {
         const local = await this.#o.library.get(item.id)
-        if (local && local.entry.source === 'official' && (!item.version || local.entry.version === item.version)) {
+        if (
+          local &&
+          local.entry.source === 'official' &&
+          local.entry.id === item.id &&
+          (!item.version || local.entry.version === item.version)
+        ) {
           candidate = { ...candidateFromLocalOfficial(local), inboxFile: item.file }
         }
       }
@@ -556,15 +579,21 @@ export class Manager {
     }
   }
 
-  async #use(id: string | null) {
+  async #use(id: string | null): Promise<boolean> {
     const lib = this.#o.library
-    if (id && !(await lib.get(id))) return
+    if (id && !(await lib.get(id))) return false
+    const previousId = this.#currentId
     this.#currentId = id
-    lib.setCurrent(id)
     const initial = await this.#initial()
+    if (id && !initial) {
+      this.#currentId = previousId
+      return false
+    }
+    lib.setCurrent(id)
     for (const page of this.#pages.values()) page.scriptId = await this.#register(page, initial).catch(() => page.scriptId)
     await this.#broadcast({ t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
     this.#o.log(`now wearing ${id ?? 'nothing (original cc-haha)'}`)
+    return true
   }
 
   async #handle(page: Page, msg: PageMessage) {
@@ -669,13 +698,24 @@ export class Manager {
         return
       }
       case 'import': {
-        const result = await lib.import(new Uint8Array(Buffer.from(msg.data, 'base64')))
-        if (result.ok) {
-          await this.#reply(page, { t: 'result', op: 'import', ok: true, name: result.entry.name, replaced: result.replaced })
-          await this.#use(result.entry.id)
-        } else {
-          this.#o.log(`import refused: ${result.code} ${result.message}`)
-          await this.#reply(page, { t: 'result', op: 'import', ok: false, code: result.code })
+        const previousId = this.#currentId
+        const staged = await lib.beginImport(new Uint8Array(Buffer.from(msg.data, 'base64')))
+        if (!staged.ok) {
+          this.#o.log(`import refused: ${staged.code} ${staged.message}`)
+          await this.#reply(page, { t: 'result', op: 'import', ok: false, code: staged.code })
+          await this.#broadcast(await this.#libraryMessage())
+          return
+        }
+        try {
+          const applied = await this.#use(staged.entry.id)
+          if (!applied || this.#currentId !== staged.entry.id) throw new Error('theme-apply-failed')
+          staged.commit()
+          await this.#reply(page, { t: 'result', op: 'import', ok: true, name: staged.entry.name, replaced: staged.replaced })
+        } catch (error) {
+          this.#o.log(`import apply failed, rolling back ${staged.entry.id}: ${error instanceof Error ? error.message : String(error)}`)
+          staged.rollback()
+          await this.#use(previousId).catch(() => {})
+          await this.#reply(page, { t: 'result', op: 'import', ok: false, code: 'apply-failed' })
         }
         await this.#broadcast(await this.#libraryMessage())
         return
@@ -703,60 +743,97 @@ export class Manager {
       }
       case 'install-cancel': {
         const candidate = this.#pendingInstalls.get(msg.requestId)
-        if (candidate) {
-          this.#pendingInstalls.delete(msg.requestId)
-          if (this.#activePromptId === msg.requestId) this.#activePromptId = null
-          if (candidate.inboxFile) removeInboxItem(candidate.inboxFile)
-          this.#o.log(`one-click install cancelled by user: ${candidate.id}`)
+        try {
+          if (candidate) {
+            this.#pendingInstalls.delete(msg.requestId)
+            if (candidate.inboxFile) removeInboxItem(candidate.inboxFile)
+            this.#o.log(`one-click install cancelled by user: ${candidate.id}`)
+          }
+          await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
+        } finally {
+          if (this.#activePromptId === msg.requestId) {
+            this.#activePromptId = null
+            void this.processInbox()
+          }
         }
-        await this.#broadcast({ t: 'install-clear' })
-        void this.processInbox()
         return
       }
       case 'install-confirm': {
         const candidate = this.#pendingInstalls.get(msg.requestId)
         if (!candidate) {
-          await this.#reply(page, { t: 'result', op: 'protocol-install', ok: false, code: 'expired' })
-          await this.#broadcast({ t: 'install-clear' })
+          await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: 'expired' })
+          await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
           return
         }
         this.#pendingInstalls.delete(msg.requestId)
-        if (this.#activePromptId === msg.requestId) this.#activePromptId = null
         if (candidate.inboxFile) removeInboxItem(candidate.inboxFile)
         const previousId = this.#currentId
+        let staged: Extract<Awaited<ReturnType<Library['beginImport']>>, { ok: true }> | null = null
+        let finishedPrompt = false
+        const releasePrompt = () => {
+          if (finishedPrompt) return
+          finishedPrompt = true
+          if (this.#activePromptId === msg.requestId) this.#activePromptId = null
+        }
         try {
           let targetId = candidate.id
           let replaced = false
-          if (candidate.isOfficial && await lib.get(candidate.id)) {
-            targetId = candidate.id
-            replaced = true
-          } else {
-            const imported = await lib.import(candidate.zipBytes)
-            if (!imported.ok) {
-              this.#o.log(`one-click install import failed (${imported.code}): ${imported.message}`)
-              await this.#broadcast({ t: 'install-clear' })
-              await this.#reply(page, { t: 'result', op: 'protocol-install', ok: false, code: imported.code, message: imported.message })
-              void this.processInbox()
+          if (candidate.isOfficial) {
+            const local = await lib.get(candidate.id)
+            if (
+              local &&
+              local.entry.source === 'official' &&
+              local.entry.id === candidate.id &&
+              local.entry.version === candidate.version
+            ) {
+              targetId = candidate.id
+              replaced = true
+            } else {
+              const localVer = local?.entry.source === 'official' ? local.entry.version : null
+              const message = localVer
+                ? `本机内置官方主题为 v${localVer}，无法直接启用网页请求的 v${candidate.version}。请先在「设置 → 版本与更新」更新换肤器后再试。`
+                : `本机未内置官方主题 ${candidate.id}（v${candidate.version}）。请先在「设置 → 版本与更新」更新换肤器后再试。`
+              this.#o.log(`one-click install refused (official-update-required): ${candidate.id}@${candidate.version} (local=${localVer ?? 'none'})`)
+              await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
+              await this.#broadcast(await this.#libraryMessage())
+              releasePrompt()
+              await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: 'official-update-required', message })
               return
             }
+          } else {
+            const imported = await lib.beginImport(candidate.zipBytes)
+            if (!imported.ok) {
+              this.#o.log(`one-click install import failed (${imported.code}): ${imported.message}`)
+              await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
+              releasePrompt()
+              await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: imported.code, message: imported.message })
+              return
+            }
+            staged = imported
             targetId = imported.entry.id
             replaced = imported.replaced
           }
-          await this.#use(targetId)
-          if (this.#currentId !== targetId) {
+          const applied = await this.#use(targetId)
+          if (!applied || this.#currentId !== targetId) {
             throw new Error('theme-apply-failed')
           }
-          await this.#broadcast({ t: 'install-clear' })
-          await this.#reply(page, { t: 'result', op: 'protocol-install', ok: true, name: candidate.name, replaced })
+          staged?.commit()
+          await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
           await this.#broadcast(await this.#libraryMessage())
+          releasePrompt()
+          await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: true, name: candidate.name, replaced })
         } catch (error) {
           this.#o.log(`one-click install failed, rolling back to ${previousId ?? 'original'}: ${error instanceof Error ? error.message : String(error)}`)
+          staged?.rollback()
           await this.#use(previousId).catch(() => {})
-          await this.#broadcast({ t: 'install-clear' })
-          await this.#reply(page, { t: 'result', op: 'protocol-install', ok: false, code: 'apply-failed' })
+          await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
           await this.#broadcast(await this.#libraryMessage())
+          releasePrompt()
+          await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: 'apply-failed' })
+        } finally {
+          releasePrompt()
+          void this.processInbox()
         }
-        void this.processInbox()
         return
       }
     }

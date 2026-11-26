@@ -7,6 +7,7 @@
 // a message box — when something went wrong.
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -26,6 +27,7 @@ public static class CcHahaSkinLauncher
     private const uint MB_ICONINFORMATION = 0x40;
     private const int IDYES = 6;
     private const string Caption = "cc-haha-skin";
+    public const string LauncherCapability = "proxy-v2";
 
     private static bool Chinese()
     {
@@ -73,7 +75,11 @@ public static class CcHahaSkinLauncher
         return sb.ToString();
     }
 
-    /// <summary>Normalize a Windows Internet Settings ProxyServer value into an HTTP(S) proxy URL for Node fetch.</summary>
+    /// <summary>
+    /// Normalize a Windows Internet Settings ProxyServer value into an HTTP(S) proxy URL for Node fetch.
+    /// Only prepends http:// to bare host[:port] values; rejects unsupported explicit schemes (e.g. ftp://, socks5://).
+    /// Support boundary: static ProxyEnable=1 HTTP/HTTPS proxies only; PAC-only (AutoConfigURL / WPAD) is not evaluated.
+    /// </summary>
     public static string ParseProxyUrl(string rawServer, bool https)
     {
         if (string.IsNullOrEmpty(rawServer)) return null;
@@ -109,15 +115,48 @@ public static class CcHahaSkinLauncher
         {
             if (char.IsWhiteSpace(c) || char.IsControl(c)) return null;
         }
-        if (chosen.StartsWith("socks", StringComparison.OrdinalIgnoreCase)) return null;
-        if (!chosen.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
-            !chosen.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+
+        int schemeSep = chosen.IndexOf("://", StringComparison.Ordinal);
+        if (schemeSep >= 0)
         {
+            string scheme = chosen.Substring(0, schemeSep).ToLowerInvariant();
+            if (scheme != "http" && scheme != "https") return null;
+        }
+        else
+        {
+            // Only bare host[:port] gets http://; reject paths, queries, fragments, userinfo, or alternate colon schemes.
+            if (chosen.IndexOfAny(new char[] { '/', '\\', '?', '#', '@' }) >= 0) return null;
+            if (chosen.StartsWith("[", StringComparison.Ordinal))
+            {
+                int close = chosen.IndexOf(']');
+                if (close <= 1) return null;
+                if (close + 1 < chosen.Length)
+                {
+                    if (chosen[close + 1] != ':') return null;
+                    int port;
+                    if (!int.TryParse(chosen.Substring(close + 2), out port) || port < 1 || port > 65535) return null;
+                }
+            }
+            else
+            {
+                int colon = chosen.IndexOf(':');
+                if (colon == 0) return null;
+                if (colon > 0)
+                {
+                    if (chosen.IndexOf(':', colon + 1) >= 0) return null;
+                    int port;
+                    if (!int.TryParse(chosen.Substring(colon + 1), out port) || port < 1 || port > 65535) return null;
+                }
+            }
             chosen = "http://" + chosen;
         }
+
         Uri uri;
         if (!Uri.TryCreate(chosen, UriKind.Absolute, out uri)) return null;
         if ((uri.Scheme != "http" && uri.Scheme != "https") || string.IsNullOrEmpty(uri.Host)) return null;
+        if (uri.Port < 1 || uri.Port > 65535) return null;
+        if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return null;
+        if (uri.AbsolutePath != "/") return null;
         return chosen;
     }
 
@@ -148,63 +187,81 @@ public static class CcHahaSkinLauncher
         return items.Count > 0 ? string.Join(",", items.ToArray()) : null;
     }
 
+    /// <summary>
+    /// Apply static Windows proxy settings into a child environment dictionary without overriding
+    /// explicit user proxy env vars. Returns comma-separated list of injected keys (also written
+    /// to CC_HAHA_SKIN_PROXY_ENV so Manager strips them before spawning GUI cc-haha).
+    /// PAC-only setups (proxyEnable != 1, e.g. AutoConfigURL only) are intentionally untouched.
+    /// </summary>
+    public static string ApplyProxySettings(StringDictionary env, int proxyEnable, string proxyServer, string proxyOverride)
+    {
+        List<string> injected = new List<string>();
+        if (proxyEnable == 1)
+        {
+            if (string.IsNullOrEmpty(env["HTTPS_PROXY"]))
+            {
+                string httpsUrl = ParseProxyUrl(proxyServer, true);
+                if (!string.IsNullOrEmpty(httpsUrl))
+                {
+                    env["HTTPS_PROXY"] = httpsUrl;
+                    injected.Add("HTTPS_PROXY");
+                }
+            }
+            if (string.IsNullOrEmpty(env["HTTP_PROXY"]))
+            {
+                string httpUrl = ParseProxyUrl(proxyServer, false);
+                if (!string.IsNullOrEmpty(httpUrl))
+                {
+                    env["HTTP_PROXY"] = httpUrl;
+                    injected.Add("HTTP_PROXY");
+                }
+            }
+            if (injected.Count > 0 && string.IsNullOrEmpty(env["NO_PROXY"]))
+            {
+                string noProxy = ConvertProxyOverride(proxyOverride);
+                if (!string.IsNullOrEmpty(noProxy))
+                {
+                    env["NO_PROXY"] = noProxy;
+                    injected.Add("NO_PROXY");
+                }
+            }
+        }
+        bool hasProxy = !string.IsNullOrEmpty(env["HTTPS_PROXY"]) || !string.IsNullOrEmpty(env["HTTP_PROXY"]);
+        if (hasProxy && string.IsNullOrEmpty(env["NODE_USE_ENV_PROXY"]))
+        {
+            env["NODE_USE_ENV_PROXY"] = "1";
+            injected.Add("NODE_USE_ENV_PROXY");
+        }
+        if (injected.Count > 0)
+        {
+            string list = string.Join(",", injected.ToArray());
+            env["CC_HAHA_SKIN_PROXY_ENV"] = list;
+            return list;
+        }
+        return "";
+    }
+
     private static void ConfigureSystemProxy(ProcessStartInfo psi)
     {
         try
         {
-            List<string> injected = new List<string>();
+            int enabled = 0;
+            string server = null;
+            string bypass = null;
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings"))
             {
                 if (key != null)
                 {
                     object enabledObj = key.GetValue("ProxyEnable");
-                    int enabled = 0;
                     if (enabledObj != null) int.TryParse(enabledObj.ToString(), out enabled);
                     if (enabled == 1)
                     {
-                        string server = key.GetValue("ProxyServer") as string;
-                        string bypass = key.GetValue("ProxyOverride") as string;
-                        if (string.IsNullOrEmpty(psi.EnvironmentVariables["HTTPS_PROXY"]))
-                        {
-                            string httpsUrl = ParseProxyUrl(server, true);
-                            if (!string.IsNullOrEmpty(httpsUrl))
-                            {
-                                psi.EnvironmentVariables["HTTPS_PROXY"] = httpsUrl;
-                                injected.Add("HTTPS_PROXY");
-                            }
-                        }
-                        if (string.IsNullOrEmpty(psi.EnvironmentVariables["HTTP_PROXY"]))
-                        {
-                            string httpUrl = ParseProxyUrl(server, false);
-                            if (!string.IsNullOrEmpty(httpUrl))
-                            {
-                                psi.EnvironmentVariables["HTTP_PROXY"] = httpUrl;
-                                injected.Add("HTTP_PROXY");
-                            }
-                        }
-                        if (injected.Count > 0 && string.IsNullOrEmpty(psi.EnvironmentVariables["NO_PROXY"]))
-                        {
-                            string noProxy = ConvertProxyOverride(bypass);
-                            if (!string.IsNullOrEmpty(noProxy))
-                            {
-                                psi.EnvironmentVariables["NO_PROXY"] = noProxy;
-                                injected.Add("NO_PROXY");
-                            }
-                        }
+                        server = key.GetValue("ProxyServer") as string;
+                        bypass = key.GetValue("ProxyOverride") as string;
                     }
                 }
             }
-            bool hasProxy = !string.IsNullOrEmpty(psi.EnvironmentVariables["HTTPS_PROXY"]) ||
-                            !string.IsNullOrEmpty(psi.EnvironmentVariables["HTTP_PROXY"]);
-            if (hasProxy && string.IsNullOrEmpty(psi.EnvironmentVariables["NODE_USE_ENV_PROXY"]))
-            {
-                psi.EnvironmentVariables["NODE_USE_ENV_PROXY"] = "1";
-                injected.Add("NODE_USE_ENV_PROXY");
-            }
-            if (injected.Count > 0)
-            {
-                psi.EnvironmentVariables["CC_HAHA_SKIN_PROXY_ENV"] = string.Join(",", injected.ToArray());
-            }
+            ApplyProxySettings(psi.EnvironmentVariables, enabled, server, bypass);
         }
         catch (Exception)
         {
@@ -236,6 +293,7 @@ public static class CcHahaSkinLauncher
         psi.WorkingDirectory = home;
         psi.EnvironmentVariables["ELECTRON_RUN_AS_NODE"] = "1";
         psi.EnvironmentVariables.Remove("NODE_OPTIONS");
+        psi.EnvironmentVariables["CC_HAHA_SKIN_LAUNCHER_CAP"] = LauncherCapability;
         ConfigureSystemProxy(psi);
 
         Process process;

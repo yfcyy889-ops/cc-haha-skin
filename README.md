@@ -10,7 +10,7 @@
 **[在线主题库](https://cc-haha-skin.com) · [主题工坊](https://cc-haha-skin.com/studio/) · [下载安装（Windows / Unix）](#安装) · [English](README.en.md)**
 
 ![许可 MIT](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
-![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
+![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
 ![Windows v0.1.6 已实测](https://img.shields.io/badge/Windows-v0.1.6%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
 ![官方主题 22 套（17 CC0 · 5 仅自用）](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-22%20%E5%A5%97%EF%BC%8817%20CC0%20%C2%B7%205%20%E4%BB%85%E8%87%AA%E7%94%A8%EF%BC%89-7A5A26?style=flat-square)
 
@@ -117,7 +117,7 @@
 
 主题库和工坊在浏览器里即开即用，做好的主题导出成 `.zip`。把主题装进桌面端 cc-haha 只需安装换肤器（Windows 11 已在官方 cc-haha v0.7.9 上完成静默安装、切肤、`cc-haha-skin://` 网页拉起与恢复原版实测，Linux 已测核心流程，macOS 真机待测）。
 
-先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9）。
+先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9、0.8.0）。
 
 1. 前往**[官网下载页](https://cc-haha-skin.com/help/#install)**（本站直连）或 **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** 下载对应平台的最新版本（三方安装包 SHA-256 逐字节一致）：
    - Windows：`cc-haha-skin-Setup-v*.exe`（推荐）或免安装绿色版 `cc-haha-skin-windows-v*.zip`（解压后双击 `cc-haha-skin-setup.cmd`）

@@ -39,6 +39,8 @@ export const AI_GENERATE_SCHEMA: readonly string[] = [
     height INTEGER,
     error_code TEXT,
     error_message TEXT,
+    quota_charged INTEGER NOT NULL DEFAULT 1,
+    delivery_url TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE(user_id, idempotency_key)
@@ -52,6 +54,17 @@ export const AI_GENERATE_SCHEMA: readonly string[] = [
 
 export async function migrateAiGenerate(db: Db): Promise<void> {
   await db.batch(AI_GENERATE_SCHEMA.map(sql => ({ sql, params: [] })))
+  const cols = await db.all<{ name: string }>('PRAGMA table_info(ai_image_jobs)')
+  const names = new Set(cols.map(c => c.name))
+  const alters: Array<{ sql: string; params: SqlValue[] }> = []
+  if (!names.has('quota_charged')) {
+    alters.push({ sql: 'ALTER TABLE ai_image_jobs ADD COLUMN quota_charged INTEGER NOT NULL DEFAULT 1', params: [] })
+    alters.push({ sql: "UPDATE ai_image_jobs SET quota_charged = CASE WHEN status = 'failed' THEN 0 ELSE 1 END", params: [] })
+  }
+  if (!names.has('delivery_url')) {
+    alters.push({ sql: 'ALTER TABLE ai_image_jobs ADD COLUMN delivery_url TEXT', params: [] })
+  }
+  if (alters.length) await db.batch(alters)
 }
 
 export type AiJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'unknown'
@@ -87,6 +100,8 @@ type AiJobRow = {
   height: number | null
   error_code: string | null
   error_message: string | null
+  quota_charged?: number
+  delivery_url?: string | null
   created_at: string
   updated_at: string
 }
@@ -441,40 +456,54 @@ export function createAiGenerateService({
   async function persistImage(job: AiJobRow, data: Uint8Array, cfg: AiImageConfig): Promise<AiJobRow> {
     const info = validateGeneratedImage(data)
     const key = `ai-jobs/${job.id}.${info.ext}`
-    await blobs.put(key, data, info.mimeType)
+    try {
+      await blobs.put(key, data, info.mimeType)
+    } catch {
+      throw new HttpError(502, 'delivery-storage-failed', '保存生成图片到对象存储失败，请稍后重试获取。')
+    }
     const at = now().toISOString()
     await db.run(
-      `UPDATE ai_image_jobs SET status = 'succeeded', image_key = ?, mime_type = ?, width = ?, height = ?, error_code = NULL, error_message = NULL, updated_at = ?
+      `UPDATE ai_image_jobs SET status = 'succeeded', image_key = ?, mime_type = ?, width = ?, height = ?, error_code = NULL, error_message = NULL, delivery_url = NULL, quota_charged = 1, updated_at = ?
        WHERE id = ? AND user_id = ?`,
       key, info.mimeType, info.width, info.height, at, job.id, job.user_id,
     )
-    return { ...job, status: 'succeeded', provider: cfg.provider, image_key: key, mime_type: info.mimeType, width: info.width, height: info.height, error_code: null, error_message: null, updated_at: at }
+    return { ...job, status: 'succeeded', provider: cfg.provider, image_key: key, mime_type: info.mimeType, width: info.width, height: info.height, error_code: null, error_message: null, delivery_url: null, quota_charged: 1, updated_at: at }
   }
 
-  async function markFailed(job: AiJobRow, code: string, message: string): Promise<AiJobRow> {
+  async function markFailed(job: AiJobRow, code: string, message: string, { releaseQuota = false }: { releaseQuota?: boolean } = {}): Promise<AiJobRow> {
+    const at = now().toISOString()
+    const charged = releaseQuota ? 0 : 1
+    await db.run(
+      `UPDATE ai_image_jobs SET status = 'failed', quota_charged = ?, delivery_url = NULL, error_code = ?, error_message = ?, updated_at = ? WHERE id = ?`,
+      charged, code, message, at, job.id,
+    )
+    return { ...job, status: 'failed', quota_charged: charged, delivery_url: null, error_code: code, error_message: message, updated_at: at }
+  }
+
+  async function markDeliveryRetryable(job: AiJobRow, deliveryUrl: string, code: string, message: string): Promise<AiJobRow> {
     const at = now().toISOString()
     await db.run(
-      `UPDATE ai_image_jobs SET status = 'failed', error_code = ?, error_message = ?, updated_at = ? WHERE id = ?`,
-      code, message, at, job.id,
+      `UPDATE ai_image_jobs SET status = 'running', quota_charged = 1, delivery_url = ?, error_code = ?, error_message = ?, updated_at = ? WHERE id = ?`,
+      deliveryUrl, code, message, at, job.id,
     )
-    return { ...job, status: 'failed', error_code: code, error_message: message, updated_at: at }
+    return { ...job, status: 'running', quota_charged: 1, delivery_url: deliveryUrl, error_code: code, error_message: message, updated_at: at }
   }
 
   async function markUnknown(job: AiJobRow, code: string, message: string): Promise<AiJobRow> {
     const at = now().toISOString()
     await db.run(
-      `UPDATE ai_image_jobs SET status = 'unknown', error_code = ?, error_message = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE ai_image_jobs SET status = 'unknown', quota_charged = 1, error_code = ?, error_message = ?, updated_at = ? WHERE id = ?`,
       code, message, at, job.id,
     )
-    return { ...job, status: 'unknown', error_code: code, error_message: message, updated_at: at }
+    return { ...job, status: 'unknown', quota_charged: 1, error_code: code, error_message: message, updated_at: at }
   }
 
-  async function extractSyncImageBytes(body: Record<string, unknown> | null, cfg: AiImageConfig): Promise<Uint8Array> {
+  function extractSyncResult(body: Record<string, unknown> | null): { kind: 'b64'; b64: string } | { kind: 'url'; url: string } {
     const list = Array.isArray(body?.data) ? body.data : []
     const first = list[0] && typeof list[0] === 'object' ? (list[0] as Record<string, unknown>) : null
     if (!first) throw new HttpError(502, 'provider-bad-response', '生图服务没有返回图片数据。')
-    if (typeof first.b64_json === 'string' && first.b64_json.trim()) return decodeBase64(first.b64_json)
-    if (typeof first.url === 'string' && first.url.trim()) return fetchSafeUpstreamImage(first.url.trim(), cfg, fetchImpl, allowLocalHttp)
+    if (typeof first.b64_json === 'string' && first.b64_json.trim()) return { kind: 'b64', b64: first.b64_json }
+    if (typeof first.url === 'string' && first.url.trim()) return { kind: 'url', url: first.url.trim() }
     throw new HttpError(502, 'provider-bad-response', '生图服务返回的结果里没有图片。')
   }
 
@@ -499,16 +528,16 @@ export function createAiGenerateService({
     const userLimit = cfg.dailyLimitPerUser ?? 5
     const globalLimit = cfg.dailyLimitGlobal ?? 50
     const insertParams: SqlValue[] = [
-      id, owner.id, input.idempotencyKey, today, 'queued', cfg.provider, model, promptHash, at, at,
+      id, owner.id, input.idempotencyKey, today, 'queued', cfg.provider, model, promptHash, 1, at, at,
       owner.id, today, userLimit, today, globalLimit,
     ]
     let inserted = 0
     try {
       const res = await db.run(
-        `INSERT INTO ai_image_jobs (id, user_id, idempotency_key, day, status, provider, model, prompt_hash, created_at, updated_at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-         WHERE (SELECT COUNT(*) FROM ai_image_jobs WHERE user_id = ? AND day = ? AND status != 'failed') < ?
-           AND (SELECT COUNT(*) FROM ai_image_jobs WHERE day = ? AND status != 'failed') < ?`,
+        `INSERT INTO ai_image_jobs (id, user_id, idempotency_key, day, status, provider, model, prompt_hash, quota_charged, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1) < ?
+           AND (SELECT COUNT(*) FROM ai_image_jobs WHERE day = ? AND quota_charged = 1) < ?`,
         ...insertParams,
       )
       inserted = res.changes
@@ -524,7 +553,7 @@ export function createAiGenerateService({
     }
 
     if (inserted === 0) {
-      const userCount = (await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM ai_image_jobs WHERE user_id = ? AND day = ? AND status != 'failed'", owner.id, today))?.n ?? 0
+      const userCount = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1', owner.id, today))?.n ?? 0
       if (userCount >= userLimit) {
         throw new HttpError(429, 'ai-user-quota', '今天已达到单人站内生图次数上限，明天再试，或复制提示词到外部绘图工具。')
       }
@@ -535,7 +564,7 @@ export function createAiGenerateService({
       id, user_id: owner.id, idempotency_key: input.idempotencyKey, day: today, status: 'queued',
       provider: cfg.provider, model, prompt_hash: promptHash, provider_task_id: null,
       image_key: null, mime_type: null, width: null, height: null, error_code: null, error_message: null,
-      created_at: at, updated_at: at,
+      quota_charged: 1, delivery_url: null, created_at: at, updated_at: at,
     }
 
     if (cfg.provider === 'bailian') {
@@ -555,24 +584,25 @@ export function createAiGenerateService({
           }),
         })
       } catch (e) {
-        if (e instanceof HttpError) { await markFailed(job, e.code, e.message); throw e }
+        if (e instanceof HttpError) { await markFailed(job, e.code, e.message, { releaseQuota: true }); throw e }
         await markUnknown(job, 'upstream-timeout', '提交生图请求时超时，为避免重复扣费未自动重试，请稍后查询状态。')
         throw new HttpError(502, 'upstream-timeout', '提交生图请求时超时，为避免重复扣费未自动重试。')
       }
       if (resp.status < 200 || resp.status >= 300) {
         const mapped = mapUpstreamStatus(resp.status)
-        await markFailed(job, mapped.code, mapped.message)
+        await markFailed(job, mapped.code, mapped.message, { releaseQuota: true })
         throw new HttpError(mapped.httpStatus, mapped.code, mapped.message)
       }
       const output = resp.body?.output && typeof resp.body.output === 'object' ? (resp.body.output as Record<string, unknown>) : null
       const taskId = typeof output?.task_id === 'string' && /^[A-Za-z0-9._-]{4,120}$/.test(output.task_id) ? output.task_id : null
       if (!taskId) {
-        await markFailed(job, 'provider-bad-response', '生图服务没有返回有效的任务编号。')
+        // Upstream returned 2xx; keep quota charged to prevent unbounded retries on unexpected payload.
+        await markFailed(job, 'provider-bad-response', '生图服务没有返回有效的任务编号。', { releaseQuota: false })
         throw new HttpError(502, 'provider-bad-response', '生图服务没有返回有效的任务编号。')
       }
       const updatedAt = now().toISOString()
       await db.run(
-        `UPDATE ai_image_jobs SET status = 'running', provider_task_id = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE ai_image_jobs SET status = 'running', provider_task_id = ?, quota_charged = 1, updated_at = ? WHERE id = ?`,
         taskId, updatedAt, job.id,
       )
       return { status: 202, job: toView({ ...job, status: 'running', provider_task_id: taskId, updated_at: updatedAt }) }
@@ -596,24 +626,54 @@ export function createAiGenerateService({
         body: JSON.stringify(payload),
       })
     } catch (e) {
-      if (e instanceof HttpError) { await markFailed(job, e.code, e.message); throw e }
+      if (e instanceof HttpError) { await markFailed(job, e.code, e.message, { releaseQuota: true }); throw e }
       await markUnknown(job, 'upstream-timeout', '等待生图结果时超时，为避免重复扣费未自动重试。')
       throw new HttpError(502, 'upstream-timeout', '等待生图结果时超时，为避免重复扣费未自动重试。')
     }
     if (resp.status < 200 || resp.status >= 300) {
       const mapped = mapUpstreamStatus(resp.status)
-      await markFailed(job, mapped.code, mapped.message)
+      await markFailed(job, mapped.code, mapped.message, { releaseQuota: true })
       throw new HttpError(mapped.httpStatus, mapped.code, mapped.message)
     }
 
+    // Upstream generation has succeeded (2xx); quota stays charged regardless of local parse/storage outcome.
+    let extracted: { kind: 'b64'; b64: string } | { kind: 'url'; url: string }
     try {
-      const imgBytes = await extractSyncImageBytes(resp.body, cfg)
+      extracted = extractSyncResult(resp.body)
+    } catch (e) {
+      const code = e instanceof HttpError ? e.code : 'provider-bad-response'
+      const msg = e instanceof HttpError ? e.message : '生图服务返回的结果无法解析。'
+      await markFailed(job, code, msg, { releaseQuota: false })
+      throw e instanceof HttpError ? e : new HttpError(502, code, msg)
+    }
+
+    if (extracted.kind === 'url') {
+      try {
+        const imgBytes = await fetchSafeUpstreamImage(extracted.url, cfg, fetchImpl, allowLocalHttp)
+        const done = await persistImage(job, imgBytes, cfg)
+        return { status: 200, job: toView(done) }
+      } catch (e) {
+        if (e instanceof HttpError && (e.code === 'provider-download-failed' || e.code === 'delivery-storage-failed')) {
+          // Recoverable local delivery error: keep the validated upstream URL and charge quota once;
+          // client polls GET /api/ai/jobs/:id to retry local delivery ONLY without re-calling generation.
+          const pending = await markDeliveryRetryable(job, extracted.url, e.code, e.message)
+          return { status: 202, job: toView(pending) }
+        }
+        const code = e instanceof HttpError ? e.code : 'provider-image-error'
+        const msg = e instanceof HttpError ? e.message : '处理生成图片失败。'
+        await markFailed(job, code, msg, { releaseQuota: false })
+        throw e instanceof HttpError ? e : new HttpError(502, code, msg)
+      }
+    }
+
+    try {
+      const imgBytes = decodeBase64(extracted.b64)
       const done = await persistImage(job, imgBytes, cfg)
       return { status: 200, job: toView(done) }
     } catch (e) {
       const code = e instanceof HttpError ? e.code : 'provider-image-error'
       const msg = e instanceof HttpError ? e.message : '处理生成图片失败。'
-      await markFailed(job, code, msg)
+      await markFailed(job, code, msg, { releaseQuota: false })
       throw e instanceof HttpError ? e : new HttpError(502, code, msg)
     }
   }
@@ -628,6 +688,23 @@ export function createAiGenerateService({
 
   async function getJob(user: User | null, id: string): Promise<AiJobView> {
     let job = await readOwnedJob(user, id)
+    // Local-delivery-only retry: upstream generation already succeeded and supplied a delivery URL.
+    if (job.status === 'running' && job.delivery_url && config) {
+      const deliveryUrl = job.delivery_url
+      try {
+        const data = await fetchSafeUpstreamImage(deliveryUrl, config, fetchImpl, allowLocalHttp)
+        job = await persistImage(job, data, config)
+      } catch (e) {
+        if (e instanceof HttpError && (e.code === 'provider-download-failed' || e.code === 'delivery-storage-failed')) {
+          job = await markDeliveryRetryable(job, deliveryUrl, e.code, e.message)
+          return toView(job)
+        }
+        const code = e instanceof HttpError ? e.code : 'provider-image-error'
+        const msg = e instanceof HttpError ? e.message : '拉取或校验生成图片失败。'
+        job = await markFailed(job, code, msg, { releaseQuota: false })
+      }
+      return toView(job)
+    }
     if (job.status === 'running' && job.provider === 'bailian' && job.provider_task_id && config && config.provider === 'bailian') {
       let poll: { status: number; body: Record<string, unknown> | null }
       try {
@@ -647,21 +724,25 @@ export function createAiGenerateService({
           const first = results[0] && typeof results[0] === 'object' ? (results[0] as Record<string, unknown>) : null
           const url = typeof first?.url === 'string' ? first.url.trim() : ''
           if (!url) {
-            job = await markFailed(job, 'provider-bad-response', '生图任务已完成但未返回图片链接。')
+            job = await markFailed(job, 'provider-bad-response', '生图任务已完成但未返回图片链接。', { releaseQuota: false })
           } else {
             try {
               const data = await fetchSafeUpstreamImage(url, config, fetchImpl, allowLocalHttp)
               job = await persistImage(job, data, config)
             } catch (e) {
-              // If upstream URL is unsafe or invalid image, fail cleanly; if transient download error, keep running so poll retries download only.
-              if (e instanceof HttpError && e.code === 'provider-download-failed') return toView(job)
+              // Transient download or R2 storage error: persist delivery_url so subsequent polls
+              // retry local delivery ONLY (without re-polling or re-billing upstream).
+              if (e instanceof HttpError && (e.code === 'provider-download-failed' || e.code === 'delivery-storage-failed')) {
+                job = await markDeliveryRetryable(job, url, e.code, e.message)
+                return toView(job)
+              }
               const code = e instanceof HttpError ? e.code : 'provider-image-error'
               const msg = e instanceof HttpError ? e.message : '拉取或校验生成图片失败。'
-              job = await markFailed(job, code, msg)
+              job = await markFailed(job, code, msg, { releaseQuota: false })
             }
           }
         } else if (taskStatus === 'FAILED' || taskStatus === 'CANCELED') {
-          job = await markFailed(job, 'provider-failed', '上游生图任务未生成成功，请调整描述后再试。')
+          job = await markFailed(job, 'provider-failed', '上游生图任务未生成成功，请调整描述后再试。', { releaseQuota: true })
         }
       }
     }
@@ -682,7 +763,7 @@ export function createAiGenerateService({
     const { cfg, user: owner } = requireConfig(user, admin)
     const today = now().toISOString().slice(0, 10)
     const limit = cfg.dailyLimitPerUser ?? 5
-    const used = (await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM ai_image_jobs WHERE user_id = ? AND day = ? AND status != 'failed'", owner.id, today))?.n ?? 0
+    const used = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1', owner.id, today))?.n ?? 0
     return { used, limit, remaining: Math.max(0, limit - used) }
   }
 
