@@ -106,7 +106,7 @@
       updatePrivate: '无法读取 GitHub 更新。私有仓库需本机已有并已登录的 GitHub CLI；也可能是网络暂不可用。',
       updateNoAsset: '这个 Release 尚未包含合格的换肤器更新包和校验和。', updateFailedStart: '上次更新未完成或已恢复旧版，可查看日志。',
       installTitle: '从网页安装主题', installSwitchTitle: '切换到官方主题', installAuthor: '作者', installVersion: '版本',
-      installSource: '来源', installSize: '大小', installReadability: '可读性', installReadabilityVal: '浅色 {lp}/{lt} · 深色 {dp}/{dt}',
+      installSource: '来源', installSourceLocal: '本机内置官方主题（无需下载）', installSize: '大小', installReadability: '可读性', installReadabilityVal: '浅色 {lp}/{lt} · 深色 {dp}/{dt}',
       installRequiresWarn: '这个主题要求换肤器 {version} 或更高版本，当前版本可能无法完整显示。',
       installAction: '安装并启用', installSwitchAction: '切换并启用', installReplaceAction: '更新并启用',
       installInstalling: '正在安装…', installDone: '已安装并启用「{name}」', installSwitched: '已启用「{name}」',
@@ -179,7 +179,7 @@
       updatePrivate: 'GitHub updates could not be read. Private repositories need an existing signed-in GitHub CLI, or the network may be unavailable.',
       updateNoAsset: 'This release does not include a valid manager update package and checksum yet.', updateFailedStart: 'The previous update failed or was rolled back. See the logs for details.',
       installTitle: 'Install theme from site', installSwitchTitle: 'Switch to official theme', installAuthor: 'Author', installVersion: 'Version',
-      installSource: 'Source', installSize: 'Size', installReadability: 'Readability', installReadabilityVal: 'Light {lp}/{lt} · Dark {dp}/{dt}',
+      installSource: 'Source', installSourceLocal: 'Built-in official theme (local)', installSize: 'Size', installReadability: 'Readability', installReadabilityVal: 'Light {lp}/{lt} · Dark {dp}/{dt}',
       installRequiresWarn: 'This theme asks for manager {version} or newer; some details may not show in this build.',
       installAction: 'Install & apply', installSwitchAction: 'Switch & apply', installReplaceAction: 'Update & apply',
       installInstalling: 'Installing…', installDone: 'Installed and applied “{name}”', installSwitched: 'Applied “{name}”',
@@ -1334,7 +1334,7 @@ select, input[type="time"] { width: 100%; height: 28px; border: 1px solid var(--
       [w('installVersion'), p.version + (p.license ? ` · ${p.license}` : '')],
       [w('installSize'), fmtBytes(p.bytes)],
       p.readability ? [w('installReadability'), w('installReadabilityVal', { lp: p.readability.light.pass, lt: p.readability.light.total, dp: p.readability.dark.pass, dt: p.readability.dark.total })] : null,
-      [w('installSource'), p.sourceUrl],
+      [w('installSource'), p.sourceUrl === 'local://official' ? w('installSourceLocal') : p.sourceUrl],
     ].filter(Boolean)
     const dl = el('dl', {}, rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]))
     return el('section', { class: 'install-card', role: 'alertdialog', 'aria-label': title, 'data-control': 'install-prompt' }, [

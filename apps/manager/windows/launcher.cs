@@ -6,12 +6,14 @@
 // (ELECTRON_RUN_AS_NODE=1), waits while cc-haha runs, and only speaks up — in
 // a message box — when something went wrong.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32;
 
 public static class CcHahaSkinLauncher
 {
@@ -71,6 +73,145 @@ public static class CcHahaSkinLauncher
         return sb.ToString();
     }
 
+    /// <summary>Normalize a Windows Internet Settings ProxyServer value into an HTTP(S) proxy URL for Node fetch.</summary>
+    public static string ParseProxyUrl(string rawServer, bool https)
+    {
+        if (string.IsNullOrEmpty(rawServer)) return null;
+        string trimmed = rawServer.Trim();
+        if (trimmed.Length == 0) return null;
+
+        string chosen = null;
+        if (trimmed.IndexOf('=') >= 0)
+        {
+            string httpMatch = null;
+            string httpsMatch = null;
+            string[] parts = trimmed.Split(';');
+            foreach (string rawPart in parts)
+            {
+                string part = rawPart.Trim();
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = part.Substring(0, eq).Trim().ToLowerInvariant();
+                string val = part.Substring(eq + 1).Trim();
+                if (val.Length == 0) continue;
+                if (key == "https") httpsMatch = val;
+                else if (key == "http") httpMatch = val;
+            }
+            chosen = https ? (httpsMatch ?? httpMatch) : httpMatch;
+        }
+        else
+        {
+            chosen = trimmed;
+        }
+
+        if (string.IsNullOrEmpty(chosen)) return null;
+        foreach (char c in chosen)
+        {
+            if (char.IsWhiteSpace(c) || char.IsControl(c)) return null;
+        }
+        if (chosen.StartsWith("socks", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!chosen.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+            !chosen.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            chosen = "http://" + chosen;
+        }
+        Uri uri;
+        if (!Uri.TryCreate(chosen, UriKind.Absolute, out uri)) return null;
+        if ((uri.Scheme != "http" && uri.Scheme != "https") || string.IsNullOrEmpty(uri.Host)) return null;
+        return chosen;
+    }
+
+    /// <summary>Convert Windows semicolon-separated ProxyOverride rules into Node NO_PROXY format.</summary>
+    public static string ConvertProxyOverride(string rawOverride)
+    {
+        if (string.IsNullOrEmpty(rawOverride)) return null;
+        List<string> items = new List<string>();
+        string[] parts = rawOverride.Split(';');
+        foreach (string rawPart in parts)
+        {
+            string part = rawPart.Trim();
+            if (part.Length == 0) continue;
+            if (string.Equals(part, "<local>", StringComparison.OrdinalIgnoreCase))
+            {
+                items.Add("localhost");
+                items.Add("127.0.0.1");
+                items.Add("::1");
+                continue;
+            }
+            bool bad = false;
+            foreach (char c in part)
+            {
+                if (char.IsWhiteSpace(c) || char.IsControl(c)) { bad = true; break; }
+            }
+            if (!bad) items.Add(part);
+        }
+        return items.Count > 0 ? string.Join(",", items.ToArray()) : null;
+    }
+
+    private static void ConfigureSystemProxy(ProcessStartInfo psi)
+    {
+        try
+        {
+            List<string> injected = new List<string>();
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings"))
+            {
+                if (key != null)
+                {
+                    object enabledObj = key.GetValue("ProxyEnable");
+                    int enabled = 0;
+                    if (enabledObj != null) int.TryParse(enabledObj.ToString(), out enabled);
+                    if (enabled == 1)
+                    {
+                        string server = key.GetValue("ProxyServer") as string;
+                        string bypass = key.GetValue("ProxyOverride") as string;
+                        if (string.IsNullOrEmpty(psi.EnvironmentVariables["HTTPS_PROXY"]))
+                        {
+                            string httpsUrl = ParseProxyUrl(server, true);
+                            if (!string.IsNullOrEmpty(httpsUrl))
+                            {
+                                psi.EnvironmentVariables["HTTPS_PROXY"] = httpsUrl;
+                                injected.Add("HTTPS_PROXY");
+                            }
+                        }
+                        if (string.IsNullOrEmpty(psi.EnvironmentVariables["HTTP_PROXY"]))
+                        {
+                            string httpUrl = ParseProxyUrl(server, false);
+                            if (!string.IsNullOrEmpty(httpUrl))
+                            {
+                                psi.EnvironmentVariables["HTTP_PROXY"] = httpUrl;
+                                injected.Add("HTTP_PROXY");
+                            }
+                        }
+                        if (injected.Count > 0 && string.IsNullOrEmpty(psi.EnvironmentVariables["NO_PROXY"]))
+                        {
+                            string noProxy = ConvertProxyOverride(bypass);
+                            if (!string.IsNullOrEmpty(noProxy))
+                            {
+                                psi.EnvironmentVariables["NO_PROXY"] = noProxy;
+                                injected.Add("NO_PROXY");
+                            }
+                        }
+                    }
+                }
+            }
+            bool hasProxy = !string.IsNullOrEmpty(psi.EnvironmentVariables["HTTPS_PROXY"]) ||
+                            !string.IsNullOrEmpty(psi.EnvironmentVariables["HTTP_PROXY"]);
+            if (hasProxy && string.IsNullOrEmpty(psi.EnvironmentVariables["NODE_USE_ENV_PROXY"]))
+            {
+                psi.EnvironmentVariables["NODE_USE_ENV_PROXY"] = "1";
+                injected.Add("NODE_USE_ENV_PROXY");
+            }
+            if (injected.Count > 0)
+            {
+                psi.EnvironmentVariables["CC_HAHA_SKIN_PROXY_ENV"] = string.Join(",", injected.ToArray());
+            }
+        }
+        catch (Exception)
+        {
+            // Reading Windows proxy settings must never prevent cc-haha from launching.
+        }
+    }
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -95,6 +236,7 @@ public static class CcHahaSkinLauncher
         psi.WorkingDirectory = home;
         psi.EnvironmentVariables["ELECTRON_RUN_AS_NODE"] = "1";
         psi.EnvironmentVariables.Remove("NODE_OPTIONS");
+        ConfigureSystemProxy(psi);
 
         Process process;
         try

@@ -79,6 +79,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, t(l.label)]));
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
   const TEMPLATES = [
+    { id: 'skyport', label: t('云海星港') },
     { id: 'astral', label: t('星穹书房') }, { id: 'sakura', label: t('樱庭画室') },
     { id: 'tactical', label: t('战术终端') }, { id: 'celadon', label: t('青瓷仙舟') }, { id: 'neonstreet', label: t('霓虹电玩街') },
     { id: 'rooftop', label: t('碧空天台') }, { id: 'flowerfield', label: t('苍蓝花海') },

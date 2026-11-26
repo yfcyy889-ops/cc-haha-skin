@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { CC_HAHA_PARTS, DEFAULT_PRESENTATION, SKIN_VERIFIED_VERSIONS, UI_PROFILE_GROUPS, applySkinTweaks, isCustomThemeId, presentationForProfile, type Presentation } from '../../../packages/engine/src/index.ts'
 import { CdpPipe, type CdpEvent } from './cdp.ts'
 import { Library, checkedPresentation, periodAt, type ThemeEntry } from './library.ts'
-import { DEFAULT_SITE_ORIGIN, inboxDir, readInbox, removeInboxItem, resolveAndDownloadInstall, type InstallCandidate } from './protocol.ts'
+import { DEFAULT_SITE_ORIGIN, candidateFromLocalOfficial, inboxDir, isOfficialThemeId, readInbox, removeInboxItem, resolveAndDownloadInstall, type InstallCandidate } from './protocol.ts'
 import type { Updater } from './updates.ts'
 
 /**
@@ -237,6 +237,17 @@ export class Manager {
     // This process may itself be running on cc-haha's runtime; cc-haha must start as the app.
     delete env.ELECTRON_RUN_AS_NODE
     delete env.NODE_OPTIONS
+    // Strip proxy env vars that launcher.cs injected solely for Node's fetch(),
+    // so GUI cc-haha continues tracking live Windows proxy toggles dynamically.
+    const injectedProxy = env.CC_HAHA_SKIN_PROXY_ENV
+    if (typeof injectedProxy === 'string' && injectedProxy.trim()) {
+      const allowed = new Set(['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY'])
+      for (const rawKey of injectedProxy.split(',')) {
+        const key = rawKey.trim()
+        if (allowed.has(key)) delete env[key]
+      }
+    }
+    delete env.CC_HAHA_SKIN_PROXY_ENV
     const child = (o.spawnImpl ?? spawn)(o.app, ['--remote-debugging-pipe', ...(o.args ?? [])], {
       env,
       stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
@@ -349,21 +360,30 @@ export class Manager {
     const item = items[0]
     this.#inboxBusy = true
     try {
-      const existing = new Set((await this.#o.library.list()).map(t => t.id))
-      const res = await resolveAndDownloadInstall(
-        { id: item.id, version: item.version },
-        { ...(this.#o.protocol ?? {}), existingIds: existing },
-      )
-      if (!res.ok) {
-        this.#o.log(`one-click install refused (${res.code}): ${res.message}`)
-        removeInboxItem(item.file)
-        await this.#broadcast({ t: 'result', op: 'protocol-install', ok: false, code: res.code, message: res.message })
-        return
+      let candidate: InstallCandidate | null = null
+      if (isOfficialThemeId(item.id)) {
+        const local = await this.#o.library.get(item.id)
+        if (local && local.entry.source === 'official' && (!item.version || local.entry.version === item.version)) {
+          candidate = { ...candidateFromLocalOfficial(local), inboxFile: item.file }
+        }
       }
-      const candidate: InstallCandidate = {
-        ...res.candidate,
-        inboxFile: item.file,
-        existing: res.candidate.existing || existing.has(res.candidate.id),
+      if (!candidate) {
+        const existing = new Set((await this.#o.library.list()).map(t => t.id))
+        const res = await resolveAndDownloadInstall(
+          { id: item.id, version: item.version },
+          { ...(this.#o.protocol ?? {}), existingIds: existing },
+        )
+        if (!res.ok) {
+          this.#o.log(`one-click install refused (${res.code}): ${res.message}`)
+          removeInboxItem(item.file)
+          await this.#broadcast({ t: 'result', op: 'protocol-install', ok: false, code: res.code, message: res.message })
+          return
+        }
+        candidate = {
+          ...res.candidate,
+          inboxFile: item.file,
+          existing: res.candidate.existing || existing.has(res.candidate.id),
+        }
       }
       this.#pendingInstalls.set(candidate.requestId, candidate)
       this.#activePromptId = candidate.requestId

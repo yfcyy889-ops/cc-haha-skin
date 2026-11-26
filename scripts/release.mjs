@@ -36,9 +36,10 @@ export function parseArgs(argv) {
   return opts
 }
 
-/** The section of CHANGELOG.md under “## [未发布]”, up to the next “## ”. */
-export function unreleasedNotes(changelog) {
-  const start = changelog.indexOf('## [未发布]')
+/** The section of CHANGELOG.md under “## [未发布]” (or “## [<version>]” when stamped), up to the next “## ”. */
+export function unreleasedNotes(changelog, version = '') {
+  let start = changelog.indexOf('## [未发布]')
+  if (start < 0 && version) start = changelog.indexOf(`## [${version}]`)
   if (start < 0) return ''
   const rest = changelog.slice(start).split('\n').slice(1)
   const end = rest.findIndex(line => /^## /.test(line))
@@ -69,7 +70,7 @@ export function makeRelease({ version, out, build }, repo = root) {
   const notes = [
     `# cc-haha-skin v${version}`,
     '',
-    unreleasedNotes(readFileSync(join(repo, 'CHANGELOG.md'), 'utf8')),
+    unreleasedNotes(readFileSync(join(repo, 'CHANGELOG.md'), 'utf8'), version),
     '',
     '## 附件 / Files',
     '',

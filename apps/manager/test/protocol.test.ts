@@ -403,4 +403,79 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
       rmSync(dataDir, { recursive: true, force: true })
     }
   })
+
+  it('resolves already-bundled official themes locally offline (never silent), falls back on version mismatch, and strips only launcher-injected proxy env from GUI cc-haha', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'skin-mgr-local-off-'))
+    const lib = new Library({ dataDir, officialDir: join(ROOT, 'themes') })
+    lib.setCurrent('official-dawn')
+    const host = fakeHost()
+    let fetchCalls = 0
+    const fetchImpl = (async () => {
+      fetchCalls++
+      throw new Error('offline')
+    }) as unknown as typeof fetch
+    let spawnedEnv: NodeJS.ProcessEnv | undefined
+    const mgr = new Manager({
+      app: 'fake-cc-haha',
+      env: {
+        ...process.env,
+        HTTPS_PROXY: 'http://127.0.0.1:19828',
+        HTTP_PROXY: 'http://127.0.0.1:7890',
+        NO_PROXY: 'localhost,127.0.0.1',
+        NODE_USE_ENV_PROXY: '1',
+        CC_HAHA_SKIN_PROXY_ENV: 'HTTPS_PROXY,NO_PROXY,NODE_USE_ENV_PROXY',
+      },
+      library: lib,
+      log: () => {},
+      openFolder: () => {},
+      spawnImpl: ((_app: string, _args: string[], opts?: { env?: NodeJS.ProcessEnv }) => {
+        spawnedEnv = opts?.env
+        return host.child
+      }) as never,
+      protocol: { origin: ORIGIN, allowedOrigins: [ORIGIN], fetchImpl },
+    })
+    const running = mgr.run()
+    try {
+      await new Promise(r => setTimeout(r, 80))
+      host.sendFromPage({ t: 'hello', lang: 'zh' })
+      await new Promise(r => setTimeout(r, 50))
+
+      // Launcher-injected proxy keys are stripped from GUI cc-haha, while explicit user HTTP_PROXY stays intact.
+      assert.equal(spawnedEnv?.HTTPS_PROXY, undefined)
+      assert.equal(spawnedEnv?.NO_PROXY, undefined)
+      assert.equal(spawnedEnv?.NODE_USE_ENV_PROXY, undefined)
+      assert.equal(spawnedEnv?.CC_HAHA_SKIN_PROXY_ENV, undefined)
+      assert.equal(spawnedEnv?.HTTP_PROXY, 'http://127.0.0.1:7890')
+
+      // 1. Matching bundled official theme resolves locally with zero network calls, still prompts & never switches silently.
+      const enq = enqueueInstallRequest(dataDir, { id: 'official-skyport', version: '1.7.0' })
+      assert.equal(enq.ok, true)
+      await mgr.processInbox()
+      assert.equal(fetchCalls, 0, 'matching bundled official theme must not hit network')
+      assert.equal(mgr.currentId, 'official-dawn', 'must not switch silently before confirm')
+      const prompt = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string; id: string; sourceUrl: string; existing: boolean } } | undefined
+      assert.ok(prompt && prompt.prompt.id === 'official-skyport')
+      assert.equal(prompt.prompt.sourceUrl, 'local://official')
+      assert.equal(prompt.prompt.existing, true)
+
+      // Confirm switches to official-skyport cleanly.
+      host.sendFromPage({ t: 'install-confirm', requestId: prompt.prompt.requestId })
+      let okMsg: Record<string, unknown> | undefined
+      for (let i = 0; i < 100 && !okMsg; i++) {
+        okMsg = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install')
+        if (!okMsg) await new Promise(r => setTimeout(r, 20))
+      }
+      assert.equal(mgr.currentId, 'official-skyport')
+      assert.equal(okMsg?.ok, true)
+
+      // 2. Newer/mismatched official version falls through to network fetch rather than silently using stale local copy.
+      enqueueInstallRequest(dataDir, { id: 'official-skyport', version: '9.9.9' })
+      await mgr.processInbox()
+      assert.equal(fetchCalls, 1, 'mismatched official version must fall through to remote fetch')
+    } finally {
+      host.close()
+      await running
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
 })

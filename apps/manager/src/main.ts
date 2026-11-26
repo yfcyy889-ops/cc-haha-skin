@@ -137,6 +137,15 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     log('a manager is already running; asking cc-haha to come forward')
     const env = { ...process.env }
     delete env.ELECTRON_RUN_AS_NODE
+    const injectedProxy = env.CC_HAHA_SKIN_PROXY_ENV
+    if (typeof injectedProxy === 'string' && injectedProxy.trim()) {
+      const allowed = new Set(['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY'])
+      for (const rawKey of injectedProxy.split(',')) {
+        const key = rawKey.trim()
+        if (allowed.has(key)) delete env[key]
+      }
+    }
+    delete env.CC_HAHA_SKIN_PROXY_ENV
     spawn(app, o.passthrough, { env, detached: true, stdio: 'ignore' }).unref()
     return EXIT.ok
   }

@@ -2,7 +2,18 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [0.1.5] - 2026-11-27
+
+### 修复与优化
+
+- **Windows 系统代理透传（修复代理环境下「装进 cc-haha」与检查更新连不上外网的问题）**：
+  - `apps/manager/windows/launcher.cs` 启动换肤器时自动读取 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`（仅在 `ProxyEnable = 1` 且用户未手工指定 `HTTP_PROXY` / `HTTPS_PROXY` 时生效），将 HTTP/HTTPS 系统代理与 `ProxyOverride` 规范化并配合 `NODE_USE_ENV_PROXY=1` 透传给换肤器 Node 进程，使网页一键安装社区主题与检查 GitHub Release 更新在系统代理模式下开箱即用；同时通过 `CC_HAHA_SKIN_PROXY_ENV` 标记在拉起 GUI `cc-haha` 子进程前清理自动注入项，保证原版应用继续实时跟随 Windows 动态代理开关。
+- **已内置官方主题网页协议本地直切**：
+  - 网页点击「装进 cc-haha」触发 `cc-haha-skin://install?id=official-*` 时，若本机换肤器已内置同版本只读官方主题，则直接从本机校验可读性并弹出标准确认卡片（来源标注「本机内置官方主题（无需下载）」，仍严格遵循先确认、取消不静默切换的安全边界），离线或弱网环境也能秒切；版本不一致或未内置的新主题仍按原白名单同源下载与 SHA-256 校验路径处理。
+- **在线主题工坊起点与文案同步**：
+  - 工坊快捷模板九宫格新增并置顶第 17 套 CC0 官方模板《云海星港》（`official-skyport`），同步将「从官方主题改」卡片副标题更新为「十七套现成的起点 / seventeen ready starting points」。
+
+## [0.1.4] - 2026-11-27
 
 ### 新增与变更
 

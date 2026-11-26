@@ -45,5 +45,13 @@ describe('Windows install files', () => {
     }
     const out = execFileSync(PWSH!, ['-NoProfile', '-c', `Add-Type -TypeDefinition (Get-Content -Raw -Encoding UTF8 '${join(WIN, 'launcher.cs')}') -Language CSharp; [CcHahaSkinLauncher]::Arguments('C:\\Users\\张三\\x\\run.ts', 'C:\\Users\\张三\\x', @('D:\\my project', 'say "hi"'))`], { encoding: 'utf8' }).trim()
     assert.equal(out, 'C:\\Users\\张三\\x\\run.ts --data-dir C:\\Users\\张三\\x -- "D:\\my project" "say \\"hi\\""')
+    const proxyChecks = execFileSync(PWSH!, ['-NoProfile', '-c', `Add-Type -TypeDefinition (Get-Content -Raw -Encoding UTF8 '${join(WIN, 'launcher.cs')}') -Language CSharp; @(
+      [CcHahaSkinLauncher]::ParseProxyUrl('127.0.0.1:19828', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('http=127.0.0.1:7890;https=127.0.0.1:7891', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('http=127.0.0.1:7890;https=127.0.0.1:7891', $false),
+      [CcHahaSkinLauncher]::ParseProxyUrl('socks=127.0.0.1:1080', $true),
+      [CcHahaSkinLauncher]::ConvertProxyOverride('localhost;127.*;<local>')
+    ) -join '|'`], { encoding: 'utf8' }).trim()
+    assert.equal(proxyChecks, 'http://127.0.0.1:19828|http://127.0.0.1:7891|http://127.0.0.1:7890||localhost,127.*,localhost,127.0.0.1,::1')
   })
 })

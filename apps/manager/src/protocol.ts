@@ -19,6 +19,7 @@ import {
 
 export const PROTOCOL_SCHEME = 'cc-haha-skin'
 export const DEFAULT_SITE_ORIGIN = 'https://cc-haha-skin.cc-haha-skin.workers.dev'
+export const LOCAL_OFFICIAL_SOURCE = 'local://official'
 export const ONE_CLICK_MAX_BYTES = 16 * 1024 * 1024
 export const ONE_CLICK_TIMEOUT_MS = 30_000
 export const INBOX_TTL_MS = 10 * 60 * 1000
@@ -30,6 +31,10 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/
 const SHA256_HEX = /^[0-9a-f]{64}$/
 const OFFICIAL_PACK_PATH = /^packs\/[a-z0-9-]+\.zip$/
 const COMMUNITY_PACK_PATH = /^api\/themes\/[a-zA-Z0-9_-]+\/versions\/[0-9A-Za-z._-]+\/pack$/
+
+export function isOfficialThemeId(id: string): boolean {
+  return OFFICIAL_ID.test(id)
+}
 
 export type InstallRequest = {
   id: string
@@ -170,6 +175,64 @@ export type ResolveInstallResult =
 
 function sha256Hex(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
+}
+
+export type LocalOfficialTheme = {
+  entry: {
+    id: string
+    name: string
+    author: string | null
+    version: string
+    license: { short: string | null }
+  }
+  theme: {
+    variants: { light: Record<string, string>; dark: Record<string, string> }
+  }
+  picture?: { data: Uint8Array } | null
+  frameImage?: { data: Uint8Array } | null
+  stickers?: Array<{ data: Uint8Array }>
+  pet?: { data: Uint8Array } | null
+  particleSprites?: Record<string, { data: Uint8Array }>
+}
+
+/**
+ * Build a confirmation-card candidate directly from an already-bundled,
+ * read-only official theme matching the requested ID/version, avoiding an
+ * unnecessary network round-trip while keeping the explicit confirmation flow.
+ */
+export function candidateFromLocalOfficial(loaded: LocalOfficialTheme): InstallCandidate {
+  const checkVariant = (tokens: Record<string, string>) => {
+    const res = check(tokens)
+    return { pass: res.filter(r => r.pass).length, total: res.length }
+  }
+  let bytes = new TextEncoder().encode(JSON.stringify(loaded.theme)).byteLength
+  if (loaded.picture) bytes += loaded.picture.data.byteLength
+  if (loaded.frameImage) bytes += loaded.frameImage.data.byteLength
+  if (loaded.pet) bytes += loaded.pet.data.byteLength
+  for (const s of loaded.stickers ?? []) bytes += s.data.byteLength
+  for (const sp of Object.values(loaded.particleSprites ?? {})) bytes += sp.data.byteLength
+
+  return {
+    requestId: randomBytes(8).toString('hex'),
+    id: loaded.entry.id,
+    packId: loaded.entry.id,
+    isOfficial: true,
+    name: loaded.entry.name,
+    author: loaded.entry.author,
+    version: loaded.entry.version,
+    license: loaded.entry.license.short,
+    sourceUrl: LOCAL_OFFICIAL_SOURCE,
+    bytes,
+    sha256: '',
+    readability: {
+      light: checkVariant(loaded.theme.variants.light),
+      dark: checkVariant(loaded.theme.variants.dark),
+    },
+    requiresManager: null,
+    requiresWarning: false,
+    existing: true,
+    zipBytes: new Uint8Array(0),
+  }
 }
 
 export function normalizeAllowedOrigin(raw: string, allowLoopbackHttp = false): string | null {
