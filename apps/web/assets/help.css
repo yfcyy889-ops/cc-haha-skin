@@ -39,6 +39,12 @@
 .ai-step-card p { margin: 0; font-size: 13.5px; line-height: 1.75; color: var(--ink-2); }
 .ai-cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .ai-cta-row .btn { text-decoration: none; border-radius: 999px; }
+#helpDownloadMount { margin: 16px 0 22px; }
+html[lang="en"] .bi-zh { display: none; }
+html:not([lang="en"]) .bi-en { display: none; }
+@media (max-width: 1120px) and (min-width: 861px) {
+  .help { grid-template-columns: 196px minmax(0, 1fr); gap: 36px; padding-top: 40px; }
+}
 @media (max-width: 680px) { .ai-guide-steps { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) {
   .help { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 28px; }

@@ -11,7 +11,10 @@
 .d-cap { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-3); }
 .d-info, .d-main, .d-more { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .d-title .kicker { margin-bottom: 12px; }
-.d-title h1 { margin: 0 0 8px; font: 600 clamp(34px, 3.4vw, 46px)/1.2 var(--f-display); letter-spacing: .03em; overflow-wrap: anywhere; }
+.d-title h1 { margin: 0 0 8px; font: 600 clamp(28px, 2.7vw, 36px)/1.22 var(--f-display); letter-spacing: .03em; word-break: keep-all; overflow-wrap: break-word; text-wrap: balance; }
+html[lang="en"] .bi-zh { display: none; }
+html:not([lang="en"]) .bi-en { display: none; }
+.d-lic-more { margin-top: 8px !important; font-size: 13px; color: var(--ink-3); }
 .d-by { margin: 0; color: var(--ink-2); font-size: 14.5px; }
 .d-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .d-desc { margin: 0; color: var(--ink-2); font-size: 15.5px; line-height: 1.9; padding-left: 16px; border-left: 2px solid color-mix(in srgb, var(--brass) 55%, var(--line)); }
@@ -104,7 +107,14 @@
 #fav[aria-pressed="true"] { border-color: var(--brass); color: var(--brass-ink); }
 .d-related { margin-top: 88px; padding-top: 56px; border-top: 1px solid var(--line); }
 .d-related .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 32px; }
-@media (max-width: 1060px) {
+@media (min-width: 960px) and (max-width: 1060px) {
+  .detail { grid-template-columns: minmax(0, 1fr) 332px; gap: 28px; }
+  .d-stage { position: sticky; top: 84px; }
+  .d-frame { margin: 8px; }
+  .d-info { display: flex; flex-direction: column; gap: 18px; }
+  .d-title h1 { font-size: 30px; }
+}
+@media (max-width: 959px) {
   .detail { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .d-stage { position: static; }
   /* The label goes in two columns under the work: what it is on the left, the fine print on the right. */

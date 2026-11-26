@@ -122,7 +122,7 @@ function renderCatalog(catalog) {
       const knownPoster = ['official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'].includes(entry.id)
       const src = knownPoster ? `${BASE}assets/gallery/${entry.id.slice(9)}.jpg` : `${BASE}${entry.picture?.url || ''}`
       const artworkLabel = knownPoster ? t('界面示意') : t('背景图片')
-      const originLabel = entry.aiGenerated ? c('AI 原创插画', 'AI original art') : t('插画')
+      const originLabel = entry.aiGenerated ? (entry.license?.id === 'personal' ? c('AI 辅助插画', 'AI-assisted art') : c('AI 原创插画', 'AI original art')) : t('插画')
       const remixable = entry.license?.remix !== false
       const actionHref = remixable ? `${BASE}studio/?${params}` : `${BASE}theme/?id=${encodeURIComponent(entry.id)}`
       const actionLabel = remixable ? `${t('以此制作')} <span aria-hidden="true">↗</span>` : `${t('查看主题')} <span aria-hidden="true">→</span>`
