@@ -354,4 +354,116 @@ describe('in-site AI image generation (mocked providers, zero live calls)', () =
     assert.equal(files.has(key), false)
     assert.equal((await db.all('SELECT id FROM ai_image_jobs WHERE user_id = ?', alice.id)).length, 0)
   })
+
+  it('keeps quota charged when upstream succeeds but local parse or R2 write fails, and retries local delivery only when recoverable', async () => {
+    let genCalls = 0
+    let imgFetchCalls = 0
+    let failMode: 'bad-image' | 'r2-transient' = 'bad-image'
+    let failR2Put = false
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input)
+      if (url === 'https://relay.example.com/v1/images/generations') {
+        genCalls++
+        if (failMode === 'bad-image') {
+          return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('not-a-real-image').toString('base64') }] }), {
+            status: 200, headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({ data: [{ url: 'https://relay.example.com/files/gen-retry.webp' }] }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url === 'https://relay.example.com/files/gen-retry.webp') {
+        imgFetchCalls++
+        return new Response(SAMPLE_WEBP, { status: 200, headers: { 'content-type': 'image/webp' } })
+      }
+      throw new Error('Unexpected fetch: ' + url)
+    }
+
+    const sql = new DatabaseSync(':memory:')
+    const db: Db = {
+      get: async <T>(q: string, ...p: SqlValue[]) => (sql.prepare(q).get(...p) ?? null) as T | null,
+      all: async <T>(q: string, ...p: SqlValue[]) => sql.prepare(q).all(...p) as T[],
+      run: async (q, ...p) => ({ changes: Number(sql.prepare(q).run(...p).changes) }),
+      batch: async statements => {
+        sql.exec('BEGIN')
+        try { for (const s of statements) sql.prepare(s.sql).run(...s.params); sql.exec('COMMIT') }
+        catch (error) { sql.exec('ROLLBACK'); throw error }
+      },
+    }
+    const files = new Map<string, { data: Uint8Array; contentType: string }>()
+    const blobs: Blobs = {
+      put: async (key, data, contentType) => {
+        if (failR2Put) throw new Error('simulated R2 transient failure')
+        files.set(key, { data: new Uint8Array(data), contentType })
+      },
+      get: async key => files.get(key) ?? null,
+      delete: async key => { files.delete(key) },
+    }
+    const app = createApp({
+      db,
+      blobs,
+      config: {
+        adminLogins: ['admin-gh'],
+        devLogin: false,
+        secret: 'ai-delivery-secret',
+        aiImage: { provider: 'openai-compat', apiKey: 'sk-x', baseUrl: 'https://relay.example.com/v1', adminOnly: false, dailyLimitPerUser: 2, dailyLimitGlobal: 10 },
+      },
+      fetch: mockFetch,
+      now: () => new Date(AT),
+    })
+    await app.fetch(new Request(ORIGIN + '/api/health'))
+    await db.run('INSERT INTO users(login,name,role,created_at) VALUES (?,?,?,?)', 'alice', 'alice', 'user', AT)
+    const aliceId = (await db.get<{ id: number }>("SELECT id FROM users WHERE login='alice'"))!.id
+    const token = randomToken()
+    await db.run('INSERT INTO sessions VALUES (?,?,?,?)', await sha256Text(token), aliceId, AT, '2027-01-01T00:00:00.000Z')
+    const call = async (method: string, path: string, body?: unknown) => {
+      const headers: Record<string, string> = { cookie: 'hs_session=' + token }
+      if (method !== 'GET') headers.origin = ORIGIN
+      if (body !== undefined) headers['content-type'] = 'application/json'
+      const res = await app.fetch(new Request(ORIGIN + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), { clientIp: '192.0.2.10' })
+      const ct = res.headers.get('content-type') ?? ''
+      return { status: res.status, body: ct.includes('application/json') ? await res.json() as any : new Uint8Array(await res.arrayBuffer()) }
+    }
+
+    // 1. Upstream succeeds (200), local image validation fails -> job failed, BUT quota stays charged (1/2)!
+    failMode = 'bad-image'
+    const badRes = await call('POST', '/api/ai/jobs', { subject: '星港夜景', idempotencyKey: 'idem-bad-img-1' })
+    assert.equal(badRes.status, 502)
+    assert.equal(genCalls, 1)
+    const qAfterBad = await call('GET', '/api/ai/quota')
+    assert.equal(qAfterBad.body.quota.used, 1, 'accepted upstream job must remain charged on local parse failure')
+    assert.equal(qAfterBad.body.quota.remaining, 1)
+
+    // 2. Upstream succeeds with URL, R2 put fails transiently -> returns 202 running (quota charged 2/2).
+    failMode = 'r2-transient'
+    failR2Put = true
+    const r2Fail = await call('POST', '/api/ai/jobs', { subject: '晴空飞艇', idempotencyKey: 'idem-r2-retry-1' })
+    assert.equal(r2Fail.status, 202)
+    assert.equal(r2Fail.body.job.status, 'running')
+    assert.equal(r2Fail.body.job.errorCode, 'delivery-storage-failed')
+    assert.equal(genCalls, 2)
+    assert.equal(imgFetchCalls, 1)
+    const qAfterR2 = await call('GET', '/api/ai/quota')
+    assert.equal(qAfterR2.body.quota.used, 2, 'recoverable R2 failure still occupies budget')
+    assert.equal(qAfterR2.body.quota.remaining, 0)
+
+    // Quota is full (2/2): a 3rd new generation is blocked with 429.
+    const blocked = await call('POST', '/api/ai/jobs', { subject: '第三次生成' })
+    assert.equal(blocked.status, 429)
+    assert.equal(genCalls, 2)
+
+    // 3. R2 recovers: polling GET /api/ai/jobs/:id retries ONLY local delivery without re-calling /images/generations!
+    failR2Put = false
+    const recovered = await call('GET', `/api/ai/jobs/${r2Fail.body.job.id}`)
+    assert.equal(recovered.status, 200)
+    assert.equal(recovered.body.job.status, 'succeeded')
+    assert.equal(genCalls, 2, 'local delivery retry must NOT call upstream generation again')
+    assert.equal(imgFetchCalls, 2, 'local delivery retry fetches only the saved delivery URL and writes R2')
+    const img = await call('GET', `/api/ai/jobs/${r2Fail.body.job.id}/image`)
+    assert.equal(img.status, 200)
+    assert.deepEqual(img.body, SAMPLE_WEBP)
+    const qFinal = await call('GET', '/api/ai/quota')
+    assert.equal(qFinal.body.quota.used, 2)
+  })
 })

@@ -41,7 +41,7 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     await openTab('themes')
     for (let i = 0; i < 30; i++) {
       const row = (await r.find('row')).find(x => pattern.test(x.text))
-      if (row) { await r.click(row.x, row.y); return }
+      if (row) { await r.clickNode(row.backendNodeId); return }
       await r.sleep(100)
     }
     throw new Error(`no row matching ${pattern}`)
@@ -81,6 +81,37 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     assert.equal(await html('data-skin'), false)
   })
 
+  it('keeps the 主题 button clear of the settings button when the sidebar collapses', async () => {
+    const toggle = await r.evaluate<{ x: number; y: number } | null>(`(() => {
+      const b = document.querySelector('[data-testid="sidebar-title-region"] button[aria-label*="折叠"], [data-testid="sidebar-title-region"] button[aria-label*="收起"], [data-testid="sidebar-title-region"] button[aria-label*="Collapse"]')
+      if (!b) return null
+      const rc = b.getBoundingClientRect()
+      return { x: rc.x + rc.width / 2, y: rc.y + rc.height / 2 }
+    })()`)
+    if (!toggle) return
+    await r.click(toggle.x, toggle.y)
+    await r.waitFor(`document.querySelector('.sidebar-panel')?.getAttribute('data-state') === 'closed'`, 5000)
+    await r.sleep(400)
+    const [btn] = await r.find('btn')
+    assert.ok(btn, '主题 button stays rendered while sidebar is collapsed')
+    const rail = await r.evaluate<{ sideRight: number; settingsRight: number }>(`(() => {
+      const s = document.querySelector('.sidebar-panel').getBoundingClientRect()
+      const gear = document.querySelector('[data-testid="sidebar-settings-dock"] button')?.getBoundingClientRect()
+      return { sideRight: s.right, settingsRight: gear ? gear.right : 0 }
+    })()`)
+    assert.ok(btn.x > rail.sideRight && btn.x > rail.settingsRight, `主题 button (${btn.x}) must sit clear of collapsed rail (${rail.sideRight}) and settings icon (${rail.settingsRight})`)
+    const expand = await r.evaluate<{ x: number; y: number } | null>(`(() => {
+      const b = document.querySelector('[data-testid="sidebar-title-region"] button[aria-label*="展开"], [data-testid="sidebar-title-region"] button[aria-label*="Expand"], [data-testid="sidebar-title-region"] button')
+      if (!b) return null
+      const rc = b.getBoundingClientRect()
+      return { x: rc.x + rc.width / 2, y: rc.y + rc.height / 2 }
+    })()`)
+    assert.ok(expand, 'expand sidebar toggle found')
+    await r.click(expand.x, expand.y)
+    await r.waitFor(`document.querySelector('.sidebar-panel')?.getAttribute('data-state') === 'open'`, 5000)
+    await r.sleep(400)
+  })
+
   it('lists the original look and the official themes', async () => {
     await openPanel()
     let rows: string[] = []
@@ -94,14 +125,18 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     await r.waitFor(`document.documentElement.hasAttribute('data-skin-look')`)
     // cc-haha eases its surfaces' colours; read them once the change has settled.
     await r.waitFor(`/rgba\\(.+, 0\\.\\d+\\)/.test(getComputedStyle(document.querySelector('.sidebar-panel')).backgroundColor)`, 4000).catch(() => {})
-    const look = await r.evaluate<{ wall: string; sidebar: string; ground: string | null; bg: string }>(`(() => ({
+    const look = await r.evaluate<{ wall: string; sidebar: string; contentArea: string | null; ground: string | null; bg: string }>(`(() => ({
       wall: getComputedStyle(document.documentElement).getPropertyValue('--skin-wall'),
       sidebar: getComputedStyle(document.querySelector('.sidebar-panel')).backgroundColor,
+      contentArea: document.querySelector('#content-area') ? getComputedStyle(document.querySelector('#content-area')).backgroundColor : null,
       ground: document.documentElement.getAttribute('data-skin-ground'),
       bg: getComputedStyle(document.documentElement).getPropertyValue('--cc-bg').trim(),
     }))()`)
     assert.match(look.wall, /blob:/)
     assert.match(look.sidebar, /^rgba\(.+, 0\.\d+\)$/, `sidebar lets the picture through: ${look.sidebar}`)
+    if (look.contentArea !== null) {
+      assert.match(look.contentArea, /^rgba\(0, 0, 0, 0\)$/, `#content-area must stay transparent so wallpaper shows through: ${look.contentArea}`)
+    }
     assert.equal(look.ground, 'light')
     await r.setPalette('dark')
     assert.equal(await r.evaluate(`document.documentElement.getAttribute('data-skin-ground')`), 'dark')
@@ -116,6 +151,7 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     await r.openConversation()
     const column = await r.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid="message-list"] > .chat-scroll-area')).backgroundImage`)
     assert.match(column, /linear-gradient/)
+    assert.equal(await r.evaluate<string>(`getComputedStyle(document.body, '::after').display`), 'none', 'hero scrim hides once a conversation is open')
   })
 
   it('remembers the theme across a reload, with no second panel', async () => {
@@ -171,8 +207,10 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     await r.waitFor(`document.getElementById('cc-haha-skin-fx')`)
     await closePanel()
     // The sticker belongs to the new-session page: go there.
+    // 0.8.0 uses an icon button with data-testid="sidebar-new-session-button"; 0.7.x uses text "新建会话".
     const [nx, ny] = await r.evaluate<[number, number]>(`(() => {
-      const e = [...document.querySelectorAll('aside *, nav *, [data-testid="sidebar-shell"] *')].find(x => x.children.length === 0 && x.textContent.trim() === '新建会话')
+      const byTestId = document.querySelector('[data-testid="sidebar-new-session-button"]')
+      const e = byTestId || [...document.querySelectorAll('aside *, nav *, [data-testid="sidebar-shell"] *')].find(x => x.children.length === 0 && x.textContent.trim() === '新建会话')
       const b = (e.closest('button, a, [role="button"]') || e).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]
     })()`)
     await r.click(nx, ny)
@@ -191,10 +229,21 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     // 0.7.4 opens it in a tab on the conversation page; from 0.7.5 it is the new-session page itself,
     // over the last conversation, which cc-haha keeps mounted but inert. Both count as the new-session page.
     assert.notEqual(await r.evaluate<string>(`getComputedStyle(document.body, '::after').display`), 'none', 'the backing behind the greeting')
-    if (await r.evaluate<boolean>(`Boolean(document.querySelector('[data-testid="empty-session-hero"]'))`)) {
+    const liveChatSurface = await r.evaluate<string | null>(`(() => {
+      const el = [...document.querySelectorAll('[data-testid="session-chat-surface"]')].find(e => !e.closest('[inert], [hidden]'))
+      return el ? getComputedStyle(el).backgroundColor : null
+    })()`)
+    if (liveChatSurface !== null) {
       const home = await cssVar('--skin-home')
-      const surface = await r.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid="session-chat-surface"]')).backgroundColor`)
-      assert.match(surface, new RegExp(`, ${Number(home)}\\)$|^rgba\\(0, 0, 0, 0\\)$|, 0\\)$`), `as open as the new-session page (${surface}, home ${home})`)
+      assert.match(liveChatSurface, new RegExp(`, ${Number(home)}\\)$|^rgba\\(0, 0, 0, 0\\)$|, 0\\)$`), `as open as the new-session page (${liveChatSurface}, home ${home})`)
+    } else {
+      const home = await cssVar('--skin-home')
+      const homeSurface = await r.evaluate<string | null>(`(() => {
+        const el = [...document.querySelectorAll(':is(div:has(> [data-testid="empty-session-composer-shell"]):not(.scrollbar-autohide), div:has(> div.scrollbar-autohide > [data-testid="empty-session-composer-shell"]))')].find(e => !e.closest('[inert], [hidden]'))
+        return el ? getComputedStyle(el).backgroundColor : null
+      })()`)
+      assert.ok(homeSurface !== null, 'new-session home surface exists')
+      assert.match(homeSurface, new RegExp(`, ${Number(home)}\\)$|^rgba\\(0, 0, 0, 0\\)$|, 0\\)$`), `new-session home surface lets wallpaper through (${homeSurface}, home ${home})`)
     }
   })
 
@@ -202,7 +251,10 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     await openPanel()
     const before = await cssVar('--cc-bg')
     const row = (await r.find('row')).find(x => /极光/.test(x.text))!
-    await r.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: row.x, y: row.y })
+    await r.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: row.backendNodeId }).catch(() => {})
+    const { model } = await r.send<{ model: { content: number[] } }>('DOM.getBoxModel', { backendNodeId: row.backendNodeId })
+    const rx = (model.content[0] + model.content[2]) / 2, ry = (model.content[1] + model.content[5]) / 2
+    await r.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rx, y: ry })
     await r.waitFor(`getComputedStyle(document.documentElement).getPropertyValue('--cc-bg').trim() !== ${JSON.stringify(before)}`, 5000)
     assert.equal(r.library.current(), 'official-ink', 'a preview is not a choice')
     await r.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1300, y: 420 })

@@ -49,7 +49,7 @@ export function isUpdatePath(path: string): boolean {
   if (path.split('/').some(s => !s || s === '.' || s === '..' || /[. ]$/.test(s) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s))) return false
   return path === VERSION_PATH || path === 'apps/web/data/official.json'
     || /^(apps\/manager|packages\/engine)\/src\/[a-z0-9][a-z0-9-]*\.(ts|js)$/.test(path)
-    || /^themes\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*\.(json|webp|png|jpg|jpeg)$/.test(path)
+    || /^themes\/[a-z0-9][a-z0-9-]*\/(?:[a-z0-9][a-z0-9._-]*\.(json|webp|png|jpg|jpeg)|LICENSE\.txt)$/.test(path)
 }
 
 function validateFiles(files: PackFile[]) {

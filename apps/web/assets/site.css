@@ -353,6 +353,7 @@ textarea { resize: vertical; min-height: 72px; }
 .dl-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .dl-title-row h3 { margin: 0; font: 600 18px/1.3 var(--f-display); color: var(--ink); }
 .dl-ver { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--well); color: var(--ink-2); border: 1px solid var(--line-2); }
+.dl-compat { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); border: 1px solid color-mix(in srgb, var(--good) 38%, transparent); }
 .dl-badge { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--brass) 16%, transparent); color: var(--brass-ink); border: 1px solid color-mix(in srgb, var(--brass) 42%, transparent); }
 .dl-sub { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.55; }
 .dl-actions { display: grid; gap: 10px; min-width: 0; }

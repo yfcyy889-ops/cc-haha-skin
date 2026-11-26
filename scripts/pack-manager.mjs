@@ -7,17 +7,50 @@ import { fileURLToPath } from 'node:url'
 import { compareVersions, createManagerUpdate, digest, isUpdatePath } from '../apps/manager/src/update-package.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-export function makeManagerPackage({ version, out }, repo = ROOT) {
+const LICENSE_PATH = /^themes\/([a-z0-9][a-z0-9-]*)\/LICENSE\.txt$/
+
+/**
+ * Build an offline manager update ZIP.
+ *
+ * `licenseMode`:
+ * - `'compat'` (default for v0.1.7 transition): omits raw `themes/<id>/LICENSE.txt` entries so
+ *   existing v0.1.6 readers (whose allowlist rejects `.txt`) accept the package cleanly, and
+ *   bundles every verified license text + SHA-256 into `apps/manager/src/theme-licenses.js`
+ *   so v0.1.7's `update-install.ts` and `main.ts` materialize all `LICENSE.txt` files into
+ *   the active `app/themes/<id>/` directory.
+ * - `'direct'` (`--direct-licenses`, for v0.1.8+ once clients run v0.1.7's allowlist): includes
+ *   `themes/<id>/LICENSE.txt` directly in the ZIP.
+ */
+export function makeManagerPackage({ version, out, licenseMode = 'compat' }, repo = ROOT) {
   compareVersions(version, version)
+  if (licenseMode !== 'compat' && licenseMode !== 'direct') {
+    throw new Error('licenseMode must be "compat" or "direct"')
+  }
   const files = []
+  const licenses = {}
   const visit = name => {
     const file = join(repo, ...name.split('/'))
     const s = lstatSync(file)
     if (s.isSymbolicLink()) throw new Error('Program packages must not include links')
     if (s.isDirectory()) { for (const child of readdirSync(file).sort()) visit(`${name}/${child}`) }
-    else if (s.isFile() && isUpdatePath(name)) files.push({ path: name, data: new Uint8Array(readFileSync(file)) })
+    else if (s.isFile() && isUpdatePath(name)) {
+      const data = new Uint8Array(readFileSync(file))
+      const licMatch = LICENSE_PATH.exec(name)
+      if (licMatch && licenseMode === 'compat') {
+        const text = readFileSync(file, 'utf8')
+        licenses[licMatch[1]] = { text, sha256: digest(new TextEncoder().encode(text)) }
+        return
+      }
+      if (name === 'apps/manager/src/theme-licenses.js') return
+      files.push({ path: name, data })
+    }
   }
   for (const name of ['apps/manager/src', 'packages/engine/src', 'themes', 'apps/web/data/official.json']) visit(name)
+  if (licenseMode === 'compat' && Object.keys(licenses).length > 0) {
+    const ordered = Object.fromEntries(Object.keys(licenses).sort().map(k => [k, licenses[k]]))
+    const js = `// Auto-generated transition license bundle for v0.1.6 reader compatibility.\nexport const BUNDLED_THEME_LICENSES = ${JSON.stringify(ordered, null, 2)}\n`
+    files.push({ path: 'apps/manager/src/theme-licenses.js', data: new TextEncoder().encode(js) })
+  }
   let commit
   try {
     // A dirty working tree must not claim to be the bytes of HEAD.
@@ -31,18 +64,20 @@ export function makeManagerPackage({ version, out }, repo = ROOT) {
   writeFileSync(file, bytes)
   const sha256 = digest(bytes)
   writeFileSync(file + '.sha256', `${sha256}  cc-haha-skin-manager-v${version}.zip\n`)
-  return { file, sha256 }
+  return { file, sha256, licenseMode, licenseCount: Object.keys(licenses).length }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    let version, out = join(ROOT, 'dist/updates')
+    let version, out = join(ROOT, 'dist/updates'), licenseMode = 'compat'
     for (let i = 2; i < process.argv.length; i++) {
       if (process.argv[i] === '--version') version = process.argv[++i]
       else if (process.argv[i] === '--out') out = resolve(process.argv[++i])
-      else throw new Error('Use --version <version> [--out <folder>]')
+      else if (process.argv[i] === '--direct-licenses') licenseMode = 'direct'
+      else if (process.argv[i] === '--compat-licenses') licenseMode = 'compat'
+      else throw new Error('Use --version <version> [--out <folder>] [--direct-licenses|--compat-licenses]')
     }
-    const result = makeManagerPackage({ version, out })
-    console.log(`manager update package → ${result.file}\nSHA-256 ${result.sha256}`)
+    const result = makeManagerPackage({ version, out, licenseMode })
+    console.log(`manager update package → ${result.file} (${result.licenseMode})\nSHA-256 ${result.sha256}`)
   } catch (e) { console.error(e.message); process.exitCode = 1 }
 }

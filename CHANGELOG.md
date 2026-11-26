@@ -2,7 +2,43 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [0.1.7] - 2026-11-27
+
+### 适配与新增
+
+- **全面适配 Claude Code Haha v0.8.0（向后兼容 0.7.3–0.7.9）**：
+  - 引擎 `packages/engine/src/skin.ts` 新增 `#content-area` 透明适配、兼容 `v0.8.0` 桌面端新会话 `.scrollbar-autohide` 滚动容器与 `[data-testid="empty-session-hero"]` 标题结构、清除 `.sidebar-panel` / `[data-testid="tab-bar"]` / `[data-testid="sidebar-settings-dock"]` 的默认背景图、支持 `glass=0` 显式关闭 `.composer-glass` 模糊，并将 `'0.8.0'` 加入 `SKIN_VERIFIED_VERSIONS`。
+  - 渲染端 `apps/manager/src/renderer.js` 适配 `v0.8.0` 折叠 72px 图标轨，使「主题」按钮与挂件避开左下角设置图标与图标轨；`apps/manager/src/manager.ts` 针对 Electron 42 增加优雅 `Browser.close` 退出。
+  - 官网首页首屏、桌面换肤器下载卡片、主题详情页、帮助页与工坊同步标注当前已适配版本范围 `cc-haha 0.7.3–0.8.0`。
+
+### 修复与可靠性加固
+
+- **桌面端版本与状态一致性**：严格校验本机内置官方主题来源/ID/版本一致才直切，版本不匹配返回 `official-update-required` 绝不回退旧版；统一主题库 `list()`/`get()` 官方优先去重并保留用户原 ZIP；同 ID 导入拆分为暂存/应用/提交事务，失败完整回滚原 ZIP、缓存与选中状态；连续协议安装确认按 `requestId` 串行清卡；采用排他文件锁与进程归属校验解决双冷启动争锁与 PID 复用误判。
+- **后端账户、作品与共享素材保护**：Firebase 远端注销前持久化 `account_deletion_jobs`（不存密码）以支持本地 D1 事务失败后幂等恢复；上传租约 `blob_upload_leases` 与 24 小时宽限延迟回收 `blob_gc_deferred` 防止注销误删其他作者共享 R2 图片；通过部分唯一索引 `versions_one_pending_per_theme` 与非倒退触发器防止并发双 pending 与公开版本指针倒退（冲突返回 `409`）；重写“我的作品”与收藏为常量查询以严格控制在 D1 查询与绑定参数预算内；AI 生图（默认关闭）将配额记账与本地交付状态解耦，避免上游成功后重复扣费或漏计费。
+- **升级、代理、旧域登录与发布链**：Windows 启动器注入 `CC_HAHA_SKIN_LAUNCHER_CAP=proxy-v2` 并在新管理器检出旧启动器时给出准确完整安装包提示；严格解析 Windows 系统代理（仅给裸 `host[:port]` 补协议，拒绝不支持 scheme，保护用户显式环境变量，明示 PAC-only 边界）；旧 `*.workers.dev` 域的 OAuth 起始 GET 先 302 跳转至规范主域名 `https://cc-haha-skin.com` 再建事务写 Cookie，同时保持旧桌面端同源下载；发布校验脚本 `scripts/verify-release-assets.mjs` 逐件核对 6 份正式附件并区分缺件与哈希冲突；更新包放行 `themes/<id>/LICENSE.txt` 并为 `v0.1.7` 提供兼容旧 `v0.1.6` 读取器的过渡内嵌许可物化机制。
+- **在线工坊资源生命周期**：新增 `apps/studio/src/resource-lifecycle.js`，按内容哈希稳定复用用户图片与装饰资源 key，在切换草稿、撤销栈截断与历史淘汰时释放未引用 canvas/缩略图与 Blob URL。
+
+## [0.1.6] - 2026-11-27
+
+### 变更
+
+- **正式启用独立主域名 `https://cc-haha-skin.com`**：
+  - `wrangler.toml` 绑定 Cloudflare Custom Domain `cc-haha-skin.com` 并将 `PUBLIC_ORIGIN` 切换为 `https://cc-haha-skin.com`，彻底摆脱 `*.workers.dev` 国内访问受限问题。
+  - 桌面换肤器 `apps/manager/src/protocol.ts` 将默认站点源 `DEFAULT_SITE_ORIGIN` 切换为 `https://cc-haha-skin.com`（同步覆盖「在在线工坊中二次创作」与网页一键安装默认来源），并在 `DEFAULT_ALLOWED_ORIGINS` 中兼容保留旧 `https://cc-haha-skin.cc-haha-skin.workers.dev` 平滑过渡。
+  - 同步更新中英文 README、API OAuth 回调文档、站点说明与三端安装包至 `v0.1.6`。
+
+## [0.1.5] - 2026-11-27
+
+### 修复与优化
+
+- **Windows 系统代理透传（修复代理环境下「装进 cc-haha」与检查更新连不上外网的问题）**：
+  - `apps/manager/windows/launcher.cs` 启动换肤器时自动读取 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`（仅在 `ProxyEnable = 1` 且用户未手工指定 `HTTP_PROXY` / `HTTPS_PROXY` 时生效），将 HTTP/HTTPS 系统代理与 `ProxyOverride` 规范化并配合 `NODE_USE_ENV_PROXY=1` 透传给换肤器 Node 进程，使网页一键安装社区主题与检查 GitHub Release 更新在系统代理模式下开箱即用；同时通过 `CC_HAHA_SKIN_PROXY_ENV` 标记在拉起 GUI `cc-haha` 子进程前清理自动注入项，保证原版应用继续实时跟随 Windows 动态代理开关。
+- **已内置官方主题网页协议本地直切**：
+  - 网页点击「装进 cc-haha」触发 `cc-haha-skin://install?id=official-*` 时，若本机换肤器已内置同版本只读官方主题，则直接从本机校验可读性并弹出标准确认卡片（来源标注「本机内置官方主题（无需下载）」，仍严格遵循先确认、取消不静默切换的安全边界），离线或弱网环境也能秒切；版本不一致或未内置的新主题仍按原白名单同源下载与 SHA-256 校验路径处理。
+- **在线主题工坊起点与文案同步**：
+  - 工坊快捷模板九宫格新增并置顶第 17 套 CC0 官方模板《云海星港》（`official-skyport`），同步将「从官方主题改」卡片副标题更新为「十七套现成的起点 / seventeen ready starting points」。
+
+## [0.1.4] - 2026-11-27
 
 ### 新增与变更
 

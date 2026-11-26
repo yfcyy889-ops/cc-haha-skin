@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApp } from '../src/app.ts'
+import { DEFAULT_BLOB_GC_GRACE_MS, sweepDeferredBlobs } from '../src/account-deletion.ts'
 import { migrate } from '../src/schema.ts'
 import { randomToken, sha256Text } from '../src/http.ts'
 import type { Blobs, Db } from '../src/types.ts'
@@ -138,6 +139,10 @@ test('permanent account deletion removes local data and keeps referenced blobs a
       assert.equal((await s.db.get("SELECT COUNT(*) AS n FROM " + table + " WHERE theme_id='target-work'")).n, 0, table)
     }
     assert.ok(await s.db.get("SELECT id FROM versions WHERE theme_id='survivor-work'"))
+    assert.ok(await s.blobs.get(SHARED_PACK))
+    assert.ok(await s.blobs.get(SHARED_MEDIA))
+    const afterGrace = new Date(AT.getTime() + DEFAULT_BLOB_GC_GRACE_MS + 1000).toISOString()
+    await sweepDeferredBlobs({ db: s.db, blobs: s.blobs, config: { adminLogins: ['owner'], devLogin: false, secret: 'x' } }, afterGrace)
     assert.ok(await s.blobs.get(SHARED_PACK))
     assert.ok(await s.blobs.get(SHARED_MEDIA))
     assert.equal(await s.blobs.get(OWN_PACK), null)

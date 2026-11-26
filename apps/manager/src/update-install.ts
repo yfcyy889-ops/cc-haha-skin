@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { compareVersions, installedVersion, readManagerUpdate } from './update-package.ts'
+import { materializeBundledLicenses } from './bundled-licenses.ts'
 
 /** These are all under the install home; personal themes/settings are siblings. */
 function paths(home: string) {
@@ -98,6 +99,7 @@ export async function applyPendingUpdate(home: string, options: { rename?: typeo
       if (!file.startsWith(staging + sep)) throw new Error('Unsafe update path')
       mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, data, { flag: 'wx' })
     }
+    await materializeBundledLicenses(staging)
     plain(p.app, true); plain(p.backup, true)
     if (!existsSync(p.app)) throw new Error('The installed program is missing')
     if (existsSync(p.backup)) rmSync(p.backup, { recursive: true, force: true })

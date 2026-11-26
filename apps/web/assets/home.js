@@ -154,7 +154,7 @@ function renderCatalog(catalog) {
     const params = new URLSearchParams({ theme: entry.id })
     if (LANG === 'en') params.set('lang', LANG)
     if ($('#heroMake')) $('#heroMake').href = `${BASE}studio/?${params}`
-    $('#cap').innerHTML = `${t('界面示意（cc-haha v0.7.9）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
+    $('#cap').innerHTML = `${t('界面示意（已适配 cc-haha v0.7.3–0.8.0）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
   }
   picker.innerHTML = official.map(e => {
     const T = e.tokens[e.defaultVariant]

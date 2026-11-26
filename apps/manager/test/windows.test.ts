@@ -45,5 +45,33 @@ describe('Windows install files', () => {
     }
     const out = execFileSync(PWSH!, ['-NoProfile', '-c', `Add-Type -TypeDefinition (Get-Content -Raw -Encoding UTF8 '${join(WIN, 'launcher.cs')}') -Language CSharp; [CcHahaSkinLauncher]::Arguments('C:\\Users\\张三\\x\\run.ts', 'C:\\Users\\张三\\x', @('D:\\my project', 'say "hi"'))`], { encoding: 'utf8' }).trim()
     assert.equal(out, 'C:\\Users\\张三\\x\\run.ts --data-dir C:\\Users\\张三\\x -- "D:\\my project" "say \\"hi\\""')
+    const proxyChecks = execFileSync(PWSH!, ['-NoProfile', '-c', `Add-Type -TypeDefinition (Get-Content -Raw -Encoding UTF8 '${join(WIN, 'launcher.cs')}') -Language CSharp; @(
+      [CcHahaSkinLauncher]::LauncherCapability,
+      [CcHahaSkinLauncher]::ParseProxyUrl('127.0.0.1:19828', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('[::1]:8080', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('http=127.0.0.1:7890;https=https://secure.proxy:8443;ftp=127.0.0.1:21', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('http=127.0.0.1:7890;https=https://secure.proxy:8443;ftp=127.0.0.1:21', $false),
+      [CcHahaSkinLauncher]::ParseProxyUrl('ftp://proxy.example:21', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('ftp://proxy.example:21', $false),
+      [CcHahaSkinLauncher]::ParseProxyUrl('socks5://127.0.0.1:1080', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('socks=127.0.0.1:1080', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('file:///etc/passwd', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('127.0.0.1:99999', $true),
+      [CcHahaSkinLauncher]::ParseProxyUrl('127.0.0.1:8080/path', $true),
+      [CcHahaSkinLauncher]::ConvertProxyOverride('localhost;127.*;<local>')
+    ) -join '|'`], { encoding: 'utf8' }).trim()
+    assert.equal(proxyChecks, 'proxy-v2|http://127.0.0.1:19828|http://[::1]:8080|https://secure.proxy:8443|http://127.0.0.1:7890||||||||localhost,127.*,localhost,127.0.0.1,::1')
+
+    // Verify ApplyProxySettings without touching host Windows registry:
+    // 1) respects explicit user proxy env vars (never overwrites or marks them for stripping)
+    // 2) skips injection on PAC-only (ProxyEnable=0) boundary
+    const applyChecks = execFileSync(PWSH!, ['-NoProfile', '-c', `Add-Type -TypeDefinition (Get-Content -Raw -Encoding UTF8 '${join(WIN, 'launcher.cs')}') -Language CSharp;
+      $e1 = New-Object System.Collections.Specialized.StringDictionary;
+      $e1['HTTPS_PROXY'] = 'http://user-proxy:8000';
+      $inj1 = [CcHahaSkinLauncher]::ApplyProxySettings($e1, 1, 'http=127.0.0.1:7890;https=127.0.0.1:7891', 'localhost;<local>');
+      $e2 = New-Object System.Collections.Specialized.StringDictionary;
+      $inj2 = [CcHahaSkinLauncher]::ApplyProxySettings($e2, 0, '127.0.0.1:19828', '<local>');
+      @($e1['HTTPS_PROXY'], $e1['HTTP_PROXY'], $inj1, $e2['HTTPS_PROXY'], $inj2) -join '|'`], { encoding: 'utf8' }).trim()
+    assert.equal(applyChecks, 'http://user-proxy:8000|http://127.0.0.1:7890|HTTP_PROXY,NO_PROXY,NODE_USE_ENV_PROXY||')
   })
 })

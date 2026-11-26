@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { createApp } from '../src/app.ts'
+import { DEFAULT_BLOB_GC_GRACE_MS, sweepDeferredBlobs } from '../src/account-deletion.ts'
 import { SCHEMA, migrate } from '../src/schema.ts'
 import { randomToken, sha256Text } from '../src/http.ts'
 import { OFFICIAL_WORK_IDS } from '../src/official-registry.ts'
@@ -277,6 +278,10 @@ describe('community HTTP integration (local SQLite only)', () => {
     await db.run('UPDATE versions SET summary = ? WHERE theme_id = ?', JSON.stringify({ stickers: [{ key: shared }, { key: own }] }), 'owner-decor')
     await db.run('UPDATE versions SET summary = ? WHERE theme_id = ?', JSON.stringify({ stickers: [{ key: shared }], note: 'prefix-' + own + '-suffix' }), 'shared-survivor')
     assert.equal((await call('DELETE', '/api/me', owner, { confirm: owner.login })).status, 200)
+    assert.equal((await call('GET', '/api/media/' + own.slice('media/'.length))).status, 404)
+    assert.ok(await blobs.get(shared))
+    const afterGrace = new Date(Date.parse(AT) + DEFAULT_BLOB_GC_GRACE_MS + 1000).toISOString()
+    await sweepDeferredBlobs({ db, blobs, config: { adminLogins: [], devLogin: false, secret: 'x' } }, afterGrace)
     assert.equal(await blobs.get(own), null)
     assert.ok(await blobs.get(shared))
     assert.equal((await db.get<{ owner_id: number }>('SELECT owner_id FROM themes WHERE id = ?', 'shared-survivor'))?.owner_id, visitor.id)

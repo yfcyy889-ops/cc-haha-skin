@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { afterEach, describe, it } from 'node:test'
 import { createApp } from '../src/app.ts'
+import { DEFAULT_BLOB_GC_GRACE_MS, sweepDeferredBlobs } from '../src/account-deletion.ts'
 import { migrate } from '../src/schema.ts'
 import { randomToken, sha256Text } from '../src/http.ts'
 import type { Blobs, Db, Env, SqlValue, Statement } from '../src/types.ts'
@@ -55,18 +56,19 @@ async function deletionFixture(themeCount: number, mediaCount = 2) {
     add('INSERT INTO users(id,login,created_at) VALUES (?,?,?)', id, login, AT)
     add('INSERT INTO auth_identities(provider,subject,user_id,provider_login,created_at,last_login_at) VALUES (?,?,?,?,?,?)', 'github', String(id), id, login, AT, AT)
   }
-  const version = (theme: string, packKey: string, pictureKey: string, keys: string[], revision = 1) => {
+  const version = (theme: string, packKey: string, pictureKey: string, keys: string[], revision = 1, status = 'approved') => {
     const summary = JSON.stringify({ stickers: keys.slice(0, -1).map(key => ({ key })), pet: { key: keys.at(-1) } })
     add(`INSERT INTO versions(theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at)
-      VALUES (?,?,'pending','Theme','reserved','original',?,'hash',1,?,?,'[]',?)`, theme, `${revision}.0.0`, packKey, pictureKey, summary, AT)
+      VALUES (?,?,?,'Theme','reserved','original',?,'hash',1,?,?,'[]',?)`, theme, `${revision}.0.0`, status, packKey, pictureKey, summary, AT)
     for (const key of [packKey, pictureKey, ...keys]) stored.set(key, { data: new Uint8Array([1]), contentType: 'application/octet-stream' })
   }
   for (let i = 1; i <= themeCount; i++) {
     add('INSERT INTO themes(id,owner_id,created_at) VALUES (?,1,?)', 'owned-' + i, AT)
     // Normal uploads allow four stickers and one pet per version; accumulate media across revisions.
-    version('owned-' + i, pack(i), media(i), i === 1 ? embedded.slice(0, 5) : [])
+    version('owned-' + i, pack(i), media(i), i === 1 ? embedded.slice(0, 5) : [], 1, i === 1 && embedded.length > 5 ? 'approved' : 'pending')
     if (i === 1) for (let offset = 5; offset < embedded.length; offset += 5) {
-      version('owned-1', pack(20000 + offset), media(20000 + offset), embedded.slice(offset, offset + 5), offset / 5 + 1)
+      const isLast = offset + 5 >= embedded.length
+      version('owned-1', pack(20000 + offset), media(20000 + offset), embedded.slice(offset, offset + 5), offset / 5 + 1, isLast ? 'pending' : 'approved')
     }
     add('INSERT INTO downloads(theme_id,day,count) VALUES (?,?,1)', 'owned-' + i, AT.slice(0, 10))
   }
@@ -141,6 +143,14 @@ describe('D1 Free invocation budgets on real SQLite', () => {
     for (const table of ['sessions', 'email_auth_sessions', 'favorites', 'reports', 'downloads']) {
       assert.equal((await s.raw.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`))?.n, 0, table)
     }
+    // Shared content-addressed R2 objects are deferred (never deleted synchronously during request)
+    // so concurrent uploads by other authors cannot race with deletion; after the grace window,
+    // sweepDeferredBlobs reclaims unreferenced objects while retaining shared ones.
+    for (const k of s.retained) assert.equal(s.stored.has(k), true, 'shared key retained immediately: ' + k)
+    const deferredBefore = await s.raw.get<{ n: number }>('SELECT COUNT(*) AS n FROM blob_gc_deferred')
+    assert.ok((deferredBefore?.n ?? 0) > 0, 'unreferenced candidates recorded in blob_gc_deferred')
+    const afterGrace = new Date(Date.parse(AT) + DEFAULT_BLOB_GC_GRACE_MS + 1000).toISOString()
+    await sweepDeferredBlobs({ db: s.raw, blobs: s.blobs, config: { adminLogins: [], devLogin: false, secret: 'x' } }, afterGrace, { limit: 1000 })
     assert.deepEqual([...s.stored.keys()].sort(), s.retained.sort())
     t.diagnostic('102-theme account deletion database calls: ' + s.budget.used)
   })
@@ -151,8 +161,58 @@ describe('D1 Free invocation budgets on real SQLite', () => {
     const response = await s.app.fetch(s.request())
     assert.equal(response.status, 200, JSON.stringify(await response.json()))
     assert.ok(s.budget.used <= 15, 'bounded media cleanup queries: ' + s.budget.used)
+    for (const k of s.retained) assert.equal(s.stored.has(k), true)
+    const afterGrace = new Date(Date.parse(AT) + DEFAULT_BLOB_GC_GRACE_MS + 1000).toISOString()
+    await sweepDeferredBlobs({ db: s.raw, blobs: s.blobs, config: { adminLogins: [], devLogin: false, secret: 'x' } }, afterGrace, { limit: 1000 })
     assert.deepEqual([...s.stored.keys()].sort(), s.retained.sort())
     t.diagnostic('60-media account deletion database calls: ' + s.budget.used)
+  })
+
+  it('serves /api/me/submissions within D1 query and bind budgets for authors with 25 and 100 works', async t => {
+    for (const count of [25, 100]) {
+      const raw: Db & { close(): void } = openSqlite(':memory:')
+      open.push(raw)
+      await migrate(raw)
+      const writes: Statement[] = []
+      writes.push({ sql: 'INSERT INTO users(id,login,name,role,created_at) VALUES (1,?,?,?,?)', params: ['prolific', 'Prolific', 'user', AT] })
+      const token = randomToken(), tokenHash = await sha256Text(token)
+      writes.push({ sql: 'INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)', params: [tokenHash, 1, AT, '2027-01-01T00:00:00.000Z'] })
+      const summary = JSON.stringify({
+        defaultVariant: 'dark', radius: 1, inputs: {}, layout: {}, alphas: {}, tokens: { light: {}, dark: {} },
+        code: {}, readability: { light: { pass: 1, total: 1 }, dark: { pass: 1, total: 1 } },
+      })
+      for (let i = 1; i <= count; i++) {
+        const themeId = `t-work-${String(i).padStart(3, '0')}`
+        const createdAt = new Date(Date.parse(AT) + i * 1000).toISOString()
+        writes.push({ sql: "INSERT INTO themes(id,owner_id,status,created_at) VALUES (?,1,'listed',?)", params: [themeId, createdAt] })
+        writes.push({
+          sql: `INSERT INTO versions(theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at,reviewed_at)
+                VALUES (?,'1.0.0','approved',?,'cc0','original',?,?,100,NULL,?,'[]',?,?)`,
+          params: [themeId, `Work ${i}`, `packs/${i.toString(16).padStart(64, '0')}.zip`, i.toString(16).padStart(64, '0'), summary, createdAt, createdAt],
+        })
+        writes.push({
+          sql: `UPDATE themes SET current_version_id = (SELECT id FROM versions WHERE theme_id = ? AND version = '1.0.0') WHERE id = ?`,
+          params: [themeId, themeId],
+        })
+      }
+      await raw.batch(writes)
+      const budget = measured(raw)
+      const app = appFor(budget.db)
+      budget.reset(Infinity)
+      await app.fetch(new Request(ORIGIN + '/api/health'))
+
+      budget.reset(50)
+      const res = await app.fetch(new Request(ORIGIN + '/api/me/submissions', { headers: { cookie: 'hs_session=' + token } }))
+      const body = await res.json() as { themes: Array<{ id: string; preview: { name: string } | null; versions: Array<{ version: string }> }> }
+      assert.equal(res.status, 200, JSON.stringify(body))
+      assert.equal(body.themes.length, count)
+      assert.equal(body.themes[0].id, `t-work-${String(count).padStart(3, '0')}`)
+      assert.equal(body.themes[0].preview?.name, `Work ${count}`)
+      assert.equal(body.themes[0].versions.length, 1)
+      assert.ok(budget.used <= 50, `expected <=50 queries for ${count} works, got ${budget.used}`)
+      assert.ok(budget.used <= 10, `expected constant set queries for ${count} works, got ${budget.used}`)
+      t.diagnostic(`${count}-work /api/me/submissions database calls: ${budget.used}`)
+    }
   })
 
   it('keeps the Firebase account when deletion file reads fail before local writes', async t => {

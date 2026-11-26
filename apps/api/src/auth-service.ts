@@ -127,15 +127,30 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     return { github: pair(config.githubClientId, config.githubClientSecret), google: pair(config.googleClientId, config.googleClientSecret), x: pair(config.xClientId, config.xClientSecret), email: firebase.enabled }
   }
 
-  function callbackUrl(request: Request, provider: OAuthProvider) {
+  function canonicalPublicOrigin(request: Request): URL {
     let origin: URL
     try { origin = new URL(config.publicOrigin ?? new URL(request.url).origin) } catch { throw new HttpError(503, 'auth-origin', '登录地址配置无效。') }
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
     if ((!config.publicOrigin && !local) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash ||
-        (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && local)) || origin.origin !== new URL(request.url).origin) {
+        (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && local))) {
+      throw new HttpError(503, 'auth-origin', '请配置正确的 HTTPS 站点登录地址。')
+    }
+    return origin
+  }
+
+  function callbackUrl(request: Request, provider: OAuthProvider) {
+    const origin = canonicalPublicOrigin(request)
+    if (origin.origin !== new URL(request.url).origin) {
       throw new HttpError(503, 'auth-origin', '请配置正确的 HTTPS 站点登录地址。')
     }
     return `${origin.origin}/api/auth/${provider}/callback`
+  }
+
+  function isLegacyWorkersOrigin(requestUrl: URL, canonical: URL): boolean {
+    if (!config.publicOrigin || requestUrl.protocol !== 'https:' || canonical.protocol !== 'https:') return false
+    if (requestUrl.origin === canonical.origin) return false
+    const host = requestUrl.hostname.toLowerCase()
+    return host.endsWith('.workers.dev') || host === `www.${canonical.hostname.toLowerCase()}`
   }
 
   function isAdmin(user: User | null): boolean {
@@ -214,10 +229,21 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
   async function start(request: Request, providerValue: string): Promise<Response> {
     const provider = providerName(providerValue)
     if (!providers()[provider]) throw new HttpError(404, 'provider-not-configured', '这个站点还没有配置此登录方式。')
+    const requestUrl = new URL(request.url)
+    const canonical = canonicalPublicOrigin(request)
+    const params = requestUrl.searchParams
+    // Legacy workers.dev OAuth entry GET navigates to the canonical public origin FIRST,
+    // without creating any oauth_transactions row or setting any cookie on the legacy domain.
+    if (isLegacyWorkersOrigin(requestUrl, canonical)) {
+      const safeBack = safeReturn(params.get('return'))
+      const next = new URL(`/api/auth/${provider}`, canonical.origin)
+      next.searchParams.set('return', safeBack)
+      if (params.get('switch') === '1') next.searchParams.set('switch', '1')
+      return redirect(next.href, [])
+    }
     const callback = callbackUrl(request, provider)
     const state = randomToken(), browser = randomToken(), codeVerifier = randomToken(), nonce = randomToken()
     const at = now(), expires = new Date(at.getTime() + TRANSACTION_SECONDS * 1000)
-    const params = new URL(request.url).searchParams
     const target = await buildAuthorizationUrl(provider, config, { callbackUrl: callback, state, codeVerifier, nonce, selectAccount: params.get('switch') === '1' })
     const previousBrowser = cookies(request).hs_oauth
     const statements = [stmt('DELETE FROM oauth_transactions WHERE expires_at <= ?', at.toISOString())]
@@ -360,17 +386,48 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     }
     return generic()
   }
-  async function deleteEmailAccount(request: Request, user: User, password: unknown, clientIp?: string) {
-    if (!user.auth_email_uid) return
+  async function reauthEmailForDeletion(request: Request, user: User, password: unknown, clientIp?: string): Promise<{ idToken: string; uid: string } | null> {
+    if (!user.auth_email_uid) return null
     if (typeof password !== 'string' || !password || password.length > 128) throw new HttpError(409, 'email-reauth-required', '删除邮箱账号前，请再次输入当前密码。')
     if (!secure(request) && !isLocalHost(request)) throw new HttpError(403, 'email-https', '邮箱密码登录需要 HTTPS 连接。')
     await emailRate('delete', user.auth_email ?? '', clientIp)
     try {
       const result = await firebase.signIn(user.auth_email!, password)
       if (result.identity.uid !== user.auth_email_uid || result.identity.authTime < Math.floor(now().getTime() / 1000) - 300) throw new FirebaseAuthError('invalid-credentials')
-      await firebase.deleteAccount(result.idToken)
+      return { idToken: result.idToken, uid: result.identity.uid }
+    } catch (error) { return emailFailure(error) }
+  }
+
+  async function deleteEmailIdentity(idToken: string): Promise<void> {
+    try {
+      await firebase.deleteAccount(idToken)
     } catch (error) { emailFailure(error) }
   }
 
-  return { start, callback, session, createSession, logout, cancelPending, isAdmin, userJson, providers, emailAction, deleteEmailAccount }
+  async function deleteEmailAccount(request: Request, user: User, password: unknown, clientIp?: string) {
+    const reauth = await reauthEmailForDeletion(request, user, password, clientIp)
+    if (reauth) await deleteEmailIdentity(reauth.idToken)
+  }
+
+  /**
+   * Look up a local user whose session cookie is still valid and who already has a
+   * persisted deletion job (e.g., remote Firebase identity was deleted, then local D1 failed).
+   */
+  async function pendingDeletionSessionUser(request: Request): Promise<User | null> {
+    const token = cookies(request).hs_session
+    if (!validToken(token)) return null
+    const tokenHash = await sha256Text(token)
+    return db.get<User>(
+      `${USER_SELECT}
+       JOIN sessions s ON s.user_id = u.id
+       JOIN account_deletion_jobs j ON j.user_id = u.id
+       WHERE s.token_hash = ? AND s.expires_at > ?`,
+      tokenHash, now().toISOString(),
+    )
+  }
+
+  return {
+    start, callback, session, createSession, logout, cancelPending, isAdmin, userJson, providers,
+    emailAction, deleteEmailAccount, reauthEmailForDeletion, deleteEmailIdentity, pendingDeletionSessionUser,
+  }
 }

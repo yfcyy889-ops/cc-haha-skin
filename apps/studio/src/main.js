@@ -13,6 +13,7 @@ import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, s
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 import { createThemeToggle } from '../../shared/theme-toggle.js';
 import { renderThemePoster } from '../../shared/poster.js';
+import { collectLiveResourceKeys, pruneResourceMaps, stableResourceKey, usedAssetsOf } from './resource-lifecycle.js';
 
 /** The site is running on this computer, so its links only open here. */
 const LOCAL_SITE = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -36,7 +37,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   translatePage();
-  if ($('#stageNote')) $('#stageNote').textContent = pick('示意界面，颜色对应 cc-haha 0.7.9 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.9's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
+  if ($('#stageNote')) $('#stageNote').textContent = pick('示意界面，颜色对应 cc-haha 0.7.3–0.8.0 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.3–0.8.0's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
   $('#langSwitch')?.insertAdjacentHTML('afterbegin', langSwitch('navlink'));
   $('#langSwitch')?.after(createThemeToggle('iconbtn studio-theme-toggle'));
   if ($('#artGuideLink')) $('#artGuideLink').textContent = ' ' + studioExtraText.artGuideLink();
@@ -79,6 +80,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, t(l.label)]));
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
   const TEMPLATES = [
+    { id: 'skyport', label: t('云海星港') },
     { id: 'astral', label: t('星穹书房') }, { id: 'sakura', label: t('樱庭画室') },
     { id: 'tactical', label: t('战术终端') }, { id: 'celadon', label: t('青瓷仙舟') }, { id: 'neonstreet', label: t('霓虹电玩街') },
     { id: 'rooftop', label: t('碧空天台') }, { id: 'flowerfield', label: t('苍蓝花海') },
@@ -281,9 +283,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   /** Keep a sticker or pet picture (already checked and redrawn) under `key`. */
   async function addAsset(key, data, ext) {
+    if (ASSETS.has(key)) return ASSETS.get(key);
     const blob = new Blob([data], { type: ext === 'webp' ? 'image/webp' : 'image/png' });
     const url = URL.createObjectURL(blob);
-    const el = await loadEl(url);
+    let el;
+    try { el = await loadEl(url); }
+    catch (e) { URL.revokeObjectURL(url); throw e; }
     const a = { key, data, ext, url, blob, w: el.naturalWidth, h: el.naturalHeight };
     ASSETS.set(key, a);
     return a;
@@ -322,6 +327,21 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function blobToDataURL(blob) {
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
   }
+  async function decodeImageBlob(blob, fallbackMessage) {
+    try {
+      const bmp = await createImageBitmap(blob);
+      return { src: bmp, cleanup: () => bmp.close?.() };
+    } catch {
+      const tempUrl = URL.createObjectURL(blob);
+      try {
+        const el = await loadEl(tempUrl);
+        return { src: el, cleanup: () => URL.revokeObjectURL(tempUrl) };
+      } catch {
+        URL.revokeObjectURL(tempUrl);
+        throw new Error(fallbackMessage);
+      }
+    }
+  }
   /**
    * A picture ready for the preview. Photos are always redrawn, which drops their
    * EXIF/GPS data. `keepBytes` (pictures from a theme pack or a saved draft, which
@@ -331,18 +351,32 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   async function imageFromBlob(blob, { keepBytes = false } = {}) {
     if (blob.type && !blob.type.startsWith('image/')) throw new Error(t('这不是图片文件，请选 JPG、PNG 或 WebP。'));
     if (blob.size > 40 * 1024 * 1024) throw new Error(t('图片超过 40 MB，请先缩小再试。'));
-    let src;
-    try { src = await createImageBitmap(blob); }
-    catch { try { src = await loadEl(URL.createObjectURL(blob)); } catch { throw new Error(t('浏览器打不开这张图（比如 HEIC 格式）。请先存成 JPG 或 PNG 再试。')); } }
-    const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight;
-    if (sw < 200 || sh < 120) throw new Error(t('图片太小了，至少需要 200×120 像素。'));
-    const s = Math.min(1, 2400 / Math.max(sw, sh));
-    const c = document.createElement('canvas'); c.width = Math.round(sw * s); c.height = Math.round(sh * s);
-    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-    const clusters = analyze(c, c.width, c.height);
-    const same = keepBytes && s === 1 && /^image\/(webp|png|jpeg)$/.test(blob.type);
+    const rawBytes = new Uint8Array(await blob.arrayBuffer());
+    const rawMimeOk = /^image\/(webp|png|jpeg)$/.test(blob.type);
+    const rawKey = keepBytes && rawMimeOk ? stableResourceKey(await sha256(rawBytes)) : null;
+    if (rawKey && IMGS.has(rawKey)) return IMGS.get(rawKey);
+    const { src, cleanup } = await decodeImageBlob(blob, t('浏览器打不开这张图（比如 HEIC 格式）。请先存成 JPG 或 PNG 再试。'));
+    let sw, sh, s, c;
+    try {
+      sw = src.width || src.naturalWidth; sh = src.height || src.naturalHeight;
+      if (sw < 200 || sh < 120) throw new Error(t('图片太小了，至少需要 200×120 像素。'));
+      s = Math.min(1, 2400 / Math.max(sw, sh));
+      c = document.createElement('canvas'); c.width = Math.round(sw * s); c.height = Math.round(sh * s);
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    } finally {
+      cleanup();
+    }
+    const same = keepBytes && s === 1 && rawMimeOk;
     const url = same ? await blobToDataURL(blob) : encodeCanvas(c);
-    const img = { key: 'user:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), w: c.width, h: c.height, el: c, url, blob: same ? blob : null, thumb: thumbOf(c, c.width, c.height), clusters, cands: HS.candidatesFrom(clusters) };
+    const finalBytes = same ? rawBytes : bytesFromDataURL(url);
+    const key = same && rawKey ? rawKey : stableResourceKey(await sha256(finalBytes));
+    if (IMGS.has(key)) {
+      c.width = 0; c.height = 0;
+      return IMGS.get(key);
+    }
+    const mime = url.startsWith('data:image/webp') ? 'image/webp' : url.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';
+    const clusters = analyze(c, c.width, c.height);
+    const img = { key, w: c.width, h: c.height, el: c, url, blob: same ? blob : new Blob([finalBytes], { type: mime }), thumb: thumbOf(c, c.width, c.height), clusters, cands: HS.candidatesFrom(clusters) };
     IMGS.set(img.key, img);
     return img;
   }
@@ -441,9 +475,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function commit() {
     const snap = JSON.stringify(S);
     if (hist.stack[hist.i] !== snap) {
+      const trimmed = hist.i < hist.stack.length - 1;
       hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(snap);
-      if (hist.stack.length > 120) hist.stack.shift();
+      let shifted = false;
+      if (hist.stack.length > 120) { hist.stack.shift(); shifted = true; }
       hist.i = hist.stack.length - 1;
+      if (trimmed || shifted) pruneUnusedResources();
       scheduleSave();
     }
     render();
@@ -542,21 +579,47 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     return st;
   }
   const num01 = x => (typeof x === 'number' && isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
-  function usedAssets() {
-    return [
-      ...S.stickers.map(x => x.asset),
-      ...(S.pet ? [S.pet.asset] : []),
-      ...(S.frameAsset ? [S.frameAsset] : []),
-      ...(S.effects.particles?.kind === 'custom' && S.effects.particles.asset ? [S.effects.particles.asset] : []),
-      ...(S.effects.second?.kind === 'custom' && S.effects.second.asset ? [S.effects.second.asset] : []),
-    ];
+  function usedAssets() { return usedAssetsOf(S); }
+  function releaseUserImage(img, key) {
+    if (sample.key && sample.key.startsWith(key + '|')) sample.key = null;
+    if (!img) return;
+    if (typeof img.url === 'string' && img.url.startsWith('blob:')) URL.revokeObjectURL(img.url);
+    if (img.el && img.el.tagName === 'CANVAS') { img.el.width = 0; img.el.height = 0; }
+    img.el = null; img.url = null; img.thumb = null; img.small = null; img.blob = null;
   }
+  function releaseUserAsset(asset) {
+    if (!asset) return;
+    if (typeof asset.url === 'string' && asset.url.startsWith('blob:')) URL.revokeObjectURL(asset.url);
+    asset.url = null; asset.blob = null; asset.data = null;
+  }
+  function pruneUnusedResources() {
+    const { liveImgs, liveAssets } = collectLiveResourceKeys({ state: S, historyStack: hist.stack, aiSessionHistory });
+    return pruneResourceMaps({
+      imgs: IMGS,
+      assets: ASSETS,
+      liveImgs,
+      liveAssets,
+      onReleaseImg: releaseUserImage,
+      onReleaseAsset: releaseUserAsset,
+    });
+  }
+  window.__ccHahaStudioCacheStats = () => ({
+    imgs: IMGS.size,
+    userImgs: [...IMGS.keys()].filter(k => k.startsWith('user:')),
+    assets: ASSETS.size,
+    userAssets: [...ASSETS.keys()].filter(k => k.startsWith('user:')),
+    histLen: hist.stack.length,
+    histIndex: hist.i,
+    aiHistoryLen: aiSessionHistory.length,
+    currentImg: S.img,
+    draftId: draft.id,
+  });
   function showDraftInUrl() {
     const url = new URL(location.href);
     url.search = draft.id ? '?draft=' + encodeURIComponent(draft.id) : ''; url.hash = '';
     history.replaceState(null, '', url);
   }
-  function resetHistory() { hist.stack = [JSON.stringify(S)]; hist.i = 0; tokCache.key = null; sample.key = null; swKey = null; }
+  function resetHistory() { hist.stack = [JSON.stringify(S)]; hist.i = 0; tokCache.key = null; sample.key = null; swKey = null; pruneUnusedResources(); }
   /** Make `state` a new draft and switch to it. The draft being edited stays saved. */
   async function startDraft(state) {
     if (draft.id) await saveDraft(); else await saving;
@@ -570,7 +633,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (draft.id) await saveDraft(); else await saving;
     const rec = await D.getDraft(id);
     const st = rec && await stateFromRecord(rec);
-    if (!st) return false;
+    if (!st) { pruneUnusedResources(); return false; }
     S = st; draft = { id: rec.id, createdAt: rec.createdAt };
     resetHistory(); showDraftInUrl(); render();
     setSaveState('<span class="ok">●</span> ' + t('已打开草稿，改动会自动保存'));
@@ -1388,7 +1451,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const BUBBLES = { plain: '原样', tint: '淡彩', accent: '强调色', glass: '毛玻璃', outline: '描边' };
   const ANCHORS = { hero: '标题上方', composer: '输入框上沿', corner: '右下角', 'corner-left': '左下角', sidebar: '侧栏底部（水印）' };
   const PRESET_WORDS = { ink: '纸鹤', harbor: '灯笼', stardust: '月亮' };
-  function newAssetKey() { return 'user:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  async function stableAssetKey(data, ext) { return stableResourceKey(await sha256(data), ext); }
   const limitsFor = kind => (kind === 'pet' ? E.PET_PICTURE_LIMITS : kind === 'particle' ? E.PARTICLE_SPRITE_LIMITS : kind === 'frame' ? E.FRAME_IMAGE_LIMITS : E.STICKER_PICTURE_LIMITS);
   function canvasBytes(c, type, q) {
     return new Promise(res => c.toBlob(async b => res(b ? { type: b.type, data: new Uint8Array(await b.arrayBuffer()) } : null), type, q));
@@ -1405,23 +1468,26 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const problem = E.decorPictureProblem(out.data, `x.${ext}`, L);
     if (problem === 'bytes') throw new Error(t('图片处理后还是太大，请换一张简单些的图。'));
     if (problem) throw new Error(t('这张图没能处理，请换一张试试。'));
-    return addAsset(newAssetKey(), out.data, ext);
+    return addAsset(await stableAssetKey(out.data, ext), out.data, ext);
   }
   /** Redraw a picture someone chose, which drops what a camera writes into it and keeps it small. */
   async function decorFromBlob(blob, kind) {
     if (kind === 'frame' && (blob.type === 'image/svg+xml' || /\.svg$/i.test(blob.name || ''))) throw new Error(t('自定义边框仅支持 PNG 或 WebP，不支持 SVG。'));
     if (blob.type && !blob.type.startsWith('image/')) throw new Error(t('这不是图片文件，请选 PNG、WebP 或 JPG。'));
     if (blob.size > 20 * 1024 * 1024) throw new Error(t('图片超过 20 MB，请先缩小再试。'));
-    let src;
-    try { src = await createImageBitmap(blob); }
-    catch { try { src = await loadEl(URL.createObjectURL(blob)); } catch { throw new Error(t('浏览器打不开这张图，请先存成 PNG 再试。')); } }
-    const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight;
-    const L = limitsFor(kind);
-    if (Math.min(sw, sh) < L.minSide) throw new Error(t('图片太小了，至少要 {n}×{n} 像素。', { n: L.minSide }));
-    const maxSide = kind === 'pet' ? 768 : kind === 'particle' ? E.PARTICLE_SPRITE_LIMITS.maxSide : kind === 'frame' ? E.FRAME_IMAGE_LIMITS.maxSide : 640;
-    const s = Math.min(1, maxSide / Math.max(sw, sh));
-    const c = document.createElement('canvas'); c.width = Math.max(L.minSide, Math.round(sw * s)); c.height = Math.max(L.minSide, Math.round(sh * s));
-    c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
+    const { src, cleanup } = await decodeImageBlob(blob, t('浏览器打不开这张图，请先存成 PNG 再试。'));
+    let c;
+    try {
+      const sw = src.width || src.naturalWidth, sh = src.height || src.naturalHeight;
+      const L = limitsFor(kind);
+      if (Math.min(sw, sh) < L.minSide) throw new Error(t('图片太小了，至少要 {n}×{n} 像素。', { n: L.minSide }));
+      const maxSide = kind === 'pet' ? 768 : kind === 'particle' ? E.PARTICLE_SPRITE_LIMITS.maxSide : kind === 'frame' ? E.FRAME_IMAGE_LIMITS.maxSide : 640;
+      const s = Math.min(1, maxSide / Math.max(sw, sh));
+      c = document.createElement('canvas'); c.width = Math.max(L.minSide, Math.round(sw * s)); c.height = Math.max(L.minSide, Math.round(sh * s));
+      c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
+    } finally {
+      cleanup();
+    }
     return { asset: await assetFromCanvas(c, kind), canvas: c };
   }
   /** Whether a picture sits on a plain opaque backdrop (the four corners alike), so taking it away makes sense. */
@@ -1916,7 +1982,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       next.cssDraft = next.presentation.css;
       if (next.presentation.frame === 'custom' && pack.frameImage) {
         const ext = pack.frameImage.mimeType === 'image/webp' ? 'webp' : 'png';
-        const a = await addAsset(newAssetKey(), pack.frameImage.data, ext);
+        const a = await addAsset(await stableAssetKey(pack.frameImage.data, ext), pack.frameImage.data, ext);
         next.frameAsset = a.key;
         next.frameSlice = [...(next.presentation.frameSlice || E.DEFAULT_FRAME_SLICE)];
         next.customFrame = true;
@@ -1928,7 +1994,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const pic = layer.sprite ? pack.particleSprites?.[layer.sprite] : null;
       if (!pic) return null;
       const ext = pic.mimeType === 'image/webp' ? 'webp' : 'png';
-      const a = await addAsset(newAssetKey(), pic.data, ext);
+      const a = await addAsset(await stableAssetKey(pic.data, ext), pic.data, ext);
       const { sprite: _s, ...rest } = layer;
       return { ...rest, asset: a.key };
     };
@@ -1941,12 +2007,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     next.stickers = [];
     for (const [i, st] of (d.stickers || []).entries()) {
       const pic = pack.stickers[i]; if (!pic) continue;
-      const a = await addAsset(newAssetKey(), pic.data, st.ext);
+      const a = await addAsset(await stableAssetKey(pic.data, st.ext), pic.data, st.ext);
       const { ext, ...place } = st;
       next.stickers.push({ asset: a.key, ...place });
     }
     if (d.pet && pack.pet) {
-      const a = await addAsset(newAssetKey(), pack.pet.data, d.pet.ext);
+      const a = await addAsset(await stableAssetKey(pack.pet.data, d.pet.ext), pack.pet.data, d.pet.ext);
       next.pet = { asset: a.key, name: d.pet.name, description: d.pet.description || '' };
     }
     const info = pack.info;
@@ -2543,12 +2609,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       useImage(img, null);
       const subjectLabel = $('#promptSubject').value.trim().slice(0, 14) || `#${aiSessionHistory.length + 1}`;
       aiSessionHistory.unshift({ img, label: subjectLabel });
-      if (aiSessionHistory.length > 3) aiSessionHistory.pop();
+      const evictedAi = aiSessionHistory.length > 3;
+      if (evictedAi) aiSessionHistory.pop();
       if (prompt.autoRecipe) {
         applyAiRecipeNow(recommendAiRecipe({ style: prompt.style, mood, subject: $('#promptSubject').value.trim() }), true);
       } else {
         commit();
       }
+      if (evictedAi) pruneUnusedResources();
       if (body?.quota && $('#promptQuota')) {
         $('#promptQuota').textContent = aiStudioText.quotaLine(body.quota.remaining, body.quota.limit);
         $('#promptQuota').hidden = false;

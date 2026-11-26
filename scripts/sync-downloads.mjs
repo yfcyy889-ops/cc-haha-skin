@@ -6,13 +6,15 @@
 // No stale installer binaries can ever ship to the website.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PAYLOAD, ZIP_EXTRAS, packWindows } from './pack-windows.mjs'
 import { UNIX_PAYLOAD, packUnix } from './pack-unix.mjs'
+import { parseSha256Sidecar, verifyLocalReleaseDir } from './verify-release-assets.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+export const SUPPORTED_CC_HAHA = '0.7.3–0.8.0'
 
 function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex')
@@ -80,12 +82,14 @@ function fileInfo(dir, name) {
   }
 }
 
-function verifyCache(cacheDir, expectedHash, version) {
+function verifyCache(cacheDir, expectedHash, version, requireExe) {
   const manifestPath = join(cacheDir, 'manifest.json')
   if (!existsSync(manifestPath)) return null
   try {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-    if (manifest.version !== version || manifest.sourceHash !== expectedHash) return null
+    if (manifest.version !== version || manifest.sourceHash !== expectedHash || manifest.supportedCcHaha !== SUPPORTED_CC_HAHA) return null
+    if (requireExe && !manifest.windowsExe) return null
+    if (!manifest.windowsZip || !manifest.unixZip) return null
     for (const key of ['windowsExe', 'windowsZip', 'unixZip']) {
       const entry = manifest[key]
       if (!entry) continue
@@ -94,8 +98,11 @@ function verifyCache(cacheDir, expectedHash, version) {
       if (!existsSync(filePath) || !existsSync(sumPath)) return null
       const buf = readFileSync(filePath)
       if (buf.length !== entry.bytes || sha256(buf) !== entry.sha256) return null
+      const parsed = parseSha256Sidecar(readFileSync(sumPath, 'utf8'), entry.file)
+      if (!parsed.ok || parsed.hash !== entry.sha256) return null
     }
-    if (!manifest.windowsZip || !manifest.unixZip) return null
+    const localCheck = verifyLocalReleaseDir(cacheDir, version, { requireExe: Boolean(manifest.windowsExe), manifestPath })
+    if (!localCheck.ok) return null
     return manifest
   } catch {
     return null
@@ -105,51 +112,113 @@ function verifyCache(cacheDir, expectedHash, version) {
 /**
  * Ensures `siteDir/downloads/` carries fresh Windows (.exe + .zip) and macOS/Linux (.zip)
  * installers matching `apps/manager/version.json` and the current repository sources.
+ * When `prebuiltDir` is supplied, validates and consumes those exact formal release artifacts
+ * directly so website downloads and GitHub Release share byte-identical files and hashes.
  */
-export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe = false }) {
+export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe = false, prebuiltDir = null }) {
   const version = JSON.parse(readFileSync(join(repo, 'apps', 'manager', 'version.json'), 'utf8')).version
+  const outDir = join(siteDir, 'downloads')
+  mkdirSync(outDir, { recursive: true })
+
+  if (prebuiltDir) {
+    const check = verifyLocalReleaseDir(prebuiltDir, version, { requireExe })
+    if (!check.ok) {
+      throw new Error(`prebuilt release directory failed verification: missing=${check.missing.join(',')} errors=${JSON.stringify(check.errors)}`)
+    }
+    const hasExe = existsSync(join(prebuiltDir, `cc-haha-skin-Setup-v${version}.exe`))
+    const sourceHash = computeDownloadsSourceHash(repo, { version, hasExe })
+    const manifest = {
+      version,
+      supportedCcHaha: SUPPORTED_CC_HAHA,
+      sourceHash,
+      builtAt: new Date().toISOString(),
+      windowsExe: hasExe ? fileInfo(prebuiltDir, `cc-haha-skin-Setup-v${version}.exe`) : null,
+      windowsZip: fileInfo(prebuiltDir, `cc-haha-skin-windows-v${version}.zip`),
+      unixZip: fileInfo(prebuiltDir, `cc-haha-skin-unix-v${version}.zip`),
+    }
+    for (const name of check.expected) {
+      copyFileSync(join(prebuiltDir, name), join(outDir, name))
+    }
+    writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+    return { manifest, cacheHit: false, outDir, fromPrebuilt: true }
+  }
+
   const resolvedMakensis = resolveMakensis(makensis, repo)
   if (!resolvedMakensis && requireExe) {
     throw new Error('makensis was not found (set MAKENSIS or install NSIS)')
   }
-  const sourceHash = computeDownloadsSourceHash(repo, { version, hasExe: Boolean(resolvedMakensis) })
+  const hasExe = Boolean(resolvedMakensis)
+  const sourceHash = computeDownloadsSourceHash(repo, { version, hasExe })
   const cacheRoot = join(repo, 'dist', '.downloads-cache')
   const cacheDir = join(cacheRoot, `${version}-${sourceHash.slice(0, 16)}`)
-  const outDir = join(siteDir, 'downloads')
-  mkdirSync(outDir, { recursive: true })
 
-  let manifest = verifyCache(cacheDir, sourceHash, version)
+  let manifest = verifyCache(cacheDir, sourceHash, version, hasExe)
   let cacheHit = Boolean(manifest)
+  let sourceDir = cacheDir
+  let cleanupSourceDir = false
   if (!manifest) {
-    rmSync(cacheDir, { recursive: true, force: true })
-    mkdirSync(cacheDir, { recursive: true })
-    const win = packWindows({
-      version,
-      out: cacheDir,
-      requireExe,
-      makensis: resolvedMakensis || 'no-makensis-available',
-    }, repo)
-    const unix = packUnix({ version, out: cacheDir }, repo)
-    manifest = {
-      version,
-      sourceHash,
-      builtAt: new Date().toISOString(),
-      windowsExe: win.exe ? fileInfo(cacheDir, `cc-haha-skin-Setup-v${version}.exe`) : null,
-      windowsZip: fileInfo(cacheDir, `cc-haha-skin-windows-v${version}.zip`),
-      unixZip: fileInfo(cacheDir, `cc-haha-skin-unix-v${version}.zip`),
-    }
-    writeFileSync(join(cacheDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
-    // Keep cache root tidy (prune stale older hashes).
-    if (existsSync(cacheRoot)) {
-      for (const name of readdirSync(cacheRoot)) {
-        if (join(cacheRoot, name) !== cacheDir) rmSync(join(cacheRoot, name), { recursive: true, force: true })
+    mkdirSync(cacheRoot, { recursive: true })
+    const stageDir = join(cacheRoot, `.tmp-${version}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`)
+    mkdirSync(stageDir, { recursive: true })
+    try {
+      const win = packWindows({
+        version,
+        out: stageDir,
+        requireExe,
+        makensis: resolvedMakensis || 'no-makensis-available',
+      }, repo)
+      packUnix({ version, out: stageDir }, repo)
+      manifest = {
+        version,
+        supportedCcHaha: SUPPORTED_CC_HAHA,
+        sourceHash,
+        builtAt: new Date().toISOString(),
+        windowsExe: win.exe ? fileInfo(stageDir, `cc-haha-skin-Setup-v${version}.exe`) : null,
+        windowsZip: fileInfo(stageDir, `cc-haha-skin-windows-v${version}.zip`),
+        unixZip: fileInfo(stageDir, `cc-haha-skin-unix-v${version}.zip`),
       }
+      writeFileSync(join(stageDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+      const builtCheck = verifyLocalReleaseDir(stageDir, version, { requireExe: Boolean(manifest.windowsExe) })
+      if (!builtCheck.ok) {
+        throw new Error(`freshly built downloads failed verification: ${JSON.stringify(builtCheck)}`)
+      }
+      try {
+        renameSync(stageDir, cacheDir)
+        sourceDir = cacheDir
+      } catch {
+        // Another concurrent worker may have published the identical content-addressed cacheDir.
+        const raced = verifyCache(cacheDir, sourceHash, version, hasExe)
+        if (raced) {
+          manifest = raced
+          sourceDir = cacheDir
+          rmSync(stageDir, { recursive: true, force: true })
+        } else {
+          sourceDir = stageDir
+          cleanupSourceDir = true
+        }
+      }
+      // Keep cache root tidy (prune stale older hashes, leaving active .tmp-* staging dirs untouched).
+      if (existsSync(cacheRoot)) {
+        for (const name of readdirSync(cacheRoot)) {
+          if (name.startsWith('.tmp-')) continue
+          if (join(cacheRoot, name) !== cacheDir) {
+            try { rmSync(join(cacheRoot, name), { recursive: true, force: true }) } catch { /* concurrent reader */ }
+          }
+        }
+      }
+    } catch (err) {
+      rmSync(stageDir, { recursive: true, force: true })
+      throw err
     }
   }
 
-  for (const name of readdirSync(cacheDir)) {
-    const src = join(cacheDir, name)
-    if (statSync(src).isFile()) copyFileSync(src, join(outDir, name))
+  try {
+    for (const name of readdirSync(sourceDir)) {
+      const src = join(sourceDir, name)
+      if (statSync(src).isFile()) copyFileSync(src, join(outDir, name))
+    }
+  } finally {
+    if (cleanupSourceDir) rmSync(sourceDir, { recursive: true, force: true })
   }
   return { manifest, cacheHit, outDir }
 }

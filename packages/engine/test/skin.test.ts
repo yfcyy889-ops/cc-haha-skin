@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { CC_HAHA_PARTS, SKIN_FLOORS, buildSkinCss, cssString, onScreen, parseSkinTheme, skinRegions } from '../src/index.ts'
+import { CC_HAHA_PARTS, SKIN_FLOORS, SKIN_VERIFIED_VERSIONS, buildSkinCss, cssString, onScreen, parseSkinTheme, skinRegions } from '../src/index.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 /** The official harbour theme as an older pack would state it: no glass or work-page blur. */
@@ -134,5 +134,28 @@ describe('the look the manager applies', () => {
         }
       }
     }
+  })
+
+  it('supports cc-haha 0.8.0 shell transparency, nested home scroll wrapper, empty-session-hero, and glass=0 override without regressing 0.7.x', () => {
+    assert.ok(SKIN_VERIFIED_VERSIONS.includes('0.8.0'))
+    assert.ok(SKIN_VERIFIED_VERSIONS.includes('0.7.9'))
+    const t = harbor()
+    t.background.glass = 0
+    t.background.hero = { title: '你好 0.8', subtitle: '副标题' }
+    const parsed = parseSkinTheme(t)
+    assert.ok(parsed.ok)
+    const css = buildSkinCss(parsed.theme)
+    // #content-area (opaque in cc-haha 0.8.0) must be cleared so the wallpaper shows through.
+    assert.match(css, /:root\[data-skin\]\[data-skin-look\] #content-area \{\n {2}background-color: transparent;\n\}/)
+    // Both 0.7.x direct home wrapper and 0.8.0 desktop outer wrapper around .scrollbar-autohide are handled without double-painting.
+    assert.ok(css.includes('div:has(> [data-testid="empty-session-composer-shell"]):not(.scrollbar-autohide)'))
+    assert.ok(css.includes('div:has(> div.scrollbar-autohide > [data-testid="empty-session-composer-shell"])'))
+    // Sidebar and dock clear v0.8.0's --sidebar-panel-bg-image.
+    assert.match(css, /\.sidebar-panel,\n:root\[data-skin\]\[data-skin-look\] \[data-testid="tab-bar"\] \{\n {2}background-color: rgba\(var\(--skin-side-rgb\), var\(--skin-side\)\);\n {2}background-image: none;/)
+    // glass=0 explicitly disables v0.8.0's .composer-glass backdrop-filter.
+    assert.match(css, /backdrop-filter: none;/)
+    // Custom hero text applies to both legacy 0.7.x DOM and 0.8.0's [data-testid="empty-session-hero"].
+    assert.match(css, /:root\[data-skin\]\[data-skin-look\] \[data-testid="empty-session-hero"\] h1::after \{/)
+    assert.match(css, /:root\[data-skin\]\[data-skin-look\] \[data-testid="empty-session-hero"\] h1 \+ p::after \{/)
   })
 })
