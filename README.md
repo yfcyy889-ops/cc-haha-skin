@@ -11,8 +11,8 @@
 
 ![许可 MIT](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.7.9](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.7.9-20233A?style=flat-square)
-![Windows v0.1.3 已实测](https://img.shields.io/badge/Windows-v0.1.3%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
-![官方主题 21 套（16 CC0 · 5 仅自用）](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-21%20%E5%A5%97%EF%BC%8816%20CC0%20%C2%B7%205%20%E4%BB%85%E8%87%AA%E7%94%A8%EF%BC%89-7A5A26?style=flat-square)
+![Windows v0.1.4 已实测](https://img.shields.io/badge/Windows-v0.1.4%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
+![官方主题 22 套（17 CC0 · 5 仅自用）](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-22%20%E5%A5%97%EF%BC%8817%20CC0%20%C2%B7%205%20%E4%BB%85%E8%87%AA%E7%94%A8%EF%BC%89-7A5A26?style=flat-square)
 
 </div>
 
@@ -23,29 +23,29 @@
 
 <table>
 <tr>
-<td width="50%"><img src="apps/web/assets/gallery/claudette.jpg" alt="Claude 娘 · 暖金书房：暖阳书房、鎏金雕花边框与晨光落叶" width="100%"></td>
+<td width="50%"><img src="apps/web/assets/gallery/skyport.jpg" alt="云海星港 · 晨曦浮岛：晨曦云海双浮岛水桥、鎏金星图边框与光柱闪光动效" width="100%"></td>
 <td width="50%"><img src="apps/web/assets/gallery/hakimi.jpg" alt="Gemini 猫娘 · 哈基米星轨：蓝紫异瞳猫娘、鎏金星图边框与星光萤火" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><b>Claude 娘 · 暖金书房</b> · 浅色 · 鎏金雕花与晨光</td>
+<td align="center"><b>云海星港 · 晨曦浮岛</b> · 浅色 · 首页头牌（CC0）</td>
 <td align="center"><b>Gemini 猫娘 · 哈基米星轨</b> · 深色 · 星图边框与星光</td>
 </tr>
 </table>
 
-共二十一套官方主题：十六套 `CC0 1.0` 原创主题（含十四套原创 AI 静态插画主题，人物留在画面右侧、不挡对话、非 Live2D；来源见[星穹书房与樱庭画室](docs/artwork-2026-10-27.md)、[其余七套的新背景](docs/artwork-2026-11-10.md)与[五套新增 ACG 主题](docs/artwork-2026-11-25.md)，以及两套无背景图、零动效的纯配色主题 **铅字书房** 浅色衬线排版与 **墨石护眼** 深色紧凑护眼），另含五套「仅限个人使用（`personal`，不可二次改作或商用）」的 AI 拟人/萌猫官方主题（**Claude 娘 · 暖金书房**、**GPT 白龙娘 · 月白星庭**、**DeepSeek 鲸鱼娘 · 深海工坊**、**Gemini 猫娘 · 哈基米星轨**、**桌沿萌猫 · 午后猫咖**；来源见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) 与 [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)）。以上是网站上的界面示意，不是真实对话。
+共二十二套官方主题：十七套 `CC0 1.0` 原创主题（含十五套原创 AI 静态插画主题，人物留在画面右侧、不挡对话、非 Live2D；来源见[星穹书房与樱庭画室](docs/artwork-2026-10-27.md)、[其余七套的新背景](docs/artwork-2026-11-10.md)、[五套新增 ACG 主题](docs/artwork-2026-11-25.md)与[云海星港首页头牌](docs/artwork-2026-11-27.md)，以及两套无背景图、零动效的纯配色主题 **铅字书房** 浅色衬线排版与 **墨石护眼** 深色紧凑护眼），另含五套「仅限个人使用（`personal`，不可二次改作或商用）」的 AI 拟人/萌猫官方主题（**Claude 娘 · 暖金书房**、**GPT 龙娘 · 月白星庭**、**DeepSeek 鲸鱼娘 · 深海工坊**、**Gemini 猫娘 · 哈基米星轨**、**桌沿萌猫 · 午后猫咖**；来源见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) 与 [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)）。以上是网站上的界面示意，不是真实对话。
 
 <img src="docs/images/official-themes-2026-11.webp" alt="九套官方主题的新会话示意界面对照，各自使用默认的浅色或深色" width="100%">
 
 <details open>
-<summary><b>Windows 实机截图</b>（官方 cc-haha v0.7.9，Windows 11，通过 v0.1.3 换肤器打开）</summary>
+<summary><b>Windows 实机截图</b>（官方 cc-haha v0.7.9，Windows 11，通过 v0.1.4 换肤器打开）</summary>
 
 | Claude 娘 · 暖金书房（浅色） | Gemini 猫娘 · 哈基米星轨（深色） |
 | --- | --- |
 | <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Windows 11 上 Claude 娘 · 暖金书房主题的真实 cc-haha v0.7.9 界面" width="480"> | <img src="docs/images/manager-hakimi-home-win-zh.webp" alt="Windows 11 上 Gemini 猫娘 · 哈基米星轨主题的真实 cc-haha v0.7.9 界面" width="480"> |
 
-| GPT 白龙娘 · 月白星庭（浅色） | 桌沿萌猫 · 午后猫咖（浅色） |
+| GPT 龙娘 · 月白星庭（浅色） | 桌沿萌猫 · 午后猫咖（浅色） |
 | --- | --- |
-| <img src="docs/images/manager-whitedragon-home-win-zh.webp" alt="Windows 11 上 GPT 白龙娘 · 月白星庭主题的真实 cc-haha v0.7.9 界面" width="480"> | <img src="docs/images/manager-deskcats-home-win-zh.webp" alt="Windows 11 上桌沿萌猫 · 午后猫咖主题的真实 cc-haha v0.7.9 界面" width="480"> |
+| <img src="docs/images/manager-whitedragon-home-win-zh.webp" alt="Windows 11 上 GPT 龙娘 · 月白星庭主题的真实 cc-haha v0.7.9 界面" width="480"> | <img src="docs/images/manager-deskcats-home-win-zh.webp" alt="Windows 11 上桌沿萌猫 · 午后猫咖主题的真实 cc-haha v0.7.9 界面" width="480"> |
 
 | “主题”面板（夜港） | 夜港 · 对话页 |
 | --- | --- |
@@ -149,8 +149,8 @@ macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零
 
 | 能力 | 状态 |
 | --- | --- |
-| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.3 已发布）：Windows 11（cc-haha v0.7.9）与 Linux 已实测；macOS 真机待测 |
-| 二十一套官方主题：十六套 `CC0 1.0` 原创主题（星穹书房、樱庭画室、战术终端、青瓷仙舟、霓虹电玩街、碧空天台、苍蓝花海、晨山、夜港、纸本、苔原、极光、星河、落日，另附铅字书房、墨石护眼两套无背景图极简主题），以及五套 `仅限个人使用` AI 拟人/萌猫主题（Claude 娘 · 暖金书房、GPT 白龙娘 · 月白星庭、DeepSeek 鲸鱼娘 · 深海工坊、Gemini 猫娘 · 哈基米星轨、桌沿萌猫 · 午后猫咖）。夜港、纸本、星河带挂件，纸本带一只桌宠 | 素材来源与许可明细见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
+| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.4 已发布）：Windows 11（cc-haha v0.7.9）与 Linux 已实测；macOS 真机待测 |
+| 二十二套官方主题：十七套 `CC0 1.0` 原创主题（云海星港 · 晨曦浮岛、星穹书房、樱庭画室、战术终端、青瓷仙舟、霓虹电玩街、碧空天台、苍蓝花海、晨山、夜港、纸本、苔原、极光、星河、落日，另附铅字书房、墨石护眼两套无背景图极简主题），以及五套 `仅限个人使用` AI 拟人/萌猫主题（Claude 娘 · 暖金书房、GPT 龙娘 · 月白星庭、DeepSeek 鲸鱼娘 · 深海工坊、Gemini 猫娘 · 哈基米星轨、桌沿萌猫 · 午后猫咖）。夜港、纸本、星河带挂件，纸本带一只桌宠 | 素材来源与许可明细见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | 动效：飘雪、花瓣、落叶、细雨、羽毛、星光、流星雨、极光、光柱、光斑、闪光、萤火、薄雾、云影、涟漪、孔明灯、气泡、余烬、蒲公英、蝴蝶、纸鹤二十一种（另支持自定义粒子图与双层叠加），共用一阵风、各有各的节奏，远近分层、柔光绘制，可调数量、速度、大小、颜色与风场，可选只在新会话页；背景缓慢漂移、跟着鼠标轻微视差。系统“减少动态效果”时停下，cc-haha 在后台时暂停 | 可用 |
 | 界面细节：消息气泡五种样式、输入框发光、侧栏选中项用强调色、代码高亮和终端颜色跟着配色（每种颜色都过可读性）、滚动条和选中文字染色、圆角 | 可用 |
 | 部件外观：雕花、巴洛克、蕾丝、植物、新艺术、青海波、星图、几何、电路、印刷、回纹、祥云、冰裂、藤蔓、像素边十五套边框花纹（另支持自定义 PNG/WebP 九宫格边框图），搭配材质、字体、正文/代码字号、行高、密度与聊天背景 | 工坊可编辑，导入后在桌面使用 |
@@ -251,6 +251,6 @@ docs/                主题包格式、架构、安装、隐私
 ## 许可
 
 - 代码使用 [MIT](LICENSE)。
-- 图片等素材各自声明许可：16 套官方主题为 CC0 1.0，5 套 AI 拟人/萌猫官方主题为仅限个人使用（不可商用或再发布），详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
+- 图片等素材各自声明许可：17 套官方主题为 CC0 1.0（含首页头牌云海星港），5 套 AI 拟人/萌猫官方主题为仅限个人使用（不可商用或再发布），详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
 - 换肤器启动你自己安装的 cc-haha，不包含、不修改、不分发 cc-haha 的文件。
 - cc-haha 使用 Community Source License 1.0；[原型补丁](integrations/cc-haha/)中本项目写的代码按 MIT 提供，打补丁后的 cc-haha 仍适用其自身许可。本仓库不分发修改版程序，试用脚本只在本机构建。

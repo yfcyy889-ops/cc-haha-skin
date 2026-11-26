@@ -336,11 +336,14 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
       const prompt2 = host.received.findLast(m => m.t === 'install-prompt') as { prompt: { requestId: string } } | undefined
       assert.ok(prompt2)
       host.sendFromPage({ t: 'install-confirm', requestId: prompt2.prompt.requestId })
-      await new Promise(r => setTimeout(r, 80))
+      let resultMsg: Record<string, unknown> | undefined
+      for (let i = 0; i < 100 && !resultMsg; i++) {
+        resultMsg = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install')
+        if (!resultMsg) await new Promise(r => setTimeout(r, 20))
+      }
       assert.equal(mgr.currentId, 'hs-cloud-sea')
       assert.ok(await lib.get('hs-cloud-sea'))
       assert.equal(existsSync(enq2.ok ? enq2.file : ''), false)
-      const resultMsg = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install')
       assert.deepEqual(resultMsg, { t: 'result', op: 'protocol-install', ok: true, name: '云海流光', replaced: false })
     } finally {
       host.close()
@@ -387,9 +390,12 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
       assert.ok(prompt)
       breakApply = true
       host.sendFromPage({ t: 'install-confirm', requestId: prompt.prompt.requestId })
-      await new Promise(r => setTimeout(r, 80))
+      let errMsg: Record<string, unknown> | undefined
+      for (let i = 0; i < 100 && !errMsg; i++) {
+        errMsg = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install')
+        if (!errMsg) await new Promise(r => setTimeout(r, 20))
+      }
       assert.equal(mgr.currentId, 'official-dawn', 'rolled back to previous theme')
-      const errMsg = host.received.findLast(m => m.t === 'result' && m.op === 'protocol-install')
       assert.deepEqual(errMsg, { t: 'result', op: 'protocol-install', ok: false, code: 'apply-failed' })
     } finally {
       host.close()

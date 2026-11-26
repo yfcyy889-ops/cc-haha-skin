@@ -22,6 +22,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const base = `http://127.0.0.1:${server.address().port}`
 await mkdir(out, { recursive: true })
 const cases = [
+  ['skyport', 'skyport', null, 'light', 'home'],
   ['harbor', 'harbor', null, 'dark', 'home'],
   ['claudette', 'claudette', null, 'light', 'home'],
   ['whitedragon', 'whitedragon', null, 'light', 'home'],

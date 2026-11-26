@@ -1,5 +1,16 @@
 {
   "$comment": "官方主题在网站上的说明和标签。主题本身在仓库根目录的 themes/ 里；这里只放网站展示用的文字；en 是英文页面用的名称、标签和介绍。",
+  "official-skyport": {
+    "publishedAt": "2026-11-27T00:00:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "云海", "浅色"],
+    "description": "万里晨曦云海之上，浮空双岛与白玉水桥沐浴在破云天光里；右侧鎏金琉璃露台上少女回眸，轻风与光尘缓缓拂过。原创 AI 辅助生成插画，静态背景。",
+    "en": {
+      "name": "Cloud Sea Skyport",
+      "tags": ["ACG", "illustration", "sky", "light"],
+      "description": "Twin floating marble isles and sky-bridges rise above a sunlit dawn cloud ocean while a silver-haired traveller looks back from a gilt glass terrace. Original AI-generated illustration; static background."
+    }
+  },
   "official-astral": {
     "publishedAt": "2026-10-27T02:00:00Z",
     "aiGenerated": true,
@@ -125,11 +136,11 @@
     "publishedAt": "2026-11-26T02:28:00Z",
     "aiGenerated": true,
     "tags": ["ACG", "AI 拟人", "插画", "浅色"],
-    "description": "白龙少女倚着玉栏回眸，银色云海流过远处的穹顶。",
+    "description": "龙娘倚着玉栏回眸，银色云海流过远处的穹顶。",
     "en": {
-      "name": "GPT White Dragon",
+      "name": "GPT Dragon",
       "tags": ["ACG", "AI mascot", "illustration", "light"],
-      "description": "A pearl-haired dragon looks back over the marble railings of a moonlit cloud garden."
+      "description": "A pearl-haired dragon girl looks back over the marble railings of a moonlit cloud garden."
     }
   },
   "official-whale": {

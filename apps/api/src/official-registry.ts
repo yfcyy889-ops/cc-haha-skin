@@ -6,6 +6,7 @@ export const PERSONAL_OFFICIAL_IDS: readonly string[] = Object.freeze([
  * These are website IDs, never replacements for IDs inside immutable ZIP files.
  */
 export const OFFICIAL_WORK_IDS: readonly string[] = Object.freeze([
+  'official-skyport',
   'official-astral', 'official-sakura', 'official-tactical', 'official-celadon',
   'official-neonstreet', 'official-rooftop', 'official-flowerfield',
   'official-dawn', 'official-harbor', 'official-ink', 'official-moss',

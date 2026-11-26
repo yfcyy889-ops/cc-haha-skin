@@ -84,7 +84,7 @@ function clearStatus(stage) {
 }
 
 const OFFICIAL_SHOWCASE_ORDER = [
-  'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats',
+  'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats',
   'official-astral', 'official-sakura',
   'official-harbor', 'official-aurora', 'official-dawn', 'official-stardust', 'official-sunset', 'official-ink', 'official-moss', 'official-press', 'official-slate',
   'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
@@ -107,7 +107,7 @@ function renderCatalog(catalog) {
     for (const card of cards) for (const preview of card.querySelectorAll('.cc')) destroyPreview(preview)
     throw error
   }
-  const first = official.find(e => e.id === 'official-claudette') || official.find(e => e.id === 'official-astral') || official[0]
+  const first = official.find(e => e.id === 'official-skyport') || official.find(e => e.id === 'official-claudette') || official.find(e => e.id === 'official-astral') || official[0]
   // The collection is artwork-led, but every action still resolves to a real
   // catalog entry. New illustrated works join without changing a theme count.
   const illustrated = official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag)))
@@ -119,7 +119,7 @@ function renderCatalog(catalog) {
       card.className = 'illustrated-work'; card.dataset.illustrated = entry.id
       const params = new URLSearchParams({ theme: entry.id })
       if (LANG === 'en') params.set('lang', LANG)
-      const knownPoster = ['official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'].includes(entry.id)
+      const knownPoster = ['official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'].includes(entry.id)
       const src = knownPoster ? `${BASE}assets/gallery/${entry.id.slice(9)}.jpg` : `${BASE}${entry.picture?.url || ''}`
       const artworkLabel = knownPoster ? t('界面示意') : t('背景图片')
       const originLabel = entry.aiGenerated ? (entry.license?.id === 'personal' ? c('AI 辅助插画', 'AI-assisted art') : c('AI 原创插画', 'AI original art')) : t('插画')
@@ -178,12 +178,13 @@ function renderCatalog(catalog) {
     const next = e.detail?.theme
     if (next !== 'light' && next !== 'dark') return
     variant = next
+    const skyport = official.find(o => o.id === 'official-skyport')
     const claudette = official.find(o => o.id === 'official-claudette')
     const hakimi = official.find(o => o.id === 'official-hakimi')
     const astral = official.find(o => o.id === 'official-astral')
     const sakura = official.find(o => o.id === 'official-sakura')
-    if (next === 'dark' && selected?.id === 'official-claudette' && hakimi) show(hakimi)
-    else if (next === 'light' && selected?.id === 'official-hakimi' && claudette) show(claudette)
+    if (next === 'dark' && (selected?.id === 'official-skyport' || selected?.id === 'official-claudette') && hakimi) show(hakimi)
+    else if (next === 'light' && selected?.id === 'official-hakimi' && (skyport || claudette)) show(skyport || claudette)
     else if (next === 'light' && selected?.id === 'official-astral' && sakura) show(sakura)
     else if (next === 'dark' && selected?.id === 'official-sakura' && astral) show(astral)
     else show(selected)
