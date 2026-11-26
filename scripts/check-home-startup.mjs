@@ -7,7 +7,7 @@ import { launchOptions, loadPlaywright } from './lib/playwright.mjs'
 
 const root = resolve(import.meta.dirname, '..'), built = join(root, 'dist/site')
 const official = JSON.parse(await readFile(join(built, 'data/catalog.json'), 'utf8')).themes.filter(entry => entry.kind === 'official')
-const defaultTheme = official.find(entry => entry.id === 'official-astral') || official.find(entry => entry.id === 'official-harbor') || official[0]
+const defaultTheme = official.find(entry => entry.id === 'official-claudette') || official.find(entry => entry.id === 'official-astral') || official[0]
 const out = resolve(process.env.HOME_STARTUP_CHECK_OUT || join(root, 'dist/check-home-startup'))
 const { chromium } = loadPlaywright(root)
 const observe = process.argv.includes('--observe'), snapshots = [], denied = [], checks = []
@@ -136,7 +136,7 @@ try {
         await record('all hero themes, variants, scenes and create link work', async () => {
           const choices = await page.locator('#picker .pick').evaluateAll(nodes => nodes.map(node => node.dataset.id))
           assert.equal(await page.locator('#heroThemeName').textContent(), defaultTheme.name)
-          assert.equal(await page.locator('#heroIndex').textContent(), `${String(official.indexOf(defaultTheme) + 1).padStart(2, '0')} / ${String(official.length).padStart(2, '0')}`)
+          assert.equal(await page.locator('#heroIndex').textContent(), `${String(choices.indexOf(defaultTheme.id) + 1).padStart(2, '0')} / ${String(official.length).padStart(2, '0')}`)
           for (const id of choices) {
             await page.locator(`#picker [data-id="${id}"]`).click()
             assert.equal(await page.locator(`#picker [data-id="${id}"]`).getAttribute('aria-pressed'), 'true')

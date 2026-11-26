@@ -209,6 +209,14 @@ export async function refresh(dir, look, decor = null) {
   const files = new Map()
   for (const n of readdirSync(dir)) if (statSync(join(dir, n)).isFile() && n !== 'LICENSE.txt') files.set(n, new Uint8Array(readFileSync(join(dir, n))))
   const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')))
+  // Personal-use imports keep their packer's design and version. Verify their shipped bytes.
+  if (manifest.license?.id === 'personal' && !Object.hasOwn(PROFILES, manifest.id.replace(/^official-/, ''))) {
+    await E.readThemePack(files)
+    return {
+      theme: new TextDecoder().decode(files.get('theme.json')),
+      manifest: new TextDecoder().decode(files.get('manifest.json')),
+    }
+  }
   // The manifest's checksums describe the old files; read the theme without them.
   const { design } = await E.readThemePack(new Map([...files].filter(([n]) => n !== 'manifest.json')))
   Object.assign(design, ART_DIRECTION[manifest.id.replace(/^official-/, '')] ?? {})

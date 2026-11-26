@@ -56,16 +56,20 @@ try {
     await page.waitForSelector('#frame[data-ready="true"]')
     await check(`${mode}: all catalog themes, illustrated links and images`, async () => {
       assert.equal(await page.locator('#picker .pick').count(), official.length)
-      assert.equal(await page.locator('#heroMake').evaluate(el => new URL(el.href).searchParams.get('theme')), 'official-astral')
+      const expectedHero = mode === 'dark' ? 'official-hakimi' : 'official-claudette'
+      assert.equal(await page.locator('#heroMake').evaluate(el => new URL(el.href).searchParams.get('theme')), expectedHero)
       const illustrated = page.locator('#illustratedCollection .illustrated-work')
       assert.equal(await illustrated.count(), official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag))).length)
-      assert.ok(await illustrated.count() >= 2)
-      for (const id of ['official-astral', 'official-sakura']) {
+      assert.ok(await illustrated.count() >= 7)
+      for (const id of ['official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura']) {
         const card = page.locator(`[data-illustrated="${id}"]`)
         await card.scrollIntoViewIfNeeded()
         await card.locator('img').evaluate(img => img.decode())
-        assert.equal(await card.locator('.work-create').evaluate(el => new URL(el.href).searchParams.get('theme')), id)
         assert.equal(await card.locator('.illustrated-shot').evaluate(el => new URL(el.href).searchParams.get('id')), id)
+      }
+      for (const id of ['official-astral', 'official-sakura']) {
+        const card = page.locator(`[data-illustrated="${id}"]`)
+        assert.equal(await card.locator('.work-create').evaluate(el => new URL(el.href).searchParams.get('theme')), id)
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
       assert.deepEqual(await page.evaluate(() => [...window.__i18nMissing]), [])

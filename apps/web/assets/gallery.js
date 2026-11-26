@@ -13,8 +13,10 @@ const state = Object.fromEntries(FILTERS.map(k => [k, '']))
 const params = new URLSearchParams(location.search)
 for (const k of FILTERS) state[k] = params.get(k) ?? ''
 const FEATURED_OFFICIAL = [
-  'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
+  'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats',
+  'official-astral', 'official-sakura',
   'official-harbor', 'official-aurora', 'official-dawn', 'official-stardust', 'official-sunset', 'official-ink', 'official-moss', 'official-press', 'official-slate',
+  'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
 ]
 function featuredRank(entry) {
   if (entry.kind === 'official') {

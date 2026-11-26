@@ -72,6 +72,7 @@ describe('theme files', () => {
 
   it('reads every official theme back to the colours it ships', async () => {
     const root = join(import.meta.dirname, '../../../themes')
+    const personalUse = new Set(['claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats'])
     for (const folder of readdirSync(root).filter(n => statSync(join(root, n)).isDirectory())) {
       const dir = join(root, folder)
       const files = new Map(readdirSync(dir).map(n => [n, new Uint8Array(readFileSync(join(dir, n)))]))
@@ -82,8 +83,9 @@ describe('theme files', () => {
         for (const k of EDITABLE_TOKENS) assert.equal(tokens[v][k], shipped[v]['--cc-' + k], `${folder} ${v} ${k}`)
       }
       assert.deepEqual(back.design.overrides, { light: {}, dark: {} }, `${folder} reopens without stray hand edits`)
-      assert.equal(back.remixAllowed, true, `${folder} is CC0, so it may be remixed`)
-      assert.equal(back.design.license, 'cc0')
+      const personal = personalUse.has(folder)
+      assert.equal(back.remixAllowed, !personal, `${folder} remix permission`)
+      assert.equal(back.design.license, personal ? 'personal' : 'cc0')
     }
   })
 

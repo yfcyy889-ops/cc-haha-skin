@@ -17,37 +17,37 @@
   "official-tactical": {
     "publishedAt": "2026-11-25T08:00:00Z",
     "aiGenerated": true,
-    "tags": ["ACG", "插画", "机能", "深色"],
+    "tags": ["插画", "机能", "深色"],
     "description": "雨暮战术甲板。冷钛灰拉丝质感、琥珀微光与发光电路边框，细雨由应用实时绘制；原创银发干员立于右侧。原创 AI 辅助生成插画，静态背景。",
-    "en": {"name": "Tactical Ops", "tags": ["ACG", "illustration", "tactical", "dark"], "description": "A rainy twilight command deck with cool titanium surfaces, amber beacons, glowing circuit borders and live drizzle. An original strategist stands on the right. Original AI-generated illustration; static background."}
+    "en": {"name": "Tactical Ops", "tags": ["illustration", "tactical", "dark"], "description": "A rainy twilight command deck with cool titanium surfaces, amber beacons, glowing circuit borders and live drizzle. An original strategist stands on the right. Original AI-generated illustration; static background."}
   },
   "official-celadon": {
     "publishedAt": "2026-11-25T08:01:00Z",
     "aiGenerated": true,
-    "tags": ["ACG", "插画", "国风", "深色"],
+    "tags": ["插画", "国风", "深色"],
     "description": "暮色青瓷琼楼。黛青墨玉、暖金宫灯与鎏金祥云边框，孔明灯与落叶双层动效随风轻飘；原创青衫角色留在右侧。原创 AI 辅助生成插画，静态背景。",
-    "en": {"name": "Celadon Pavilion", "tags": ["ACG", "illustration", "guofeng", "dark"], "description": "A twilight jade mountain pavilion in deep celadon, warm lantern gold and gilt ruyi-cloud ornaments with live sky lanterns and drifting leaves. Original AI-generated illustration; static background."}
+    "en": {"name": "Celadon Pavilion", "tags": ["illustration", "guofeng", "dark"], "description": "A twilight jade mountain pavilion in deep celadon, warm lantern gold and gilt ruyi-cloud ornaments with live sky lanterns and drifting leaves. Original AI-generated illustration; static background."}
   },
   "official-neonstreet": {
     "publishedAt": "2026-11-25T08:02:00Z",
     "aiGenerated": true,
-    "tags": ["ACG", "插画", "赛博", "深色"],
+    "tags": ["插画", "赛博", "深色"],
     "description": "未来雨夜天台。靛紫夜幕、电光青霓虹与像素辉光边框，光斑细雨实时叠加；原创机能潮流少女立于右侧。原创 AI 辅助生成插画，静态背景。",
-    "en": {"name": "Neon Arcade", "tags": ["ACG", "illustration", "cyberpunk", "dark"], "description": "A futuristic night terrace in indigo-violet and electric cyan with glowing pixel borders, live bokeh and drizzle. An original streetwear figure leans on the right. Original AI-generated illustration; static background."}
+    "en": {"name": "Neon Arcade", "tags": ["illustration", "cyberpunk", "dark"], "description": "A futuristic night terrace in indigo-violet and electric cyan with glowing pixel borders, live bokeh and drizzle. An original streetwear figure leans on the right. Original AI-generated illustration; static background."}
   },
   "official-rooftop": {
     "publishedAt": "2026-11-25T08:03:00Z",
     "aiGenerated": true,
-    "tags": ["ACG", "插画", "晴空", "浅色"],
+    "tags": ["插画", "晴空", "浅色"],
     "description": "晴日海滨天台。通透蔚蓝天幕、清爽几何细框与轻盈蒲公英；原创耳机少女面向海风留在右侧。原创 AI 辅助生成插画，静态背景。",
-    "en": {"name": "Skyline Rooftop", "tags": ["ACG", "illustration", "sky", "light"], "description": "A breezy sunlit coastal rooftop in clear cerulean sky tones, crisp geometric borders and drifting dandelion seeds. An original figure stands to the right. Original AI-generated illustration; static background."}
+    "en": {"name": "Skyline Rooftop", "tags": ["illustration", "sky", "light"], "description": "A breezy sunlit coastal rooftop in clear cerulean sky tones, crisp geometric borders and drifting dandelion seeds. An original figure stands to the right. Original AI-generated illustration; static background."}
   },
   "official-flowerfield": {
     "publishedAt": "2026-11-25T08:04:00Z",
     "aiGenerated": true,
-    "tags": ["ACG", "插画", "奇幻", "深色"],
+    "tags": ["插画", "奇幻", "深色"],
     "description": "新月蓝花原野。暮蓝花坡、鎏金新艺术花纹与蝶影萤火双层氛围；原创银发魔法旅人持灯立于右侧。原创 AI 辅助生成插画，静态背景。",
-    "en": {"name": "Azure Flowerfield", "tags": ["ACG", "illustration", "fantasy", "dark"], "description": "A moonlit blue-wildflower meadow with gilt Art Nouveau ornaments, drifting butterflies and fireflies. An original silver-haired mage-traveler stands on the right. Original AI-generated illustration; static background."}
+    "en": {"name": "Azure Flowerfield", "tags": ["illustration", "fantasy", "dark"], "description": "A moonlit blue-wildflower meadow with gilt Art Nouveau ornaments, drifting butterflies and fireflies. An original silver-haired mage-traveler stands on the right. Original AI-generated illustration; static background."}
   },
   "official-dawn": {
     "publishedAt": "2026-10-14T00:00:00Z",
@@ -109,5 +109,60 @@
     "tags": ["极简", "护眼", "深色", "专注"],
     "description": "无背景图、零动效的低眩光暗石配色。深蓝灰底配青碧强调色、紧凑间距与回纹细框，适合长时间写代码与夜间护眼。",
     "en": {"name": "Slate Focus", "tags": ["minimal", "eye-care", "dark", "focus"], "description": "Low-glare dark slate palette with no background picture or motion. Deep blue-grey ground, calm jade accents, compact density and subtle fretwork borders for long coding sessions."}
+  },
+  "official-claudette": {
+    "publishedAt": "2026-11-26T02:28:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "AI 拟人", "插画", "浅色"],
+    "description": "金色窗光落在书页与茶杯上，暖琥珀色书架退入浅景深。",
+    "en": {
+      "name": "Claude Muse · Honey Study",
+      "tags": ["ACG", "AI mascot", "illustration", "light"],
+      "description": "Amber window light falls across an open book and teacup in a softly blurred study."
+    }
+  },
+  "official-whitedragon": {
+    "publishedAt": "2026-11-26T02:28:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "AI 拟人", "插画", "浅色"],
+    "description": "白龙少女倚着玉栏回眸，银色云海流过远处的穹顶。",
+    "en": {
+      "name": "GPT White Dragon",
+      "tags": ["ACG", "AI mascot", "illustration", "light"],
+      "description": "A pearl-haired dragon looks back over the marble railings of a moonlit cloud garden."
+    }
+  },
+  "official-whale": {
+    "publishedAt": "2026-11-26T02:28:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "AI 拟人", "插画", "深色"],
+    "description": "鲸鱼娘隔着观景玻璃托腮微笑，小鲸鱼游过碧青水光。",
+    "en": {
+      "name": "DeepSeek Whale Atelier",
+      "tags": ["ACG", "AI mascot", "illustration", "dark"],
+      "description": "A blue-haired tinkerer and a small whale share the turquoise light of an undersea workshop."
+    }
+  },
+  "official-hakimi": {
+    "publishedAt": "2026-11-26T02:28:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "AI 拟人", "插画", "深色"],
+    "description": "异色瞳猫娘倚着黄铜星环，身后铺开蓝紫色星云。",
+    "en": {
+      "name": "Gemini Neko · Hakimi",
+      "tags": ["ACG", "AI mascot", "illustration", "dark"],
+      "description": "A cat-eared astronomer leans into a brass star ring beneath a violet nebula."
+    }
+  },
+  "official-deskcats": {
+    "publishedAt": "2026-11-26T02:28:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "萌宠", "插画", "治愈", "浅色"],
+    "description": "四只猫各自占住一段木桌，午后阳光透过咖啡馆的树影。",
+    "en": {
+      "name": "Desk Cats Café",
+      "tags": ["ACG", "cats", "illustration", "light"],
+      "description": "Four cats crowd a sunlit wooden café counter under soft leaf shadows."
+    }
   }
 }

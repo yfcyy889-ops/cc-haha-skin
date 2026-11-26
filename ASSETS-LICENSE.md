@@ -5,7 +5,7 @@
 | 内容 | 许可 |
 | --- | --- |
 | 仓库里的代码、文档、脚本 | MIT |
-| `themes/` 下的官方主题（配色和背景图） | 每个主题文件夹里的 `LICENSE.txt` 为准，按 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 提供本项目可授予的权利。九套背景均为本项目生成的 AI 插画，来源见下节 |
+| `themes/` 下的内置主题（配色和背景图） | 按各目录的 `manifest.json` 和 `LICENSE.txt` 使用。原十六套标记为 CC0；2026-11-26 本地候选新增的暖金书房、月白星庭、深海工坊、哈基米星轨和午后猫咖标记为仅个人使用。 |
 | `apps/web/assets/gallery/` 里的主题预览 | 由本项目皮肤引擎、官方主题与合成界面内容生成；其中背景图沿用对应主题的素材许可 |
 | `apps/web/assets/fonts/` 里的字体 | [SIL Open Font License 1.1](https://openfontlicense.org)：Bricolage Grotesque（Copyright 2022 The Bricolage Grotesque Project Authors）、JetBrains Mono（Copyright 2020 The JetBrains Mono Project Authors），只保留了拉丁字符；Noto Serif SC（Copyright 2012 Google Inc.），取 SemiBold 并只保留网站用到的字（`scripts/fonts/subset-serif.py`）。许可全文在同一文件夹 |
 | 主题工坊程序画出的背景图 | 和代码一起以 MIT 提供；你用它导出的主题，许可由你自己在主题包里填写 |

@@ -4,6 +4,7 @@
 .lib-head h1 { margin: 0 0 10px; font: 600 clamp(36px, 4.2vw, 54px)/1.15 var(--f-display); }
 .lib-head p:not(.kicker) { margin: 0; max-width: 46em; font-size: 14.5px; color: var(--ink-3); }
 .lib-head .btn { border-radius: 999px; padding-inline: 22px; }
+.lib-head-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
 .library-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 44px; align-items: start; }
 .library-tools { position: sticky; top: 88px; min-width: 0; }

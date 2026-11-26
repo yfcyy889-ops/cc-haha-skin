@@ -84,8 +84,10 @@ function clearStatus(stage) {
 }
 
 const OFFICIAL_SHOWCASE_ORDER = [
-  'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
+  'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats',
+  'official-astral', 'official-sakura',
   'official-harbor', 'official-aurora', 'official-dawn', 'official-stardust', 'official-sunset', 'official-ink', 'official-moss', 'official-press', 'official-slate',
+  'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
 ]
 function orderOfficial(list) {
   const rank = id => { const i = OFFICIAL_SHOWCASE_ORDER.indexOf(id); return i < 0 ? 999 : i }
@@ -105,7 +107,7 @@ function renderCatalog(catalog) {
     for (const card of cards) for (const preview of card.querySelectorAll('.cc')) destroyPreview(preview)
     throw error
   }
-  const first = official.find(e => e.id === 'official-astral') || official.find(e => e.id === 'official-harbor') || official[0]
+  const first = official.find(e => e.id === 'official-claudette') || official.find(e => e.id === 'official-astral') || official[0]
   // The collection is artwork-led, but every action still resolves to a real
   // catalog entry. New illustrated works join without changing a theme count.
   const illustrated = official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag)))
@@ -117,21 +119,24 @@ function renderCatalog(catalog) {
       card.className = 'illustrated-work'; card.dataset.illustrated = entry.id
       const params = new URLSearchParams({ theme: entry.id })
       if (LANG === 'en') params.set('lang', LANG)
-      const knownPoster = ['official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'].includes(entry.id)
+      const knownPoster = ['official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'].includes(entry.id)
       const src = knownPoster ? `${BASE}assets/gallery/${entry.id.slice(9)}.jpg` : `${BASE}${entry.picture?.url || ''}`
       const artworkLabel = knownPoster ? t('界面示意') : t('背景图片')
       const originLabel = entry.aiGenerated ? c('AI 原创插画', 'AI original art') : t('插画')
-      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${esc(originLabel)} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${BASE}studio/?${params}">${t('以此制作')} <span aria-hidden="true">↗</span></a></div>`
+      const remixable = entry.license?.remix !== false
+      const actionHref = remixable ? `${BASE}studio/?${params}` : `${BASE}theme/?id=${encodeURIComponent(entry.id)}`
+      const actionLabel = remixable ? `${t('以此制作')} <span aria-hidden="true">↗</span>` : `${t('查看主题')} <span aria-hidden="true">→</span>`
+      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${esc(originLabel)} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${actionHref}">${actionLabel}</a></div>`
       return card
     }))
     $('#illustrated').hidden = !illustrated.length
     $('.hero-collection').hidden = !illustrated.length
   }
   const picker = $('#picker')
-  const explicitShell = document.documentElement.dataset.theme
-  const sakuraInitial = explicitShell === 'light' ? official.find(o => o.id === 'official-sakura') : null
-  let selected = sakuraInitial || first
-  let variant = effectiveShellTheme()
+  const shellTheme = effectiveShellTheme()
+  const darkInitial = shellTheme === 'dark' ? official.find(o => o.id === 'official-hakimi') || official.find(o => o.id === 'official-astral') : null
+  let selected = darkInitial || first
+  let variant = selected.defaultVariant
   const show = entry => {
     selected = entry
     const mode = variant || entry.defaultVariant
@@ -158,7 +163,14 @@ function renderCatalog(catalog) {
       : `<span class="pick-image pick-plain" aria-hidden="true" style="--p-bg:${T.bg};--p-s0:${T.s0};--p-s1:${T.s1};--p-bd:${T.bd};--p-t1:${T.t1};--p-t2:${T.t2};--p-ac:${T.ac}"><span class="pick-plain-side"><i></i><i></i><i></i></span><span class="pick-plain-main"><span class="pick-plain-line"></span><span class="pick-plain-comp"><b></b></span></span></span>`
     return `<button type="button" class="pick" data-id="${esc(e.id)}" aria-pressed="false">${thumb}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.ac}"></i></span><span class="pick-name">${esc(themeName(e))}</span></button>`
   }).join('') + `<a class="more" href="${BASE}themes/">${t('更多主题 →')}</a>`
-  picker.onclick = e => { const b = e.target.closest('.pick'); if (b) show(official.find(o => o.id === b.dataset.id)) }
+  picker.onclick = e => {
+    const b = e.target.closest('.pick')
+    if (!b) return
+    const next = official.find(o => o.id === b.dataset.id)
+    if (!next) return
+    variant = next.defaultVariant
+    show(next)
+  }
   $('#heroLight').onclick = () => { variant = 'light'; show(selected) }
   $('#heroDark').onclick = () => { variant = 'dark'; show(selected) }
   // Sync homepage showroom smoothly when the visitor clicks the site-wide Day/Night toggle in the header.
@@ -166,9 +178,13 @@ function renderCatalog(catalog) {
     const next = e.detail?.theme
     if (next !== 'light' && next !== 'dark') return
     variant = next
+    const claudette = official.find(o => o.id === 'official-claudette')
+    const hakimi = official.find(o => o.id === 'official-hakimi')
     const astral = official.find(o => o.id === 'official-astral')
     const sakura = official.find(o => o.id === 'official-sakura')
-    if (next === 'light' && selected?.id === 'official-astral' && sakura) show(sakura)
+    if (next === 'dark' && selected?.id === 'official-claudette' && hakimi) show(hakimi)
+    else if (next === 'light' && selected?.id === 'official-hakimi' && claudette) show(claudette)
+    else if (next === 'light' && selected?.id === 'official-astral' && sakura) show(sakura)
     else if (next === 'dark' && selected?.id === 'official-sakura' && astral) show(astral)
     else show(selected)
   })
@@ -321,24 +337,65 @@ getApi(BASE).then(h => {
   el.classList.toggle('wip', !ready)
 })
 
-function loadCommunity(catalog) {
+async function loadCommunity(catalog) {
   const section = document.querySelector('#communityWorks')
-  if (!section || section.dataset.observed) return
-  section.dataset.observed = 'true'
-  const observer = new IntersectionObserver(async records => {
-    if (!records.some(record => record.isIntersecting)) return
-    observer.disconnect()
-    if (!(await getApi(BASE))) return
+  if (!section || section.dataset.loaded) return
+  section.dataset.loaded = 'true'
+  if (!(await getApi(BASE))) return
+  let activeSort = 'downloads'
+  const sorts = [
+    ['downloads', c('下载热度', 'Most downloaded')],
+    ['likes', c('最多点赞', 'Most liked')],
+    ['newest', c('最新发布', 'Latest')],
+  ]
+  async function renderSort(sortKey) {
+    activeSort = sortKey
     try {
-      const result = await api(BASE, 'api/themes?sort=newest&limit=6&offset=0')
-      const wrap = node('div', '', { class: 'wrap' }), head = node('div', '', { class: 'sec-h' })
-      head.append(node('h2', c('社区新作', 'New from the community')), node('a', c('全部投稿 →', 'All community works →'), { class: 'more', href: 'themes/?src=community' }))
-      const cards = node('div', '', { class: 'cards' })
-      cards.append(...result.themes.map(entry => themeCard(entry, { base: BASE, order: catalog.tokenOrder })))
-      wrap.append(head, cards)
-      if (!result.themes.length) wrap.append(node('p', c('还没有通过审核的投稿。', 'No approved submissions yet.'), { class: 'hint' }))
+      const result = await api(BASE, `api/themes?sort=${encodeURIComponent(sortKey)}&limit=6&offset=0`)
+      const wrap = node('div', '', { class: 'wrap' })
+      wrap.append(node('p', 'COMMUNITY', { class: 'kicker' }))
+      const head = node('div', '', { class: 'sec-h' })
+      head.append(
+        node('h2', c('社区热门主题', 'Community showcase')),
+        node('p', c('由创作者分享的角色与风格主题，按原作者声明非商用分享，支持一键预览与下载。', 'Creator-shared character and style themes, previewed live and ready to download.')),
+        node('a', c('全部社区主题 →', 'All community works →'), { class: 'more', href: 'themes/?src=community' }),
+      )
+      const bar = node('div', '', { class: 'community-bar' })
+      const seg = node('div', '', { class: 'seg', role: 'group', 'aria-label': c('排序', 'Sort') })
+      for (const [key, label] of sorts) {
+        const b = node('button', label, { type: 'button', 'aria-pressed': String(key === activeSort) })
+        b.onclick = () => { if (key !== activeSort) renderSort(key) }
+        seg.append(b)
+      }
+      const actions = node('div', '', { class: 'community-actions' })
+      actions.append(
+        node('a', c('投稿角色主题 →', 'Submit a theme →'), { class: 'btn primary', href: 'submit/' }),
+        node('a', c('进工坊现做', 'Open studio'), { class: 'btn', href: 'studio/' }),
+      )
+      bar.append(seg, actions)
+      wrap.append(head, bar)
+      if (result.themes.length) {
+        const cards = node('div', '', { class: 'cards community-grid' })
+        cards.append(...result.themes.map(entry => themeCard(entry, { base: BASE, order: catalog.tokenOrder })))
+        wrap.append(cards)
+      } else {
+        const launch = node('div', '', { class: 'community-launch' })
+        const copy = node('div', '', { class: 'community-launch-copy' })
+        copy.append(
+          node('h3', c('欢迎投稿你喜欢的角色与二创主题', 'Share your favourite character & fan-art themes')),
+          node('p', c('把收藏的高清壁纸拖进工坊自动配色、加上粒子和花纹，一键导出 .zip 即可投稿上架社区精选池（建议标注「仅限个人使用」并注明来源）。', 'Drop any wallpaper into the studio for instant palettes, particles and ornaments, then export a .zip and publish to the community gallery.')),
+        )
+        const cta = node('div', '', { class: 'community-launch-cta' })
+        cta.append(
+          node('a', c('去工坊制作 →', 'Make in studio →'), { class: 'btn primary', href: 'studio/' }),
+          node('a', c('直接上传 .zip 投稿', 'Upload .zip pack'), { class: 'btn', href: 'submit/' }),
+        )
+        launch.append(copy, cta)
+        wrap.append(launch)
+      }
       section.replaceChildren(wrap)
+      section.hidden = false
     } catch { /* discovery remains available through the library */ }
-  }, { rootMargin: '400px' })
-  observer.observe(section)
+  }
+  await renderSort(activeSort)
 }
