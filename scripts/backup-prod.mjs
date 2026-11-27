@@ -6,9 +6,9 @@
  * Usage:
  *   node scripts/backup-prod.mjs [--out dist/backups/prod]
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PRODUCTION_LOCK, assertExportedSqlHealthy, resolveWranglerBin, verifyWranglerConfig } from './lib/deploy-safety.mjs'
@@ -26,9 +26,75 @@ function parseArgs(argv) {
 function runWrangler(wranglerBin, args) {
   return execFileSync(process.execPath, [wranglerBin, ...args], {
     cwd: root,
+    env: { ...process.env, CI: '1' },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 120_000,
+  })
+}
+
+/**
+ * Run `wrangler d1 export` asynchronously and recover cleanly if wrangler 4.x on Windows
+ * leaves an HTTP keep-alive handle open after printing `Downloaded ... successfully!`.
+ */
+function runD1Export(wranglerBin, dbName, sqlFile) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(process.execPath, [wranglerBin, 'd1', 'export', dbName, '--remote', '--output', sqlFile], {
+      cwd: root,
+      env: { ...process.env, CI: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let combined = ''
+    let settled = false
+    let graceTimer = null
+    const hardTimer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      try { child.kill() } catch { /* ignore */ }
+      reject(new Error(`wrangler d1 export timed out after 120s.\n${combined.slice(-600)}`))
+    }, 120_000)
+
+    const finishOk = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(hardTimer)
+      if (graceTimer) clearTimeout(graceTimer)
+      resolvePromise(combined)
+    }
+
+    const onChunk = chunk => {
+      combined += chunk.toString('utf8')
+      if (!graceTimer && /Downloaded to .+ successfully!/i.test(combined)) {
+        graceTimer = setTimeout(() => {
+          if (settled) return
+          if (existsSync(sqlFile) && statSync(sqlFile).size > 256) {
+            try { child.kill() } catch { /* ignore */ }
+            finishOk()
+          }
+        }, 1500)
+      }
+    }
+
+    child.stdout.on('data', onChunk)
+    child.stderr.on('data', onChunk)
+    child.on('error', err => {
+      if (settled) return
+      settled = true
+      clearTimeout(hardTimer)
+      if (graceTimer) clearTimeout(graceTimer)
+      reject(err)
+    })
+    child.on('close', code => {
+      if (settled) return
+      if (code === 0 || (existsSync(sqlFile) && statSync(sqlFile).size > 256 && /Downloaded to .+ successfully!/i.test(combined))) {
+        finishOk()
+      } else {
+        settled = true
+        clearTimeout(hardTimer)
+        if (graceTimer) clearTimeout(graceTimer)
+        reject(new Error(`wrangler d1 export exited with code ${code}.\n${combined.slice(-600)}`))
+      }
+    })
   })
 }
 
@@ -38,7 +104,7 @@ function extractWranglerJson(stdout) {
   return JSON.parse(stdout.slice(start))
 }
 
-export function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod') } = {}) {
+export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod') } = {}) {
   const wranglerTomlPath = join(root, 'wrangler.toml')
   const checkToml = verifyWranglerConfig(readFileSync(wranglerTomlPath, 'utf8'))
   if (!checkToml.ok) {
@@ -54,7 +120,7 @@ export function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod') }
   const sqlFile = join(outDir, `d1-${PRODUCTION_LOCK.databaseName}-${stamp}.sql`)
 
   // 1. Export remote D1 database to local SQL snapshot
-  runWrangler(wranglerBin, ['d1', 'export', PRODUCTION_LOCK.databaseName, '--remote', '--output', sqlFile])
+  await runD1Export(wranglerBin, PRODUCTION_LOCK.databaseName, sqlFile)
   const sqlBytes = readFileSync(sqlFile)
   const sqlText = sqlBytes.toString('utf8')
   const health = assertExportedSqlHealthy(sqlText)
@@ -76,11 +142,10 @@ export function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod') }
   const coreTables = ['users', 'themes', 'versions', 'favorites', 'reports', 'account_deletion_jobs', 'blob_gc_deferred', 'ai_image_jobs']
   const existingCore = coreTables.filter(t => tables.includes(t))
   if (existingCore.length > 0) {
-    const unionSql = existingCore.map(t => `SELECT '${t}' AS tbl, COUNT(*) AS cnt FROM "${t}"`).join(' UNION ALL ') + ';'
-    const cntOut = runWrangler(wranglerBin, ['d1', 'execute', PRODUCTION_LOCK.databaseName, '--remote', '--command', unionSql, '--json'])
-    for (const row of extractWranglerJson(cntOut)?.[0]?.results ?? []) {
-      counts[row.tbl] = Number(row.cnt)
-    }
+    const colsSql = existingCore.map(t => `(SELECT COUNT(*) FROM ${t}) AS ${t}`).join(', ')
+    const cntOut = runWrangler(wranglerBin, ['d1', 'execute', PRODUCTION_LOCK.databaseName, '--remote', '--command', `SELECT ${colsSql};`, '--json'])
+    const row = extractWranglerJson(cntOut)?.[0]?.results?.[0] ?? {}
+    for (const t of existingCore) counts[t] = Number(row[t] ?? 0)
   }
 
   // Also check published themes count specifically for deploy non-regression checks
@@ -88,7 +153,7 @@ export function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod') }
   if (tables.includes('themes')) {
     const pubOut = runWrangler(wranglerBin, [
       'd1', 'execute', PRODUCTION_LOCK.databaseName, '--remote',
-      '--command', "SELECT COUNT(*) AS cnt FROM themes WHERE status = 'published';",
+      '--command', "SELECT COUNT(*) AS cnt FROM themes WHERE status = 'public' AND current_version_id IS NOT NULL;",
       '--json',
     ])
     publishedThemes = Number(extractWranglerJson(pubOut)?.[0]?.results?.[0]?.cnt ?? 0)
@@ -125,11 +190,10 @@ export function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod') }
 }
 
 if (process.argv[1] && resolve(fileURLToPath(import.meta.url)) === resolve(process.argv[1])) {
-  try {
-    const result = runProdBackup(parseArgs(process.argv.slice(2)))
-    console.log(JSON.stringify(result, null, 2))
-  } catch (err) {
-    console.error(`[backup-prod] FAILED: ${err instanceof Error ? err.message : String(err)}`)
-    process.exit(1)
-  }
+  runProdBackup(parseArgs(process.argv.slice(2)))
+    .then(result => console.log(JSON.stringify(result, null, 2)))
+    .catch(err => {
+      console.error(`[backup-prod] FAILED: ${err instanceof Error ? err.message : String(err)}`)
+      process.exit(1)
+    })
 }
