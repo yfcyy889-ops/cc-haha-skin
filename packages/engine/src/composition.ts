@@ -73,6 +73,7 @@ function watermark(profile: UiProfile, family: Family, frame: Presentation['fram
     icecrack: { position: 'left bottom', size: '200px 300px', opacity: .1, paths: '<path d="M20 340L72 260L148 290L210 210M72 260L44 190L124 166L148 290M124 166L196 140M72 260L128 340"/>' },
     vine: { position: 'left bottom', size: '200px 300px', opacity: .13, paths: '<path d="M188 352C140 310 110 260 120 200C130 150 90 120 52 108"/><path d="M120 200C86 196 66 176 74 156C96 158 114 176 120 200ZM136 270C166 254 184 224 174 204C152 214 138 242 136 270Z"/><circle cx="72" cy="134" r="4"/><circle cx="164" cy="240" r="4"/>' },
     pixel: { position: 'right bottom', size: '180px 270px', opacity: .1, paths: '<path d="M40 320H180V200H140V240H100V280H40Z"/><rect x="148" y="160" width="24" height="24"/><rect x="180" y="128" width="16" height="16"/><rect x="116" y="192" width="16" height="16"/>' },
+    origami: { position: 'left bottom', size: '210px 315px', opacity: .11, paths: '<path d="M24 332V168H188V332Z"/><path d="M24 222H188M24 278H188M78 168V332M134 168V332" stroke-opacity="0.55"/><path d="M56 246L98 232L86 184L118 224L154 176L136 232L182 214L170 232L134 252L108 272L86 254Z"/><path d="M98 232L108 272L136 232"/><rect x="150" y="294" width="22" height="22"/><rect x="155" y="299" width="12" height="12"/>' },
   }
   const art = frame === 'none' || frame === 'custom' ? null : placements[frame]
   if (!art) return null

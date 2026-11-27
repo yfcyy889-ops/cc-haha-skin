@@ -326,6 +326,35 @@ export const aiAssetUi = {
     sticker: pick('已切到「04 装饰 → 挂件」，点「上传挂件」导入 AI 生成的贴纸并自动去底。', 'Opened 04 Decor → Stickers. Click Upload sticker to import with auto-cutout.'),
     pet: pick('已切到「04 装饰 → 桌宠」，点「上传一张图做桌宠」导入你的原创 AI 桌宠。', 'Opened 04 Decor → Desktop pet. Click Upload pet image to import with auto-cutout.'),
   }[type] || ''),
+  generateBtn: type => ({
+    background: pick('站内直接生成背景图', 'Generate wallpaper here'),
+    frame: pick('站内直接生成边框花纹', 'Generate border frame here'),
+    particle: pick('站内直接生成粒子精灵', 'Generate particle sprite here'),
+    sticker: pick('站内直接生成界面挂件', 'Generate sticker here'),
+    pet: pick('站内直接生成桌宠形象', 'Generate desktop pet here'),
+  }[type] || pick('站内直接生成', 'Generate here')),
+  generatingStatus: type => ({
+    background: pick('正在生成背景图，请稍候…', 'Generating wallpaper…'),
+    frame: pick('正在生成九宫格边框花纹，请稍候…', 'Generating 9-slice border frame…'),
+    particle: pick('正在生成动态粒子精灵，请稍候…', 'Generating particle sprite…'),
+    sticker: pick('正在生成界面挂件，请稍候…', 'Generating sticker…'),
+    pet: pick('正在生成 Q 版桌宠形象，请稍候…', 'Generating desktop pet…'),
+  }[type] || pick('正在生成素材，请稍候…', 'Generating asset…')),
+  generatedToast: (type, cut) => ({
+    background: pick('已生成背景图并载入画布，可继续调整配色和可读性。', 'Generated wallpaper loaded on canvas. You can tune palette and readability.'),
+    frame: cut
+      ? pick('已生成专属边框花纹并自动抠空纯白中央，可微调四边切片宽度。', 'Generated border frame applied with transparent center. Adjust slice widths as needed.')
+      : pick('已生成专属边框花纹并套用到输入框，可微调四边切片宽度。', 'Generated border frame applied to the composer.'),
+    particle: cut
+      ? pick('已生成自定义粒子精灵并自动去掉纯色底，可在「04 装饰」调整飘落与风场。', 'Generated particle sprite applied with solid backdrop removed.')
+      : pick('已生成自定义粒子精灵，可在「04 装饰」调整飘落与风场。', 'Generated particle sprite applied under 04 Decor.'),
+    sticker: cut
+      ? pick('已生成界面挂件并自动去掉纯色底，可在下方调位置和大小。', 'Generated sticker added with solid backdrop removed.')
+      : pick('已生成界面挂件，可在下方调位置和大小。', 'Generated sticker added to the preview.'),
+    pet: cut
+      ? pick('已生成原创桌宠并自动去掉纯色底，可以给它起个名字。', 'Generated desktop pet applied with solid backdrop removed.')
+      : pick('已生成原创桌宠，可以给它起个名字。', 'Generated desktop pet applied.'),
+  }[type] || pick('已生成并应用素材。', 'Generated asset applied.')),
 }
 
 export const aiStudioText = {

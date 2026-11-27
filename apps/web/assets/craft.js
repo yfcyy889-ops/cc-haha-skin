@@ -7,7 +7,7 @@ import { c } from './community-i18n.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 
 const reduce = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false }
-const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷', fret: '回纹', cloud: '祥云', icecrack: '冰裂', vine: '藤蔓', pixel: '像素边', custom: '自定义边框' }
+const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷', fret: '回纹', cloud: '祥云', icecrack: '冰裂', vine: '藤蔓', pixel: '像素边', origami: '纸窗折鹤', custom: '自定义边框' }
 
 /** Curated atmospheric backdrop per ambient effect (21 effects → matching official paintings). */
 const FX_BACKGROUNDS = {
@@ -51,6 +51,7 @@ const ORN_MOODS = {
   icecrack: { theme: 'official-aurora', ac: '#A7D8F5', soft: 'rgba(167,216,245,.18)', bd: 'rgba(167,216,245,.52)' },
   vine: { theme: 'official-moss', ac: '#9FD396', soft: 'rgba(159,211,150,.18)', bd: 'rgba(159,211,150,.50)' },
   pixel: { theme: 'official-stardust', ac: '#F09BC2', soft: 'rgba(240,155,194,.18)', bd: 'rgba(240,155,194,.52)' },
+  origami: { theme: 'official-vermilion', ac: '#C85A46', soft: 'rgba(200,90,70,.16)', bd: 'rgba(200,90,70,.50)' },
 }
 
 /** Which official theme lends its colours to each pattern. */

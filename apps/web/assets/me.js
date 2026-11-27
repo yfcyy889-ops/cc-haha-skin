@@ -7,8 +7,47 @@ renderChrome({ base: BASE, active: 'me' })
 loginErrorNote()
 const $ = s => document.querySelector(s)
 
-const ctx = await gate(BASE, { needLogin: true, why: t('登录后在这里看你的投稿和收藏。') })
-if (ctx) init(ctx.user)
+const baseCtx = await gate(BASE, { needLogin: false })
+if (baseCtx?.user) {
+  init(baseCtx.user)
+} else if (baseCtx) {
+  const meState = await api(BASE, 'api/me').catch(() => null)
+  if (meState?.pendingDeletion?.login) {
+    initPendingDeletionRecovery(meState.pendingDeletion.login)
+  } else {
+    await gate(BASE, { needLogin: true, why: t('登录后在这里看你的投稿和收藏。') })
+  }
+}
+
+function initPendingDeletionRecovery(login) {
+  const needLogin = $('#needLogin')
+  if (needLogin) needLogin.hidden = true
+  $('#view').hidden = false
+  $('#who').textContent = c('{login}（注销待收尾）', '{login} (deletion pending)', { login })
+  const tabsEl = $('.tabs')
+  if (tabsEl) tabsEl.hidden = true
+  document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== 'account' })
+  const notice = node('div', '', { id: 'pendingDeletionNotice', class: 'panel-box email-notice' })
+  notice.append(node('p', c('远端登录身份已注销，但上次清理本站数据时中断。现在无需再输入密码，只需输入用户名确认即可完成注销。', 'Your remote sign-in identity is already deleted, but local cleanup was interrupted. No password is needed now — confirm your username to finish deleting local data.')))
+  $('#view').prepend(notice)
+  $('#acctInfo').textContent = c('待完成注销账号：{login}', 'Account awaiting final cleanup: {login}', { login })
+  const logoutBtn = $('#logout')
+  if (logoutBtn) logoutBtn.hidden = true
+  $('#confirmLabel').textContent = t('输入你的用户名 {login} 确认', { login })
+  $('#del').onclick = async () => {
+    const err = $('#delErr'); err.hidden = true
+    $('#del').disabled = true
+    try {
+      const r = await api(BASE, 'api/me', { method: 'DELETE', json: { confirm: $('#confirm').value.trim() } })
+      toast(t('账号已删除，一起删除了 {n} 个主题。', { n: r.deletedThemes }))
+      setTimeout(() => { location.href = BASE }, 1500)
+    } catch (e) {
+      err.textContent = e.code === 'confirm' ? t('请输入你的用户名 {login} 确认删除。', { login }) : e.message
+      err.hidden = false
+      $('#del').disabled = false
+    }
+  }
+}
 
 function tabs() {
   const all = document.querySelectorAll('.tabs button')
@@ -67,18 +106,30 @@ async function init(user) {
   if (!user.dev) $('#acctInfo').after(node('p', c('登录方式：{providers}', 'Sign-in methods: {providers}', { providers: (user.providers || []).map(provider => ({ github: 'GitHub', google: 'Google', x: 'X', firebase: t('邮箱') })[provider] || provider).join(' · ') || c('当前登录身份', 'Current identity') })))
   $('#confirmLabel').textContent = t('输入你的用户名 {login} 确认', { login: user.login })
   $('#logout').onclick = async () => { try { await api(BASE, 'api/auth/logout', { method: 'POST' }); location.href = BASE } catch (error) { toast(error.message) } }
+  let deletionRecovery = false
   $('#del').onclick = async () => {
     const err = $('#delErr'); err.hidden = true
     const password = $('#deletePassword')
-    if (emailAccount && !password.value) { err.textContent = t('删除邮箱账号前，请再次输入当前密码。'); err.hidden = false; password.focus(); return }
-    const json = { confirm: $('#confirm').value.trim(), ...(emailAccount ? { password: password.value } : {}) }
+    const needPassword = emailAccount && !deletionRecovery
+    if (needPassword && !password.value) { err.textContent = t('删除邮箱账号前，请再次输入当前密码。'); err.hidden = false; password.focus(); return }
+    const json = { confirm: $('#confirm').value.trim(), ...(needPassword ? { password: password.value } : {}) }
     if (password) password.value = ''
     $('#del').disabled = true
     try {
       const r = await api(BASE, 'api/me', { method: 'DELETE', json })
       toast(t('账号已删除，一起删除了 {n} 个主题。', { n: r.deletedThemes }))
       setTimeout(() => { location.href = BASE }, 1500)
-    } catch (e) { err.textContent = e.code === 'confirm' ? t('请输入你的用户名 {login} 确认删除。', { login: user.login }) : e.message; err.hidden = false; $('#del').disabled = false }
+    } catch (e) {
+      const probe = await api(BASE, 'api/me').catch(() => null)
+      if (probe?.pendingDeletion?.login) {
+        deletionRecovery = true
+        if (password) password.closest('.field')?.setAttribute('hidden', '')
+        err.textContent = c('远端身份已注销，但本站清理中断。无需再填密码，请直接再次点击删除按钮完成收尾。', 'Your remote identity is already deleted, but local cleanup was interrupted. No password is needed now — click Delete again to finish.')
+      } else {
+        err.textContent = e.code === 'confirm' ? t('请输入你的用户名 {login} 确认删除。', { login: user.login }) : e.message
+      }
+      err.hidden = false; $('#del').disabled = false
+    }
   }
 }
 

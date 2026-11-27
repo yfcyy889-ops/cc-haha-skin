@@ -2,8 +2,8 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-whale",
-  "version": "1.1.0",
-  "name": "DeepSeek 鲸鱼娘 · 深海工坊",
+  "version": "1.2.0",
+  "name": "DeepSeek 鲸鱼娘 · 深海研究舱",
   "author": "yfcyy889-ops",
   "license": {
     "id": "personal",
@@ -24,13 +24,13 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 8128,
-      "sha256": "6c6e37fbbc91c784a861d2add8ab35e4b96b77edb5f4af4cdb8f14f06266a43e"
+      "bytes": 7979,
+      "sha256": "48469132693b25a994047400f55b406bb9db0aad10c57361fd1a28f122ca9383"
     },
     {
       "path": "background.webp",
-      "bytes": 303344,
-      "sha256": "e7b8f7561530b12e988cbecdcf5a2b2e640d42d60284b3d53d382202f2061ae7"
+      "bytes": 544082,
+      "sha256": "618b7c4200d7a5abf3798f2aabf5e6b29ba0acc696345a8c8f80c2e34fc01cb2"
     }
   ]
 }

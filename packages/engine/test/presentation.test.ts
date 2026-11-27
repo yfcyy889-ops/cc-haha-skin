@@ -204,6 +204,7 @@ describe('checked desktop presentation', () => {
     assert.equal(feature.defaultOrnamentFinish('circuit'), 'glow')
     assert.equal(feature.defaultOrnamentFinish('celestial'), 'glow')
     assert.equal(feature.defaultOrnamentFinish('pixel'), 'glow')
+    assert.equal(feature.defaultOrnamentFinish('origami'), 'flat')
 
     // Invalid finish or non-hex colour is dropped cleanly without polluting defaults.
     const bad = feature.parsePresentation({ frame: 'filigree', ornamentFinish: 'chrome', ornamentColor: 'red; background:url(x)' })

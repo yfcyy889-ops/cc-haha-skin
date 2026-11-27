@@ -24,8 +24,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: Install NSIS
-        run: sudo apt-get update -q && sudo apt-get install -y -q nsis
       - name: Version
         id: v
         env:
@@ -34,9 +32,41 @@ jobs:
         run: |
           v="${INPUT:-${TAG#v}}"
           echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Check existing release assets before cross-OS rebuild
+        id: remote_check
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p dist/remote-sidecars
+          gh release view "$TAG" --json assets > dist/release-assets.json
+          gh release download "$TAG" --pattern "cc-haha-skin-*-v${VERSION}.*.sha256" --dir dist/remote-sidecars --clobber || true
+          set +e
+          node scripts/verify-release-assets.mjs --version "$VERSION" --verify-remote-only --release-json dist/release-assets.json --sidecars-dir dist/remote-sidecars > dist/remote-verify.json
+          rc=$?
+          set -e
+          cat dist/remote-verify.json
+          if [ "$rc" -eq 0 ]; then
+            echo "All 6 formal release assets are already present and self-consistent on $TAG; skipping cross-OS rebuild."
+            echo "skip_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$rc" -eq 10 ]; then
+            echo "skip_build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Remote release assets failed SHA-256 sidecar self-consistency verification." >&2
+          exit 1
+      - name: Install NSIS
+        if: steps.remote_check.outputs.skip_build != 'true'
+        run: sudo apt-get update -q && sudo apt-get install -y -q nsis
       - name: Test the packaging
+        if: steps.remote_check.outputs.skip_build != 'true'
         run: node --test scripts/test/pack-windows.test.mjs
       - name: Build formal Windows and Unix release artifacts
+        if: steps.remote_check.outputs.skip_build != 'true'
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
@@ -44,6 +74,7 @@ jobs:
           node scripts/pack-unix.mjs --version "$VERSION" --out dist/release-downloads
           node scripts/verify-release-assets.mjs --version "$VERSION" --dir dist/release-downloads
       - uses: actions/upload-artifact@v4
+        if: steps.remote_check.outputs.skip_build != 'true'
         with:
           name: cc-haha-skin-downloads-${{ steps.v.outputs.version }}
           path: |
@@ -51,7 +82,7 @@ jobs:
             dist/release-downloads/*.zip
             dist/release-downloads/*.sha256
       - name: Reconcile and attach missing formal artifacts to the release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' && steps.remote_check.outputs.skip_build != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}

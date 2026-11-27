@@ -1,5 +1,16 @@
 {
   "$comment": "官方主题在网站上的说明和标签。主题本身在仓库根目录的 themes/ 里；这里只放网站展示用的文字；en 是英文页面用的名称、标签和介绍。",
+  "official-vermilion": {
+    "publishedAt": "2026-11-27T08:00:00Z",
+    "aiGenerated": true,
+    "tags": ["ACG", "插画", "纸感", "暖色", "浅色"],
+    "description": "CC-Haha 原生暖宣纸米白与陶土朱砂同源配色：专属「纸窗折鹤」边饰与侧栏窗格暗纹、手绘水彩红枫飘叶与暖光微尘双层动效，附带和纸朱砂千纸鹤挂件与桌宠。原创 AI 辅助生成插画，CC0 1.0。",
+    "en": {
+      "name": "Vermilion Pavilion · Warm Atelier",
+      "tags": ["ACG", "illustration", "paper", "warm", "light"],
+      "description": "Harmonised with cc-haha's native warm parchment and terracotta vermilion: bespoke Origami lattice borders and window watermark, live hand-painted maple leaf & sunlit mote effects, plus a washi paper crane sticker and desktop pet. Original AI-assisted art, CC0 1.0."
+    }
+  },
   "official-skyport": {
     "publishedAt": "2026-11-27T00:00:00Z",
     "aiGenerated": true,
@@ -125,44 +136,44 @@
     "publishedAt": "2026-11-26T02:28:00Z",
     "aiGenerated": true,
     "tags": ["ACG", "AI 拟人", "插画", "浅色"],
-    "description": "金色窗光落在书页与茶杯上，暖琥珀色书架退入浅景深。",
+    "description": "秋日蜂蜜色石拱银杏书廊，晨光洒过热茶与摊开的书页，清透明亮，配稀疏银杏落叶。",
     "en": {
-      "name": "Claude Muse · Honey Study",
+      "name": "Claude Muse · Ginkgo Cloister",
       "tags": ["ACG", "AI mascot", "illustration", "light"],
-      "description": "Amber window light falls across an open book and teacup in a softly blurred study."
+      "description": "Sunlit honey-stone ginkgo cloister gallery with warm tea and an open book, airy and bright with sparse drifting ginkgo leaves."
     }
   },
   "official-whitedragon": {
     "publishedAt": "2026-11-26T02:28:00Z",
     "aiGenerated": true,
     "tags": ["ACG", "AI 拟人", "插画", "浅色"],
-    "description": "龙娘倚着玉栏回眸，银色云海流过远处的穹顶。",
+    "description": "冷银月光下的白玉紫藤云阶，龙娘提裙轻步回眸，轻盈浅色薄纱配淡紫花瓣。",
     "en": {
-      "name": "GPT Dragon",
+      "name": "GPT Dragon · Wisteria Cloud Stairs",
       "tags": ["ACG", "AI mascot", "illustration", "light"],
-      "description": "A pearl-haired dragon girl looks back over the marble railings of a moonlit cloud garden."
+      "description": "A silver-haired white dragon maiden descends moonlit marble cloud stairs beneath wisteria vines in airy cool lavender tones."
     }
   },
   "official-whale": {
     "publishedAt": "2026-11-26T02:28:00Z",
     "aiGenerated": true,
     "tags": ["ACG", "AI 拟人", "插画", "深色"],
-    "description": "鲸鱼娘隔着观景玻璃托腮微笑，小鲸鱼游过碧青水光。",
+    "description": "铜铆钉深海研究舱内，鲸鱼娘隔着观景穹窗轻点透明蓝鲸鼻尖，留住翡翠水光与轻缓气泡。",
     "en": {
-      "name": "DeepSeek Whale Atelier",
+      "name": "DeepSeek Whale · Abyssal Cabin",
       "tags": ["ACG", "AI mascot", "illustration", "dark"],
-      "description": "A blue-haired tinkerer and a small whale share the turquoise light of an undersea workshop."
+      "description": "Inside a brass deep-sea research cabin, a blue-haired caretaker greets a luminous crystal whale amid emerald caustics and gentle bubbles."
     }
   },
   "official-hakimi": {
     "publishedAt": "2026-11-26T02:28:00Z",
     "aiGenerated": true,
     "tags": ["ACG", "AI 拟人", "插画", "深色"],
-    "description": "异色瞳猫娘倚着黄铜星环，身后铺开蓝紫色星云。",
+    "description": "彩绘琉璃双子星殿穹顶，异色瞳猫娘轻倚鎏金浑天仪，蓝紫极光与星砂沙漏静映夜色。",
     "en": {
-      "name": "Gemini Neko · Hakimi",
+      "name": "Gemini Neko · Twin-Star Sanctuary",
       "tags": ["ACG", "AI mascot", "illustration", "dark"],
-      "description": "A cat-eared astronomer leans into a brass star ring beneath a violet nebula."
+      "description": "A heterochromatic catgirl astronomer rests by a gilt armillary sphere inside a stained-glass twin-star sanctuary beneath violet aurora."
     }
   },
   "official-deskcats": {

@@ -23,8 +23,8 @@ if (makeSteps[2]) {
 }
 if (makeSteps[3]) {
   makeSteps[3].textContent = c(
-    '没有合适的图：在“基础”里选 12 种程序艺术图案（光晕、大马士革、青海波、弥散极光、地形等高线、和纸纤维、水磨石韵……）并调纹理疏密与换排列；再到“部件”里选 15 套边框花纹、鎏金/星辉/素雅三质感与自由配色。',
-    'No picture handy? Pick from 12 procedural patterns in Basic (glow, damask, seigaiha, mesh aura, contour lines, washi paper, terrazzo…) with scale and reseed controls, then choose from 15 ornament sets with Gilt/Glow/Flat finishes in Parts.'
+    '没有合适的图：在“基础”里选 12 种程序艺术图案（光晕、大马士革、青海波、弥散极光、地形等高线、和纸纤维、水磨石韵……）并调纹理疏密与换排列；再到“部件”里选 16 套边框花纹、鎏金/星辉/素雅三质感与自由配色。',
+    'No picture handy? Pick from 12 procedural patterns in Basic (glow, damask, seigaiha, mesh aura, contour lines, washi paper, terrazzo…) with scale and reseed controls, then choose from 16 ornament sets with Gilt/Glow/Flat finishes in Parts.'
   )
 }
 const useLead = document.querySelector('#use > p')

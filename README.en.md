@@ -11,8 +11,8 @@ It never changes cc-haha's files and opens no network port, and every palette is
 
 ![MIT licence](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
-![Windows v0.1.6 verified](https://img.shields.io/badge/Windows-v0.1.6%20verified-2E6F45?style=flat-square)
-![22 official themes (17 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-22%20(17%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
+![Windows v0.1.8 verified](https://img.shields.io/badge/Windows-v0.1.8%20verified-2E6F45?style=flat-square)
+![23 official themes (18 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-23%20(18%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
 </div>
 
@@ -23,16 +23,16 @@ It never changes cc-haha's files and opens no network port, and every palette is
 
 <table>
 <tr>
-<td width="50%"><img src="apps/web/assets/gallery/skyport.jpg" alt="Cloud Sea Skyport: dawn floating isles above a sunlit cloud sea, gilded celestial border and sunbeams" width="100%"></td>
-<td width="50%"><img src="apps/web/assets/gallery/hakimi.jpg" alt="Gemini Neko · Hakimi: heterochromia cat-eared astronomer, celestial brass frame and starlight" width="100%"></td>
+<td width="50%"><img src="apps/web/assets/gallery/vermilion.jpg" alt="Vermilion Pavilion · Warm Atelier: warm parchment & terracotta vermilion palette, Origami lattice borders, custom maple leaf particles and paper crane sticker" width="100%"></td>
+<td width="50%"><img src="apps/web/assets/gallery/hakimi.jpg" alt="Gemini Neko · Twin-Star Sanctuary: heterochromia cat-eared astronomer, celestial brass frame and starlight" width="100%"></td>
 </tr>
 <tr>
-<td align="center"><b>Cloud Sea Skyport</b> · light · flagship Hero (CC0)</td>
-<td align="center"><b>Gemini Neko · Hakimi</b> · dark · celestial brass and starlight</td>
+<td align="center"><b>Vermilion Pavilion · Warm Atelier</b> · light · flagship Hero (CC0)</td>
+<td align="center"><b>Gemini Neko · Twin-Star Sanctuary</b> · dark · celestial brass and starlight</td>
 </tr>
 </table>
 
-Twenty-two official themes ship with the project: seventeen under `CC0 1.0` (fifteen original, static AI illustrations whose figures stay to the right so the conversation stays clear — not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), [the five new ACG themes](docs/artwork-2026-11-25.md), and [Cloud Sea Skyport](docs/artwork-2026-11-27.md), plus two picture-free, motion-free minimal themes **Letterpress** and **Slate Focus**), along with five personal-use (`personal`, no remixing or commercial redistribution) AI mascot and cat themes (**Claude Muse · Honey Study**, **GPT Dragon**, **DeepSeek Whale Atelier**, **Gemini Neko · Hakimi**, **Desk Cats Café** — see [ASSETS-LICENSE.md](ASSETS-LICENSE.md) and [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)). These are website mock previews, not real conversations.
+Twenty-three official themes ship with the project: eighteen under `CC0 1.0` (sixteen original, static AI illustrations whose figures stay to the right so the conversation stays clear — not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), [the five new ACG themes](docs/artwork-2026-11-25.md), and [Vermilion Pavilion & Cloud Sea Skyport](docs/artwork-2026-11-27.md), plus two picture-free, motion-free minimal themes **Letterpress** and **Slate Focus**), along with five personal-use (`personal`, no remixing or commercial redistribution) AI mascot and cat themes (**Claude Muse · Ginkgo Cloister**, **GPT Dragon · Wisteria Cloud Stairs**, **DeepSeek Whale · Abyssal Cabin**, **Gemini Neko · Twin-Star Sanctuary**, **Desk Cats Café** — see [ASSETS-LICENSE.md](ASSETS-LICENSE.md) and [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)). These are website mock previews, not real conversations.
 
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
@@ -97,9 +97,9 @@ Family → design → theme → personal tweaks. Materials, edges, bubbles, comp
 
 ## Ornamental borders and pattern backgrounds
 
-<img src="docs/images/readme/ornaments.webp" alt="15 ornament sets on the same composer: filigree, baroque, lace, botanical, art nouveau, waves, star chart, geometric, circuit, print, fretwork, ruyi clouds, ice crack, vine and pixel border" width="100%">
+<img src="docs/images/readme/ornaments.webp" alt="16 ornament sets on the same composer: filigree, baroque, lace, botanical, art nouveau, waves, star chart, geometric, circuit, print, fretwork, ruyi clouds, ice crack, vine, pixel border and origami lattice" width="100%">
 
-15 ornament sets live in a thin band along each component's edge and never cover text (plus custom PNG/WebP 9-slice composer border frames). Without a suitable picture, choose from 12 pattern backgrounds drawn in your colours (with scale and reseed controls).
+16 ornament sets live in a thin band along each component's edge and never cover text (plus custom PNG/WebP 9-slice composer border frames). Without a suitable picture, choose from 12 pattern backgrounds drawn in your colours (with scale and reseed controls).
 
 <img src="docs/images/readme/patterns.webp" alt="12 pattern backgrounds: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper and terrazzo" width="100%">
 
@@ -150,11 +150,11 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 | Feature | Status |
 | --- | --- |
 | The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs and goes back to the original look; no cc-haha file is changed | Available (v0.1.6 released): verified on Windows 11 (official cc-haha v0.7.9) and Linux; native macOS pending |
-| Twenty-two official themes: seventeen under `CC0 1.0` (Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Honey Study, GPT Dragon, DeepSeek Whale Atelier, Gemini Neko · Hakimi, Desk Cats Café). Night Harbour, Paper & Ink and Stardust carry stickers, Paper & Ink a desktop pet | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
+| Twenty-three official themes: eighteen under `CC0 1.0` (Vermilion Pavilion · Warm Atelier, Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Ginkgo Cloister, GPT Dragon · Wisteria Cloud Stairs, DeepSeek Whale · Abyssal Cabin, Gemini Neko · Twin-Star Sanctuary, Desk Cats Café). Vermilion Pavilion, Night Harbour, Paper & Ink and Stardust carry stickers, Vermilion Pavilion and Paper & Ink include desktop pets, and Vermilion Pavilion bundles a bespoke maple leaf particle sprite | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
-| Component appearance: 15 ornament families (filigree, baroque, lace, botanical, art nouveau, waves and clouds, star chart, geometric, circuit, print, fretwork, ruyi clouds, ice crack, vine and pixel border), plus custom PNG/WebP 9-slice composer border frames, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
+| Component appearance: 16 ornament families (filigree, baroque, lace, botanical, art nouveau, waves and clouds, star chart, geometric, circuit, print, fretwork, ruyi clouds, ice crack, vine, pixel border and origami lattice), plus custom PNG/WebP 9-slice composer border frames, with materials, type, prose/code sizes, line spacing, density and conversation background modes | Edit in the studio, then import on desktop |
 | Coordinated compositions: distinct placements for crests, woven hems, branches and print marks, with matching sidebar, nameplates and reading surfaces; compare twelve designs on the same image, zoom into components and continue in the studio | See [component appearance](docs/desktop-presentation.md) and [design evidence](docs/visual-design.md) |
 | Component CSS: style the sidebar, composer, messages and code separately, validate before applying, and target light/dark modes; no scripts, external URLs or hidden controls | Studio editing, preview, drafts, export and reimport; see [component appearance](docs/desktop-presentation.md) |
 | Stickers: up to 4, above the title, on the composer, in a corner or at the foot of the sidebar, never over buttons or text; upload them in the studio, plain white backdrops removed in one click | Works |

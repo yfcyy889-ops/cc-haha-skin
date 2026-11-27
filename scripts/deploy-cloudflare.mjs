@@ -230,6 +230,9 @@ export function renderToml({ accountId, d1Id, admins, origin, compatDate }) {
     `ADMIN_LOGINS = ${q(admins.join(','))}`,
     ...(origin ? [`PUBLIC_ORIGIN = ${q(origin)}`] : []),
     '',
+    '[triggers]',
+    'crons = ["0 3 * * *"]',
+    '',
     '# SECRET、GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET 是密码类的值，只存在 Cloudflare 上，不写在这里。',
     '',
   ].join('\n')

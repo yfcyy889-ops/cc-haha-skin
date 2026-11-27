@@ -197,7 +197,11 @@ const health: Handler = async ctx => json({
   limits: { uploadBytes: MAX_UPLOAD_BYTES },
 })
 
-const me: Handler = async ctx => json({ user: ctx.auth.userJson(ctx.user) })
+const me: Handler = async ctx => {
+  if (ctx.user) return json({ user: ctx.auth.userJson(ctx.user) })
+  const pending = await ctx.auth.pendingDeletionSessionUser(ctx.request)
+  return json(pending ? { user: null, pendingDeletion: { login: pending.login } } : { user: null })
+}
 
 /** Development login: an account named dev-…, only when enabled and only for requests to this machine. */
 const devLogin: Handler = async ctx => {

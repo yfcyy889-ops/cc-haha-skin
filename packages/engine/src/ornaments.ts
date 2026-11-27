@@ -16,7 +16,7 @@
  * edge bands so no drawing ever touches text or controls.
  */
 
-export const FRAMES = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print', 'fret', 'cloud', 'icecrack', 'vine', 'pixel'] as const
+export const FRAMES = ['none', 'filigree', 'baroque', 'lace', 'botanical', 'nouveau', 'wave', 'celestial', 'deco', 'circuit', 'print', 'fret', 'cloud', 'icecrack', 'vine', 'pixel', 'origami'] as const
 export type BuiltinFrame = (typeof FRAMES)[number]
 export type Frame = BuiltinFrame | 'custom'
 export type FrameSlice = [number, number, number, number]
@@ -499,9 +499,42 @@ function pixel(): OrnamentKit {
   }
 }
 
+function origami(): OrnamentKit {
+  // Paper-atelier timber lattice & folded origami crane (纸窗折鹤): architectural joinery corners,
+  // central folded-crane crest, wooden window-mullion rail & tiny vermilion-seal mortise clasps.
+  const miniCrane = (cx: number, cy: number, s = 1) => {
+    const p = (dx: number, dy: number) => `${(cx + dx * s).toFixed(1)} ${(cy + dy * s).toFixed(1)}`
+    return `${fill(`M${p(-9, 1.4)}L${p(-2.2, -0.6)}L${p(-4.8, -5.2)}L${p(0.6, -1.2)}L${p(5.2, -5.6)}L${p(3.2, -0.4)}L${p(9.2, -2.4)}L${p(7.6, -0.2)}L${p(3.2, 1.8)}L${p(0, 4.2)}L${p(-3.4, 1.8)}Z`)}`
+  }
+  const seal = (x: number, y: number, r = 2.1) => `<rect x="${(x - r).toFixed(1)}" y="${(y - r).toFixed(1)}" width="${(r * 2).toFixed(1)}" height="${(r * 2).toFixed(1)}" stroke-width="1"/>${dot(x, y, 0.95)}`
+  const crestHalf = `${bold('M86 6.8H22', 1.25)}${thin('M80 3.6H42', 0.72)}${thin('M74 9.8H48', 0.65)}
+${seal(80, 6.8, 2.2)}${seal(22, 6.8, 1.9)}${diamond(54, 6.8, 2.4, 1.8)}${dot(15, 6.8, 1.1)}`
+  const corner = `${bold('M1.8 11V2.2H44', 1.45)}${thin('M5.4 11V5.6H34', 0.8)}
+<rect x="8.2" y="2.2" width="4.4" height="3.4" stroke-width="0.9"/>
+${thin('M18 2.2V5.6M26 2.2V5.6', 0.85)}${diamond(44, 2.2, 2.0, 1.5)}`
+  const botClasp = sym(164, `${bold('M72 5.2H18', 1.15)}${thin('M64 2.4H34', 0.68)}${seal(66, 5.2, 1.9)}${dot(13, 5.2, 1.15)}`) + diamond(82, 5.2, 3.6, 2.4)
+  const sidebarTop = `${miniCrane(92, 5.8, 0.82)}${sym(184, `${bold('M74 6H18', 1.15)}${thin('M68 3.2H36', 0.68)}${seal(68, 6, 1.85)}${dot(13, 6, 1.1)}`)}`
+  return {
+    sidebar: [
+      layer(184, 11, sidebarTop, 'center top'),
+      rail(44, `${thin('M3.0 13H6.5V31H3.0Z', 0.95)}${diamond(4.8, 22, 1.4, 2.3)}${thin('M3.2 0V13M3.2 31V44', 0.65)}`),
+    ],
+    sidebarBand: band(11, 9, 0, 0),
+    composer: [
+      layer(212, 13, `${miniCrane(106, 6.6, 1.05)}${sym(212, crestHalf)}`, 'center top'),
+      layer(164, 10, botClasp, 'center bottom'),
+      ...corners(48, 12, corner),
+    ],
+    composerBand: band(13, 12, 12, 12),
+    reserveTop: 0,
+    header: piece(108, 10, `${miniCrane(54, 5.2, 0.82)}${sym(108, `${bold('M40 5.2H12', 1.1)}${seal(36, 5.2, 1.7)}${dot(7.5, 5.2, 1.1)}`)}`),
+    divider: piece(224, 14, `${miniCrane(112, 7.2, 1.1)}${sym(224, `${bold('M94 7.2H20', 1.2)}${thin('M86 4.2H46', 0.72)}${seal(88, 7.2, 2.1)}${seal(20, 7.2, 1.8)}${dot(13, 7.2, 1.15)}`)}`),
+  }
+}
+
 const KITS: Record<Exclude<BuiltinFrame, 'none'>, () => OrnamentKit> = {
   filigree, baroque, lace, botanical, nouveau, wave, celestial, deco, circuit, print,
-  fret, cloud, icecrack, vine, pixel,
+  fret, cloud, icecrack, vine, pixel, origami,
 }
 const cache = new Map<string, OrnamentKit>()
 

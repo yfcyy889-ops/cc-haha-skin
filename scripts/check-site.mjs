@@ -253,6 +253,14 @@ const readZipEntries = async (page, path) => page.evaluate(async b64 => {
   await page.waitForURL(/draft=/)
   await page.waitForTimeout(300)
 
+  // P3 lazy template loading: fresh Studio boot loads ONLY the active default template ('dawn'), not all 15 official pictures.
+  const bootStats = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  ok(bootStats.tplPics <= 1 && bootStats.tplCanvases <= 1, `lazy templates: fresh boot loaded ${bootStats.tplPics} pic / ${bootStats.tplCanvases} canvas (expected <= 1)`)
+  await page.click('#tpls [data-tpl="harbor"]')
+  await page.waitForFunction(() => window.__ccHahaStudioCacheStats().currentImg === 'tpl:harbor', { timeout: 5000 })
+  const afterTplStats = await page.evaluate(() => window.__ccHahaStudioCacheStats())
+  ok(afterTplStats.tplPics === 2, `lazy templates: clicking harbor loaded it on demand (tplPics=${afterTplStats.tplPics})`)
+
   // Draft A: upload picture A + custom sticker
   await page.setInputFiles('#file', join(root, 'themes/dawn/background.webp'))
   await page.waitForTimeout(700)

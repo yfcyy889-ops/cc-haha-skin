@@ -57,6 +57,23 @@ export async function readCommunityPacks(dir) {
   return packs
 }
 
+const LF_TEXT_EXT = /\.(?:ts|tsx|js|mjs|cjs|json|md|txt|cs|sh|css|html|svg|yml|yaml|nsi)$/i
+const LF_TEXT_NAMES = new Set(['LICENSE'])
+function copyNormalized(from, to, relPosix) {
+  const name = relPosix.split('/').pop() ?? ''
+  if (/\.cmd$/i.test(name)) {
+    const raw = readFileSync(from, 'utf8').replace(/\r\n/g, '\n').replace(/\n/g, '\r\n')
+    writeFileSync(to, raw, 'utf8')
+    return
+  }
+  if (LF_TEXT_EXT.test(name) || LF_TEXT_NAMES.has(name)) {
+    const raw = readFileSync(from, 'utf8').replace(/\r\n/g, '\n')
+    writeFileSync(to, raw, 'utf8')
+    return
+  }
+  cpSync(from, to)
+}
+
 /** Copy the payload into `dir`, keeping the repository layout. Returns the relative paths copied. */
 export function stagePayload(dir, repo = ROOT, extras = [], version, communityPacks = []) {
   rmSync(dir, { recursive: true, force: true })
@@ -67,9 +84,10 @@ export function stagePayload(dir, repo = ROOT, extras = [], version, communityPa
     const from = join(repo, rel), s = statSync(from)
     if (s.isSymbolicLink()) throw new Error(`links are not shipped: ${rel}`)
     if (s.isDirectory()) { for (const child of readdirSync(from).sort()) visit(join(rel, child)); return }
+    const posix = rel.split(sep).join('/')
     mkdirSync(dirname(join(dir, rel)), { recursive: true })
-    cpSync(from, join(dir, rel))
-    copied.push(rel.split(sep).join('/'))
+    copyNormalized(from, join(dir, rel), posix)
+    copied.push(posix)
   }
   for (const p of [...PAYLOAD, ...extras]) {
     if (!existsSync(join(repo, p))) throw new Error(`missing from the repository: ${p}`)

@@ -12,7 +12,7 @@ const root = resolve(import.meta.dirname, '..'), assets = join(root, 'apps/web/a
 const tmp = join(root, 'dist/readme-banner-capture'), out = join(root, 'docs/images/readme')
 const { chromium } = createRequire(join(root, 'package.json'))(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const types = { '.css': 'text/css', '.woff': 'font/woff', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' }
-const counts = { effects: 21, ornaments: 15, styles: 12 }
+const counts = { effects: 21, ornaments: 16, styles: 12 }
 const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://local').pathname

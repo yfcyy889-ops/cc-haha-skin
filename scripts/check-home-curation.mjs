@@ -56,12 +56,12 @@ try {
     await page.waitForSelector('#frame[data-ready="true"]')
     await check(`${mode}: all catalog themes, illustrated links and images`, async () => {
       assert.equal(await page.locator('#picker .pick').count(), official.length)
-      const expectedHero = mode === 'dark' ? 'official-hakimi' : 'official-skyport'
+      const expectedHero = mode === 'dark' ? 'official-hakimi' : 'official-vermilion'
       assert.equal(await page.locator('#heroMake').evaluate(el => new URL(el.href).searchParams.get('theme')), expectedHero)
       const illustrated = page.locator('#illustratedCollection .illustrated-work')
       assert.equal(await illustrated.count(), official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag))).length)
-      assert.ok(await illustrated.count() >= 8)
-      for (const id of ['official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura']) {
+      assert.ok(await illustrated.count() >= 9)
+      for (const id of ['official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura']) {
         const card = page.locator(`[data-illustrated="${id}"]`)
         await card.scrollIntoViewIfNeeded()
         await card.locator('img').evaluate(img => img.decode())

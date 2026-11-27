@@ -32,6 +32,10 @@ ADMIN_LOGINS = "填你的GitHub用户名"
 # 网站的正式地址，例如 https://cc-haha-skin.你的子域.workers.dev（没有自己的域名就用这个）
 PUBLIC_ORIGIN = "https://填这里"
 
+# 每日定时维护（清理延迟回收的共享 R2 对象、过期上传租约与残留注销任务）
+[triggers]
+crons = ["0 3 * * *"]
+
 # 登录应用需成对配置 Client ID 和 Secret；未配置的提供商不会出现在可用登录方式中。
 # 密码类的值不写在这个文件里，用命令单独设置（只配置准备启用的提供商）：
 #   npx wrangler secret put GITHUB_CLIENT_ID
