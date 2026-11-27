@@ -1,5 +1,5 @@
 name: 问题报告 / Bug report
-description: 主题工坊、引擎、官方主题或 cc-haha 补丁有地方不对
+description: 换肤器、主题工坊、本地 MCP、主题引擎、官方主题或社区网站有地方不对
 labels: [bug]
 body:
   - type: markdown
@@ -12,7 +12,10 @@ body:
     attributes:
       label: 哪个部分 / Area
       options:
+        - 换肤器与安装包 / Desktop manager & installer
+        - 本地 MCP / Local MCP server
         - 主题工坊 / Studio
+        - 网站社区与投稿 / Website & API
         - 主题引擎 / Engine
         - 官方主题 / Official themes
         - cc-haha 补丁 / cc-haha patch

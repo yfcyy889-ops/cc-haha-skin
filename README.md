@@ -7,7 +7,7 @@
 给 [cc-haha](https://github.com/NanmiCoder/cc-haha) 换一整套外观：背景画、61 个颜色、会动的效果、边框花纹和界面风格，装在一个主题包里。
 不修改 cc-haha 的任何文件，不开网络端口；每套配色都逐条过可读性检查。
 
-**[在线主题库](https://cc-haha-skin.com) · [主题工坊](https://cc-haha-skin.com/studio/) · [下载安装（Windows / Unix）](#安装) · [English](README.en.md)**
+**[在线主题库](https://cc-haha-skin.com) · [主题工坊](https://cc-haha-skin.com/studio/) · [下载安装（Windows / Unix）](#安装) · [MCP 本地制包](#用-claude--mcp-本地制作) · [English](README.en.md)**
 
 ![许可 MIT / AGPL-3.0](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
@@ -37,25 +37,25 @@
 <img src="docs/images/official-themes-2026-11.webp" alt="九套官方主题的新会话示意界面对照，各自使用默认的浅色或深色" width="100%">
 
 <details open>
-<summary><b>Windows 实机截图</b>（官方 cc-haha v0.7.9，Windows 11，通过 v0.1.6 换肤器打开）</summary>
+<summary><b>Windows 实机截图</b>（官方 cc-haha v0.8.0，Windows 11，通过 v0.1.9 换肤器打开）</summary>
 
-| Claude 娘 · 暖金书房（浅色） | Gemini 猫娘 · 哈基米星轨（深色） |
+| 朱砂纸阁 · 暖昼工坊（浅色 · 新会话） | Claude 娘 · 银杏书廊（浅色 · 新会话） |
 | --- | --- |
-| <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Windows 11 上 Claude 娘 · 暖金书房主题的真实 cc-haha v0.7.9 界面" width="480"> | <img src="docs/images/manager-hakimi-home-win-zh.webp" alt="Windows 11 上 Gemini 猫娘 · 哈基米星轨主题的真实 cc-haha v0.7.9 界面" width="480"> |
+| <img src="docs/images/manager-vermilion-home-win-zh.webp" alt="Windows 11 上朱砂纸阁 · 暖昼工坊主题的真实 cc-haha v0.8.0 新会话界面" width="480"> | <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Windows 11 上 Claude 娘 · 银杏书廊主题的真实 cc-haha v0.8.0 新会话界面" width="480"> |
 
-| GPT 龙娘 · 月白星庭（浅色） | 桌沿萌猫 · 午后猫咖（浅色） |
+| 朱砂纸阁 · 对话页（浅色） | Gemini 猫娘 · 双子星殿（深色 · 对话页） |
 | --- | --- |
-| <img src="docs/images/manager-whitedragon-home-win-zh.webp" alt="Windows 11 上 GPT 龙娘 · 月白星庭主题的真实 cc-haha v0.7.9 界面" width="480"> | <img src="docs/images/manager-deskcats-home-win-zh.webp" alt="Windows 11 上桌沿萌猫 · 午后猫咖主题的真实 cc-haha v0.7.9 界面" width="480"> |
+| <img src="docs/images/manager-vermilion-chat-win-zh.webp" alt="Windows 11 上朱砂纸阁 · 暖昼工坊主题的真实 cc-haha v0.8.0 对话页" width="480"> | <img src="docs/images/manager-hakimi-chat-win-zh.webp" alt="Windows 11 上 Gemini 猫娘 · 双子星殿主题的真实 cc-haha v0.8.0 对话页" width="480"> |
 
-| “主题”面板（夜港） | 夜港 · 对话页 |
+| DeepSeek 鲸鱼娘 · 深海研究舱（深色 · 对话页） | “主题”面板（夜港） |
 | --- | --- |
-| <img src="docs/images/manager-panel-win-zh.webp" alt="Windows 11 上左下角的主题面板" width="480"> | <img src="docs/images/manager-harbor-chat-win-zh.webp" alt="Windows 11 上夜港主题的对话页" width="480"> |
+| <img src="docs/images/manager-whale-chat-win-zh.webp" alt="Windows 11 上 DeepSeek 鲸鱼娘 · 深海研究舱主题的真实 cc-haha v0.8.0 对话页" width="480"> | <img src="docs/images/manager-panel-win-zh.webp" alt="Windows 11 上左下角的主题面板" width="480"> |
 
 <p align="center">
   <img src="docs/images/readme/switch.webp" alt="在主题面板中连续切换星穹书房、樱庭画室与夜港三套主题的实机动画" width="720">
 </p>
 
-以上为**官方 cc-haha v0.7.9**（未修改原程序文件）在 Windows 11 中通过换肤器打开后的真实截图与切换动图，对话为测试示例；详见 [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) 与 [docs/screenshots.md](docs/screenshots.md)。
+以上为未修改的**官方 cc-haha v0.8.0**（主题面板与切换动图为 v0.7.9 实拍）在 Windows 11 中通过换肤器打开后的真实截图与切换动图，对话为测试示例；详见 [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) 与 [docs/screenshots.md](docs/screenshots.md)。
 
 </details>
 
@@ -115,7 +115,7 @@
 
 ## 安装
 
-主题库和工坊在浏览器里即开即用，做好的主题导出成 `.zip`。把主题装进桌面端 cc-haha 只需安装换肤器（Windows 11 已在官方 cc-haha v0.7.9 上完成静默安装、切肤、`cc-haha-skin://` 网页拉起与恢复原版实测，Linux 已测核心流程，macOS 真机待测）。
+主题库和工坊在浏览器里即开即用，做好的主题导出成 `.zip`。把主题装进桌面端 cc-haha 只需安装换肤器（`v0.1.9` 已在 Windows 11 + 官方 cc-haha v0.8.0 上完成静默安装、切肤、`cc-haha-skin://` 网页拉起、内置本地 MCP 与恢复原版全流程实测，Linux 已测核心流程，macOS 真机待测）。
 
 先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9、0.8.0）。
 
@@ -134,6 +134,20 @@
 
 macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零 `sudo`、不改原版文件），也可从命令行运行；Linux 已在官方 cc-haha 上实测核心流程，macOS 真机尚未实测。命令与日志位置见[换肤器说明](apps/manager/#macos-和-linux)。
 
+## 用 Claude / MCP 本地制作
+
+`v0.1.9` 起，Windows 与 Unix 换肤器安装包已内置**免 Node.js 本地 stdio MCP Server**（直接复用本机 cc-haha 的 Electron 运行时，**零 API 密钥上传**）。接入 Claude Code 或 cc-haha 后，用自然语言即可完成全套主题制作：
+
+```bash
+# Windows（安装完 v0.1.9 换肤器后，一行接入 Claude Code）
+claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+
+# macOS / Linux
+claude mcp add cc-haha-skin -- "$HOME/.local/bin/cc-haha-skin-mcp"
+```
+
+内置 7 个工具：输出 5 类素材（背景画、挂件、粒子图、边框图、桌宠）生图提示词 → 本地自动取色与白底抠图打包 `.zip` → 跑完 54 项可读性与安全体检并一键修复 → 安全导入本地换肤器。工具清单与客户端配置见 [apps/mcp/README.md](apps/mcp/README.md) 与 [在线 MCP 指南](https://cc-haha-skin.com/help/#mcp)。
+
 ## 能做什么
 
 - **外观**：cc-haha 的 61 个颜色变量（浅色、深色各一套）、铺满窗口的背景图与毛玻璃、消息气泡五种样式、输入框发光、代码和终端配色、字体与字号、边框花纹、动效、最多 4 个挂件和一只桌宠。
@@ -142,14 +156,14 @@ macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零
 - **部件定制**：工坊支持受校验的部件 CSS，限定部件、属性与数值；应用通过后可随主题包导出，不支持任意 CSS。
 - **社区**：投稿、自动检查、人工审核、点赞、收藏、浏览与下载统计、日/周/月/总榜、评论、关注和合集。支持邮箱密码、Google、GitHub、X 登录；各方式分别配置，已开通的方式会显示在登录弹窗中。邮箱用户验证后才能投稿和参与互动。
 
-账号菜单支持切换账号，取消或登录失败会保留当前登录。管理员可二次确认封禁、解封、退出所有设备和删除站内账号；也可开关投稿人工审核，默认开启，关闭只影响新投稿。
+账号菜单支持切换账号，取消或登录失败会保留当前登录。管理员可二次确认封禁、解封、退出所有设备和删除站内账号；也可在 `/review/` 一键切换投稿人工审核与自动体检通过直发（当前线上站默认采用自动体检通过直发，切换仅影响新投稿）。
 
 <details>
 <summary><b>完整功能与状态</b></summary>
 
 | 能力 | 状态 |
 | --- | --- |
-| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.6 已发布）：Windows 11（cc-haha v0.7.9）与 Linux 已实测；macOS 真机待测 |
+| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、内置本地 MCP 与回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.9 已发布）：Windows 11（cc-haha v0.8.0）与 Linux 已实测；macOS 真机待测 |
 | 二十三套官方主题：十八套 `CC0 1.0` 原创主题（朱砂纸阁 · 暖昼工坊、云海星港 · 晨曦浮岛、星穹书房、樱庭画室、战术终端、青瓷仙舟、霓虹电玩街、碧空天台、苍蓝花海、晨山、夜港、纸本、苔原、极光、星河、落日，另附铅字书房、墨石护眼两套无背景图极简主题），以及五套 `仅限个人使用` AI 拟人/萌猫主题（Claude 娘 · 银杏书廊、GPT 龙娘 · 紫藤云阶、DeepSeek 鲸鱼娘 · 深海研究舱、Gemini 猫娘 · 双子星殿、桌沿萌猫 · 午后猫咖）。朱砂纸阁、夜港、纸本、星河带挂件，朱砂纸阁与纸本附带桌宠，朱砂纸阁另带专属红枫粒子图 | 素材来源与许可明细见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | 动效：飘雪、花瓣、落叶、细雨、羽毛、星光、流星雨、极光、光柱、光斑、闪光、萤火、薄雾、云影、涟漪、孔明灯、气泡、余烬、蒲公英、蝴蝶、纸鹤二十一种（另支持自定义粒子图与双层叠加），共用一阵风、各有各的节奏，远近分层、柔光绘制，可调数量、速度、大小、颜色与风场，可选只在新会话页；背景缓慢漂移、跟着鼠标轻微视差。系统“减少动态效果”时停下，cc-haha 在后台时暂停 | 可用 |
 | 界面细节：消息气泡五种样式、输入框发光、侧栏选中项用强调色、代码高亮和终端颜色跟着配色（每种颜色都过可读性）、滚动条和选中文字染色、圆角 | 可用 |
@@ -170,7 +184,7 @@ macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零
 | 主题码和分享链接：一串文字分享一套配色 | 可用 |
 | 投稿、审核、点赞、收藏、评论、合集、周期榜单、举报、下架、删除账号 | 已实现；线上使用已开通的登录方式，邮箱用户需先验证 |
 | 邮箱密码、Google、GitHub、X 登录 | 代码与测试完成；各方式需分别配置，线上以登录弹窗为准 |
-| 部署到 Cloudflare 或自己的服务器 | Cloudflare Workers + D1 + R2 已部署并通过基础检查；使用 `deploy-cloudflare.cmd` 更新。自行托管步骤见 [apps/api](apps/api/) |
+| 部署到 Cloudflare 或自己的服务器 | Cloudflare Workers + D1 + R2 已部署上线；提供 `npm run deploy:safe` 防漂移部署、`npm run backup:prod` 全量冷备与 `deploy-cloudflare.cmd`。自行托管见 [apps/api](apps/api/) |
 | 同一套配色导出到 VS Code、Windows Terminal、Ghostty | 实验 |
 | cc-haha 原生支持自定义主题 | 给 cc-haha 的提议（原型补丁），未合并；开发者可以用 `try-cc-haha.cmd` 在 Windows 上构建试用版，见 [integrations/cc-haha](integrations/cc-haha/) |
 

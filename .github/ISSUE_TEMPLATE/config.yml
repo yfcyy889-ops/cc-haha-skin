@@ -1,1 +1,11 @@
 blank_issues_enabled: true
+contact_links:
+  - name: 在线主题库与工坊 / Live Theme Library & Studio
+    url: https://cc-haha-skin.com
+    about: 浏览官方与社区主题、在线配色或下载换肤器 / Browse themes, customize in Studio, or download the manager
+  - name: 安全漏洞私下报告 / Security Vulnerability Report
+    url: https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/SECURITY.md
+    about: 安全问题请按 SECURITY.md 私下披露 / Report security issues privately instead of opening a public issue
+  - name: 版权与商标下架渠道 / Copyright & Trademark Takedown
+    url: https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/TRADEMARK.md
+    about: 作品版权申诉、署名更正或商标反馈 / Copyright takedown requests and trademark inquiries
