@@ -11,7 +11,7 @@ It never changes cc-haha's files and opens no network port, and every palette is
 
 ![MIT / AGPL-3.0 licence](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
-![Windows v0.1.8 verified](https://img.shields.io/badge/Windows-v0.1.8%20verified-2E6F45?style=flat-square)
+![Windows v0.1.9 verified](https://img.shields.io/badge/Windows-v0.1.9%20verified-2E6F45?style=flat-square)
 ![23 official themes (18 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-23%20(18%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
 </div>
