@@ -7,7 +7,7 @@
 A whole look for [cc-haha](https://github.com/NanmiCoder/cc-haha) in one theme pack: a painting, 61 colours, things that move, ornamental borders and an interface style.
 It never changes cc-haha's files and opens no network port, and every palette is checked rule by rule for readability.
 
-**[Theme library](https://cc-haha-skin.com/?lang=en) · [Theme studio](https://cc-haha-skin.com/studio/?lang=en) · [Install (Windows / Unix)](#install) · [中文](README.md)**
+**[Theme library](https://cc-haha-skin.com/?lang=en) · [Theme studio](https://cc-haha-skin.com/studio/?lang=en) · [Install (Windows / Unix)](#install) · [Local MCP](#build-locally-with-claude--mcp) · [中文](README.md)**
 
 ![MIT / AGPL-3.0 licence](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
@@ -37,25 +37,25 @@ Twenty-three official themes ship with the project: eighteen under `CC0 1.0` (si
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
 <details open>
-<summary><b>Real Windows screenshots</b> (official cc-haha v0.7.9 on Windows 11, opened through the v0.1.6 manager)</summary>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.8.0 on Windows 11, opened through the v0.1.9 manager)</summary>
 
-| Claude Muse · Honey Study (light) | Gemini Neko · Hakimi (dark) |
+| Vermilion Pavilion · Warm Atelier (light · home) | Claude Muse · Ginkgo Cloister (light · home) |
 | --- | --- |
-| <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Claude Muse · Honey Study" width="480"> | <img src="docs/images/manager-hakimi-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Gemini Neko · Hakimi" width="480"> |
+| <img src="docs/images/manager-vermilion-home-win-zh.webp" alt="Official cc-haha v0.8.0 on Windows 11 wearing Vermilion Pavilion · Warm Atelier" width="480"> | <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Official cc-haha v0.8.0 on Windows 11 wearing Claude Muse · Ginkgo Cloister" width="480"> |
 
-| GPT Dragon (light) | Desk Cats Café (light) |
+| Vermilion Pavilion · conversation (light) | Gemini Neko · Twin-Star Sanctuary (dark · conversation) |
 | --- | --- |
-| <img src="docs/images/manager-whitedragon-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing GPT Dragon" width="480"> | <img src="docs/images/manager-deskcats-home-win-zh.webp" alt="Official cc-haha v0.7.9 on Windows 11 wearing Desk Cats Café" width="480"> |
+| <img src="docs/images/manager-vermilion-chat-win-zh.webp" alt="A conversation in Vermilion Pavilion on official cc-haha v0.8.0 on Windows 11" width="480"> | <img src="docs/images/manager-hakimi-chat-win-zh.webp" alt="A conversation in Gemini Neko · Twin-Star Sanctuary on official cc-haha v0.8.0 on Windows 11" width="480"> |
 
-| Themes panel (Night Harbour) | Night Harbour · conversation |
+| DeepSeek Whale · Abyssal Cabin (dark · conversation) | Themes panel (Night Harbour) |
 | --- | --- |
-| <img src="docs/images/manager-panel-win-en.webp" alt="The Themes panel on Windows 11" width="480"> | <img src="docs/images/manager-harbor-chat-win-en.webp" alt="A conversation in Night Harbour on Windows 11" width="480"> |
+| <img src="docs/images/manager-whale-chat-win-zh.webp" alt="A conversation in DeepSeek Whale · Abyssal Cabin on official cc-haha v0.8.0 on Windows 11" width="480"> | <img src="docs/images/manager-panel-win-en.webp" alt="The Themes panel on Windows 11" width="480"> |
 
 <p align="center">
   <img src="docs/images/readme/switch.webp" alt="Switching between Astral Study, Sakura Atelier and Night Harbour inside the Themes panel" width="720">
 </p>
 
-Captured on **Windows 11** running the unmodified **official cc-haha v0.7.9** through the manager with a sample conversation; see [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) and [docs/screenshots.md](docs/screenshots.md).
+Captured on **Windows 11** running the unmodified **official cc-haha v0.8.0** (the Themes panel and switching clip were captured on v0.7.9) through the manager with a sample conversation; see [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) and [docs/screenshots.md](docs/screenshots.md).
 
 </details>
 
@@ -115,7 +115,7 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 
 ## Install
 
-The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (verified end-to-end on Windows 11 with official cc-haha v0.7.9 — silent setup, theme switching, `cc-haha-skin://` one-click install and restore — plus Linux core flow; native macOS testing is still pending).
+The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (`v0.1.9` verified end-to-end on Windows 11 with official cc-haha v0.8.0 — silent setup, theme switching, `cc-haha-skin://` one-click install, bundled local MCP and restore — plus Linux core flow; native macOS testing is still pending).
 
 Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0).
 
@@ -134,6 +134,20 @@ Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0)
 
 macOS and Linux include a per-user setup script (`apps/manager/unix/install.sh`, no `sudo`, zero changes to cc-haha) as well as direct command-line launch. Core manager flow has been tested with official cc-haha on Linux; native macOS testing is still pending. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
 
+## Build locally with Claude / MCP
+
+Starting with `v0.1.9`, both Windows and Unix installers bundle a **zero-Node.js local stdio MCP server** (reusing cc-haha's own Electron runtime with **zero API key upload**). Connect it to Claude Code or cc-haha to craft and install themes in natural language:
+
+```bash
+# Windows (after installing the v0.1.9 manager)
+claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+
+# macOS / Linux
+claude mcp add cc-haha-skin -- "$HOME/.local/bin/cc-haha-skin-mcp"
+```
+
+Its 7 built-in tools cover the full local loop: generate prompts for all 5 asset types (wallpaper, stickers, particle sprites, border frames, desktop pets) → extract palettes, remove white backdrops, and build `.zip` packs locally → run the 54-rule readability & safety audit with one-click repair → safely import into your desktop manager. See [apps/mcp/README.md](apps/mcp/README.md) and the [online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp).
+
 ## What you can do
 
 - **Appearance**: cc-haha's 61 colour variables (light and dark), a full-window picture with frosted glass, five bubble styles, composer glow, code and terminal colours, fonts and sizes, ornamental borders, effects, up to four stickers and a desktop pet.
@@ -142,14 +156,14 @@ macOS and Linux include a per-user setup script (`apps/manager/unix/install.sh`,
 - **Component customisation**: validated component CSS with restricted components, properties and values, applied before export with the pack; arbitrary CSS is not supported.
 - **Community**: submissions, automatic checks, human review, likes, favourites, view and download statistics, daily/weekly/monthly/all-time rankings, comments, follows and collections. Email/password, Google, GitHub and X sign-in are implemented; each needs its own configuration, and enabled methods appear in the sign-in dialog. Email users must verify their address before submitting work or interacting.
 
-The account menu supports switching accounts; cancelling or a failed sign-in keeps the current session. Administrators can confirm bans, unbans, sign-out on all devices and site-account deletion in two steps. Human review is enabled by default and can be switched off for new submissions only.
+The account menu supports switching accounts; cancelling or a failed sign-in keeps the current session. Administrators can confirm bans, unbans, sign-out on all devices and site-account deletion in two steps, and toggle between human review and direct auto-checked publishing in `/review/` (the live site currently publishes automatically after passing all automated checks; switching affects new submissions only).
 
 <details>
 <summary><b>Everything, with status</b></summary>
 
 | Feature | Status |
 | --- | --- |
-| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs and goes back to the original look; no cc-haha file is changed | Available (v0.1.6 released): verified on Windows 11 (official cc-haha v0.7.9) and Linux; native macOS pending |
+| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the local MCP server and goes back to the original look; no cc-haha file is changed | Available (v0.1.9 released): verified on Windows 11 (official cc-haha v0.8.0) and Linux; native macOS pending |
 | Twenty-three official themes: eighteen under `CC0 1.0` (Vermilion Pavilion · Warm Atelier, Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Ginkgo Cloister, GPT Dragon · Wisteria Cloud Stairs, DeepSeek Whale · Abyssal Cabin, Gemini Neko · Twin-Star Sanctuary, Desk Cats Café). Vermilion Pavilion, Night Harbour, Paper & Ink and Stardust carry stickers, Vermilion Pavilion and Paper & Ink include desktop pets, and Vermilion Pavilion bundles a bespoke maple leaf particle sprite | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |
@@ -170,7 +184,7 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 | Theme codes and share links: share a colour scheme as a short string | Works |
 | Submissions, review, likes, favourites, comments, collections, period rankings, reports, take-downs, account deletion | Implemented; use an enabled sign-in method online, and verify email accounts first |
 | Email/password, Google, GitHub and X sign-in | Implemented and tested; configure each method separately. The online sign-in dialog shows enabled methods |
-| Deploying to Cloudflare or your own server | Cloudflare Workers + D1 + R2 deployed and basic checks passed; update using `deploy-cloudflare.cmd`. Self-hosting steps: [apps/api](apps/api/) |
+| Deploying to Cloudflare or your own server | Cloudflare Workers + D1 + R2 live in production; includes `npm run deploy:safe` drift-safe deploy, `npm run backup:prod` full cold backup, and `deploy-cloudflare.cmd`. Self-hosting steps: [apps/api](apps/api/) |
 | Export the same colours to VS Code, Windows Terminal and Ghostty | Experimental |
 | Native custom themes in cc-haha | A proposal to cc-haha (prototype patch), not merged; developers can build a test copy on Windows with `try-cc-haha.cmd`, see [integrations/cc-haha](integrations/cc-haha/) |
 

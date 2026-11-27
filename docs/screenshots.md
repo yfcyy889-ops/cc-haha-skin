@@ -95,6 +95,13 @@ CC_HAHA_APP="/opt/Claude Code Haha/claude-code-desktop" DISPLAY=:99 \
 - `docs/images/readme/switch.webp`：在主题面板中连续切换星穹书房 → 樱庭画室 → 夜港后关闭面板，46 帧、720×450、244 KB（不超过 2 MB）。
 - 仅验证运行中的换肤器与界面显示；未签名 Windows 安装向导仍待人工验收，见 [docs/windows-test-2026-11.md](windows-test-2026-11.md)。
 
+### 2026-11-27 Windows 11 官方 cc-haha v0.8.0 实机更新
+
+2026-11-27 在 Windows 11 上对未修改的官方 **cc-haha v0.8.0** 通过换肤器（隔离临时环境 + 示例会话 `demo-app`，不含个人真实聊天或本地用户路径）重新拍摄并缩至 1200×750 WebP：
+
+- `manager-vermilion-home-win-zh.webp`、`manager-vermilion-chat-win-zh.webp`：第 23 套官方旗舰主题《朱砂纸阁 · 暖昼工坊》的新会话与示例对话页。
+- `manager-claudette-home-win-zh.webp`、`manager-hakimi-chat-win-zh.webp`、`manager-whale-chat-win-zh.webp`：新版 AI 拟人官方主题（Claude 娘 · 银杏书廊、Gemini 猫娘 · 双子星殿、DeepSeek 鲸鱼娘 · 深海研究舱）的 v0.8.0 实机界面。
+
 ## 以前的截图
 
 2026-10-15 的 `cc-haha-*.webp` 是把原型补丁生成的样式通过调试协议注入官方 cc-haha 拍的，已被上面这些取代并删除。
