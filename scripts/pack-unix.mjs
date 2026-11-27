@@ -20,6 +20,8 @@ export const UNIX_PAYLOAD = [
   'apps/manager/src',
   'apps/manager/version.json',
   'apps/manager/unix',
+  'apps/mcp/src',
+  'apps/mcp/README.md',
   'packages/engine/src',
   'themes',
   'apps/web/data/official.json',

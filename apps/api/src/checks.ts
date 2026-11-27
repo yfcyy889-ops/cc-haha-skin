@@ -73,6 +73,7 @@ export type Inspection = {
 
 const ALLOWED_FILES = new Set([
   'manifest.json', 'theme.json', 'background.webp', 'background.png', 'background.jpg', 'background.jpeg', 'LICENSE.txt', 'README.txt',
+  'particle.png', 'particle.webp', 'particle-2.png', 'particle-2.webp', 'frame.png', 'frame.webp',
   ...[1, 2, 3, 4].flatMap(n => [`sticker-${n}.png`, `sticker-${n}.webp`]), 'pet.png', 'pet.webp',
 ])
 const PACK_MESSAGES: Record<string, string> = {

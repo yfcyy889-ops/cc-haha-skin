@@ -19,8 +19,10 @@ describe('macOS & Linux per-user installer scripts & packager', () => {
       assert.doesNotMatch(codeOnly, /\b(curl|wget)\b|http:\/\//i, 'must not download anything during install/uninstall')
     }
     assert.match(install, /ELECTRON_RUN_AS_NODE=1/)
+    assert.match(install, /cc-haha-skin-mcp/)
     assert.match(install, /x-scheme-handler\/cc-haha-skin/)
     assert.match(install, /--dry-run/)
+    assert.match(uninstall, /cc-haha-skin-mcp/)
     assert.match(uninstall, /--purge/)
   })
 
@@ -39,6 +41,8 @@ describe('macOS & Linux per-user installer scripts & packager', () => {
       assert.ok(names.includes('apps/manager/unix/install.sh'))
       assert.ok(names.includes('apps/manager/unix/uninstall.sh'))
       assert.ok(names.includes('apps/manager/src/run.ts'))
+      assert.ok(names.includes('apps/mcp/src/cli.ts'))
+      assert.ok(names.includes('apps/mcp/README.md'))
       assert.ok(names.includes('packages/engine/src/ornaments.ts'))
       const versionJson = JSON.parse(new TextDecoder().decode(files.get('apps/manager/version.json')))
       assert.equal(versionJson.version, '0.1.0')

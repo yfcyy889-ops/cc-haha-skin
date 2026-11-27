@@ -64,6 +64,7 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     mkdirSync(dirname(host), { recursive: true })
     const repo = join(fixture, '解压的 主题包')
     for (const path of ['apps/manager/windows', 'apps/manager/src', 'apps/manager/version.json',
+      'apps/mcp/src', 'apps/mcp/README.md',
       'packages/engine/src', 'themes', 'apps/web/data/official.json', 'cc-haha-skin-setup.cmd']) {
       cpSync(join(root, path), join(repo, path), { recursive: true })
     }
@@ -81,6 +82,7 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     isolatedScript(join(repo, 'apps/manager/windows/uninstall.ps1'))
     const manager = join(env.LOCALAPPDATA, 'cc-haha-skin')
     const launcher = join(manager, 'cc-haha-skin.exe')
+    const mcpCmd = join(manager, 'cc-haha-skin-mcp.cmd')
     const install = () => run(['-File', setup, '-Quiet'])
     const uninstall = () => run(['-File', join(manager, 'uninstall.ps1')])
     env.FixtureHost = host
@@ -103,6 +105,9 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     execFileSync(process.env.ComSpec, ['/d', '/c', 'cc-haha-skin-setup.cmd', '-Quiet'],
       { cwd: repo, env, windowsHide: true, timeout: 25000 })
     assert.ok(existsSync(launcher))
+    assert.ok(existsSync(mcpCmd))
+    assert.ok(existsSync(join(manager, 'app/apps/mcp/src/cli.ts')))
+    assert.match(readFileSync(mcpCmd, 'utf8'), /ELECTRON_RUN_AS_NODE=1/)
     assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" "%1"`)
     const readShortcut = (folder, target) => {
       env.FixtureLinkFolder = folder
@@ -130,6 +135,7 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     uninstall()
     assert.equal(existsSync(menu), false)
     assert.equal(existsSync(launcher), false)
+    assert.equal(existsSync(mcpCmd), false)
     assert.equal(existsSync(env.FixtureProtocol), false)
     assert.equal(readFileSync(saved, 'utf8'), 'retained theme')
     assert.equal(readFileSync(settings, 'utf8'), '{"lang":"zh"}')

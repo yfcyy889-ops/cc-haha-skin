@@ -35,7 +35,7 @@ describe('Windows downloads', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pack-win-'))
     try {
       const files = stagePayload(dir)
-      for (const f of ['apps/manager/windows/install.ps1', 'apps/manager/windows/launcher.cs', 'apps/manager/windows/bootstrap.ts', 'apps/manager/windows/uninstall.ps1', 'apps/manager/version.json', 'apps/web/data/official.json'])
+      for (const f of ['apps/manager/windows/install.ps1', 'apps/manager/windows/launcher.cs', 'apps/manager/windows/bootstrap.ts', 'apps/manager/windows/uninstall.ps1', 'apps/manager/version.json', 'apps/mcp/src/cli.ts', 'apps/mcp/README.md', 'apps/web/data/official.json'])
         assert.ok(files.includes(f), `${f} staged`)
       assert.ok(files.some(f => f.startsWith('themes/')) && files.some(f => f.startsWith('packages/engine/src/')))
       assert.ok(!files.some(f => f.includes('/installer/')), 'the installer sources stay out')
@@ -88,6 +88,8 @@ describe('Windows downloads', () => {
       const files = await readZip(readFileSync(r.zip), { ...PACK_LIMITS, maxEntries: 512 })
       assert.ok(files.has('cc-haha-skin-setup.cmd'))
       assert.ok(files.has('apps/manager/windows/install.ps1'))
+      assert.ok(files.has('apps/mcp/src/cli.ts'))
+      assert.ok(files.has('apps/mcp/README.md'))
       const metadata = JSON.parse(new TextDecoder().decode(files.get('apps/manager/version.json')))
       assert.equal(metadata.version, '0.0.1-test.1')
       assert.equal(metadata.updateProtocol, 1)

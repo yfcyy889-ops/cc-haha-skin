@@ -1653,4 +1653,7 @@ export default {
   "品牌声明": "Brand policy",
   "cc-haha-skin 是社区项目，不是 cc-haha 官方出品。引擎与换肤器 MIT，网站前后端 AGPL-3.0，品牌与非 CC0 美术保留权利。": "cc-haha-skin is a community project, not made by the cc-haha team. Engine & manager: MIT; web, studio & API: AGPL-3.0; brand & non-CC0 art reserved.",
   "这个版本号已经提交过了，请把版本号改大后重试。": "This version number has already been submitted. Raise the version number and try again.",
+  "用 Claude / MCP 制作": "Build with Claude / MCP",
+  "用 Claude / MCP 本地制作": "Build locally with Claude / MCP",
+  "不想在任何网站填写 API Key？可以用本地 MCP 让 Claude Code / Cursor 直接在你的电脑上调色、体检并导出主题包；详见<a href=\"../help/#mcp\" target=\"_blank\" rel=\"noopener\">用 Claude / MCP 本地制作</a>。": "Prefer not to enter API keys on any website? Connect our local MCP server so Claude Code or Cursor can palette, verify and export packs on your own machine — see <a href=\"../help/#mcp\" target=\"_blank\" rel=\"noopener\">Build locally with Claude / MCP</a>.",
 }
