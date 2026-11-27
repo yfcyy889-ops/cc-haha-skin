@@ -12,6 +12,8 @@ export class HttpError extends Error {
 
 const BASE_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
   'referrer-policy': 'same-origin',
 }
 
@@ -37,10 +39,13 @@ export function bytes(data: Uint8Array, contentType: string, headers: Record<str
 }
 
 export function parseCookies(header: string | null): Record<string, string> {
-  const out: Record<string, string> = {}
+  const out: Record<string, string> = Object.create(null)
   for (const part of (header ?? '').split(';')) {
     const i = part.indexOf('=')
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim())
+    if (i <= 0) continue
+    const key = part.slice(0, i).trim()
+    if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+    try { out[key] = decodeURIComponent(part.slice(i + 1).trim()) } catch { /* ignore malformed cookie value */ }
   }
   return out
 }

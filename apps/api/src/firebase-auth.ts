@@ -112,7 +112,7 @@ export function createFirebaseAuth(config: FirebaseConfig) {
       claims.aud !== config.projectId || claims.iss !== `https://securetoken.google.com/${config.projectId}` ||
       typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128 ||
       !Number.isSafeInteger(claims.exp) || !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.auth_time) ||
-      (claims.exp as number) <= seconds || (claims.iat as number) > seconds || (claims.auth_time as number) > (claims.iat as number) || (claims.auth_time as number) < 0 ||
+      (claims.exp as number) <= seconds || (claims.iat as number) > seconds + 5 || (claims.auth_time as number) > (claims.iat as number) || (claims.auth_time as number) < 0 ||
       (claims.exp as number) - (claims.iat as number) > 3600 || (claims.exp as number) <= (claims.iat as number) ||
       firebase.sign_in_provider !== 'password' || firebase.tenant !== undefined || !emailValue(claims.email) || typeof claims.email_verified !== 'boolean') throw invalid()
     let valid = false

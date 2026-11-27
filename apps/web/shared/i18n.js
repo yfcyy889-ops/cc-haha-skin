@@ -98,9 +98,10 @@ export function langSwitch(className = '') {
   const other = LANG === 'en' ? 'zh' : 'en'
   const url = new URL(location.href)
   url.searchParams.set('lang', other)
+  const href = `${url.pathname}${url.search}${url.hash}`.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
   return other === 'en'
-    ? `<a class="${className}" href="${url.pathname}${url.search}${url.hash}" lang="en" hreflang="en">English</a>`
-    : `<a class="${className}" href="${url.pathname}${url.search}${url.hash}" lang="zh-CN" hreflang="zh-CN">中文</a>`
+    ? `<a class="${className}" href="${href}" lang="en" hreflang="en">English</a>`
+    : `<a class="${className}" href="${href}" lang="zh-CN" hreflang="zh-CN">中文</a>`
 }
 
 /** Dates as written (UTC): “2026 年 10 月 14 日” or “Oct 14, 2026”. */

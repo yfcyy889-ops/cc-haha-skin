@@ -68,7 +68,7 @@ export function initStyleCompare(host, catalog, base = './') {
       choices.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.compareProfile === profile)))
     }
     $('#compareAfterLabel').textContent = label(selected)
-    const params = new URLSearchParams({ theme: theme.id, profile })
+    const params = new URLSearchParams(theme.license?.remix === false ? { profile } : { theme: theme.id, profile })
     if (LANG === 'en') params.set('lang', 'en')
     $('#compareMake').href = `${base}studio/?${params}`
     host.dataset.compareSelection = profile

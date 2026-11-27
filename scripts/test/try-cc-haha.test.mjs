@@ -400,7 +400,7 @@ describe('try-cc-haha', () => {
     assert.equal(parseWindowsProxy(on, '    ProxyServer    REG_SZ    socks=127.0.0.1:1080'), null)
     assert.equal(parseWindowsProxy('    ProxyEnable    REG_DWORD    0x0', '    ProxyServer    REG_SZ    127.0.0.1:7890'), null)
 
-    assert.equal(defaultWorkDir('F:\\美化\\cc-haha-skin', 'win32'), 'F:\\cc-haha-try')
+    assert.equal(defaultWorkDir('D:\\work\\cc-haha-skin', 'win32'), 'D:\\cc-haha-try')
     assert.deepEqual(parseArgs(['--mirror', '--dir', 'D:\\x']), { dir: 'D:\\x', from: null, mirror: true, rebuild: false, skipChecks: false, open: true, help: false })
     assert.throws(() => parseArgs(['--dir']), /文件夹路径/)
     assert.throws(() => parseArgs(['--what']), /不认识/)

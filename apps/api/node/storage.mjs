@@ -36,7 +36,7 @@ export function openSqlite(path) {
 }
 
 const TYPES = { zip: 'application/zip', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg' }
-const KEY = /^(packs|media)\/[0-9a-f]{64}\.(zip|webp|png|jpg)$/
+const KEY = /^(?:(packs|media)\/[0-9a-f]{64}|ai-jobs\/[A-Za-z0-9_-]{4,96})\.(zip|webp|png|jpg)$/
 
 /** @returns {import('../src/types.ts').Blobs} */
 export function fileBlobs(root) {

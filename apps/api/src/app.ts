@@ -13,7 +13,7 @@ import { createAiReviewService } from './ai-review.ts'
 import { createAiGenerateService } from './ai-generate.ts'
 import { createUserAdmin } from './user-admin.ts'
 import {
-  clearConfirmedAccountDeletion, deleteLocalAccount, readAccountAssets, readAccountForDeletion,
+  clearConfirmedAccountDeletion, deferSharedBlobStatements, deleteLocalAccount, readAccountAssets, readAccountForDeletion,
   recordAccountDeletionProgress, resumePendingAccountDeletion,
 } from './account-deletion.ts'
 import { directPublishStatement, readReviewRequired, setReviewRequired } from './review-settings.ts'
@@ -561,7 +561,11 @@ const submit: Handler = async ctx => {
   try {
     await ctx.env.db.batch(writes)
   } catch (error) {
-    await ctx.env.db.run('DELETE FROM blob_upload_leases WHERE lease_id = ?', leaseId).catch(() => {})
+    const rollbackWrites: Statement[] = [
+      stmt('DELETE FROM blob_upload_leases WHERE lease_id = ?', leaseId),
+      ...deferSharedBlobStatements(uploadKeys, 'submit-rollback', nowIso),
+    ]
+    await ctx.env.db.batch(rollbackWrites).catch(() => {})
     if (error instanceof Error) {
       // The null theme ID rolls back the batch when a deletion, ban or take-down
       // makes the submission ineligible during upload.
@@ -642,15 +646,22 @@ const mySubmissions: Handler = async ctx => {
   return json({ themes: out })
 }
 
+function positiveIntParam(raw: string, code = 'bad-id', message = '编号有误。'): number {
+  const n = Number(raw)
+  if (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(n)) throw new HttpError(400, code, message)
+  return n
+}
+
 const withdraw: Handler = async ctx => {
   const user = needUser(ctx)
+  const id = positiveIntParam(ctx.params.id, 'bad-id', '投稿编号有误。')
   const v = await ctx.env.db.get<{ theme_id: string; status: string; owner_id: number }>(
-    'SELECT v.theme_id, v.status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.id = ?', Number(ctx.params.id))
+    'SELECT v.theme_id, v.status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.id = ?', id)
   if (!v || v.owner_id !== user.id) throw new HttpError(404, 'not-found', '找不到这个投稿。')
   if (v.status !== 'pending') throw new HttpError(409, 'not-pending', '只有等待审核的版本可以撤回。')
   await ctx.env.db.batch([
-    stmt("UPDATE versions SET status = 'withdrawn' WHERE id = ? AND status = 'pending'", Number(ctx.params.id)),
-    auditStmt(ctx, 'withdraw', v.theme_id, String(ctx.params.id)),
+    stmt("UPDATE versions SET status = 'withdrawn' WHERE id = ? AND status = 'pending'", id),
+    auditStmt(ctx, 'withdraw', v.theme_id, String(id)),
   ])
   return json({ ok: true })
 }
@@ -757,15 +768,30 @@ const aiReviewAdvice: Handler = async ctx => {
 const queue: Handler = async ctx => {
   needAdmin(ctx)
   const rows = await ctx.env.db.all<EntryRow & { source_note: string; has_people: number; people_note: string; checks: string; theme_current: number | null }>(
-    entrySql("WHERE v.status = 'pending' ORDER BY v.submitted_at ASC", {
+    entrySql("WHERE v.status = 'pending' ORDER BY v.submitted_at ASC LIMIT 100", {
       join: 'v.theme_id = t.id',
       extra: 'v.source_note, v.has_people, v.people_note, v.checks, t.current_version_id AS theme_current',
     }))
-  const out = []
-  for (const r of rows) {
-    const prev = r.theme_current ? await ctx.env.db.get<EntryRow>(entrySql('WHERE t.id = ?'), r.theme_id) : null
-    out.push({ versionId: r.version_id, submittedAt: r.submitted_at, entry: entry(r), sourceNote: r.source_note, hasPeople: !!r.has_people, peopleNote: r.people_note, checks: JSON.parse(r.checks), previous: prev ? entry(prev) : null })
+  const prevIds = [...new Set(rows.filter(r => r.theme_current).map(r => r.theme_id))]
+  const prevByTheme = new Map<string, ReturnType<typeof entry>>()
+  for (let i = 0; i < prevIds.length; i += 80) {
+    const chunk = prevIds.slice(i, i + 80)
+    const prevRows = await ctx.env.db.all<EntryRow>(
+      entrySql(`WHERE t.id IN (${chunk.map(() => '?').join(', ')})`),
+      ...chunk,
+    )
+    for (const p of prevRows) prevByTheme.set(p.theme_id, entry(p))
   }
+  const out = rows.map(r => ({
+    versionId: r.version_id,
+    submittedAt: r.submitted_at,
+    entry: entry(r),
+    sourceNote: r.source_note,
+    hasPeople: !!r.has_people,
+    peopleNote: r.people_note,
+    checks: JSON.parse(r.checks),
+    previous: r.theme_current ? (prevByTheme.get(r.theme_id) ?? null) : null,
+  }))
   return json({ queue: out })
 }
 
@@ -774,7 +800,7 @@ const decide: Handler = async ctx => {
   const body = await readJson(ctx.request)
   const decision = body.decision
   const reason = text(body.reason, 500)
-  const id = Number(ctx.params.id)
+  const id = positiveIntParam(ctx.params.id, 'bad-id', '投稿编号有误。')
   if (decision !== 'approve' && decision !== 'reject') throw new HttpError(400, 'bad-decision', '只能“通过”或“驳回”。')
   if (decision === 'reject' && reason.length < 2) throw new HttpError(400, 'need-reason', '驳回时请写明原因，作者会看到。')
   if (decision === 'approve') {
@@ -791,7 +817,7 @@ const decide: Handler = async ctx => {
     if (!row) throw new HttpError(404, 'not-found', '找不到这个投稿。')
     if (row.status !== 'pending') throw new HttpError(409, 'decided', '这个投稿已经处理过了。')
     if (row.current_version && (compareVersions(row.version, row.current_version) <= 0 || (row.current_version_id !== null && row.id < row.current_version_id))) {
-      throw new HttpError(409, 'version-superseded', `当前公开版本已是 ${row.current_version}，不能把公开版本倒退到 ${row.version}。请驳回该旧待审版本。`)
+      throw new HttpError(409, 'version-superseded', '当前公开版本已更新，不能将公开版本倒退。请驳回该旧待审版本。')
     }
   }
   const changed = await ctx.env.db.run("UPDATE versions SET status = ?, reviewed_at = ?, reviewer_id = ?, review_reason = ? WHERE id = ? AND status = 'pending'",
@@ -828,7 +854,7 @@ async function removeTheme(ctx: Ctx, id: string, reason: string, extra: Statemen
 const resolveReport: Handler = async ctx => {
   needAdmin(ctx)
   const body = await readJson(ctx.request)
-  const id = Number(ctx.params.id)
+  const id = positiveIntParam(ctx.params.id, 'bad-id', '举报编号有误。')
   const r = await ctx.env.db.get<{ theme_id: string; status: string }>('SELECT theme_id, status FROM reports WHERE id = ?', id)
   if (!r) throw new HttpError(404, 'not-found', '找不到这条举报。')
   if (r.status !== 'open') throw new HttpError(409, 'resolved', '这条举报已经处理过了。')

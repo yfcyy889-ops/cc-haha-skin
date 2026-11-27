@@ -3,7 +3,7 @@ import { putInbox } from '../shared/drafts.js'
 import { LANG, api, canLogin, esc, getApi, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
 import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
 import { c, node } from './community-i18n.js'
-import { mountDownloadCard } from '../shared/downloads.js'
+import { mountDownloadCard, primaryDownloadFor } from '../shared/downloads.js'
 import { effectiveShellTheme } from '../shared/theme-toggle.js'
 
 const BASE = './'
@@ -22,7 +22,8 @@ mountDownloadCard($('#homeDownloadMount'), {
   onLoaded(manifest) {
     const firstStep = document.querySelector('.install-steps li:first-child span')
     if (firstStep && manifest) {
-      const name = manifest.windowsExe?.file || manifest.windowsZip?.file || 'cc-haha-skin-Setup.exe'
+      const primary = primaryDownloadFor(manifest, BASE)
+      const name = primary?.file || manifest.windowsExe?.file || manifest.windowsZip?.file || 'cc-haha-skin-Setup.exe'
       firstStep.innerHTML = c(
         '点击上方按钮直接从本站下载 <code>{file}</code>（含 SHA-256 校验，无需跳转外站）。',
         'Click the button above to download <code>{file}</code> directly from this site (with SHA-256 checksum).',
@@ -134,7 +135,7 @@ function renderCatalog(catalog) {
   }
   const picker = $('#picker')
   const shellTheme = effectiveShellTheme()
-  const darkInitial = shellTheme === 'dark' ? official.find(o => o.id === 'official-hakimi') || official.find(o => o.id === 'official-astral') : null
+  const darkInitial = shellTheme === 'dark' ? official.find(o => o.id === 'official-astral') || official.find(o => o.id === 'official-harbor') : null
   let selected = darkInitial || first
   let variant = selected.defaultVariant
   const show = entry => {
@@ -153,7 +154,12 @@ function renderCatalog(catalog) {
     $('#heroLight').setAttribute('aria-pressed', String(mode === 'light')); $('#heroDark').setAttribute('aria-pressed', String(mode === 'dark'))
     const params = new URLSearchParams({ theme: entry.id })
     if (LANG === 'en') params.set('lang', LANG)
-    if ($('#heroMake')) $('#heroMake').href = `${BASE}studio/?${params}`
+    const heroMake = $('#heroMake')
+    if (heroMake) {
+      const remixable = entry.license?.remix !== false
+      heroMake.href = remixable ? `${BASE}studio/?${params}` : `${BASE}theme/?id=${encodeURIComponent(entry.id)}`
+      heroMake.innerHTML = remixable ? `${t('以此制作')}<span aria-hidden="true"> ↗</span>` : `${t('查看主题')}<span aria-hidden="true"> →</span>`
+    }
     $('#cap').innerHTML = `${t('界面示意（已适配 cc-haha v0.7.3–0.8.0）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
   }
   picker.innerHTML = official.map(e => {
