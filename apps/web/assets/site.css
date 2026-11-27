@@ -74,7 +74,9 @@ p { text-wrap: pretty; }
 /* Thin scrollbars in the wall's own colours. */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent; }
 /* Selects draw their own chevron, the same in light and dark. */
-select:not([multiple]) { appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238C8270' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 34px; cursor: pointer; }
+select:not([multiple]) { appearance: none; -webkit-appearance: none; -moz-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238C8270' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 34px; cursor: pointer; }
+select:not([multiple])::-ms-expand { display: none; }
+select:not([multiple])::picker-icon { display: none; }
 /* Headings are set in the serif; the cc-haha mock (.cc) keeps its own type. */
 :where(h1, h2, h3):not(.cc *) { font-family: var(--f-display); font-weight: 600; letter-spacing: .01em; text-wrap: balance; }
 :lang(en) :where(h1, h2, h3):not(.cc *) { letter-spacing: -.005em; }
@@ -258,7 +260,7 @@ dialog.auth-modal { width: min(420px, calc(100vw - 32px)); max-height: calc(100v
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .field > span, .field > label { color: var(--ink-2); font-size: 13.5px; }
 .field small { color: var(--ink-3); font-size: 12.5px; }
-input[type="text"], input[type="search"], input[type="email"], input[type="password"], textarea, select { font: inherit; border: 1px solid var(--field); border-radius: 10px; background: var(--panel); color: inherit; padding: 8px 12px; font-size: 14.5px; width: 100%; transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
+input[type="text"], input[type="search"], input[type="email"], input[type="password"], textarea, select { font: inherit; border: 1px solid var(--field); border-radius: 10px; background-color: var(--panel); color: inherit; padding: 8px 12px; font-size: 14.5px; width: 100%; transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
 input[type="text"]:focus, input[type="search"]:focus, input[type="email"]:focus, input[type="password"]:focus, textarea:focus, select:focus { border-color: var(--brass); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brass) 18%, transparent); outline: none; }
 textarea { resize: vertical; min-height: 72px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink); }

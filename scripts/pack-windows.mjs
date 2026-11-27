@@ -26,7 +26,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const INSTALLER = join(ROOT, 'apps', 'manager', 'windows', 'installer')
 
 /** What install.ps1 copies from the repository, plus the scripts it runs from apps/manager/windows. */
-export const PAYLOAD = ['apps/manager/src', 'apps/manager/version.json', 'apps/manager/windows', 'packages/engine/src', 'themes', 'apps/web/data/official.json']
+export const PAYLOAD = ['apps/manager/src', 'apps/manager/version.json', 'apps/manager/windows', 'apps/mcp/src', 'apps/mcp/README.md', 'packages/engine/src', 'themes', 'apps/web/data/official.json']
 /** Only in the .zip: how to start, and the licences. */
 export const ZIP_EXTRAS = ['cc-haha-skin-setup.cmd', 'LICENSE', 'ASSETS-LICENSE.md']
 /** Never shipped: the installer's own sources. */

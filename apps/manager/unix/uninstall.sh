@@ -30,7 +30,7 @@ if [ -z "$DATA_DIR" ]; then
   fi
 fi
 
-rm -f "${BIN_DIR}/cc-haha-skin"
+rm -f "${BIN_DIR}/cc-haha-skin" "${BIN_DIR}/cc-haha-skin-mcp"
 
 if [ "$OS" = "Darwin" ]; then
   rm -f "${HOME}/Applications/cc-haha (主题版).command"

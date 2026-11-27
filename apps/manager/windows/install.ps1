@@ -31,6 +31,8 @@ function Copy-ThemePayload([string]$Repo, [string]$App, [string]$DataDir) {
   $parts = @(
     @('apps\manager\src', 'apps\manager\src'),
     @('apps\manager\version.json', 'apps\manager\version.json'),
+    @('apps\mcp\src', 'apps\mcp\src'),
+    @('apps\mcp\README.md', 'apps\mcp\README.md'),
     @('packages\engine\src', 'packages\engine\src'),
     @('themes', 'themes'),
     @('apps\web\data\official.json', 'apps\web\data\official.json')
@@ -184,6 +186,12 @@ if (Test-Path -LiteralPath $IconFile) {
   Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $Launcher -OutputType WindowsApplication
 }
 Log "compiled $Launcher"
+
+$McpCmd = Join-Path $Home_ 'cc-haha-skin-mcp.cmd'
+$McpExeEscaped = $Exe.Replace('%', '%%')
+$McpContent = "@echo off`r`nsetlocal`r`nset `"ELECTRON_RUN_AS_NODE=1`"`r`nchcp 65001 >nul 2>&1`r`n`"$McpExeEscaped`" `"%~dp0app\apps\mcp\src\cli.ts`" %*`r`n"
+[IO.File]::WriteAllText($McpCmd, $McpContent, (New-Object System.Text.UTF8Encoding($false)))
+Log "wrote $McpCmd"
 
 # ── 4. Shortcuts ───────────────────────────────────────────────────────────
 

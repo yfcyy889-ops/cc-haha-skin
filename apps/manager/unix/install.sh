@@ -80,6 +80,8 @@ fi
 for req in \
   "apps/manager/src" \
   "apps/manager/version.json" \
+  "apps/mcp/src" \
+  "apps/mcp/README.md" \
   "packages/engine/src" \
   "themes" \
   "apps/web/data/official.json"; do
@@ -93,6 +95,7 @@ echo "cc-haha-skin installer (${OS})"
 echo "  cc-haha:     ${FOUND_APP}"
 echo "  install dir: ${INSTALL_DIR}"
 echo "  launcher:    ${BIN_DIR}/cc-haha-skin"
+echo "  mcp server:  ${BIN_DIR}/cc-haha-skin-mcp"
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry run complete (no files written)."
@@ -103,9 +106,11 @@ mkdir -p "$INSTALL_DIR" "$BIN_DIR"
 
 # Copy only the manager payload into the user-owned app directory.
 rm -rf "${INSTALL_DIR}/apps" "${INSTALL_DIR}/packages" "${INSTALL_DIR}/themes"
-mkdir -p "${INSTALL_DIR}/apps/manager/unix" "${INSTALL_DIR}/apps/web/data" "${INSTALL_DIR}/packages/engine"
+mkdir -p "${INSTALL_DIR}/apps/manager/unix" "${INSTALL_DIR}/apps/mcp" "${INSTALL_DIR}/apps/web/data" "${INSTALL_DIR}/packages/engine"
 cp -R "${REPO_ROOT}/apps/manager/src" "${INSTALL_DIR}/apps/manager/src"
 cp "${REPO_ROOT}/apps/manager/version.json" "${INSTALL_DIR}/apps/manager/version.json"
+cp -R "${REPO_ROOT}/apps/mcp/src" "${INSTALL_DIR}/apps/mcp/src"
+cp "${REPO_ROOT}/apps/mcp/README.md" "${INSTALL_DIR}/apps/mcp/README.md"
 cp "${SCRIPT_DIR}/uninstall.sh" "${INSTALL_DIR}/apps/manager/unix/uninstall.sh"
 chmod +x "${INSTALL_DIR}/apps/manager/unix/uninstall.sh"
 if [ -f "${SCRIPT_DIR}/cc-haha-skin.png" ]; then
@@ -123,6 +128,15 @@ export ELECTRON_RUN_AS_NODE=1
 exec "${FOUND_APP}" "${INSTALL_DIR}/apps/manager/src/run.ts" --app "${FOUND_APP}" "\$@"
 EOF
 chmod +x "$LAUNCHER"
+
+MCP_LAUNCHER="${BIN_DIR}/cc-haha-skin-mcp"
+cat > "$MCP_LAUNCHER" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+export ELECTRON_RUN_AS_NODE=1
+exec "${FOUND_APP}" "${INSTALL_DIR}/apps/mcp/src/cli.ts" "\$@"
+EOF
+chmod +x "$MCP_LAUNCHER"
 
 if [ "$OS" = "Darwin" ]; then
   MAC_CMD="${HOME}/Applications/cc-haha (主题版).command"

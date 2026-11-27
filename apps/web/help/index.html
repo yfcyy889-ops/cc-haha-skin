@@ -20,6 +20,7 @@
   <nav class="toc" aria-label="本页目录"><span class="toc-title mono" aria-hidden="true">Contents</span>
     <a href="#make">做一个主题</a>
     <a href="#ai-creation">AI 创作教程</a>
+    <a href="#mcp">用 Claude / MCP 制作</a>
     <a href="#art-guide">背景图构图指南</a>
     <a href="#use">用别人的主题</a>
     <a href="#submit">投稿</a>
@@ -76,6 +77,30 @@
         <a class="btn" href="../studio/?ai=frame">直接写边框花纹提示词 ↗</a>
         <a class="btn" href="../studio/?ai=particle">直接写动态粒子提示词 ↗</a>
       </div>
+    </section>
+
+    <section id="mcp">
+      <h2>用 Claude / MCP 本地制作</h2>
+      <p><span lang="zh-CN" class="bi-zh">如果你已经在使用 Claude Code、Cursor、Codex 或其他支持 MCP（Model Context Protocol）的 AI 助手，可以直接挂载本地 <code>cc-haha-skin</code> MCP 服务，让 AI 在你自己的电脑上调色、裁图去底、跑 28 项可读性体检并导出 <code>.zip</code> 主题包——<b>全程不联网、无需向任何网站填写 API Key</b>。</span><span lang="en" translate="no" class="bi-en">If you use Claude Code, Cursor, Codex or any MCP-compatible assistant, connect the local <code>cc-haha-skin</code> MCP server so your AI can generate palettes, prepare/cut out artwork, run all 28 readability checks and build a <code>.zip</code> pack directly on your machine — <b>100% offline, with zero API keys ever uploaded to any website</b>.</span></p>
+      <h3><span lang="zh-CN" class="bi-zh">接入方式一：用桌面换肤器自带启动器（免装 Node.js）</span><span lang="en" translate="no" class="bi-en">Option 1: via the desktop manager bundle (no Node.js required)</span></h3>
+      <p><span lang="zh-CN" class="bi-zh">安装新版桌面换肤器后，程序会复用 cc-haha 自带运行时，自动生成 <code>cc-haha-skin-mcp</code> 启动脚本（Windows 位于 <code>%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd</code>，macOS / Linux 位于 <code>~/.local/bin/cc-haha-skin-mcp</code>）：</span><span lang="en" translate="no" class="bi-en">Newer desktop manager installs automatically bundle a <code>cc-haha-skin-mcp</code> launcher powered by cc-haha's own runtime (<code>%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd</code> on Windows, <code>~/.local/bin/cc-haha-skin-mcp</code> on macOS/Linux):</span></p>
+      <pre>claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"</pre>
+      <h3><span lang="zh-CN" class="bi-zh">接入方式二：直接从开源仓库运行（Node.js 22.6+）</span><span lang="en" translate="no" class="bi-en">Option 2: directly from the repository (Node.js 22.6+)</span></h3>
+      <p><span lang="zh-CN" class="bi-zh">克隆仓库后零依赖直接启动标准 <code>stdio</code> MCP 服务（详见 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/apps/mcp/README.md" rel="noopener">apps/mcp/README.md</a>）：</span><span lang="en" translate="no" class="bi-en">Clone the repository and run the zero-dependency <code>stdio</code> MCP server directly (see <a href="https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/apps/mcp/README.md" rel="noopener">apps/mcp/README.md</a>):</span></p>
+      <pre>claude mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pre>
+      <h3><span lang="zh-CN" class="bi-zh">内置 7 个 MCP 工具速览</span><span lang="en" translate="no" class="bi-en">7 built-in MCP tools</span></h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th><span lang="zh-CN" class="bi-zh">工具名</span><span lang="en" translate="no" class="bi-en">Tool</span></th><th><span lang="zh-CN" class="bi-zh">作用</span><span lang="en" translate="no" class="bi-en">Purpose</span></th></tr></thead>
+        <tbody>
+          <tr><td><code>get_asset_prompt</code></td><td><span lang="zh-CN" class="bi-zh">生成五类素材（背景图、边框花纹、动态粒子、挂件、桌宠）的中英文构图与抠图提示词</span><span lang="en" translate="no" class="bi-en">Generates Chinese/English composition &amp; cutout prompts for all 5 asset types (background, frame, particle, sticker, pet)</span></td></tr>
+          <tr><td><code>list_design_options</code></td><td><span lang="zh-CN" class="bi-zh">返回官方 16 套花纹、21 种粒子、8 套氛围套装、界面风格与内置预设清单</span><span lang="en" translate="no" class="bi-en">Lists all 16 ornament families, 21 effects, 8 dual-layer atmosphere presets, UI profiles and curated presets</span></td></tr>
+          <tr><td><code>build_theme_pack</code></td><td><span lang="zh-CN" class="bi-zh">从配色参数、预设或本地图片取色生成浅/深 61 变量，自动去底去 EXIF 并打包 SHA-256 校验的 <code>.zip</code></span><span lang="en" translate="no" class="bi-en">Generates light &amp; dark 61-token palettes (or extracts from art), strips EXIF / cleans cutouts and builds a SHA-256 verified <code>.zip</code></span></td></tr>
+          <tr><td><code>audit_theme_pack</code></td><td><span lang="zh-CN" class="bi-zh">离线体检任意 <code>.zip</code> 主题包，核对完整性并跑完 28 条可读性与代码高亮检查</span><span lang="en" translate="no" class="bi-en">Audits any local <code>.zip</code> pack offline for archive integrity and all 28 readability &amp; syntax-contrast rules</span></td></tr>
+          <tr><td><code>repair_theme_pack</code></td><td><span lang="zh-CN" class="bi-zh">自动修复对比度不达标的颜色变量并重新打包（严格尊重原作改作许可）</span><span lang="en" translate="no" class="bi-en">Automatically repairs failing readability tokens and repacks while respecting remix licence rules</span></td></tr>
+          <tr><td><code>list_local_themes</code></td><td><span lang="zh-CN" class="bi-zh">列出本机桌面换肤器主题库中已有的官方与导入主题</span><span lang="en" translate="no" class="bi-en">Lists built-in official and imported themes in your local desktop manager library</span></td></tr>
+          <tr><td><code>install_theme_pack</code></td><td><span lang="zh-CN" class="bi-zh">将校验通过的主题包直接写入本机桌面换肤器主题库（绝不修改原版 cc-haha）</span><span lang="en" translate="no" class="bi-en">Installs a verified pack into your local desktop manager library without touching unmodified cc-haha</span></td></tr>
+        </tbody>
+      </table></div>
     </section>
 
     <section id="art-guide">
