@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Make, share and install themes for cc-haha.",
-  "license": "MIT",
+  "license": "MIT AND AGPL-3.0-or-later",
   "type": "module",
   "repository": {
     "type": "git",

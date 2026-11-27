@@ -9,7 +9,7 @@
 
 **[在线主题库](https://cc-haha-skin.com) · [主题工坊](https://cc-haha-skin.com/studio/) · [下载安装（Windows / Unix）](#安装) · [English](README.en.md)**
 
-![许可 MIT](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
+![许可 MIT / AGPL-3.0](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
 ![Windows v0.1.8 已实测](https://img.shields.io/badge/Windows-v0.1.8%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
 ![官方主题 23 套（18 CC0 · 5 仅自用）](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-23%20%E5%A5%97%EF%BC%8818%20CC0%20%C2%B7%205%20%E4%BB%85%E8%87%AA%E7%94%A8%EF%BC%89-7A5A26?style=flat-square)
@@ -252,7 +252,8 @@ docs/                主题包格式、架构、安装、隐私
 
 ## 许可
 
-- 代码使用 [MIT](LICENSE)。
+- 代码采用分层开源协议（详见 [LICENSE](LICENSE)）：`packages/engine/`、`apps/manager/`、`apps/mcp/`、`scripts/` 使用 [MIT](LICENSE-MIT)；网站前端（`apps/web/`）、在线工坊（`apps/studio/`）与社区后端（`apps/api/`）使用 [GNU AGPL-3.0-or-later](LICENSE-AGPL-3.0)（部署运行或改站提供网络服务须公开完整对应源码）。
+- 品牌名、`cc-haha-skin.com` 规范域名及侵权下架渠道见 [TRADEMARK.md](TRADEMARK.md)。
 - 图片等素材各自声明许可：18 套官方主题为 CC0 1.0（含首页看板朱砂纸阁与云海星港），5 套 AI 拟人/萌猫官方主题为仅限个人使用（不可商用或再发布），详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
 - 换肤器启动你自己安装的 cc-haha，不包含、不修改、不分发 cc-haha 的文件。
 - cc-haha 使用 Community Source License 1.0；[原型补丁](integrations/cc-haha/)中本项目写的代码按 MIT 提供，打补丁后的 cc-haha 仍适用其自身许可。本仓库不分发修改版程序，试用脚本只在本机构建。

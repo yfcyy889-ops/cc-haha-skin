@@ -10,6 +10,8 @@ import {
   assertAdditiveSql,
   assertExportedSqlHealthy,
   auditMigrationsDir,
+  expectedHashFromR2Key,
+  extractR2KeysFromSql,
   verifyWranglerConfig,
 } from '../lib/deploy-safety.mjs'
 import { lexicalMinifyCss, lexicalMinifyJs, minifyCss, minifyJs, minifySiteDir } from '../lib/minify.mjs'
@@ -69,6 +71,20 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
       'INSERT INTO themes VALUES ("t-demo", "published", "u-1");',
     ].join('\n')
     assert.equal(assertExportedSqlHealthy(healthy).ok, true)
+  })
+
+  it('extracts content-addressed R2 keys cleanly from D1 SQL exports', () => {
+    const shaA = 'a'.repeat(64)
+    const shaB = 'b'.repeat(64)
+    const sql = `
+      INSERT INTO "versions" VALUES (1,'t-1','packs/${shaA}.zip','media/${shaB}.webp','{"stickers":[{"url":"media/${shaB}.webp"}]}');
+      INSERT INTO "ai_image_jobs" VALUES ('j1','ai/job_12345678.png');
+    `
+    const keys = extractR2KeysFromSql(sql)
+    assert.deepEqual(keys, ['ai/job_12345678.png', `media/${shaB}.webp`, `packs/${shaA}.zip`])
+    assert.equal(expectedHashFromR2Key(`packs/${shaA}.zip`), shaA)
+    assert.equal(expectedHashFromR2Key(`media/${shaB}.webp`), shaB)
+    assert.equal(expectedHashFromR2Key('ai/job_12345678.png'), null)
   })
 })
 

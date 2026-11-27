@@ -12,7 +12,8 @@
  *   node scripts/deploy-guard.mjs [--skip-build] [--skip-backup] [--dry-run]
  */
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runProdBackup } from './backup-prod.mjs'
@@ -22,6 +23,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const args = new Set(process.argv.slice(2))
 const skipBuild = args.has('--skip-build')
 const skipBackup = args.has('--skip-backup')
+const rebuildDownloads = args.has('--rebuild-downloads')
 const dryRun = args.has('--dry-run')
 
 function findSourceMaps(dir, found = []) {
@@ -153,16 +155,38 @@ async function main() {
   let baselinePublished = null
   let backupInfo = null
   if (!skipBackup) {
-    backupInfo = await runProdBackup()
+    backupInfo = await runProdBackup({ includeR2: !args.has('--no-r2') })
     baselinePublished = backupInfo.publishedThemes
-    console.log(`PASS [3/6] Production D1 cold backup saved: ${backupInfo.sqlFile} (${backupInfo.bytes} B, sha256=${backupInfo.sha256.slice(0, 12)}..., publishedThemes=${baselinePublished})`)
+    const r2Msg = backupInfo.r2?.enabled
+      ? `, r2=${backupInfo.r2.totalKeys} keys (${backupInfo.r2.downloaded} new, ${backupInfo.r2.reused} reused, ${backupInfo.r2.verifiedHashes} sha-verified)`
+      : ', r2=skipped'
+    console.log(`PASS [3/6] Production D1+R2 cold backup saved: ${backupInfo.sqlFile} (${backupInfo.bytes} B, sha256=${backupInfo.sha256.slice(0, 12)}..., listedThemes=${baselinePublished}${r2Msg})`)
   } else {
     console.log('SKIP [3/6] --skip-backup passed')
   }
 
-  // 4. Production site build + zero source-map check
+  // 4. Production site build + zero source-map check (preserve canonical published downloads unless --rebuild-downloads)
   if (!skipBuild) {
-    execFileSync(process.execPath, [join(root, 'scripts/build-site.mjs')], { cwd: root, stdio: 'inherit' })
+    const dlDir = join(root, 'dist', 'site', 'downloads')
+    const canPreserve = !rebuildDownloads && existsSync(join(dlDir, 'manifest.json'))
+    let savedDl = null
+    if (canPreserve) {
+      savedDl = mkdtempSync(join(tmpdir(), 'cc-haha-dl-preserve-'))
+      cpSync(dlDir, savedDl, { recursive: true })
+    }
+    try {
+      execFileSync(process.execPath, [join(root, 'scripts/build-site.mjs')], {
+        cwd: root,
+        env: { ...process.env, ...(savedDl ? { CC_HAHA_SKIP_DOWNLOADS: '1' } : {}) },
+        stdio: 'inherit',
+      })
+      if (savedDl) {
+        cpSync(savedDl, dlDir, { recursive: true })
+        console.log('PASS [4a/6] Preserved canonical release downloads in dist/site/downloads (pass --rebuild-downloads for a new desktop version)')
+      }
+    } finally {
+      if (savedDl) rmSync(savedDl, { recursive: true, force: true })
+    }
   }
   const maps = findSourceMaps(join(root, 'dist/site'))
   if (maps.length > 0) throw new Error(`Found forbidden .map files in dist/site: ${maps.join(', ')}`)

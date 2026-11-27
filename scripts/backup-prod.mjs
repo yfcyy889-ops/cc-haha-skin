@@ -11,16 +11,25 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PRODUCTION_LOCK, assertExportedSqlHealthy, resolveWranglerBin, verifyWranglerConfig } from './lib/deploy-safety.mjs'
+import {
+  PRODUCTION_LOCK,
+  assertExportedSqlHealthy,
+  expectedHashFromR2Key,
+  extractR2KeysFromSql,
+  resolveWranglerBin,
+  verifyWranglerConfig,
+} from './lib/deploy-safety.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 function parseArgs(argv) {
   let outDir = join(root, 'dist', 'backups', 'prod')
+  let includeR2 = true
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--out' && argv[i + 1]) outDir = resolve(argv[++i])
+    else if (argv[i] === '--no-r2') includeR2 = false
   }
-  return { outDir }
+  return { outDir, includeR2 }
 }
 
 function runWrangler(wranglerBin, args) {
@@ -98,13 +107,76 @@ function runD1Export(wranglerBin, dbName, sqlFile) {
   })
 }
 
+/** Download a single R2 object asynchronously, recovering cleanly from wrangler 4.x keep-alive handles. */
+function runR2Get(wranglerBin, bucketName, key, destFile) {
+  return new Promise((resolvePromise, reject) => {
+    mkdirSync(dirname(destFile), { recursive: true })
+    const child = spawn(process.execPath, [wranglerBin, 'r2', 'object', 'get', `${bucketName}/${key}`, '--remote', '--file', destFile], {
+      cwd: root,
+      env: { ...process.env, CI: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let combined = ''
+    let settled = false
+    let graceTimer = null
+    const hardTimer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      try { child.kill() } catch { /* ignore */ }
+      reject(new Error(`wrangler r2 object get ${key} timed out after 90s`))
+    }, 90_000)
+
+    const finishOk = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(hardTimer)
+      if (graceTimer) clearTimeout(graceTimer)
+      resolvePromise(combined)
+    }
+
+    const onChunk = chunk => {
+      combined += chunk.toString('utf8')
+      if (!graceTimer && /Download complete\./i.test(combined)) {
+        graceTimer = setTimeout(() => {
+          if (settled) return
+          if (existsSync(destFile) && statSync(destFile).size > 0) {
+            try { child.kill() } catch { /* ignore */ }
+            finishOk()
+          }
+        }, 1200)
+      }
+    }
+
+    child.stdout.on('data', onChunk)
+    child.stderr.on('data', onChunk)
+    child.on('error', err => {
+      if (settled) return
+      settled = true
+      clearTimeout(hardTimer)
+      if (graceTimer) clearTimeout(graceTimer)
+      reject(err)
+    })
+    child.on('close', code => {
+      if (settled) return
+      if (code === 0 || (existsSync(destFile) && statSync(destFile).size > 0 && /Download complete\./i.test(combined))) {
+        finishOk()
+      } else {
+        settled = true
+        clearTimeout(hardTimer)
+        if (graceTimer) clearTimeout(graceTimer)
+        reject(new Error(`wrangler r2 object get ${key} exited with code ${code}.\n${combined.slice(-400)}`))
+      }
+    })
+  })
+}
+
 function extractWranglerJson(stdout) {
   const start = stdout.indexOf('[')
   if (start < 0) return null
   return JSON.parse(stdout.slice(start))
 }
 
-export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod') } = {}) {
+export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod'), includeR2 = true } = {}) {
   const wranglerTomlPath = join(root, 'wrangler.toml')
   const checkToml = verifyWranglerConfig(readFileSync(wranglerTomlPath, 'utf8'))
   if (!checkToml.ok) {
@@ -148,12 +220,12 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     for (const t of existingCore) counts[t] = Number(row[t] ?? 0)
   }
 
-  // Also check published themes count specifically for deploy non-regression checks
+  // Also check listed (publicly visible) themes count specifically for deploy non-regression checks
   let publishedThemes = 0
   if (tables.includes('themes')) {
     const pubOut = runWrangler(wranglerBin, [
       'd1', 'execute', PRODUCTION_LOCK.databaseName, '--remote',
-      '--command', "SELECT COUNT(*) AS cnt FROM themes WHERE status = 'public' AND current_version_id IS NOT NULL;",
+      '--command', "SELECT COUNT(*) AS cnt FROM themes WHERE status = 'listed' AND current_version_id IS NOT NULL;",
       '--json',
     ])
     publishedThemes = Number(extractWranglerJson(pubOut)?.[0]?.results?.[0]?.cnt ?? 0)
@@ -170,6 +242,52 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     aiImageJobsColumns = (extractWranglerJson(colOut)?.[0]?.results ?? []).map(r => r.name)
   }
 
+  // 3. Incremental R2 object cold backup for all content-addressed packs & media referenced in D1
+  const r2Dir = join(outDir, 'r2')
+  const r2Keys = extractR2KeysFromSql(sqlText)
+  const r2Summary = { enabled: includeR2, dir: r2Dir, totalKeys: r2Keys.length, downloaded: 0, reused: 0, verifiedHashes: 0, totalBytes: 0, failed: [] }
+  if (includeR2 && r2Keys.length > 0) {
+    mkdirSync(r2Dir, { recursive: true })
+    for (const key of r2Keys) {
+      const dest = resolve(r2Dir, key)
+      if (!dest.startsWith(resolve(r2Dir))) {
+        r2Summary.failed.push({ key, reason: 'unsafe-path' })
+        continue
+      }
+      const expected = expectedHashFromR2Key(key)
+      let needDownload = true
+      if (existsSync(dest) && statSync(dest).size > 0) {
+        const existingBytes = readFileSync(dest)
+        const existingHash = createHash('sha256').update(existingBytes).digest('hex')
+        if (!expected || existingHash === expected) {
+          needDownload = false
+          r2Summary.reused++
+          if (expected) r2Summary.verifiedHashes++
+          r2Summary.totalBytes += existingBytes.length
+        }
+      }
+      if (needDownload) {
+        try {
+          await runR2Get(wranglerBin, PRODUCTION_LOCK.bucketName, key, dest)
+          const buf = readFileSync(dest)
+          const gotHash = createHash('sha256').update(buf).digest('hex')
+          if (expected && gotHash !== expected) {
+            r2Summary.failed.push({ key, reason: `sha256-mismatch:${gotHash}` })
+          } else {
+            r2Summary.downloaded++
+            if (expected) r2Summary.verifiedHashes++
+            r2Summary.totalBytes += buf.length
+          }
+        } catch (err) {
+          r2Summary.failed.push({ key, reason: err instanceof Error ? err.message : String(err) })
+        }
+      }
+    }
+    if (r2Summary.failed.length > 0) {
+      throw new Error(`R2 incremental backup had ${r2Summary.failed.length} failure(s): ${JSON.stringify(r2Summary.failed)}`)
+    }
+  }
+
   const manifest = {
     createdAt: new Date().toISOString(),
     databaseName: PRODUCTION_LOCK.databaseName,
@@ -182,6 +300,7 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     counts,
     publishedThemes,
     aiImageJobsColumns,
+    r2: r2Summary,
   }
   const manifestFile = join(outDir, `backup-${stamp}.manifest.json`)
   writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
