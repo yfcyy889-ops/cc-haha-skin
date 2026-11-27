@@ -2,6 +2,25 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.9] - 2026-11-27
+
+### 新增
+
+- **桌面安装包正式内置零依赖本地 MCP Server 与免 Node.js 启动器**：
+  - `scripts/pack-windows.mjs`、`apps/manager/windows/{install,uninstall}.ps1`、`scripts/pack-unix.mjs` 与 `apps/manager/unix/{install,uninstall}.sh` 正式内置 `apps/mcp/src`（7 个工具、4 项只读 Resources、2 个 Prompts），安装时自动生成复用 `cc-haha` 自带运行时的免 Node 启动器（Windows：`%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`；macOS / Linux：`~/.local/bin/cc-haha-skin-mcp`），卸载时同步清理。
+  - 全程 100% 本地运行、零第三方依赖、无需向任何网站上传 API Key，已通过真实 `Claude Code Haha.exe`（`ELECTRON_RUN_AS_NODE=1`）端到端 MCP `initialize` / `tools/list` 实机握手验证。
+- **官网与工坊双语 MCP 教程上线**：
+  - 官网 `/help/#mcp` 新增中英双语本地 MCP 接入教程与 7 工具速查表；工坊 AI 生图提示词弹窗同步新增零上传密钥引导入口。
+- **分层双许可与生产防丢数据护栏**：
+  - 采用 `MIT`（核心引擎、桌面换肤器、本地 MCP 与构建脚本）+ `GNU AGPL-3.0-or-later`（网站前端、在线工坊与社区后端）分层许可，补齐 `TRADEMARK.md` 与 `/help/#takedown` 版权投诉及下架说明。
+  - 新增 `scripts/backup-prod.mjs`（D1 + R2 增量 SHA-256 冷备）、`scripts/deploy-guard.mjs`（六道防丢数据上线门禁）与 `scripts/lib/minify.mjs`（`esbuild` 前端压缩、零 `.map` 源码映射与 `<link rel="canonical">`）。
+
+### 修复与优化
+
+- **修复主题库侧栏 `<select>` 双重下拉箭头**：`apps/web/assets/site.css` 补齐 `-moz-appearance: none`、`::-ms-expand` 与 `::picker-icon { display: none; }` 并将表单底色改为 `background-color`。
+- **社区投稿素材白名单补齐**：`apps/api/src/checks.ts` `ALLOWED_FILES` 新增自定义粒子（`particle*.{png,webp}`）与九宫格边框（`frame.{png,webp}`），支持社区投稿携带自定义装饰素材。
+- **线上 6 套社区角色主题升级至不可变 `v2.0.0`**：保留全部原有 `1.0.0` 版本历史与伊蕾娜两套原包。
+
 ## [0.1.8] - 2026-11-27
 
 ### 新增与美术升级

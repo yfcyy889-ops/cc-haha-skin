@@ -11,7 +11,7 @@
 
 ![许可 MIT / AGPL-3.0](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
-![Windows v0.1.8 已实测](https://img.shields.io/badge/Windows-v0.1.8%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
+![Windows v0.1.9 已实测](https://img.shields.io/badge/Windows-v0.1.9%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
 ![官方主题 23 套（18 CC0 · 5 仅自用）](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-23%20%E5%A5%97%EF%BC%8818%20CC0%20%C2%B7%205%20%E4%BB%85%E8%87%AA%E7%94%A8%EF%BC%89-7A5A26?style=flat-square)
 
 </div>
