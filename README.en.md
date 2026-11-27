@@ -7,7 +7,7 @@
 A whole look for [cc-haha](https://github.com/NanmiCoder/cc-haha) in one theme pack: a painting, 61 colours, things that move, ornamental borders and an interface style.
 It never changes cc-haha's files and opens no network port, and every palette is checked rule by rule for readability.
 
-**[Theme library](https://cc-haha-skin.com/?lang=en) · [Theme studio](https://cc-haha-skin.com/studio/?lang=en) · [Install (Windows / Unix)](#install) · [Local MCP](#build-locally-with-claude--mcp) · [中文](README.md)**
+**[Theme library](https://cc-haha-skin.com/?lang=en) · [Theme studio](https://cc-haha-skin.com/studio/?lang=en) · [Install (Windows / Unix)](#install) · [AI & MCP Guide](#install--craft-themes-with-ai--mcp) · [中文](README.md)**
 
 ![MIT / AGPL-3.0 licence](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
@@ -134,19 +134,43 @@ Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0)
 
 macOS and Linux include a per-user setup script (`apps/manager/unix/install.sh`, no `sudo`, zero changes to cc-haha) as well as direct command-line launch. Core manager flow has been tested with official cc-haha on Linux; native macOS testing is still pending. Commands and log locations are in the [manager's README](apps/manager/#macos-和-linux) (in Chinese).
 
-## Build locally with Claude / MCP
+> [!TIP]
+> Prefer not to download and wire things manually? You can ask **cc-haha, Claude Code, OpenAI Codex, Cursor, or Antigravity** to install the manager and register the local MCP server for you — see the guide below.
 
-Starting with `v0.1.9`, both Windows and Unix installers bundle a **zero-Node.js local stdio MCP server** (reusing cc-haha's own Electron runtime with **zero API key upload**). Connect it to Claude Code or cc-haha to craft and install themes in natural language:
+## Install & Craft Themes with AI / MCP
 
-```bash
-# Windows (after installing the v0.1.9 manager)
-claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+Alongside the browser studio, you can use **cc-haha, Claude Code, OpenAI Codex, Cursor, Antigravity, or OpenCode** as your personal theme assistant: **ask your AI to install the desktop manager for you, or connect the bundled local MCP server to design, audit, repair and install complete theme packs in natural language** (ships zero-Node.js in `v0.1.9`, with **zero API key upload**).
 
-# macOS / Linux
-claude mcp add cc-haha-skin -- "$HOME/.local/bin/cc-haha-skin-mcp"
+### 1. Ask an AI assistant to install the manager & MCP in one message
+
+Paste this prompt into **cc-haha / Claude Code / Codex / Cursor / Antigravity**:
+
+```text
+Please install the cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install or https://github.com/yfcyy889-ops/cc-haha-skin/releases (per-user install only; do not modify unmodified cc-haha), then register its bundled local MCP server (cc-haha-skin-mcp) in this client.
 ```
 
-Its 7 built-in tools cover the full local loop: generate prompts for all 5 asset types (wallpaper, stickers, particle sprites, border frames, desktop pets) → extract palettes, remove white backdrops, and build `.zip` packs locally → run the 54-rule readability & safety audit with one-click repair → safely import into your desktop manager. See [apps/mcp/README.md](apps/mcp/README.md) and the [online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp).
+### 2. Connect popular AI clients (no Node.js required)
+
+Installing the `v0.1.9` manager creates a zero-Node.js local stdio launcher automatically (Windows: `%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`; macOS / Linux: `~/.local/bin/cc-haha-skin-mcp`):
+
+```bash
+# Claude Code / cc-haha (Windows; on macOS/Linux use "$HOME/.local/bin/cc-haha-skin-mcp")
+claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+
+# OpenAI Codex CLI (or add [mcp_servers.cc-haha-skin] in ~/.codex/config.toml)
+codex mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+```
+
+In desktop cc-haha you can also add the same launcher under **Skills & Connectors** in the sidebar; for Cursor, Antigravity, OpenCode and other generic `mcpServers` JSON clients, see [apps/mcp/README.md](apps/mcp/README.md).
+
+### 3. Four-step tutorial: build & install a theme via MCP
+
+1. **Generate prompts for all 5 asset types**: ask *"Help me design a dark rainy-night café theme using `get_asset_prompt` for wallpaper, border frame, particles and sticker"* (or call `list_design_options` to browse all 16 ornaments, 21 effects and 12 styles), then save the generated images locally.
+2. **Extract palettes, remove white backdrops & pack `.zip` locally**: give the local image paths to your AI and ask it to run `build_theme_pack` (pure-colour themes need no images; nothing is uploaded).
+3. **Run the 54-rule readability & safety audit**: ask your AI to run `audit_theme_pack`; if any contrast rule fails, `repair_theme_pack` fixes the tokens and repacks `.zip` automatically.
+4. **Install straight into cc-haha (or share online)**: ask *"Install it with `install_theme_pack` and activate it"* (writes only to the manager library, never touching unmodified cc-haha; use `list_local_themes` to inspect installed packs). To share with the community, drop the `.zip` into the [Theme studio](https://cc-haha-skin.com/studio/?lang=en) and submit.
+
+For all 7 tools, Codex `config.toml` / generic JSON configs, and copy-paste prompt recipes, see the **[full MCP tutorial (apps/mcp/README.md)](apps/mcp/README.md)** and **[online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp)**.
 
 ## What you can do
 
