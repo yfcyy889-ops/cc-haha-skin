@@ -15,6 +15,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { freshDir } from './fresh-dir.mjs'
+import { minifySiteDir } from './lib/minify.mjs'
 import { syncSiteDownloads } from './sync-downloads.mjs'
 
 process.removeAllListeners('warning') // type stripping is still marked experimental
@@ -49,9 +50,13 @@ function injectSocialMeta(relPath, assetPrefix) {
   const ogTitle = titleMatch ? titleMatch[1] : 'cc-haha-skin'
   const ogDesc = descMatch ? descMatch[1] : 'cc-haha 主题下载与在线工坊：背景画、61 个颜色变量、21 种动效与 16 套边框花纹。'
   const ogImg = `${assetPrefix}assets/social-preview.png`
+  const canonicalPath = relPath === 'index.html' ? '' : relPath.replace(/index\.html$/, '')
+  const canonicalUrl = `https://cc-haha-skin.com/${canonicalPath}`
   const block = [
+    `<link rel="canonical" href="${canonicalUrl}">`,
     `<meta property="og:type" content="website">`,
     `<meta property="og:site_name" content="cc-haha-skin">`,
+    `<meta property="og:url" content="${canonicalUrl}">`,
     `<meta property="og:title" content="${ogTitle}" translate="no">`,
     `<meta property="og:description" content="${ogDesc}" translate="no">`,
     `<meta property="og:image" content="${ogImg}">`,
@@ -213,6 +218,10 @@ writeFileSync(join(out, '_headers'), headersFile()) // security headers on Cloud
 // With a backend, /api/* reaches the app first (Node server; run_worker_first on Cloudflare).
 mkdirSync(join(out, 'api'))
 writeFileSync(join(out, 'api', 'health'), JSON.stringify({ ok: true, api: 0, note: 'static site, no backend' }))
+if (process.env.CC_HAHA_NO_MINIFY !== '1') {
+  const min = minifySiteDir(out, { repoRoot: root })
+  console.log(`minified → ${min.jsFiles} JS, ${min.cssFiles} CSS (${min.bytesBefore} → ${min.bytesAfter} B, -${min.savedPct}%, ${min.removedMaps} .map stripped, mode=${min.mode})`)
+}
 if (process.env.CC_HAHA_SKIP_DOWNLOADS !== '1') {
   const dl = syncSiteDownloads({ siteDir: out, repo: root })
   const dlFiles = [dl.manifest.windowsExe?.file, dl.manifest.windowsZip?.file, dl.manifest.unixZip?.file].filter(Boolean)

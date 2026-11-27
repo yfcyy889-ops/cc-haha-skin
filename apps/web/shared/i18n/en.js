@@ -239,7 +239,7 @@ export default {
   "九套现成的起点": "nine ready starting points",
   "十一套现成的起点": "eleven ready starting points",
   "十六套现成的起点": "sixteen ready starting points",
-  "十七套现成的起点": "seventeen ready starting points",
+  "十八套现成的起点": "eighteen ready starting points",
   "用 AI 生一张": "Make one with AI",
   "用 AI 生素材": "Generate with AI",
   "复制写好构图的提示词": "copy a prompt with the layout built in",

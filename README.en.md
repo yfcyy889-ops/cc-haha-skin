@@ -229,12 +229,14 @@ git clone https://github.com/yfcyy889-ops/cc-haha-skin.git
 cd cc-haha-skin
 npm run dev         # site + backend on http://127.0.0.1:5175 (development login; the name admin is a reviewer)
 npm run site        # pages only, no backend
-npm test            # engine, official theme, backend and manager tests
+npm run mcp         # local stdio MCP server (zero API key upload; let Claude Code / cc-haha craft & install themes, see apps/mcp/README.md)
+npm test            # engine, official theme, backend, MCP and manager tests
 ```
 
 ```
 packages/engine      Theme engine: palettes, readability rules, theme pack reading and checks, the styles used in cc-haha. No dependencies.
 apps/manager         The manager: opens an unmodified cc-haha in a theme; Windows installer
+apps/mcp             Local stdio MCP server: 5-asset prompts, local palette/cutout/pack builder, 54-rule audit & repair, safe import
 apps/web             Website: home, theme library, theme pages
 apps/studio          Theme studio
 apps/api             Community backend: login, submissions, review, favourites, reports (runs on Node or Cloudflare)
@@ -251,6 +253,6 @@ Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING
 ## Licence
 
 - Code is [MIT](LICENSE).
-- Pictures and other assets carry their own licences: 17 official themes are CC0 1.0 (including flagship Cloud Sea Skyport), and 5 AI mascot/cat official themes are personal use only (no commercial use or redistribution). See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
+- Pictures and other assets carry their own licences: 18 official themes are CC0 1.0 (including flagship Vermilion Pavilion and Cloud Sea Skyport), and 5 AI mascot/cat official themes are personal use only (no commercial use or redistribution). See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 - The manager starts the cc-haha you installed yourself; it contains, changes and distributes no cc-haha files.
 - cc-haha uses Community Source License 1.0. Our code in the [prototype patch](integrations/cc-haha/) is MIT; a patched cc-haha remains subject to its own licence. This repository distributes no modified builds, and the trial script builds only on your computer.
