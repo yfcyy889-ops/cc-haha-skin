@@ -11,7 +11,7 @@
  * Usage:
  *   node scripts/deploy-guard.mjs [--skip-build] [--skip-backup] [--dry-run]
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -75,6 +75,69 @@ async function verifyLiveProduction(baselinePublished) {
   }
 }
 
+/** Run `wrangler deploy` and recover cleanly if wrangler 4.x leaves an HTTP keep-alive open after publishing. */
+function runWranglerDeploy(wranglerBin) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(process.execPath, [wranglerBin, 'deploy'], {
+      cwd: root,
+      env: { ...process.env, CI: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let combined = ''
+    let settled = false
+    let graceTimer = null
+    const hardTimer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      try { child.kill() } catch { /* ignore */ }
+      reject(new Error('wrangler deploy timed out after 180s'))
+    }, 180_000)
+
+    const finish = versionId => {
+      if (settled) return
+      settled = true
+      clearTimeout(hardTimer)
+      if (graceTimer) clearTimeout(graceTimer)
+      resolvePromise(versionId)
+    }
+
+    const onChunk = (chunk, isErr) => {
+      const text = chunk.toString('utf8')
+      combined += text
+      if (isErr) process.stderr.write(text)
+      else process.stdout.write(text)
+      const m = /Current Version ID:\s*([0-9a-f-]{36})/i.exec(combined)
+      if (m && !graceTimer) {
+        graceTimer = setTimeout(() => {
+          try { child.kill() } catch { /* ignore */ }
+          finish(m[1])
+        }, 1500)
+      }
+    }
+
+    child.stdout.on('data', c => onChunk(c, false))
+    child.stderr.on('data', c => onChunk(c, true))
+    child.on('error', err => {
+      if (settled) return
+      settled = true
+      clearTimeout(hardTimer)
+      if (graceTimer) clearTimeout(graceTimer)
+      reject(err)
+    })
+    child.on('close', code => {
+      if (settled) return
+      const m = /Current Version ID:\s*([0-9a-f-]{36})/i.exec(combined)
+      if (code === 0 || m) finish(m?.[1] ?? null)
+      else {
+        settled = true
+        clearTimeout(hardTimer)
+        if (graceTimer) clearTimeout(graceTimer)
+        reject(new Error(`wrangler deploy exited with code ${code}`))
+      }
+    })
+  })
+}
+
 async function main() {
   // 1. Locked production wrangler.toml bindings
   const tomlCheck = verifyWranglerConfig(readFileSync(join(root, 'wrangler.toml'), 'utf8'))
@@ -90,7 +153,7 @@ async function main() {
   let baselinePublished = null
   let backupInfo = null
   if (!skipBackup) {
-    backupInfo = runProdBackup()
+    backupInfo = await runProdBackup()
     baselinePublished = backupInfo.publishedThemes
     console.log(`PASS [3/6] Production D1 cold backup saved: ${backupInfo.sqlFile} (${backupInfo.bytes} B, sha256=${backupInfo.sha256.slice(0, 12)}..., publishedThemes=${baselinePublished})`)
   } else {
@@ -113,8 +176,8 @@ async function main() {
   // 5. Deploy via pinned wrangler
   const wranglerBin = resolveWranglerBin(root)
   if (!wranglerBin) throw new Error('Could not locate pinned wrangler.js')
-  execFileSync(process.execPath, [wranglerBin, 'deploy'], { cwd: root, stdio: 'inherit', timeout: 180_000 })
-  console.log('PASS [5/6] Cloudflare Workers deployed')
+  const versionId = await runWranglerDeploy(wranglerBin)
+  console.log(`PASS [5/6] Cloudflare Workers deployed (versionId=${versionId ?? 'unknown'})`)
 
   // 6. Post-deploy live integrity & data non-regression verification
   const live = await verifyLiveProduction(baselinePublished)
