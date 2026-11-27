@@ -9,7 +9,7 @@ It never changes cc-haha's files and opens no network port, and every palette is
 
 **[Theme library](https://cc-haha-skin.com/?lang=en) · [Theme studio](https://cc-haha-skin.com/studio/?lang=en) · [Install (Windows / Unix)](#install) · [中文](README.md)**
 
-![MIT licence](https://img.shields.io/badge/license-MIT-2E6F45?style=flat-square)
+![MIT / AGPL-3.0 licence](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
 ![Windows v0.1.8 verified](https://img.shields.io/badge/Windows-v0.1.8%20verified-2E6F45?style=flat-square)
 ![23 official themes (18 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-23%20(18%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
@@ -252,7 +252,8 @@ Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING
 
 ## Licence
 
-- Code is [MIT](LICENSE).
+- Code uses layered open-source licensing (see [LICENSE](LICENSE)): `packages/engine/`, `apps/manager/`, `apps/mcp/`, and `scripts/` are [MIT](LICENSE-MIT); the website (`apps/web/`), online studio (`apps/studio/`), and community backend (`apps/api/`) are [GNU AGPL-3.0-or-later](LICENSE-AGPL-3.0) (hosted copies must offer complete Corresponding Source to network users).
+- Brand name, canonical domain `cc-haha-skin.com`, and copyright takedown channels are covered in [TRADEMARK.md](TRADEMARK.md).
 - Pictures and other assets carry their own licences: 18 official themes are CC0 1.0 (including flagship Vermilion Pavilion and Cloud Sea Skyport), and 5 AI mascot/cat official themes are personal use only (no commercial use or redistribution). See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 - The manager starts the cc-haha you installed yourself; it contains, changes and distributes no cc-haha files.
 - cc-haha uses Community Source License 1.0. Our code in the [prototype patch](integrations/cc-haha/) is MIT; a patched cc-haha remains subject to its own licence. This repository distributes no modified builds, and the trial script builds only on your computer.

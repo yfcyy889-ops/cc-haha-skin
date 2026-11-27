@@ -37,7 +37,7 @@ for (const name of readdirSync(engineSrc).filter(n => n.endsWith('.ts'))) {
 }
 
 /* ── pages ─────────────────────────────────────────────────────────── */
-const notDocs = src => !src.endsWith(`${sep}README.md`)
+const notDocs = src => !src.endsWith(`${sep}README.md`) && !src.endsWith(`${sep}LICENSE`)
 cpSync(join(root, 'apps/web'), out, { recursive: true, filter: src => notDocs(src) && !src.includes(`${sep}apps${sep}web${sep}data`) })
 cpSync(join(root, 'apps/studio'), join(out, 'studio'), { recursive: true, filter: src => notDocs(src) && !src.includes(`${sep}apps${sep}studio${sep}engine`) })
 

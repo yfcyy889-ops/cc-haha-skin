@@ -47,10 +47,12 @@ export function renderChrome({ base, active }) {
         <a href="${base}help/#install">${t('安装与恢复')}</a>
         <a href="${REPO}/blob/main/docs/theme-format.md" rel="noopener">${t('主题包格式')}</a>
         <a href="${REPO}/blob/main/docs/privacy.md" rel="noopener">${t('隐私')}</a>
+        <a href="${base}help/#takedown">${t('版权与下架')}</a>
         <a href="${REPO}" rel="noopener">GitHub</a>
         <a href="${REPO}/blob/main/ASSETS-LICENSE.md" rel="noopener">${t('素材许可')}</a>
+        <a href="${REPO}/blob/main/TRADEMARK.md" rel="noopener">${t('品牌声明')}</a>
       </nav>
-      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。代码 MIT，官方主题素材 CC0。')}</span><span class="mono">cc-haha 0.7.3 – 0.8.0</span></div>
+      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。引擎与换肤器 MIT，网站前后端 AGPL-3.0，品牌与非 CC0 美术保留权利。')}</span><span class="mono">cc-haha 0.7.3 – 0.8.0</span></div>
     </div>`
   }
   loginErrorNote()

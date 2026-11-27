@@ -1648,5 +1648,9 @@ export default {
   "保存生成图片到对象存储失败，请稍后重试获取。": "Could not save the generated picture to storage. Please try fetching it again shortly.",
   "生图服务返回的结果无法解析。": "Could not parse the result returned by the image service.",
   "不支持的生图素材类型。": "Unsupported AI asset type.",
+  "版权与下架": "Copyright & takedown",
+  "版权投诉与下架": "Copyright & takedown",
+  "品牌声明": "Brand policy",
+  "cc-haha-skin 是社区项目，不是 cc-haha 官方出品。引擎与换肤器 MIT，网站前后端 AGPL-3.0，品牌与非 CC0 美术保留权利。": "cc-haha-skin is a community project, not made by the cc-haha team. Engine & manager: MIT; web, studio & API: AGPL-3.0; brand & non-CC0 art reserved.",
   "这个版本号已经提交过了，请把版本号改大后重试。": "This version number has already been submitted. Raise the version number and try again.",
 }

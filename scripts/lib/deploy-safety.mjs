@@ -131,3 +131,20 @@ export function resolveWranglerBin(repoRoot) {
   }
   return null
 }
+
+const R2_KEY_PATTERN = /\b(?:packs\/[0-9a-f]{64}\.zip|media\/[0-9a-f]{64}\.(?:webp|png|jpg)|ai\/[A-Za-z0-9_-]{8,120}\.(?:webp|png|jpg))\b/g
+
+/** Extract every unique content-addressed R2 object key referenced in a D1 SQL export. */
+export function extractR2KeysFromSql(sqlText) {
+  const keys = new Set()
+  for (const m of String(sqlText ?? '').matchAll(R2_KEY_PATTERN)) {
+    keys.add(m[0])
+  }
+  return [...keys].sort()
+}
+
+/** Return the embedded SHA-256 hex digest when an R2 key is content-addressed (packs/<sha>.zip or media/<sha>.<ext>). */
+export function expectedHashFromR2Key(key) {
+  const m = /^(?:packs|media)\/([0-9a-f]{64})\.(?:zip|webp|png|jpg)$/.exec(String(key ?? ''))
+  return m ? m[1] : null
+}
