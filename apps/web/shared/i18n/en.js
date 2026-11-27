@@ -1656,4 +1656,5 @@ export default {
   "用 Claude / MCP 制作": "Build with Claude / MCP",
   "用 Claude / MCP 本地制作": "Build locally with Claude / MCP",
   "不想在任何网站填写 API Key？可以用本地 MCP 让 Claude Code / Cursor 直接在你的电脑上调色、体检并导出主题包；详见<a href=\"../help/#mcp\" target=\"_blank\" rel=\"noopener\">用 Claude / MCP 本地制作</a>。": "Prefer not to enter API keys on any website? Connect our local MCP server so Claude Code or Cursor can palette, verify and export packs on your own machine — see <a href=\"../help/#mcp\" target=\"_blank\" rel=\"noopener\">Build locally with Claude / MCP</a>.",
+  "背景图尺寸在 200×120 到 8192×8192 之间": "Background size is between 200×120 and 8192×8192",
 }

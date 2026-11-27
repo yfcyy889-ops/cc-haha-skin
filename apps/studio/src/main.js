@@ -2929,7 +2929,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
     $('#toSubmit').onclick = async () => {
       if (!canExport()) return;
-      const left = allChecks().reduce((n, g) => n + g.list.filter(c => !c.pass).length, 0);
+      const left = HS.check(tokens()[S.mode]).filter(c => !c.pass).length;
       if (left) { toast(t('还有 {n} 项可读性没通过，先点右上角的可读性徽章修好再投稿。', { n: left })); return; }
       try { await D.putInbox(await buildZip(), 'pack'); location.href = '../submit/?from=studio'; }
       catch (e) { toast(t('没能把主题包交给投稿页：{error}。可以先下载 .zip，再在投稿页选择它。', { error: e.message })); }

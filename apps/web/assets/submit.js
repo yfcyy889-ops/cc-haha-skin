@@ -116,13 +116,14 @@ async function usePack(blob, label) {
     [t('大小'), fmtBytes(blob.size)],
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')
 
-  const rules = ['light', 'dark'].map(v => E.check(tokens[v]))
-  const failing = rules.flat().filter(r => !r.pass).length
+  const primaryFail = E.check(tokens[d.mode]).filter(r => !r.pass).length
+  const secondaryFail = E.check(tokens[d.mode === 'light' ? 'dark' : 'light']).filter(r => !r.pass).length
+  const failing = primaryFail + secondaryFail
   $('#localChecks').innerHTML = checklist([
     { label: '本地预检，提交后服务器会再完整查一遍', ok: true, level: 'info' },
     { label: '有名称', ok: !!info.name, level: 'error', detail: info.name ? '' : '回工坊“导出 → 作品信息”里填一个名称，重新导出。' },
     { label: '写明了许可', ok: !!lic, level: 'error' },
-    { label: '浅色、深色都通过可读性规则', ok: !failing, level: 'error', ...(failing ? { detailKey: '有 {n} 条没过。回工坊点“一键提高可读性”，重新导出。', params: { n: failing } } : {}) },
+    { label: '浅色、深色都通过可读性规则', ok: !failing, level: primaryFail ? 'error' : 'warning', ...(failing ? { detailKey: '有 {n} 条没过。回工坊点“一键提高可读性”，重新导出。', params: { n: failing } } : {}) },
   ])
   $('#go').disabled = false
 }

@@ -238,6 +238,20 @@ for (const backend of BACKENDS) {
       const exif = await reject(await packOf(withPicture(), { data: jpeg, ext: 'jpg' }), 'picture-metadata')
       assert.match(exif.detail, /EXIF/)
 
+      // XMP-only artist tool metadata (e.g. Photoshop/Procreate) warns without blocking, and secondary-variant-only contrast warns without blocking
+      const xmpJpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x22, ...new TextEncoder().encode('http://ns.adobe.com/xap/1.0/\0\0\0\0'),
+        0xff, 0xc0, 0x00, 0x11, 0x08, 0x03, 0x20, 0x05, 0x00, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xda, 0x00, 0x02])
+      const xmpOk = await bob.json('POST', '/api/submissions', { form: form(await packOf(withPicture({ name: 'XMP 画作' }), { data: xmpJpeg, ext: 'jpg' })) })
+      assert.equal(xmpOk.status, 201, `XMP-only artwork should not be rejected: ${JSON.stringify(xmpOk.body)}`)
+      const xmpCheck = xmpOk.body.checks.find((c: any) => c.id === 'picture-metadata')
+      assert.equal(xmpCheck?.level, 'warning')
+
+      const secondaryWarn = await bob.json('POST', '/api/submissions', {
+        form: form(await packOf(design({ mode: 'dark', name: '深色为主', overrides: { light: { t1: '#F6FAFA', t2: '#F0F4F4' }, dark: {} } }))),
+      })
+      assert.equal(secondaryWarn.status, 201, `Secondary-variant-only contrast issue should warn instead of rejecting: ${JSON.stringify(secondaryWarn.body)}`)
+      assert.equal(secondaryWarn.body.checks.find((c: any) => c.id === 'readability')?.level, 'warning')
+
       await reject(await packOf(withPicture(), harborPicture, files => files.map(f => (f.path === 'background.webp' ? { ...f, data: f.data.slice(0, -10) } : f))), 'theme')
       await reject(await packOf(design(), null, files => [...files, { path: 'run-me.js', data: new TextEncoder().encode('alert(1)') }]), 'files')
       await reject(await packOf(design(), null, files => files.map(f => {

@@ -129,24 +129,30 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
   add('license', '写明了许可', !!known, 'error', known ? withDetail('{t_license}', { t_license: LICENSES[known].label }) : '许可没写，或不是 CC0、允许改作、仅限个人使用、保留所有权利之一。')
 
   const tokens = designTokens(pack.design)
+  const d = pack.design
   const readability = {} as Summary['readability']
-  const failing: Array<{ key: string; params: CheckParams }> = []
+  const failingPrimary: Array<{ key: string; params: CheckParams }> = []
+  const failingSecondary: Array<{ key: string; params: CheckParams }> = []
   for (const v of ['light', 'dark'] as const) {
     const results = check(tokens[v])
     readability[v] = { pass: results.filter(r => r.pass).length, total: results.length }
-    for (const r of results.filter(r => !r.pass)) failing.push({ key: '{t_variant}：{t_rule}（{ratio} / {min}）', params: { t_variant: v === 'light' ? '浅色' : '深色', t_rule: r.label, ratio: r.ratio.toFixed(2), min: r.min } })
+    for (const r of results.filter(r => !r.pass)) {
+      const entry = { key: '{t_variant}：{t_rule}（{ratio} / {min}）', params: { t_variant: v === 'light' ? '浅色' : '深色', t_rule: r.label, ratio: r.ratio.toFixed(2), min: r.min } }
+      if (v === d.mode) failingPrimary.push(entry)
+      else failingSecondary.push(entry)
+    }
   }
-  add('readability', '浅色、深色都通过 cc-haha 的可读性规则', !failing.length, 'error', failing.length
-    ? withDetail('{list}。在工坊里点“一键提高可读性”后重新导出。', { list: failing.slice(0, 6) })
+  const failingAll = [...failingPrimary, ...failingSecondary]
+  add('readability', '浅色、深色都通过 cc-haha 的可读性规则', !failingAll.length, failingPrimary.length ? 'error' : 'warning', failingAll.length
+    ? withDetail('{list}。在工坊里点“一键提高可读性”后重新导出。', { list: failingAll.slice(0, 6) })
     : withDetail('浅色 {light} 条、深色 {dark} 条全部通过', { light: readability.light.total, dark: readability.dark.total }))
 
-  const d = pack.design
   if (d.style?.syntax) {
     const bad: Array<{ key: string; params: CheckParams }> = []
     for (const v of ['light', 'dark'] as const) {
       for (const r of checkSyntax(syntaxColors(tokens[v], v), tokens[v]).filter(r => !r.pass)) bad.push({ key: '{t_variant}：{t_rule}（{ratio} / {min}）', params: { t_variant: v === 'light' ? '浅色' : '深色', t_rule: r.label, ratio: r.ratio.toFixed(2), min: r.min } })
     }
-    add('syntax', '代码高亮的颜色看得清', !bad.length, 'error', bad.length ? withDetail('{list}。', { list: bad.slice(0, 6) }) : undefined)
+    add('syntax', '代码高亮的颜色看得清', !bad.length, 'warning', bad.length ? withDetail('{list}。', { list: bad.slice(0, 6) }) : undefined)
   }
 
   // Stickers and the pet: readThemePack has already refused wrong types, sizes, animation and camera data.
@@ -191,9 +197,10 @@ export async function inspectPack(bytes: Uint8Array): Promise<Inspection> {
     const declared = pack.picture.mimeType === 'image/webp' ? 'webp' : pack.picture.mimeType === 'image/png' ? 'png' : 'jpg'
     const typeOk = scan.kind === declared
     add('picture-type', '背景图的格式和文件名一致', typeOk, 'error', typeOk ? undefined : '背景图的内容和扩展名对不上。')
-    const sizeOk = scan.w >= 200 && scan.h >= 120 && scan.w <= 4096 && scan.h <= 4096
-    add('picture-size', '背景图尺寸在 200×120 到 4096×4096 之间', typeOk && sizeOk, 'error', scan.w ? withDetail('{w}×{h}', { w: scan.w, h: scan.h }) : '读不出尺寸。')
-    add('picture-metadata', '背景图不带拍摄信息', !scan.metadata.length, 'error', scan.metadata.length ? withDetail('图片里带有 {kinds} 信息，可能包含拍摄地点。在工坊里重新导出会自动去掉。', { kinds: [...new Set(scan.metadata)].join(', ') }) : undefined)
+    const sizeOk = scan.w >= 200 && scan.h >= 120 && scan.w <= 8192 && scan.h <= 8192
+    add('picture-size', '背景图尺寸在 200×120 到 8192×8192 之间', typeOk && sizeOk, 'error', scan.w ? withDetail('{w}×{h}', { w: scan.w, h: scan.h }) : '读不出尺寸。')
+    const hasExif = scan.metadata.includes('EXIF')
+    add('picture-metadata', '背景图不带拍摄信息', !scan.metadata.length, hasExif ? 'error' : 'warning', scan.metadata.length ? withDetail('图片里带有 {kinds} 信息，可能包含拍摄地点。在工坊里重新导出会自动去掉。', { kinds: [...new Set(scan.metadata)].join(', ') }) : undefined)
     add('picture-still', '背景图是静态图', !scan.animated, 'error', scan.animated ? '暂时不支持动图背景。' : undefined)
     add('picture-readability', '背景上的文字可读性', true, 'info', '服务器不解码图片，这一项请审核时目测。工坊导出前已按图片像素检查过。')
     if (typeOk) picture = { ext: declared, mimeType: pack.picture.mimeType, w: scan.w, h: scan.h, data: pack.picture.data }
