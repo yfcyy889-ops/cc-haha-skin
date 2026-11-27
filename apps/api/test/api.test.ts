@@ -501,8 +501,26 @@ describe('Workers entry', () => {
     const assets = { fetch: async (r: Request) => new Response('asset:' + new URL(r.url).pathname) }
     const env = { DB: fakeD1(), PACKS: fakeR2(), ASSETS: assets, SECRET: 's', ADMIN_LOGINS: 'someone' }
     assert.equal(await (await worker.fetch(new Request('https://x.example/themes/'), env)).text(), 'asset:/themes/')
-    const health = await (await worker.fetch(new Request('https://x.example/api/health'), env)).json() as any
+    const healthRes = await worker.fetch(new Request('https://x.example/api/health'), env)
+    assert.equal(healthRes.headers.get('x-frame-options'), 'DENY')
+    assert.match(healthRes.headers.get('content-security-policy') || '', /frame-ancestors 'none'/)
+    const health = await healthRes.json() as any
     assert.equal(health.ok, true)
     assert.equal(health.devLogin, false, 'never a development login on Workers')
+  })
+
+  it('rejects malformed numeric IDs with 400 and allows ai-jobs keys in fileBlobs', async () => {
+    const { client, blobs } = setup(BACKENDS[0])
+    const admin = client()
+    await admin.login('admin')
+    assert.equal((await admin.call('POST', '/api/me/versions/not-a-number/withdraw')).status, 400)
+    assert.equal((await admin.call('POST', '/api/admin/versions/abc/decision', { json: { decision: 'approve' } })).status, 400)
+    assert.equal((await admin.call('POST', '/api/admin/reports/0/resolve', { json: { action: 'dismiss', note: 'ok' } })).status, 400)
+    // Node fileBlobs must support private AI job images while rejecting traversal keys
+    await blobs.put('ai-jobs/job_test_001.png', new Uint8Array([1, 2, 3]), 'image/png')
+    const got = await blobs.get('ai-jobs/job_test_001.png')
+    assert.deepEqual(got?.data, new Uint8Array([1, 2, 3]))
+    await blobs.delete('ai-jobs/job_test_001.png')
+    await assert.rejects(() => blobs.put('ai-jobs/../escape.png', new Uint8Array([1]), 'image/png'), /unexpected storage key/)
   })
 })

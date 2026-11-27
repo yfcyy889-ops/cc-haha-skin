@@ -2307,7 +2307,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   // Graphical parts are committed immediately; they leave the raw CSS draft alone.
   for (const [id, key] of Object.entries(PRESENTATION_FIELDS)) {
     const el = $('#' + id); if (!el) continue;
-    const update = () => {
+    const apply = (save) => {
       const val = el.type === 'range' ? Number(el.value) : el.value;
       if (key === 'frame') {
         if (val === 'custom') {
@@ -2317,17 +2317,21 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
           S.presentation = a
             ? E.parsePresentation({ ...base, frame: 'custom', frameImage: `frame.${a.ext}`, frameSlice: S.frameSlice })
             : E.parsePresentation({ ...base, frame: 'none' });
-          commit();
+          if (save) commit(); else render();
           return;
         }
         S.customFrame = false;
       }
       const base = resolvedPresentation() || presentationNow();
       S.presentation = E.parsePresentation({ ...base, [key]: val });
-      commit();
+      if (save) commit(); else render();
     };
-    el.addEventListener(el.type === 'range' ? 'input' : 'change', update);
-    if (el.type === 'range') el.addEventListener('change', update);
+    if (el.type === 'range') {
+      el.addEventListener('input', () => apply(false));
+      el.addEventListener('change', () => apply(true));
+    } else {
+      el.addEventListener('change', () => apply(true));
+    }
   }
   $('#framePick')?.addEventListener('click', () => $('#frameFile')?.click());
   $('#frameFile')?.addEventListener('change', async e => {

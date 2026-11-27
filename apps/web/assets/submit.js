@@ -69,7 +69,9 @@ async function usePack(blob, label) {
   $('#shotEmpty')?.remove()
   box.querySelector('.cc')?.remove()
   const cc = mountPreview(box, { scene: 'home', mini: true })
-  new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` }).observe(box)
+  usePack.observer?.disconnect()
+  usePack.observer = new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` })
+  usePack.observer.observe(box)
   let wall = null
   if (read.picture && d.background) {
     if (objectUrl) URL.revokeObjectURL(objectUrl)

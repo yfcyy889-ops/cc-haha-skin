@@ -282,6 +282,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
 .dlist .acts button.del { color: var(--bad); }
 .dlist .acts button.del[data-armed] { background: var(--bad); border-color: var(--bad); color: #fff; }
 .dlist li[aria-current="true"] .nm b::after { content: " · 正在编辑"; font-weight: 400; color: var(--accent); }
+:lang(en) .dlist li[aria-current="true"] .nm b::after { content: " · Editing"; }
 
 /* readability sheet */
 .sheet { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(56px + env(safe-area-inset-top, 0px)); width: min(400px, calc(100vw - 32px)); max-height: calc(100% - 80px); overflow: auto;
@@ -381,7 +382,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <div class="stage-inner" id="stageInner"></div>
         <div class="drop-hint" id="dropHint" hidden>松开即可换成这张图</div>
       </div>
-      <p class="stage-note" id="stageNote">示意界面，颜色对应 cc-haha 0.7 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。</p>
+      <p class="stage-note" id="stageNote">示意界面，颜色对应 cc-haha 0.7.3–0.8.0 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。</p>
     </section>
 
     <aside class="panel" aria-label="设置">
@@ -705,7 +706,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   <div class="ai-history" id="promptHistory" hidden></div>
   <p class="hint" id="promptGenPrivacy" hidden>提示词会发送到本站配置的生图服务，生成结果仅暂存供你编辑，主动投稿并审核通过才会公开。</p>
   <p class="hint" id="promptFooterTip">建议横幅 16:10、至少 2560×1600，不要把飘雪或花瓣画死在图里（动效在“装饰”里实时叠加）。生成后拖进画布即可自动配色并查可读性；详见<a href="../help/#art-guide" target="_blank" rel="noopener">背景图构图指南</a>。</p>
-  <p class="hint" id="promptMcpTip">不想在任何网站填写 API Key？可以用本地 MCP 让 Claude Code / Cursor 直接在你的电脑上调色、体检并导出主题包；详见<a href="../help/#mcp" target="_blank" rel="noopener">用 Claude / MCP 本地制作</a>。</p>
+  <p class="hint" id="promptMcpTip">不想在任何网站填写 API Key？可以用本地 MCP 让 cc-haha / Claude Code / Codex / Cursor 直接在你的电脑上调色、体检并导出主题包；详见<a href="../help/#mcp" target="_blank" rel="noopener">AI 安装与 MCP 教学</a>。</p>
 </div>
 <div class="sheet shortcuts-sheet" id="shortcutsSheet" role="dialog" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

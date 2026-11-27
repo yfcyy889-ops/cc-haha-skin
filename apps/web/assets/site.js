@@ -678,7 +678,14 @@ export function miniPreview(box, entry, variant, base, order) {
   clearPreviewMedia(box)
   box.querySelector('.cc')?.remove()
   const cc = mountPreview(box, { scene: 'home', mini: true })
-  const media = [entry.picture?.url, ...(entry.stickers ?? []).map(s => s.url)].filter(Boolean)
+  const media = [
+    entry.picture?.url,
+    entry.frameImage?.url,
+    entry.effects?.particles?.spriteUrl,
+    entry.effects?.second?.spriteUrl,
+    entry.pet?.url,
+    ...(entry.stickers ?? []).map(s => s.url),
+  ].filter(Boolean)
     .map(url => base + url).filter(url => {
       const target = new URL(url, location.href)
       return target.origin === location.origin && target.pathname.startsWith('/api/media/') && emailAuthHeaders(url).Authorization

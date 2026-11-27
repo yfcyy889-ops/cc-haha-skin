@@ -10,7 +10,7 @@
 | `themes/` 下的内置主题（配色和背景图） | 按各目录的 `manifest.json` 和 `LICENSE.txt` 使用。共 23 套：18 套标记为 CC0 1.0（含 2026-11-27 新增的首页看板《朱砂纸阁 · 暖昼工坊》及《云海星港 · 晨曦浮岛》）；5 套 AI 拟人/萌猫主题（Claude 娘 · 银杏书廊、GPT 龙娘 · 紫藤云阶、DeepSeek 鲸鱼娘 · 深海研究舱、Gemini 猫娘 · 双子星殿、桌沿萌猫 · 午后猫咖）标记为仅个人使用。 |
 | `apps/web/assets/gallery/` 里的主题预览 | 由本项目皮肤引擎、官方主题与合成界面内容生成；其中背景图沿用对应主题的素材许可 |
 | `apps/web/assets/fonts/` 里的字体 | [SIL Open Font License 1.1](https://openfontlicense.org)：Bricolage Grotesque（Copyright 2022 The Bricolage Grotesque Project Authors）、JetBrains Mono（Copyright 2020 The JetBrains Mono Project Authors），只保留了拉丁字符；Noto Serif SC（Copyright 2012 Google Inc.），取 SemiBold 并只保留网站用到的字（`scripts/fonts/subset-serif.py`）。许可全文在同一文件夹 |
-| 主题工坊程序画出的背景图 | 和代码一起以 MIT 提供；你用它导出的主题，许可由你自己在主题包里填写 |
+| 主题工坊程序画出的背景图 | 生成器代码属于 `apps/studio/`（[GNU AGPL-3.0-or-later](LICENSE-AGPL-3.0)）；你在工坊中按自己配色导出的背景图片与主题包，许可由你自己在主题包里填写 |
 | `packages/engine/test/fixtures/cc-haha-builtin-palettes.json` | 摘自 cc-haha（MIT，Copyright (c) 2026 cc-haha）的内置配色，用于兼容测试 |
 | `integrations/cc-haha/*.patch` | 本项目写的改动，按 MIT 提供。它改的 cc-haha v0.7.3 适用 cc-haha Community Source License 1.0，打上补丁构建出的程序是 cc-haha 的修改版，按那份许可使用，见 [integrations/cc-haha](integrations/cc-haha/README.md#许可) |
 
@@ -34,10 +34,11 @@
 
 ## 投稿主题的许可
 
-将来社区投稿时，每个主题要在 `manifest.json` 的 `license` 里三选一：
+社区投稿时，每个主题须在 `manifest.json` 的 `license` 中四选一：
 
-- **CC0 1.0**：任何人可以自由使用、改作、再发布。
-- **CC BY 4.0**：可以使用、改作、再发布，但要署原作者名。
-- **仅个人使用**：可以下载使用，不允许改作和再发布。
+- **CC0 1.0**（`cc0`）：任何人可以自由使用、改作、再发布，无需署名。
+- **CC BY 4.0**（`cc-by`）：可以使用、改作、再发布，但须署原作者名。
+- **仅个人使用**（`personal`）：可以下载自用，不允许改作和再发布。
+- **保留所有权利**（`reserved`）：可以下载自用，不允许改作、再发布或商用。
 
 投稿人要保证图片是自己创作的，或者来源的许可允许这样发布，并写明来源。不接受未经授权的他人作品、受版权保护的角色形象和真人照片。

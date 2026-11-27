@@ -2,7 +2,7 @@
 # 更省事的是双击仓库根目录的 deploy-cloudflare.cmd：它会建好 D1、R2，生成 wrangler.toml
 # 并发布（见 apps/api/README.md 的“部署到 Cloudflare”）。
 # 手动的话：复制到仓库根目录，改名为 wrangler.toml，再按那一节的“手动”一步步填。
-# 注意：这份配置还没有在真实的 Cloudflare 账号上部署验证过。
+# 已在真实 Cloudflare Workers + D1 + R2 生产环境部署验证；上线更新可用 npm run deploy:safe。
 
 name = "cc-haha-skin"
 main = "apps/api/worker/worker.ts"
@@ -31,6 +31,19 @@ bucket_name = "cc-haha-skin-packs"
 ADMIN_LOGINS = "填你的GitHub用户名"
 # 网站的正式地址，例如 https://cc-haha-skin.你的子域.workers.dev（没有自己的域名就用这个）
 PUBLIC_ORIGIN = "https://填这里"
+# 邮箱密码登录：在 Firebase 启用 Email/Password 后，成对填写 Web API key 和 Project ID。
+# 未填写时邮箱入口关闭；无需服务账号私钥。密码和令牌不存入 D1。
+FIREBASE_API_KEY = ""
+FIREBASE_PROJECT_ID = ""
+
+# 站内 AI 直接生图（默认关闭；仅配置服务商和 Secrets 后启用，密钥绝不写入此文件或前端）：
+# 可选服务商：bailian（百炼 DashScope 异步）/ ark（火山方舟）/ openai / openai-compat（支持任意 OpenAI 兼容网关）
+# AI_IMAGE_PROVIDER = "openai-compat"
+# AI_IMAGE_BASE_URL = "https://你的共享网关域名/v1"
+# AI_IMAGE_MODEL = "gpt-image-1"
+# AI_IMAGE_DAILY_USER_LIMIT = "5"
+# AI_IMAGE_DAILY_GLOBAL_LIMIT = "50"
+# AI_IMAGE_ADMIN_ONLY = "true"
 
 # 每日定时维护（清理延迟回收的共享 R2 对象、过期上传租约与残留注销任务）
 [triggers]
@@ -45,18 +58,5 @@ crons = ["0 3 * * *"]
 #   npx wrangler secret put X_CLIENT_ID
 #   npx wrangler secret put X_CLIENT_SECRET
 #   npx wrangler secret put SECRET        （随便一长串字母数字，比如 64 位）
-# 邮箱密码登录：在 Firebase 启用 Email/Password 后，成对填写 Web API key 和 Project ID。
-# 未填写时邮箱入口关闭；无需服务账号私钥。密码和令牌不存入 D1。
-FIREBASE_API_KEY = ""
-FIREBASE_PROJECT_ID = ""
-
-# 站内 AI 直接生图（默认关闭；仅配置服务商和 Secrets 后启用，密钥绝不写入此文件或前端）：
-# 可选服务商：bailian（百炼 DashScope 异步）/ ark（火山方舟）/ openai / openai-compat（可与 MC 建设站 BlockForge Studio 共用 OpenAI 兼容网关）
-# AI_IMAGE_PROVIDER = "openai-compat"
-# AI_IMAGE_BASE_URL = "https://你的共享网关域名/v1"
-# AI_IMAGE_MODEL = "gpt-image-1"
-# AI_IMAGE_DAILY_USER_LIMIT = "5"
-# AI_IMAGE_DAILY_GLOBAL_LIMIT = "50"
-# AI_IMAGE_ADMIN_ONLY = "true"
-# 密钥通过 Secrets 单独注入：
+# 若启用站内 AI 直接生图，密钥同样通过 Secrets 单独注入：
 #   npx wrangler secret put AI_IMAGE_API_KEY

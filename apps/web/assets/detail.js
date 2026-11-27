@@ -318,7 +318,7 @@ function show(entry, catalog, extra = null) {
   const r = entry.readability
   const allPass = ['light', 'dark'].every(v => r[v].pass === r[v].total)
   $('#facts').innerHTML = [
-    [t('版本'), entry.version],
+    [t('版本'), esc(entry.version)],
     entry.publishedAt && [t('发布'), fmtDate(entry.publishedAt)],
     entry.pack && [t('大小'), fmtBytes(entry.pack.bytes)],
     [t('背景图'), entry.picture ? (entry.picture.w ? t('有（{w}×{h}）', { w: entry.picture.w, h: entry.picture.h }) : t('有')) : t('没有，纯配色')],
@@ -365,12 +365,16 @@ const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', 
 /** The effect in the air, with its little drawing. */
 function effectFact(entry) {
   const p = entry.effects?.particles
-  const d = p && E.PARTICLE_DEFAULTS[p.kind]
-  if (!d) return null
-  const glyph = FX_GLYPHS[p.kind] ? `<span class="fx-badge" style="color:${esc(p.color || d.color)}" aria-hidden="true"><svg viewBox="0 0 24 24">${FX_GLYPHS[p.kind]}</svg></span>` : ''
+  const isCustom1 = p?.kind === 'custom'
+  const d = p && !isCustom1 ? E.PARTICLE_DEFAULTS[p.kind] : null
+  if (!isCustom1 && !d) return null
+  const label1 = isCustom1 ? c('自定义粒子', 'Custom particles') : t(d.label)
+  const glyph = !isCustom1 && FX_GLYPHS[p.kind] ? `<span class="fx-badge" style="color:${esc(p.color || d.color)}" aria-hidden="true"><svg viewBox="0 0 24 24">${FX_GLYPHS[p.kind]}</svg></span>` : ''
   const s2 = entry.effects?.second
-  const d2 = s2 && E.PARTICLE_DEFAULTS[s2.kind]
-  const label = d2 ? `${t(d.label)} + ${t(d2.label)}` : t(d.label)
+  const isCustom2 = s2?.kind === 'custom'
+  const d2 = s2 && !isCustom2 ? E.PARTICLE_DEFAULTS[s2.kind] : null
+  const label2 = isCustom2 ? c('自定义粒子', 'Custom particles') : (d2 ? t(d2.label) : null)
+  const label = label2 ? `${label1} + ${label2}` : label1
   const where = p.where === 'always' || s2?.where === 'always' ? t('新会话和对话页都有') : t('只在新会话页')
   return [t('动效'), `${glyph}${label} · ${where}${entry.effects.motion ? ' · ' + t('画面微动') : ''}`]
 }
@@ -378,7 +382,9 @@ function effectFact(entry) {
 /** The ornament family, drawn: the divider it puts under the greeting. */
 function frameFact(entry) {
   const frame = entry.presentation?.frame
-  const kit = frame && frame !== 'none' ? E.ornamentKit(frame) : null
+  if (!frame || frame === 'none') return null
+  if (frame === 'custom') return [t('边框花纹'), esc(t(FRAME_WORDS.custom || '自定义边框'))]
+  const kit = E.ornamentKit(frame)
   if (!kit) return null
   return [t('边框花纹'), `<span class="frame-badge" style="--art:${kit.divider.image.replace(/"/g, '&quot;')}" aria-hidden="true"></span>${t(FRAME_WORDS[frame] || frame)}`]
 }
@@ -391,7 +397,7 @@ function decorFact(entry) {
   if (s?.glow) parts.push(t('输入框发光'))
   if (entry.syntax) parts.push(t('代码高亮跟着配色'))
   const fx = extrasOf(entry)
-  if (entry.effects?.particles) fx.shift() // shown on its own row, with its drawing
+  if (effectFact(entry)) fx.shift() // shown on its own row, with its drawing
   parts.push(...fx.filter(w => w !== t('桌宠')))
   if (entry.pet) parts.push(`${t('桌宠「{name}」', { name: esc(entry.pet.name) })}<img class="pet-thumb" src="${BASE + entry.pet.url}" alt="" width="40" height="40">`)
   if (!parts.length) return null

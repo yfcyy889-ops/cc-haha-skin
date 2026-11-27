@@ -169,7 +169,7 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
 
     <section id="submit">
       <h2>投稿</h2>
-      <p>投稿需要用 GitHub 账号登录。在工坊里做好主题、可读性全部通过后，点“导出 → 投稿到主题库”，再写明背景图从哪来、确认你有权发布。</p>
+      <p>投稿需要先登录账号（支持邮箱密码、Google、GitHub、X，以当前站点开通的登录方式为准；邮箱账号需先验证）。在工坊过完“导出前体检”与可读性后，点“导出 → 投稿到主题库”即可提交。</p>
       <ol>
         <li><b>自动检查</b>：主题包是否完整安全、许可、可读性、图片格式和尺寸、图片里有没有拍摄信息、改作的原作是否允许改作。没通过会逐条告诉你原因。</li>
         <li><b>审核</b>：开启人工审核时，审核员会查看效果和素材来源；驳回原因可在“我的作品和收藏”查看。关闭时，新投稿通过自动检查后直接发布。</li>
@@ -187,7 +187,7 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
         <li>以后点“cc-haha（主题版）”打开 cc-haha，在左下角“主题”里选一个主题、选“导入主题包…”，或者直接在网站上点“装进 cc-haha”一键传入换肤器确认安装。</li>
       </ol>
       <p>Windows 安装脚本会为当前用户注册 <code>cc-haha-skin://</code> 协议（<code>HKCU\Software\Classes\cc-haha-skin</code>），并在卸载时移除。协议链接只传递主题编号与版本号，绝不接受任意下载网址；换肤器只从固定官方站点拉取、核对 SHA-256 并走完整安全校验，且必须由你在面板里点击“安装并启用”后才会切换主题。</p>
-      <p>点“cc-haha（主题版）”之前，先完全退出正在运行的 cc-haha（包括托盘里的图标）。目前只有 Windows 的安装脚本；macOS 和 Linux 上可以从命令行运行，macOS 还没有测过。</p>
+      <p>点“cc-haha（主题版）”之前，先完全退出正在运行的 cc-haha（包括托盘图标）。Windows 提供免管理员安装器与 .cmd 脚本；macOS 和 Linux 现也提供用户级安装脚本 <code>apps/manager/unix/install.sh</code>（不改原版文件、无需 sudo，macOS 真机待实测）。</p>
       <p>换肤器和 cc-haha 之间用一条只有它们俩能用的管道通信，不开网络端口，同一台电脑上的其他程序连不进来。详见<a id="managerLink" rel="noopener">换肤器说明</a>。</p>
       <p>另外，我们给 cc-haha 准备了一份<a id="patchLink" rel="noopener">原生支持自定义主题的提议</a>；如果被接受，以后不用换肤器也能导入主题。</p>
     </section>
@@ -215,7 +215,7 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
         <li>草稿（包括图片）存在这个浏览器的本地数据库里，只有你自己能看到。清除浏览器的网站数据会删掉它们，所以重要的作品请下载主题包备份。</li>
         <li>无痕窗口里的草稿会在关闭窗口后消失；在禁止本地存储的浏览器里保存不了，工坊会提示你。</li>
         <li>主题码和分享链接只含配色参数，不含图片、名字或作者。</li>
-        <li>换肤器只在你的电脑上运行，默认不联网；仅在你主动检查更新或点击网站“装进 cc-haha”一键安装时访问固定官方源。导入的主题和设置存在 <code>%LOCALAPPDATA%\cc-haha-skin</code>。</li>
+        <li>换肤器只在你的电脑上运行，默认不联网；仅在你主动检查更新或点击网站“装进 cc-haha”一键安装时访问固定官方源。导入的主题和设置存在 <code>%LOCALAPPDATA%\cc-haha-skin</code>（macOS：<code>~/Library/Application Support/cc-haha-skin</code>；Linux：<code>~/.local/share/cc-haha-skin</code>）。</li>
         <li>浏览和制作不用 Cookie，网站不做统计；登录后用一个 Cookie 记住登录状态。字体由本站自己提供，打开页面不会向其他网站发请求。</li>
       </ul>
     </section>
@@ -238,7 +238,7 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
       <h2>版权投诉与下架</h2>
       <p><span lang="zh-CN" class="bi-zh">社区投稿由上传者声明来源并经审核后公开；若你认为本站任何社区主题或素材侵犯你的著作权、肖像权或其他合法权益，可通过以下任意方式联系下架：</span><span lang="en" translate="no" class="bi-en">Community submissions declare their source and are reviewed before publication. If you believe any theme or asset on this site infringes your copyright, portrait rights or other legal rights, request removal through either channel below:</span></p>
       <ul>
-        <li><span lang="zh-CN" class="bi-zh"><b>站内快捷举报</b>：打开对应作品详情页，点击“举报”并选择“版权或归属问题”，附上原始作品链接或权属说明。</span><span lang="en" translate="no" class="bi-en"><b>On-site report</b>: open the theme page, click “Report”, choose “Copyright or attribution” and attach the original source or proof of ownership.</span></li>
+        <li><span lang="zh-CN" class="bi-zh"><b>站内快捷举报</b>：打开对应作品详情页，点击“举报”并选择“侵犯版权（用了别人的图或作品）”，附上原始作品链接或权属说明。</span><span lang="en" translate="no" class="bi-en"><b>On-site report</b>: open the theme page, click “Report”, choose “Copyright (uses someone else's picture or work)” and attach the original source or proof of ownership.</span></li>
         <li><span lang="zh-CN" class="bi-zh"><b>仓库公开或私密通道</b>：在 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/issues" rel="noopener">GitHub Issues</a> 或按 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/SECURITY.md" rel="noopener">SECURITY.md</a> 提交目标作品链接与权属证明。</span><span lang="en" translate="no" class="bi-en"><b>Repository channels</b>: submit the target theme URL and ownership details via <a href="https://github.com/yfcyy889-ops/cc-haha-skin/issues" rel="noopener">GitHub Issues</a> or the private contact channel in <a href="https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/SECURITY.md" rel="noopener">SECURITY.md</a>.</span></li>
       </ul>
       <p><span lang="zh-CN" class="bi-zh">核实后管理员会及时下架对应作品并记录审计日志；完整隐私边界与账号删除清理范围详见 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/docs/privacy.md" rel="noopener">privacy.md</a> 与 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/TRADEMARK.md" rel="noopener">TRADEMARK.md</a>。</span><span lang="en" translate="no" class="bi-en">Once verified, a reviewer removes the work promptly and records an audit entry. For full privacy boundaries and account-deletion scope, see <a href="https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/docs/privacy.md" rel="noopener">privacy.md</a> and <a href="https://github.com/yfcyy889-ops/cc-haha-skin/blob/main/TRADEMARK.md" rel="noopener">TRADEMARK.md</a>.</span></p>
@@ -252,10 +252,10 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
           <tr><td>网站和工坊</td><td><span class="st ok">已上线</span></td><td>中文和英文；在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
           <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
           <tr><td><span lang="zh-CN" class="bi-zh">二十三套官方主题</span><span lang="en" translate="no" class="bi-en">Twenty-three official themes</span></td><td><span class="st ok">可用</span></td><td><span lang="zh-CN" class="bi-zh">18 套 CC0 1.0 官方主题（16 套原创 AI 静态插画含《朱砂纸阁》与《云海星港》+ 2 套无图极简护眼/排版主题）+ 5 套“仅限个人使用”AI 拟人/萌猫主题（银杏书廊、紫藤云阶、深海研究舱、双子星殿、午后猫咖，不可改作或再发布），浅色与深色各有配色</span><span lang="en" translate="no" class="bi-en">18 CC0 1.0 official themes (16 original AI illustrations including Vermilion Pavilion and Cloud Sea Skyport + 2 picture-free minimal themes) + 5 Personal Use Only AI mascot/cat themes (Claude Muse, GPT Dragon, DeepSeek Whale, Gemini Neko, Desk Cats Café; no remix or redistribution), each with light and dark palettes</span></td></tr>
-          <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st wip">测试版</span></td><td>已在官方 cc-haha 0.7.3–0.7.5（Linux）与 0.7.8–0.8.0（Windows 隔离实测）上核对；Windows 安装程序界面等待最终验收；macOS 没有测试环境</td></tr>
+          <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st ok">可用（v0.1.9）</span></td><td>已在官方 cc-haha 0.7.3–0.7.5（Linux）与 0.7.8–0.8.0（Windows 11 实机）上完成安装、切肤、协议拉起与内置本地 MCP 实测；macOS 真机待测</td></tr>
           <tr><td>cc-haha 原生支持</td><td><span class="st wip">提议</span></td><td>原型补丁，未合并；能不能合并由 cc-haha 的维护者决定</td></tr>
-          <tr><td>投稿、审核、收藏、账号</td><td><span class="st wip">待开通</span></td><td>后端已部署上线，配置好 GitHub 登录后开放；在自己电脑上用 <code>npm run dev</code> 可以先走完整个流程</td></tr>
-          <tr><td>一键从网站装进 cc-haha</td><td><span class="st ok">可用（测试版）</span></td><td>网站上点“装进 cc-haha”，通过 <code>cc-haha-skin://</code> 协议由换肤器从官方站点拉取、校验 SHA-256 并在面板确认后安装</td></tr>
+          <tr><td>投稿、审核、收藏、账号</td><td><span class="st ok">已上线</span></td><td>后端已部署至 Cloudflare（D1 + R2），支持邮箱密码、Google、GitHub、X 登录与审核流程（线上实际可用方式以登录弹窗为准）；本地运行 <code>npm run dev</code> 可完整体验</td></tr>
+          <tr><td>一键从网站装进 cc-haha</td><td><span class="st ok">可用</span></td><td>网站上点“装进 cc-haha”，通过 <code>cc-haha-skin://</code> 协议由换肤器从官方站点拉取、校验 SHA-256 并在面板确认后安装</td></tr>
         </tbody>
       </table></div>
     </section>

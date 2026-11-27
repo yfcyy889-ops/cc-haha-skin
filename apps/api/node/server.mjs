@@ -128,7 +128,12 @@ export async function start(settings) {
         return
       }
       // static site
-      let file = normalize(join(siteRoot, decodeURIComponent(url.pathname)))
+      let decodedPath
+      try { decodedPath = decodeURIComponent(url.pathname) } catch {
+        res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS }).end('Bad request')
+        return
+      }
+      let file = normalize(join(siteRoot, decodedPath))
       if (file !== siteRoot && !file.startsWith(siteRoot + sep)) { res.writeHead(403).end(); return }
       try {
         if ((await stat(file)).isDirectory()) file = join(file, 'index.html')

@@ -266,7 +266,12 @@ async function commentReports(box) {
 
 async function queue() {
   const box = $('#queue')
-  const items = (await api(BASE, 'api/admin/queue')).queue
+  let items
+  try { items = (await api(BASE, 'api/admin/queue')).queue } catch (error) {
+    toast(error.message)
+    box.innerHTML = `<p class="empty-note">${esc(error.message)}</p>`
+    return
+  }
   $('#nQueue').textContent = items.length || ''
   if (!items.length) { box.innerHTML = `<p class="empty-note">${t('没有待审核的投稿。')}</p>`; return }
   box.innerHTML = ''
@@ -320,7 +325,12 @@ async function queue() {
 
 async function reports() {
   const box = $('#reports')
-  const list = (await api(BASE, 'api/admin/reports')).reports
+  let list
+  try { list = (await api(BASE, 'api/admin/reports')).reports } catch (error) {
+    toast(error.message)
+    box.innerHTML = `<p class="empty-note">${esc(error.message)}</p>`
+    return
+  }
   $('#nReports').textContent = list.length || ''
   if (!list.length) { box.innerHTML = `<p class="empty-note">${t('没有待处理的举报。')}</p>`; return }
   box.innerHTML = list.map(r => `<div class="panel-box rep" data-id="${r.id}">
@@ -340,7 +350,12 @@ async function reports() {
 }
 
 async function audit() {
-  const rows = (await api(BASE, 'api/admin/audit')).audit
+  let rows
+  try { rows = (await api(BASE, 'api/admin/audit')).audit } catch (error) {
+    toast(error.message)
+    $('#audit').innerHTML = `<tr><td colspan="5" class="hint">${esc(error.message)}</td></tr>`
+    return
+  }
   $('#audit').innerHTML = rows.map(r => {
     let detail = r.detail
     if (r.action === 'review-policy') {

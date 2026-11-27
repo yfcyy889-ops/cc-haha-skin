@@ -57,7 +57,7 @@ const MEDIA_KEY = /"(media\/[0-9a-f]{64}\.(?:webp|png|jpg))"/g
 export const blobKeys = (file: FileRow): string[] =>
   [file.pack_key, ...(file.picture_key ? [file.picture_key] : []), ...Array.from((file.summary ?? '').matchAll(MEDIA_KEY), match => match[1])]
 
-function deferSharedBlobStatements(keys: string[], reason: string, at: string, graceMs = DEFAULT_BLOB_GC_GRACE_MS): Statement[] {
+export function deferSharedBlobStatements(keys: string[], reason: string, at: string, graceMs = DEFAULT_BLOB_GC_GRACE_MS): Statement[] {
   if (!keys.length) return []
   const notBefore = new Date(Date.parse(at) + graceMs).toISOString()
   // 4 bind params per row -> chunk at 25 rows (100 bind params max per D1 SQL statement).

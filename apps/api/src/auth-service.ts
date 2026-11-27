@@ -119,7 +119,7 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
   const { db, config } = options
   const now = () => options.now?.() ?? new Date()
   const firebase = createFirebaseAuth({ apiKey: config.firebaseApiKey, projectId: config.firebaseProjectId, fetch: options.fetch, now: () => now().getTime() })
-  const secure = (request: Request) => new URL(request.url).protocol === 'https:'
+  const secure = (request: Request) => new URL(request.url).protocol === 'https:' || (config.publicOrigin?.startsWith('https://') ?? false)
   const browserCookie = (request: Request, token: string, maxAge: number) => setCookie('hs_oauth', token, { maxAge, secure: secure(request) })
 
   function providers() {
