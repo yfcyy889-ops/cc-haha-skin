@@ -7,7 +7,7 @@
 给 [cc-haha](https://github.com/NanmiCoder/cc-haha) 换一整套外观：背景画、61 个颜色、会动的效果、边框花纹和界面风格，装在一个主题包里。
 不修改 cc-haha 的任何文件，不开网络端口；每套配色都逐条过可读性检查。
 
-**[在线主题库](https://cc-haha-skin.com) · [主题工坊](https://cc-haha-skin.com/studio/) · [下载安装（Windows / Unix）](#安装) · [MCP 本地制包](#用-claude--mcp-本地制作) · [English](README.en.md)**
+**[在线主题库](https://cc-haha-skin.com) · [主题工坊](https://cc-haha-skin.com/studio/) · [下载安装（Windows / Unix）](#安装) · [AI / MCP 教学](#用-ai-助手安装与-mcp-制作皮肤) · [English](README.en.md)**
 
 ![许可 MIT / AGPL-3.0](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
@@ -134,19 +134,43 @@
 
 macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零 `sudo`、不改原版文件），也可从命令行运行；Linux 已在官方 cc-haha 上实测核心流程，macOS 真机尚未实测。命令与日志位置见[换肤器说明](apps/manager/#macos-和-linux)。
 
-## 用 Claude / MCP 本地制作
+> [!TIP]
+> 不想手动下载和配置？可以直接让 **cc-haha、Claude Code、OpenAI Codex、Cursor、Antigravity** 等 AI 助手替你完成安装与 MCP 配置，见下方教学。
 
-`v0.1.9` 起，Windows 与 Unix 换肤器安装包已内置**免 Node.js 本地 stdio MCP Server**（直接复用本机 cc-haha 的 Electron 运行时，**零 API 密钥上传**）。接入 Claude Code 或 cc-haha 后，用自然语言即可完成全套主题制作：
+## 用 AI 助手安装与 MCP 制作皮肤
 
-```bash
-# Windows（安装完 v0.1.9 换肤器后，一行接入 Claude Code）
-claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+除了自己在网页工坊里点选，你还可以直接把 **cc-haha、Claude Code、OpenAI Codex、Cursor、Antigravity、OpenCode** 等支持终端或 MCP 的 AI 助手当成专属换肤管家：**既能让 AI 帮你安装整套皮肤站换肤器，也能用内置本地 MCP 从零制作、体检并一键装进 cc-haha**（`v0.1.9` 安装包自带免 Node.js 启动器，**零 API 密钥上传**）。
 
-# macOS / Linux
-claude mcp add cc-haha-skin -- "$HOME/.local/bin/cc-haha-skin-mcp"
+### 1. 一句话让 AI 帮你装好换肤器与 MCP
+
+直接把下面这段话发给 **cc-haha / Claude Code / Codex / Cursor / Antigravity** 等 AI 助手即可：
+
+```text
+帮我安装 cc-haha-skin 桌面换肤器（从 https://cc-haha-skin.com/help/#install 或 https://github.com/yfcyy889-ops/cc-haha-skin/releases 下载适合我系统的最新版，只装到用户目录、不要修改原版 cc-haha），装完后把自带的本地 MCP（cc-haha-skin-mcp）配置进你当前使用的客户端。
 ```
 
-内置 7 个工具：输出 5 类素材（背景画、挂件、粒子图、边框图、桌宠）生图提示词 → 本地自动取色与白底抠图打包 `.zip` → 跑完 54 项可读性与安全体检并一键修复 → 安全导入本地换肤器。工具清单与客户端配置见 [apps/mcp/README.md](apps/mcp/README.md) 与 [在线 MCP 指南](https://cc-haha-skin.com/help/#mcp)。
+### 2. 手动接入各大客户端（免装 Node.js）
+
+安装 `v0.1.9` 换肤器后，会自动在用户目录生成免 Node.js 的本地 stdio 启动器（Windows：`%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`；macOS / Linux：`~/.local/bin/cc-haha-skin-mcp`）：
+
+```bash
+# Claude Code / cc-haha（Windows；macOS/Linux 把路径换成 "$HOME/.local/bin/cc-haha-skin-mcp"）
+claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+
+# OpenAI Codex CLI（或在 ~/.codex/config.toml 中配置 [mcp_servers.cc-haha-skin]）
+codex mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+```
+
+cc-haha 桌面端也可在左侧 **「技能·连接器」** 中添加上述启动器；Cursor、Antigravity、OpenCode 等其他客户端的 `mcpServers` JSON 配置见 [apps/mcp/README.md](apps/mcp/README.md)。
+
+### 3. 四步实战：用 MCP 制作并安装一套皮肤
+
+1. **生成 5 类素材提示词**：对 AI 说 *“我要做一套深色雨夜咖啡馆主题，帮我用 `get_asset_prompt` 生成背景图、边框、粒子和挂件的构图安全提示词”*（或用 `list_design_options` 查全部 16 套边框、21 种粒子与 12 套风格），把生成的图存到本地。
+2. **本地取色、抠底并打包 `.zip`**：把本地图片路径发给 AI，说 *“用这些图调用 `build_theme_pack` 打包一套 cc-haha 主题，自动取色、白底抠图并去除 EXIF”*（纯配色主题无需图片）。
+3. **54 项体检与自动修复**：让 AI 调用 `audit_theme_pack` 检查完整性与浅/深色全部可读性；若有不达标项，调用 `repair_theme_pack` 自动修复并重打 `.zip`。
+4. **一键装进 cc-haha 或投稿社区**：说 *“用 `install_theme_pack` 装进本地换肤器并设为当前主题”*（不改动原版 cc-haha；可用 `list_local_themes` 管理已装皮肤）。想分享给社区，直接把导出的 `.zip` 拖进[主题工坊](https://cc-haha-skin.com/studio/)投稿即可。
+
+完整 7 个工具参数、Codex `config.toml` / 通用 JSON 配置与更多对话模板，见 **[完整 MCP 教学手册（apps/mcp/README.md）](apps/mcp/README.md)** 与 **[官网帮助页](https://cc-haha-skin.com/help/#mcp)**。
 
 ## 能做什么
 
