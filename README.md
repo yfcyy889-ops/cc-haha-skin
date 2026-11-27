@@ -229,12 +229,14 @@ git clone https://github.com/yfcyy889-ops/cc-haha-skin.git
 cd cc-haha-skin
 npm run dev         # 网站 + 后端，打开 http://127.0.0.1:5175 （开发模式登录，名字填 admin 是审核员）
 npm run site        # 只有页面，不带后端
-npm test            # 引擎、官方主题、后端和换肤器的测试
+npm run mcp         # 本地 stdio MCP Server（零密钥上传，供 Claude Code / cc-haha 直接制包换肤，见 apps/mcp/README.md）
+npm test            # 引擎、官方主题、后端、MCP 和换肤器的测试
 ```
 
 ```
 packages/engine      主题引擎：配色生成、可读性规则、主题包读写与校验、cc-haha 里的样式，没有依赖
 apps/manager         换肤器：用原版 cc-haha 打开并换主题；Windows 安装脚本
+apps/mcp             本地 MCP Server（stdio）：五类 AI 提示词、本地取色抠底制包、54 项体检修复与安全导入
 apps/web             网站：首页、主题库、作品页
 apps/studio          主题工坊
 apps/api             社区后端：登录、投稿、审核、收藏、举报（Node 或 Cloudflare 上跑）
@@ -251,6 +253,6 @@ docs/                主题包格式、架构、安装、隐私
 ## 许可
 
 - 代码使用 [MIT](LICENSE)。
-- 图片等素材各自声明许可：17 套官方主题为 CC0 1.0（含首页头牌云海星港），5 套 AI 拟人/萌猫官方主题为仅限个人使用（不可商用或再发布），详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
+- 图片等素材各自声明许可：18 套官方主题为 CC0 1.0（含首页看板朱砂纸阁与云海星港），5 套 AI 拟人/萌猫官方主题为仅限个人使用（不可商用或再发布），详见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
 - 换肤器启动你自己安装的 cc-haha，不包含、不修改、不分发 cc-haha 的文件。
 - cc-haha 使用 Community Source License 1.0；[原型补丁](integrations/cc-haha/)中本项目写的代码按 MIT 提供，打补丁后的 cc-haha 仍适用其自身许可。本仓库不分发修改版程序，试用脚本只在本机构建。
