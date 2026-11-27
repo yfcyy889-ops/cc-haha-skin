@@ -23,6 +23,7 @@ const E = await import(pathToFileURL(join(root, 'packages/engine/src/index.ts'))
  * fails if any readability check does).
  */
 export const LOOK = {
+  vermilion: { fx: 0.85, fy: 0.5, read: { light: 0.82, dark: 0.9 }, lift: { light: { side: 0.8, scrim: 0.68 }, dark: { side: 0.88, scrim: 0.84 } }, glass: 12, workBlur: 6, blur: 0 },
   skyport: { read: { light: 0.9, dark: 0.94 }, lift: { light: { side: 0.88, scrim: 0.72 }, dark: { side: 0.94, scrim: 0.88 } }, glass: 15, workBlur: 9, blur: 0 },
   dawn: { read: { light: 0.52, dark: 0.9 }, lift: { light: {}, dark: { side: 0.82, scrim: 0.86 } }, glass: 18, workBlur: 8, blur: 0 },
   harbor: { read: { light: 0.82, dark: 0.68 }, lift: { light: { side: 0.74, scrim: 0.76 }, dark: {} }, glass: 18, workBlur: 8, blur: 0 },
@@ -47,10 +48,11 @@ export const LOOK = {
  * pet are drawn by scripts/art/decor.py.
  */
 const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
-const PROFILES = { skyport: 'glass', dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', tactical: 'terminal', celadon: 'retro', neonstreet: 'neon', rooftop: 'vivid', flowerfield: 'soft', press: 'paper', slate: 'line' }
+const PROFILES = { vermilion: 'paper', skyport: 'glass', dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', tactical: 'terminal', celadon: 'retro', neonstreet: 'neon', rooftop: 'vivid', flowerfield: 'soft', press: 'paper', slate: 'line' }
 // Art direction belongs to the whole work: frame placement, type and material
 // are chosen together, rather than putting the same border over every picture.
 const PRESENTATIONS = {
+  vermilion: { frame: 'origami', ornamentStrength: 0.56, ornamentFinish: 'flat', material: 'parchment', font: 'serif', textSize: 15, codeSize: 13, lineHeight: 1.86, density: 'comfortable', workMode: 'ambient', focus: 'theme' },
   skyport: { frame: 'celestial', ornamentStrength: 0.62, ornamentFinish: 'metallic', ornamentColor: '#C59B48', material: 'glass', font: 'humanist', textSize: 15, lineHeight: 1.82, focus: 'theme' },
   dawn: { frame: 'print', ornamentStrength: 0.36, material: 'plain', font: 'humanist', textSize: 15, lineHeight: 1.8 },
   harbor: { frame: 'deco', ornamentStrength: 0.64, material: 'brushed', font: 'system', textSize: 15, lineHeight: 1.75 },
@@ -76,6 +78,17 @@ const ART_DIRECTION = {
   sunset: { nh: 58, nc: 0.012, ah: 40, acc: 0.11 },
 }
 export const DECOR = {
+  vermilion: {
+    style: { bubble: 'outline', glow: 0.14, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'custom', sprite: 'particle.png', habit: 'fall', density: 0.16, speed: 0.22, size: 0.48, opacity: 0.8, color: null, where: 'home' },
+      second: { kind: 'dandelion', density: 0.12, speed: 0.16, size: 0.28, opacity: 0.34, color: '#FFF0C4', where: 'home' },
+      wind: { strength: 0.34, direction: 0.65 },
+      motion: { drift: 0.2, parallax: 0.14 },
+    },
+    stickers: [{ file: 'sticker-1.png', anchor: 'composer', layer: 'front', size: 84, x: -10, y: 10, opacity: 0.98, where: 'home', flip: false }],
+    pet: { file: 'pet.png', name: '朱砂纸鹤', description: '「朱砂纸阁 · 暖昼工坊」专属手绘和纸朱砂千纸鹤。' },
+  },
   skyport: {
     style: { bubble: 'glass', glow: 0.24, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
     effects: {
@@ -168,6 +181,7 @@ export const DECOR = {
 
 /** Official themes added after the first five: created from these when their folder has no theme.json yet. */
 export const NEW = {
+  vermilion: { name: '朱砂纸阁 · 暖昼工坊', mode: 'light', nh: 82, nc: 0.011, ah: 30, acc: 0.12, createdAt: '2026-11-27T08:00:00Z' },
   skyport: { name: '云海星港 · 晨曦浮岛', mode: 'light', nh: 222, nc: 0.014, ah: 232, acc: 0.11, createdAt: '2026-11-27T00:00:00Z' },
   astral: { name: '星穹书房', mode: 'dark', nh: 268, nc: 0.022, ah: 83, acc: 0.075, createdAt: '2026-10-27T00:00:00Z' },
   sakura: { name: '樱庭画室', mode: 'light', nh: 75, nc: 0.015, ah: 18, acc: 0.085, createdAt: '2026-10-27T00:00:00Z' },
@@ -197,9 +211,11 @@ export async function create(dir, id, spec) {
   const picture = spec.noBackground ? null : { data: new Uint8Array(readFileSync(join(dir, 'background.webp'))), ext: 'webp' }
   const files = await E.buildThemePack(design, picture, { createdAt: spec.createdAt ?? '2026-10-16T00:00:00Z', id })
   for (const f of files) if (f.path === 'theme.json' || f.path === 'manifest.json') writeFileSync(join(dir, f.path), f.path === 'manifest.json' ? json(JSON.parse(new TextDecoder().decode(f.data))) : new TextDecoder().decode(f.data))
-  writeFileSync(join(dir, 'LICENSE.txt'), spec.noBackground
-    ? `「${spec.name}」主题（纯配色与排版，不含背景图）由 cc-haha-skin 制作，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`
-    : `「${spec.name}」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`)
+  if (!existsSync(join(dir, 'LICENSE.txt'))) {
+    writeFileSync(join(dir, 'LICENSE.txt'), spec.noBackground
+      ? `「${spec.name}」主题（纯配色与排版，不含背景图）由 cc-haha-skin 制作，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`
+      : `「${spec.name}」主题（含背景图）由 cc-haha-skin 程序生成，以 CC0 1.0 公共领域贡献发布：\nhttps://creativecommons.org/publicdomain/zero/1.0/\n`)
+  }
 }
 
 /** A theme's decoration in the shape a design holds it. */
@@ -251,6 +267,14 @@ export async function refresh(dir, look, decor = null) {
     const name = `pet.${design.pet.ext}`
     if (!files.has(name)) throw new Error(`${dir}: ${name} is missing (run scripts/art/decor.py)`)
     content.push({ path: name, data: files.get(name) })
+  }
+  const seenSprites = new Set()
+  for (const layer of [design.effects?.particles, design.effects?.second]) {
+    if (layer?.kind === 'custom' && layer.sprite && !seenSprites.has(layer.sprite)) {
+      seenSprites.add(layer.sprite)
+      if (!files.has(layer.sprite)) throw new Error(`${dir}: ${layer.sprite} is missing`)
+      content.push({ path: layer.sprite, data: files.get(layer.sprite) })
+    }
   }
   const next = {
     ...manifest,

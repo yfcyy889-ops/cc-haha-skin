@@ -157,15 +157,89 @@ export function reconcileReleaseAssets({ dir, version, remoteAssets, requireExe 
   return { status: 'complete-match', local, missing: [], mismatches: [], matched }
 }
 
+/**
+ * Verify remote GitHub Release assets directly (without requiring a local cross-OS rebuild).
+ * When all expected binaries and .sha256 sidecars already exist on the Release and every remote
+ * .sha256 sidecar matches the remote binary's GitHub-reported SHA-256 digest, returns
+ * `status: 'complete-verified'` so CI skips redundant cross-OS rebuilds instead of failing on
+ * Windows-vs-Linux NSIS binary differences.
+ */
+export function verifyRemoteReleaseAssets({ version, remoteAssets, remoteSidecars = {}, requireExe = true, includeManager = false }) {
+  const expected = expectedReleaseAssets(version, { requireExe, includeManager })
+  const remoteByName = new Map()
+  for (const a of remoteAssets ?? []) {
+    if (a && typeof a.name === 'string') remoteByName.set(a.name, a)
+  }
+  const missing = []
+  const mismatches = []
+  const verified = []
+
+  for (const item of expected) {
+    if (!remoteByName.has(item.name)) missing.push(item.name)
+  }
+  if (missing.length > 0) {
+    return { status: 'missing', expected: expected.map(e => e.name), missing, mismatches, verified }
+  }
+
+  for (const item of expected) {
+    if (!item.isChecksum) continue
+    const targetAsset = remoteByName.get(item.target)
+    const remoteDigest = normalizeRemoteDigest(targetAsset?.digest ?? targetAsset?.sha256)
+    const sidecarText = remoteSidecars[item.name]
+    if (typeof sidecarText !== 'string') {
+      mismatches.push({ name: item.name, reason: 'missing-sidecar-content', target: item.target })
+      continue
+    }
+    const parsed = parseSha256Sidecar(sidecarText, item.target)
+    if (!parsed.ok) {
+      mismatches.push({ name: item.name, reason: parsed.reason, target: item.target })
+      continue
+    }
+    if (!remoteDigest || parsed.hash !== remoteDigest) {
+      mismatches.push({ name: item.name, reason: 'sidecar-remote-digest-mismatch', target: item.target, sidecarSha256: parsed.hash, remoteSha256: remoteDigest })
+      continue
+    }
+    verified.push(item.target, item.name)
+  }
+
+  if (mismatches.length > 0) {
+    return { status: 'remote-mismatch', expected: expected.map(e => e.name), missing: [], mismatches, verified }
+  }
+  return { status: 'complete-verified', expected: expected.map(e => e.name), missing: [], mismatches: [], verified }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  let version = '', dir = '', releaseJson = '', requireExe = true, includeManager = false
+  let version = '', dir = '', releaseJson = '', sidecarsDir = '', verifyRemoteOnly = false, requireExe = true, includeManager = false
   for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i]
     if (a === '--version') version = process.argv[++i] ?? ''
     else if (a === '--dir') dir = resolve(process.argv[++i] ?? '')
     else if (a === '--release-json') releaseJson = resolve(process.argv[++i] ?? '')
+    else if (a === '--sidecars-dir') sidecarsDir = resolve(process.argv[++i] ?? '')
+    else if (a === '--verify-remote-only') verifyRemoteOnly = true
     else if (a === '--no-require-exe') requireExe = false
     else if (a === '--include-manager') includeManager = true
+  }
+  if (verifyRemoteOnly) {
+    if (!version || !releaseJson) {
+      console.error('Usage: node scripts/verify-release-assets.mjs --version <v> --verify-remote-only --release-json <file> [--sidecars-dir <dir>]')
+      process.exit(2)
+    }
+    const parsed = JSON.parse(readFileSync(releaseJson, 'utf8'))
+    const remoteAssets = Array.isArray(parsed) ? parsed : (parsed.assets ?? [])
+    const remoteSidecars = {}
+    if (sidecarsDir && existsSync(sidecarsDir)) {
+      for (const item of expectedReleaseAssets(version, { requireExe, includeManager })) {
+        if (!item.isChecksum) continue
+        const p = join(sidecarsDir, item.name)
+        if (existsSync(p)) remoteSidecars[item.name] = readFileSync(p, 'utf8')
+      }
+    }
+    const report = verifyRemoteReleaseAssets({ version, remoteAssets, remoteSidecars, requireExe, includeManager })
+    console.log(JSON.stringify(report, null, 2))
+    if (report.status === 'complete-verified') process.exit(0)
+    if (report.status === 'missing') process.exit(10)
+    process.exit(1)
   }
   if (!version || !dir) {
     console.error('Usage: node scripts/verify-release-assets.mjs --version <v> --dir <dir> [--release-json <file>]')

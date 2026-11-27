@@ -1,5 +1,5 @@
 import { IMAGE_MIME, scanPicture } from '../../../packages/engine/src/index.ts'
-import { buildAiPrompt, PROMPT_STYLES, type PromptLang, type PromptMood, type PromptPerson, type PromptStyle } from '../../../packages/engine/src/prompt.ts'
+import { buildAiAssetPrompt, PROMPT_ASSET_TYPES, PROMPT_STYLES, type PromptAssetType, type PromptLang, type PromptMood, type PromptPerson, type PromptStyle } from '../../../packages/engine/src/prompt.ts'
 import { HttpError, randomToken, sha256Text } from './http.ts'
 import type { AiImageConfig, AiImageProvider, Blobs, Db, SqlValue, User } from './types.ts'
 
@@ -41,6 +41,7 @@ export const AI_GENERATE_SCHEMA: readonly string[] = [
     error_message TEXT,
     quota_charged INTEGER NOT NULL DEFAULT 1,
     delivery_url TEXT,
+    asset_type TEXT NOT NULL DEFAULT 'background',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE(user_id, idempotency_key)
@@ -64,6 +65,9 @@ export async function migrateAiGenerate(db: Db): Promise<void> {
   if (!names.has('delivery_url')) {
     alters.push({ sql: 'ALTER TABLE ai_image_jobs ADD COLUMN delivery_url TEXT', params: [] })
   }
+  if (!names.has('asset_type')) {
+    alters.push({ sql: "ALTER TABLE ai_image_jobs ADD COLUMN asset_type TEXT NOT NULL DEFAULT 'background'", params: [] })
+  }
   if (alters.length) await db.batch(alters)
 }
 
@@ -71,6 +75,7 @@ export type AiJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'unkno
 
 export type AiJobView = {
   id: string
+  assetType: PromptAssetType
   status: AiJobStatus
   provider: AiImageProvider
   model: string
@@ -102,6 +107,7 @@ type AiJobRow = {
   error_message: string | null
   quota_charged?: number
   delivery_url?: string | null
+  asset_type?: string | null
   created_at: string
   updated_at: string
 }
@@ -223,8 +229,10 @@ export function parseAiImageConfig(raw: RawAiConfig, { allowLocalHttp = false } 
 /* ── server-owned composition prompt (packages/engine/src/prompt.ts) ── */
 
 const VALID_STYLES = new Set<string>(PROMPT_STYLES)
+const VALID_ASSET_TYPES = new Set<string>(PROMPT_ASSET_TYPES)
 
 export type GenerateInput = {
+  assetType: PromptAssetType
   subject: string
   style: PromptStyle
   mood: PromptMood
@@ -235,9 +243,16 @@ export type GenerateInput = {
 }
 
 function parseGenerateInput(raw: Record<string, unknown>): GenerateInput {
-  const allowedKeys = new Set(['subject', 'style', 'mood', 'person', 'hex', 'lang', 'idempotencyKey'])
+  const allowedKeys = new Set(['assetType', 'subject', 'style', 'mood', 'person', 'hex', 'lang', 'idempotencyKey'])
   for (const key of Object.keys(raw)) {
     if (!allowedKeys.has(key)) throw new HttpError(400, 'bad-ai-input', '生图请求包含不支持的字段。')
+  }
+  let assetType: PromptAssetType = 'background'
+  if (raw.assetType !== undefined && raw.assetType !== null && raw.assetType !== '') {
+    if (typeof raw.assetType !== 'string' || !VALID_ASSET_TYPES.has(raw.assetType)) {
+      throw new HttpError(400, 'bad-asset-type', '不支持的生图素材类型。')
+    }
+    assetType = raw.assetType as PromptAssetType
   }
   const subjectRaw = typeof raw.subject === 'string' ? raw.subject.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim() : ''
   if (subjectRaw.length > 80) throw new HttpError(400, 'bad-subject', '画面主题不能超过 80 个字。')
@@ -254,11 +269,18 @@ function parseGenerateInput(raw: Record<string, unknown>): GenerateInput {
     }
     idempotencyKey = raw.idempotencyKey
   }
-  return { subject: subjectRaw, style, mood, person, hex, lang, idempotencyKey }
+  return { assetType, subject: subjectRaw, style, mood, person, hex, lang, idempotencyKey }
 }
 
-export function buildServerPrompt(input: Omit<GenerateInput, 'idempotencyKey'>): string {
-  return buildAiPrompt(input)
+export function buildServerPrompt(input: Omit<GenerateInput, 'idempotencyKey' | 'assetType'> & { assetType?: PromptAssetType }): string {
+  return buildAiAssetPrompt({ ...input, assetType: input.assetType ?? 'background' })
+}
+
+function providerSizeFor(provider: AiImageProvider, assetType: PromptAssetType): string {
+  const square = assetType !== 'background'
+  if (provider === 'bailian') return square ? '1024*1024' : '1664*1040'
+  if (provider === 'ark') return square ? '1024x1024' : '1664x1040'
+  return square ? '1024x1024' : '1536x1024'
 }
 
 /* ── image decoding & safe upstream download ───────────────────────── */
@@ -411,8 +433,12 @@ function mapUpstreamStatus(status: number): { code: string; message: string; htt
 }
 
 function toView(row: AiJobRow): AiJobView {
+  const assetType: PromptAssetType = row.asset_type && VALID_ASSET_TYPES.has(row.asset_type)
+    ? (row.asset_type as PromptAssetType)
+    : 'background'
   return {
     id: row.id,
+    assetType,
     status: row.status,
     provider: row.provider,
     model: row.model,
@@ -528,14 +554,14 @@ export function createAiGenerateService({
     const userLimit = cfg.dailyLimitPerUser ?? 5
     const globalLimit = cfg.dailyLimitGlobal ?? 50
     const insertParams: SqlValue[] = [
-      id, owner.id, input.idempotencyKey, today, 'queued', cfg.provider, model, promptHash, 1, at, at,
+      id, owner.id, input.idempotencyKey, today, 'queued', cfg.provider, model, promptHash, 1, input.assetType, at, at,
       owner.id, today, userLimit, today, globalLimit,
     ]
     let inserted = 0
     try {
       const res = await db.run(
-        `INSERT INTO ai_image_jobs (id, user_id, idempotency_key, day, status, provider, model, prompt_hash, quota_charged, created_at, updated_at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO ai_image_jobs (id, user_id, idempotency_key, day, status, provider, model, prompt_hash, quota_charged, asset_type, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE (SELECT COUNT(*) FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1) < ?
            AND (SELECT COUNT(*) FROM ai_image_jobs WHERE day = ? AND quota_charged = 1) < ?`,
         ...insertParams,
@@ -564,8 +590,10 @@ export function createAiGenerateService({
       id, user_id: owner.id, idempotency_key: input.idempotencyKey, day: today, status: 'queued',
       provider: cfg.provider, model, prompt_hash: promptHash, provider_task_id: null,
       image_key: null, mime_type: null, width: null, height: null, error_code: null, error_message: null,
-      quota_charged: 1, delivery_url: null, created_at: at, updated_at: at,
+      quota_charged: 1, delivery_url: null, asset_type: input.assetType, created_at: at, updated_at: at,
     }
+
+    const size = providerSizeFor(cfg.provider, input.assetType)
 
     if (cfg.provider === 'bailian') {
       let resp: { status: number; body: Record<string, unknown> | null }
@@ -580,7 +608,7 @@ export function createAiGenerateService({
           body: JSON.stringify({
             model,
             input: { prompt },
-            parameters: { size: '1664*1040', n: 1, prompt_extend: false, watermark: false },
+            parameters: { size, n: 1, prompt_extend: false, watermark: false },
           }),
         })
       } catch (e) {
@@ -615,8 +643,8 @@ export function createAiGenerateService({
         ? OPENAI_GENERATE_URL
         : openaiCompatEndpoint(cfg.baseUrl!)
     const payload = cfg.provider === 'ark'
-      ? { model, prompt, size: '1664x1040', n: 1, response_format: 'b64_json', watermark: false }
-      : { model, prompt, size: '1536x1024', n: 1, response_format: 'b64_json' }
+      ? { model, prompt, size, n: 1, response_format: 'b64_json', watermark: false }
+      : { model, prompt, size, n: 1, response_format: 'b64_json' }
 
     let resp: { status: number; body: Record<string, unknown> | null }
     try {

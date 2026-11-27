@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { computeDownloadsSourceHash, resolveMakensis, syncSiteDownloads } from '../sync-downloads.mjs'
-import { expectedReleaseAssets, reconcileReleaseAssets, verifyLocalReleaseDir } from '../verify-release-assets.mjs'
+import { expectedReleaseAssets, reconcileReleaseAssets, verifyLocalReleaseDir, verifyRemoteReleaseAssets } from '../verify-release-assets.mjs'
 
 const ROOT = join(import.meta.dirname, '..', '..')
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
@@ -130,5 +130,42 @@ describe('web-bundled desktop installers and multi-platform icons', () => {
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }
+  })
+
+  it('v0.1.8 P1: verifyRemoteReleaseAssets passes complete self-consistent remote releases without cross-OS rebuild and rejects tampered sidecars', () => {
+    const version = JSON.parse(readFileSync(join(ROOT, 'apps', 'manager', 'version.json'), 'utf8')).version
+    const hashes = {
+      [`cc-haha-skin-Setup-v${version}.exe`]: 'a'.repeat(64),
+      [`cc-haha-skin-windows-v${version}.zip`]: 'b'.repeat(64),
+      [`cc-haha-skin-unix-v${version}.zip`]: 'c'.repeat(64),
+    }
+    const remoteAssets = expectedReleaseAssets(version, { requireExe: true }).map(item => ({
+      name: item.name,
+      digest: item.isChecksum ? `sha256:${'d'.repeat(64)}` : `sha256:${hashes[item.name]}`,
+    }))
+    const remoteSidecars = Object.fromEntries(
+      Object.entries(hashes).map(([name, h]) => [`${name}.sha256`, `${h}  ${name}\n`]),
+    )
+
+    // 1. All 6 remote assets exist and all 3 sidecars match remote binary digests -> skip cross-OS rebuild cleanly!
+    const ok = verifyRemoteReleaseAssets({ version, remoteAssets, remoteSidecars, requireExe: true })
+    assert.equal(ok.status, 'complete-verified')
+    assert.equal(ok.verified.length, 6)
+
+    // 2. Missing even 1 file -> reports 'missing' so CI builds and uploads only missing files.
+    const miss = verifyRemoteReleaseAssets({ version, remoteAssets: remoteAssets.slice(0, 5), remoteSidecars, requireExe: true })
+    assert.equal(miss.status, 'missing')
+    assert.equal(miss.missing.length, 1)
+
+    // 3. Remote sidecar hash disagrees with remote binary digest -> fails closed as 'remote-mismatch'.
+    const bad = verifyRemoteReleaseAssets({
+      version,
+      remoteAssets,
+      remoteSidecars: { ...remoteSidecars, [`cc-haha-skin-Setup-v${version}.exe.sha256`]: `${'f'.repeat(64)}  cc-haha-skin-Setup-v${version}.exe\n` },
+      requireExe: true,
+    })
+    assert.equal(bad.status, 'remote-mismatch')
+    assert.equal(bad.mismatches.length, 1)
+    assert.equal(bad.mismatches[0].reason, 'sidecar-remote-digest-mismatch')
   })
 })

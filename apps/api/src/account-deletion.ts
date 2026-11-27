@@ -184,29 +184,71 @@ export async function drainPendingAccountDeletions(
   return { processed, deletedThemes }
 }
 
+/** Remove expired content-hash upload leases so stale rows do not accumulate in D1. */
+export async function pruneExpiredUploadLeases(db: Db, at: string): Promise<number> {
+  const res = await db.run('DELETE FROM blob_upload_leases WHERE expires_at <= ?', at)
+  return res.changes
+}
+
 /**
  * Safely sweep deferred shared R2 objects whose cooling-off window has elapsed (`not_before <= at`).
- * Re-verifies both `versions` references and active `blob_upload_leases` before deleting any object.
+ * Re-verifies `versions` (pack_key, picture_key, and summary media refs) and active `blob_upload_leases`
+ * using bounded queries (no full-table scan of `versions`) before deleting any object.
  */
 export async function sweepDeferredBlobs(
   env: Env,
   at: string,
   options: { limit?: number } = {},
 ): Promise<{ checked: number; deleted: number; retained: number }> {
-  const limit = options.limit ?? 200
+  const limit = Math.max(1, options.limit ?? 25)
   const due = await env.db.all<{ blob_key: string }>(
     'SELECT blob_key FROM blob_gc_deferred WHERE not_before <= ? ORDER BY not_before ASC LIMIT ?',
     at, limit,
   )
   if (!due.length) return { checked: 0, deleted: 0, retained: 0 }
-  const [remainingVersions, activeLeases] = await Promise.all([
-    env.db.all<FileRow>('SELECT pack_key, picture_key, summary FROM versions'),
-    env.db.all<{ blob_key: string }>('SELECT blob_key FROM blob_upload_leases WHERE expires_at > ?', at),
-  ])
-  const referenced = new Set<string>([
-    ...remainingVersions.flatMap(blobKeys),
-    ...activeLeases.map(r => r.blob_key),
-  ])
+
+  const dueKeys = due.map(r => r.blob_key)
+  const packKeys = dueKeys.filter(k => k.startsWith('packs/'))
+  const mediaKeys = dueKeys.filter(k => k.startsWith('media/'))
+  const referenced = new Set<string>()
+
+  // 1. Exact key checks in bounded chunks (<= 50 bind params per SQL statement).
+  for (let i = 0; i < packKeys.length; i += 50) {
+    const chunk = packKeys.slice(i, i + 50)
+    const rows = await env.db.all<{ pack_key: string }>(
+      `SELECT DISTINCT pack_key FROM versions WHERE pack_key IN (${chunk.map(() => '?').join(', ')})`,
+      ...chunk,
+    )
+    for (const r of rows) referenced.add(r.pack_key)
+  }
+  for (let i = 0; i < mediaKeys.length; i += 50) {
+    const chunk = mediaKeys.slice(i, i + 50)
+    const rows = await env.db.all<{ picture_key: string }>(
+      `SELECT DISTINCT picture_key FROM versions WHERE picture_key IN (${chunk.map(() => '?').join(', ')})`,
+      ...chunk,
+    )
+    for (const r of rows) referenced.add(r.picture_key)
+  }
+  for (let i = 0; i < dueKeys.length; i += 50) {
+    const chunk = dueKeys.slice(i, i + 50)
+    const rows = await env.db.all<{ blob_key: string }>(
+      `SELECT DISTINCT blob_key FROM blob_upload_leases WHERE expires_at > ? AND blob_key IN (${chunk.map(() => '?').join(', ')})`,
+      at, ...chunk,
+    )
+    for (const r of rows) referenced.add(r.blob_key)
+  }
+
+  // 2. For media/* keys not matched by picture_key or an active lease, verify no version summary
+  //    (stickers, pet, custom frame) references `"media/<sha>.<ext>"` via bounded LIMIT 1 probes.
+  for (const key of mediaKeys) {
+    if (referenced.has(key)) continue
+    const hit = await env.db.get<{ hit: number }>(
+      'SELECT 1 AS hit FROM versions WHERE instr(summary, ?) > 0 LIMIT 1',
+      `"${key}"`,
+    )
+    if (hit) referenced.add(key)
+  }
+
   let deleted = 0
   let retained = 0
   const cleared: string[] = []
@@ -220,7 +262,7 @@ export async function sweepDeferredBlobs(
       cleared.push(row.blob_key)
     }
   }
-  // Remove processed GC markers in chunks of <= 100 bind params.
+  // Remove processed GC markers in chunks of <= 90 bind params.
   const deletes: Statement[] = []
   for (let i = 0; i < cleared.length; i += 90) {
     const chunk = cleared.slice(i, i + 90)
@@ -228,4 +270,20 @@ export async function sweepDeferredBlobs(
   }
   if (deletes.length) await env.db.batch(deletes)
   return { checked: due.length, deleted, retained }
+}
+
+/** Periodic maintenance entrypoint for Cloudflare Cron Triggers (idempotent & D1-budget safe). */
+export async function runScheduledMaintenance(
+  env: Env,
+  at: string,
+  options: { deletionLimit?: number; blobLimit?: number } = {},
+): Promise<{
+  drainedDeletions: { processed: number; deletedThemes: number }
+  sweptBlobs: { checked: number; deleted: number; retained: number }
+  prunedLeases: number
+}> {
+  const drainedDeletions = await drainPendingAccountDeletions(env, at, options.deletionLimit ?? 10)
+  const prunedLeases = await pruneExpiredUploadLeases(env.db, at)
+  const sweptBlobs = await sweepDeferredBlobs(env, at, { limit: options.blobLimit ?? 25 })
+  return { drainedDeletions, sweptBlobs, prunedLeases }
 }

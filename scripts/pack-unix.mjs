@@ -29,6 +29,18 @@ export const UNIX_PAYLOAD = [
 
 const sha256 = data => createHash('sha256').update(data).digest('hex')
 
+const LF_TEXT_EXT = /\.(?:ts|tsx|js|mjs|cjs|json|md|txt|sh|css|html|svg|yml|yaml)$/i
+const LF_TEXT_NAMES = new Set(['LICENSE'])
+function copyNormalized(from, to, relPosix) {
+  const name = relPosix.split('/').pop() ?? ''
+  if (LF_TEXT_EXT.test(name) || LF_TEXT_NAMES.has(name)) {
+    const raw = readFileSync(from, 'utf8').replace(/\r\n/g, '\n')
+    writeFileSync(to, raw, 'utf8')
+    return
+  }
+  cpSync(from, to)
+}
+
 export function stageUnixPayload(dir, repo = ROOT, version) {
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
@@ -40,9 +52,10 @@ export function stageUnixPayload(dir, repo = ROOT, version) {
       for (const child of readdirSync(from).sort()) visit(join(rel, child))
       return
     }
+    const posix = rel.split(sep).join('/')
     mkdirSync(dirname(join(dir, rel)), { recursive: true })
-    cpSync(from, join(dir, rel))
-    copied.push(rel.split(sep).join('/'))
+    copyNormalized(from, join(dir, rel), posix)
+    copied.push(posix)
   }
   for (const p of UNIX_PAYLOAD) {
     if (!existsSync(join(repo, p))) throw new Error(`missing from repository: ${p}`)

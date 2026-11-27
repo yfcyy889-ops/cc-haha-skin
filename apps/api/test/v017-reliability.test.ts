@@ -10,9 +10,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, it } from 'node:test'
 import { buildThemePack, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { createApp } from '../src/app.ts'
-import { DEFAULT_BLOB_GC_GRACE_MS, resumePendingAccountDeletion, sweepDeferredBlobs } from '../src/account-deletion.ts'
+import { DEFAULT_BLOB_GC_GRACE_MS, recordAccountDeletionProgress, resumePendingAccountDeletion, runScheduledMaintenance, sweepDeferredBlobs } from '../src/account-deletion.ts'
 import { randomToken, sha256Text } from '../src/http.ts'
 import { migrate } from '../src/schema.ts'
+import worker, { type D1Database, type R2Bucket, type WorkerEnv } from '../worker/worker.ts'
 import type { Blobs, Config, Db, SqlValue } from '../src/types.ts'
 // @ts-ignore plain JS module
 import { openSqlite } from '../node/storage.mjs'
@@ -349,5 +350,128 @@ describe('v0.1.7 Batch 2: account deletion recovery, shared R2 safety & single-p
     } finally {
       migrateDb.close()
     }
+  })
+
+  it('v0.1.8 P1/P2: worker.scheduled() drains pending deletions, prunes expired leases, sweeps deferred blobs under D1 budget (preserving summary refs), and GET /api/me exposes pendingDeletion', async () => {
+    const raw: Db & { close(): void } = openSqlite(':memory:')
+    dbs.push(raw)
+    await migrate(raw)
+    const stored = new Map<string, { data: Uint8Array; contentType: string }>()
+    const blobs: Blobs = {
+      put: async (k, d, c) => { stored.set(k, { data: new Uint8Array(d), contentType: c }) },
+      get: async k => stored.get(k) ?? null,
+      delete: async k => { stored.delete(k) },
+    }
+
+    // 1. Seed a half-deleted email account (remote Firebase already deleted, local D1 still has user + session + job).
+    const config: Config = { adminLogins: [], devLogin: false, secret: 'cron-secret', publicOrigin: ORIGIN, firebaseApiKey: 'fb-key', firebaseProjectId: 'demo-proj' }
+    const app = createApp({ db: raw, blobs, config, now: () => new Date(AT) })
+    await app.fetch(new Request(ORIGIN + '/api/health'))
+    await raw.run('INSERT INTO users(id,login,name,role,created_at) VALUES (?,?,?,?,?)', 30, 'halfgone', 'HalfGone', 'user', AT)
+    const tok = randomToken()
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)', await sha256Text(tok), 30, AT, '2027-01-01T00:00:00.000Z')
+    await raw.run("INSERT INTO auth_identities(provider,subject,user_id,provider_login,created_at,last_login_at) VALUES ('firebase','fb-uid-30',30,'halfgone@example.com',?,?)", AT, AT)
+    await recordAccountDeletionProgress(raw, 30, 'fb-uid-30', 'remote-deleted', AT)
+
+    // GET /api/me must surface pendingDeletion recovery metadata without requiring a live Firebase session.
+    const meRes = await app.fetch(new Request(ORIGIN + '/api/me', { headers: { cookie: 'hs_session=' + tok } }))
+    assert.equal(meRes.status, 200)
+    const meJson = await meRes.json() as { user: unknown; pendingDeletion?: { login: string } }
+    assert.equal(meJson.user, null)
+    assert.deepEqual(meJson.pendingDeletion, { login: 'halfgone' })
+
+    // 2. Seed another active author referencing a sticker ONLY inside versions.summary, plus unreferenced deferred blobs and expired/active leases.
+    const stickerKey = `media/${'a'.repeat(64)}.png`
+    const orphanPackKey = `packs/${'b'.repeat(64)}.zip`
+    const orphanMediaKey = `media/${'c'.repeat(64)}.webp`
+    const leasedMediaKey = `media/${'d'.repeat(64)}.webp`
+    for (const k of [stickerKey, orphanPackKey, orphanMediaKey, leasedMediaKey]) {
+      stored.set(k, { data: new Uint8Array([1, 2, 3]), contentType: 'application/octet-stream' })
+    }
+    await raw.run('INSERT INTO users(id,login,name,role,created_at) VALUES (?,?,?,?,?)', 31, 'keeper', 'Keeper', 'user', AT)
+    await raw.run("INSERT INTO themes(id,owner_id,status,created_at) VALUES ('t-keep',31,'listed',?)", AT)
+    await raw.run(
+      `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at)
+       VALUES (50,'t-keep','1.0.0','approved','Keep','cc0','s','packs/${'e'.repeat(64)}.zip','he',10,NULL,?,'[]',?)`,
+      JSON.stringify({ stickers: [{ url: stickerKey }] }), AT,
+    )
+    const past = '2026-11-25T00:00:00.000Z'
+    const future = '2026-11-28T00:00:00.000Z'
+    for (const k of [stickerKey, orphanPackKey, orphanMediaKey, leasedMediaKey]) {
+      await raw.run("INSERT INTO blob_gc_deferred(blob_key,reason,deferred_at,not_before) VALUES (?,'account-delete',?,?)", k, past, past)
+    }
+    await raw.run("INSERT INTO blob_upload_leases(blob_key,lease_id,user_id,created_at,expires_at) VALUES (?,'lease-expired',31,?,?)", orphanMediaKey, past, past)
+    await raw.run("INSERT INTO blob_upload_leases(blob_key,lease_id,user_id,created_at,expires_at) VALUES (?,'lease-active',31,?,?)", leasedMediaKey, AT, future)
+
+    // Wrap raw DB with a D1 query/binding budget monitor and wrap as D1Database for worker.scheduled().
+    let queries = 0
+    let maxParams = 0
+    const countQuery = (sql: string, params: SqlValue[]) => {
+      queries++
+      if (params.length > maxParams) maxParams = params.length
+      assert.ok(!/^SELECT pack_key, picture_key, summary FROM versions$/i.test(sql.trim()), 'sweep must never full-scan versions table')
+    }
+    const fakeD1: D1Database = {
+      prepare(sql: string) {
+        let bound: SqlValue[] = []
+        const stmtObj = {
+          bind(...vals: SqlValue[]) { bound = vals; return stmtObj },
+          async first<T>() { countQuery(sql, bound); return raw.get<T>(sql, ...bound) },
+          async all<T>() { countQuery(sql, bound); return { results: await raw.all<T>(sql, ...bound) } },
+          async run() { countQuery(sql, bound); const r = await raw.run(sql, ...bound); return { meta: { changes: r.changes } } },
+          _sql: sql,
+          _bound: () => bound,
+        }
+        return stmtObj
+      },
+      async batch(stmts: Array<{ _sql?: string; _bound?: () => SqlValue[] }>) {
+        const list = stmts.map(s => {
+          const p = s._bound?.() ?? []
+          countQuery(s._sql ?? '', p)
+          return { sql: s._sql ?? '', params: p }
+        })
+        await raw.batch(list)
+        return []
+      },
+    }
+    const fakeR2: R2Bucket = {
+      async put(k, v, o) { stored.set(k, { data: new Uint8Array(v), contentType: o?.httpMetadata?.contentType ?? 'application/octet-stream' }) },
+      async get(k) { const x = stored.get(k); return x ? { arrayBuffer: async () => x.data.buffer.slice(x.data.byteOffset, x.data.byteOffset + x.data.byteLength), httpMetadata: { contentType: x.contentType } } : null },
+      async delete(k) { stored.delete(k) },
+    }
+    const wEnv: WorkerEnv = {
+      DB: fakeD1,
+      PACKS: fakeR2,
+      ASSETS: { fetch: async () => new Response('ok') },
+      SECRET: 'cron-secret',
+      PUBLIC_ORIGIN: ORIGIN,
+    }
+    // Reset query counter after schema migration check inside scheduled; measure maintenance budget cleanly.
+    const maintenanceReport = await runScheduledMaintenance({ db: {
+      get: (sql, ...p) => { countQuery(sql, p); return raw.get(sql, ...p) },
+      all: (sql, ...p) => { countQuery(sql, p); return raw.all(sql, ...p) },
+      run: (sql, ...p) => { countQuery(sql, p); return raw.run(sql, ...p) },
+      batch: async stmts => { for (const s of stmts) countQuery(s.sql, s.params); return raw.batch(stmts) },
+    }, blobs, config }, AT)
+    assert.equal(maintenanceReport.drainedDeletions.processed, 1, 'half-deleted account drained cleanly')
+    assert.equal(maintenanceReport.prunedLeases, 1, 'expired upload lease pruned')
+    assert.equal(maintenanceReport.sweptBlobs.checked, 4)
+    assert.equal(maintenanceReport.sweptBlobs.deleted, 2, 'only truly unreferenced orphan pack + orphan media deleted')
+    assert.equal(maintenanceReport.sweptBlobs.retained, 2, 'summary-referenced sticker and actively leased media retained')
+    assert.ok(queries <= 50, `maintenance queries (${queries}) must stay <= 50`)
+    assert.ok(maxParams <= 100, `max bind params (${maxParams}) must stay <= 100`)
+    assert.ok(stored.has(stickerKey), 'sticker referenced only in versions.summary must survive sweep')
+    assert.ok(stored.has(leasedMediaKey), 'actively leased media must survive sweep')
+    assert.ok(!stored.has(orphanPackKey), 'unreferenced orphan pack deleted')
+    assert.ok(!stored.has(orphanMediaKey), 'unreferenced orphan media deleted')
+    assert.equal(await raw.get('SELECT id FROM users WHERE id = 30'), null, 'half-deleted user removed')
+
+    // Also verify worker.scheduled() entrypoint itself runs cleanly and calls ctx.waitUntil.
+    let waited: Promise<unknown> | null = null
+    const schedRes = await worker.scheduled({ scheduledTime: Date.parse(AT), cron: '0 3 * * *' }, wEnv, { waitUntil(p) { waited = p } })
+    assert.ok(waited !== null, 'worker.scheduled registers promise with ctx.waitUntil')
+    await waited
+    assert.equal(schedRes.drainedDeletions.processed, 0)
+    assert.equal(schedRes.sweptBlobs.checked, 0)
   })
 })

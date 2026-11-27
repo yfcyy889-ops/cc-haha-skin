@@ -3,12 +3,14 @@
  * (Workers static assets), /api/* from the same code that runs on Node, with
  * D1 as the database and R2 for theme packs and pictures.
  *
- * Not yet deployed or tested on Cloudflare itself; the adapters below are
- * exercised in apps/api/test against an emulation of the D1 and R2 APIs.
+ * Deployed on Cloudflare Workers (cc-haha-skin.com); adapters are also exercised
+ * in apps/api/test against an emulation of the D1 and R2 APIs.
  * Setup: apps/api/README.md and wrangler.example.toml.
  */
 import { createApp } from '../src/app.ts'
+import { runScheduledMaintenance } from '../src/account-deletion.ts'
 import { parseAiImageConfig } from '../src/ai-generate.ts'
+import { migrate } from '../src/schema.ts'
 import type { Blobs, Config, Db, SqlValue, Statement } from '../src/types.ts'
 
 /* The parts of the Workers runtime this file uses (declared here so no type package is needed). */
@@ -141,5 +143,25 @@ export default {
       }
     }
     return cached.app.fetch(request, { clientIp: request.headers.get('cf-connecting-ip') ?? undefined })
+  },
+  async scheduled(
+    controller: { scheduledTime?: number; cron?: string } | undefined,
+    env: WorkerEnv,
+    ctx?: { waitUntil?(promise: Promise<unknown>): void },
+  ): Promise<{
+    drainedDeletions: { processed: number; deletedThemes: number }
+    sweptBlobs: { checked: number; deleted: number; retained: number }
+    prunedLeases: number
+  }> {
+    const config = workerConfig(env)
+    const db = d1(env.DB)
+    const blobs = r2(env.PACKS)
+    const at = new Date(controller?.scheduledTime ?? Date.now()).toISOString()
+    const job = (async () => {
+      await migrate(db)
+      return runScheduledMaintenance({ db, blobs, config }, at)
+    })()
+    ctx?.waitUntil?.(job)
+    return job
   },
 }

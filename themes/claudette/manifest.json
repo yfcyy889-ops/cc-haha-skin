@@ -2,8 +2,8 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-claudette",
-  "version": "1.0.0",
-  "name": "Claude 娘 · 暖金书房",
+  "version": "1.2.0",
+  "name": "Claude 娘 · 银杏书廊",
   "author": "yfcyy889-ops",
   "license": {
     "id": "personal",
@@ -25,12 +25,12 @@
     {
       "path": "theme.json",
       "bytes": 7951,
-      "sha256": "44049b66481dab048437e4b43fc70e30d7e97fe31320ea80f8b95c3d9de62417"
+      "sha256": "4b22063935f0a6fa330488625d27bf358da6dca49dbc62afd9d61fcc6db9fdde"
     },
     {
       "path": "background.webp",
-      "bytes": 271748,
-      "sha256": "f1ef8636373e0078187077837c9d87ad5f8c543d786336d79444641517439d35"
+      "bytes": 644656,
+      "sha256": "019f655e8ddc2e3eaaa0607416b0197fed13e215119e985662a1ed51f13ade8b"
     }
   ]
 }

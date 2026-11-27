@@ -3,8 +3,9 @@ import { describe, it } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { createApp } from '../src/app.ts'
-import { buildServerPrompt, parseAiImageConfig } from '../src/ai-generate.ts'
+import { buildServerPrompt, migrateAiGenerate, parseAiImageConfig } from '../src/ai-generate.ts'
 import { buildPrompt } from '../../studio/src/prompt.js'
+import { PROMPT_ASSET_TYPES, type PromptAssetType } from '../../../packages/engine/src/prompt.ts'
 import { workerConfig, type WorkerEnv } from '../worker/worker.ts'
 import { randomToken, sha256Text } from '../src/http.ts'
 import type { AiImageConfig, Blobs, Db, SqlValue } from '../src/types.ts'
@@ -465,5 +466,92 @@ describe('in-site AI image generation (mocked providers, zero live calls)', () =
     assert.deepEqual(img.body, SAMPLE_WEBP)
     const qFinal = await call('GET', '/api/ai/quota')
     assert.equal(qFinal.body.quota.used, 2)
+  })
+
+  it('supports frame, particle, sticker and pet asset types with 1:1 dimensions, strict validation and legacy DB migration', async () => {
+    // 1. Validate server prompts across all 5 asset types x zh/en x styles.
+    for (const assetType of PROMPT_ASSET_TYPES) {
+      for (const lang of ['zh', 'en'] as const) {
+        const p = buildServerPrompt({ assetType, lang, style: 'watercolor', mood: 'light', person: 'none', subject: '红枫与折鹤', hex: '#C85A46' })
+        assert.ok(p.includes('#C85A46'), `${assetType}/${lang} includes accent hex`)
+        if (assetType === 'background') assert.match(p, /16:10/)
+        else assert.match(p, /1:1/)
+        if (assetType === 'frame') assert.match(p, /70%/)
+        if (assetType === 'particle' || assetType === 'sticker' || assetType === 'pet') assert.match(p, /#FFFFFF/)
+      }
+    }
+
+    // 2. Legacy ai_image_jobs migration adds asset_type cleanly with 'background' default.
+    const legacySql = new DatabaseSync(':memory:')
+    legacySql.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, login TEXT UNIQUE NOT NULL, name TEXT, role TEXT NOT NULL DEFAULT 'user', created_at TEXT NOT NULL)`)
+    legacySql.exec(`CREATE TABLE ai_image_jobs (
+      id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, idempotency_key TEXT, day TEXT NOT NULL,
+      status TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, prompt_hash TEXT NOT NULL,
+      provider_task_id TEXT, image_key TEXT, mime_type TEXT, width INTEGER, height INTEGER,
+      error_code TEXT, error_message TEXT, quota_charged INTEGER NOT NULL DEFAULT 1, delivery_url TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    )`)
+    const legacyDb: Db = {
+      get: async <T>(q: string, ...p: SqlValue[]) => (legacySql.prepare(q).get(...p) ?? null) as T | null,
+      all: async <T>(q: string, ...p: SqlValue[]) => legacySql.prepare(q).all(...p) as T[],
+      run: async (q, ...p) => ({ changes: Number(legacySql.prepare(q).run(...p).changes) }),
+      batch: async stmts => { legacySql.exec('BEGIN'); try { for (const s of stmts) legacySql.prepare(s.sql).run(...s.params); legacySql.exec('COMMIT') } catch (e) { legacySql.exec('ROLLBACK'); throw e } },
+    }
+    await migrateAiGenerate(legacyDb)
+    const cols = await legacyDb.all<{ name: string }>('PRAGMA table_info(ai_image_jobs)')
+    assert.ok(cols.some(c => c.name === 'asset_type'), 'migration adds asset_type column')
+
+    // 3. OpenAI-compat sends 1024x1024 for frame/particle/sticker/pet and rejects invalid assetType with 400.
+    const seenCompat: Array<{ size: string; prompt: string }> = []
+    const compatFetch: typeof fetch = async (_input, init) => {
+      const req = JSON.parse(String(init?.body))
+      seenCompat.push({ size: req.size, prompt: req.prompt })
+      return new Response(JSON.stringify({ data: [{ b64_json: SAMPLE_B64 }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const { call, admin } = await setup(
+      { provider: 'openai-compat', apiKey: 'sk-test', baseUrl: 'https://relay.example.com/v1', adminOnly: true, dailyLimitPerUser: 10, dailyLimitGlobal: 20 },
+      compatFetch,
+    )
+    const badType = await call('POST', '/api/ai/jobs', admin, { assetType: 'video', subject: 'test' })
+    assert.equal(badType.status, 400)
+    assert.equal(badType.body.error, 'bad-asset-type')
+    assert.equal(seenCompat.length, 0)
+
+    const nonBgTypes: PromptAssetType[] = ['frame', 'particle', 'sticker', 'pet']
+    for (const assetType of nonBgTypes) {
+      const res = await call('POST', '/api/ai/jobs', admin, { assetType, subject: '朱砂纸鹤', style: 'ink', hex: '#C85A46', lang: 'zh' })
+      assert.equal(res.status, 200)
+      assert.equal(res.body.job.assetType, assetType)
+      assert.equal(res.body.job.status, 'succeeded')
+      const polled = await call('GET', `/api/ai/jobs/${res.body.job.id}`, admin)
+      assert.equal(polled.status, 200)
+      assert.equal(polled.body.job.assetType, assetType)
+    }
+    assert.equal(seenCompat.length, 4)
+    assert.ok(seenCompat.every(r => r.size === '1024x1024'), 'all 4 decor asset types request 1024x1024 square size')
+    assert.match(seenCompat[0].prompt, /九宫格 UI 装饰边框/)
+    assert.match(seenCompat[1].prompt, /悬浮动态粒子精灵/)
+    assert.match(seenCompat[2].prompt, /界面挂件贴纸/)
+    assert.match(seenCompat[3].prompt, /桌面宠物立绘/)
+
+    // 4. Bailian async sends 1024*1024 for particle sprites and 1664*1040 for backgrounds.
+    const bailianSizes: string[] = []
+    const bailianFetch: typeof fetch = async (input, init) => {
+      const url = String(input)
+      if (url.includes('image-synthesis')) {
+        const req = JSON.parse(String(init?.body))
+        bailianSizes.push(req.parameters.size)
+        return new Response(JSON.stringify({ output: { task_id: `ds_sq_${bailianSizes.length}`, task_status: 'PENDING' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      throw new Error('Unexpected URL: ' + url)
+    }
+    const b = await setup({ provider: 'bailian', apiKey: 'bk', model: 'qwen-image-3.0', adminOnly: true, dailyLimitPerUser: 10 }, bailianFetch)
+    const bBg = await b.call('POST', '/api/ai/jobs', b.admin, { assetType: 'background', subject: '暖昼工坊' })
+    const bPt = await b.call('POST', '/api/ai/jobs', b.admin, { assetType: 'particle', subject: '红枫叶' })
+    assert.equal(bBg.status, 202)
+    assert.equal(bBg.body.job.assetType, 'background')
+    assert.equal(bPt.status, 202)
+    assert.equal(bPt.body.job.assetType, 'particle')
+    assert.deepEqual(bailianSizes, ['1664*1040', '1024*1024'])
   })
 })

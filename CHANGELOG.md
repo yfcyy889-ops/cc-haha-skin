@@ -2,6 +2,34 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.8] - 2026-11-27
+
+### 新增与美术升级
+
+- **第 23 套官方旗舰看板主题《朱砂纸阁 · 暖昼工坊》（`official-vermilion`，CC0 1.0，官方主题 22 → 23）**：
+  - 全新暖宣纸米白与陶土朱砂同源配色主题，设为主页昼间默认首选看板（`01 / 23`，与夜间默认《Gemini 猫娘 · 双子星殿》昼夜呼应），并置顶官网主题库、主题工坊与桌面换肤器内置列表首位。
+  - 完整随包封装手绘透明水彩红枫叶粒子（`particle.png`）+ 暖晨微尘双层动效、和纸朱砂千纸鹤挂件（`sticker-1.png`）与同名桌宠（`pet.png`）；官网首页展厅与主题工坊同步支持原生渲染自定义粒子精灵。
+- **第 16 套原生边框花纹家族 `origami`（`纸窗折鹤` / `Origami lattice`）**：
+  - `packages/engine/src/{ornaments,composition,presentation}.ts` 新增可复用折纸窗格与折鹤印章家族（迷你折鹤顶徽、木窗格栅侧轨、朱砂榫卯角饰与侧栏左下折鹤障子暗纹），同步升级全端选择器与对称 `4×4` README 视觉矩阵。
+- **四套 AI 拟人官方主题升级剧场级新版插画与差异化调校**：
+  - 全面焕新 `official-claudette`（银杏书廊）、`official-whitedragon`（紫藤云阶）、`official-whale`（深海研究舱）、`official-hakimi`（双子星殿）16:10 无拉伸背景与逐套独立配色/透明度/焦点/动效参数，严格保留 `personal` 仅限个人使用许可。
+- **在线工坊与后端 `/api/ai/jobs` 五类素材站内直出**：
+  - `packages/engine/src/prompt.ts` 统一 `background` / `frame` / `particle` / `sticker` / `pet` 五类中英文单源提示词；`apps/api/src/ai-generate.ts` 新增 `assetType` 白名单校验、非背景类 1:1（`1024×1024`）尺寸适配与 `ai_jobs.asset_type` 幂等迁移；工坊前端开放五类素材一键站内生图与自动入槽，并为九宫格边框新增纯白内中区自动抠空（保留一步撤销还原）。
+
+### 修复与优化
+
+- **后端定时维护（Cloudflare Cron Trigger）与可扩展回收**：
+  - `apps/api/worker/worker.ts` 新增 `scheduled()` 处理器并在 `wrangler.toml` / `wrangler.example.toml` / `scripts/deploy-cloudflare.mjs` 配置每日定时触发（`0 3 * * *`），自动执行 `drainPendingAccountDeletions`、`pruneExpiredUploadLeases` 与 `sweepDeferredBlobs`。
+  - 重写 `sweepDeferredBlobs()` 为分批按 key 精准查询 + 限额 `instr(summary, ?)` 探测，消除对整张 `versions` 表的全表扫描并严格遵守 D1 查询/绑定预算。
+- **发布工作流跨平台防误红与跨平台一致 ZIP 打包**：
+  - `scripts/verify-release-assets.mjs` 新增 `--verify-remote-only` 远端自洽校验；`.github/workflows/windows-installer.yml` 在 Release 触发时先核对远端 6 件套与 `.sha256` 是否已齐全自洽，已齐全则跳过 Ubuntu 重编直接通过，缺件时仅补传缺件；`pack-windows.mjs` / `pack-unix.mjs` 统一规范文本文件换行符以消除跨平台 3 字节差异。
+- **桌面端 v0.8.0 覆盖页体验修复**：
+  - `apps/manager/src/renderer.js` 新增 `onOverlayPage()` 检测，打开 `v0.8.0`「设置」「扩展市场」等不透明覆盖页时自动隐藏前景挂件（避免 `z-index: 40` 穿透浮在设置页上）并暂停不可见的背后粒子动画，返回新会话或对话页立即恢复。
+- **邮箱账号半完成注销前端无密码收尾**：
+  - `GET /api/me` 在远端身份已删且存在待恢复 `account_deletion_jobs` 时返回 `pendingDeletion`；`/me/` 页面在刷新或首轮删除 D1 中断后自动进入无密码收尾模式，只需输入用户名确认即可完成清理。
+- **在线工坊官方模板按需懒加载**：
+  - `apps/studio/src/main.js` 不再在打开工坊时一次性预下载全部 15 张官方背景 WebP 与全套挂件/桌宠素材，改为仅加载 `catalog.json` 元数据，缩略图按需显示，点击模板或挂件/桌宠预设时才实时拉取并缓存对应素材。
+
 ## [0.1.7] - 2026-11-27
 
 ### 适配与新增

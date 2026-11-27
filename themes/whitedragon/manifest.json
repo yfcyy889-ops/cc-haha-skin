@@ -2,8 +2,8 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-whitedragon",
-  "version": "1.1.1",
-  "name": "GPT 龙娘 · 月白星庭",
+  "version": "1.2.0",
+  "name": "GPT 龙娘 · 紫藤云阶",
   "author": "yfcyy889-ops",
   "license": {
     "id": "personal",
@@ -24,13 +24,13 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 8143,
-      "sha256": "c53405b524f04a86bbfc2f4270a2c50b141d63e83bcdc1cfca7564722d64fa50"
+      "bytes": 7990,
+      "sha256": "7f2b8f4299e5b793202997b31cd4929c8d411512dc46d1e3a7f2639e6599623d"
     },
     {
       "path": "background.webp",
-      "bytes": 233566,
-      "sha256": "b503476a34252f75f4034ebcb7aa990fde3afe41e3099646dcdb6ec3c03c0df7"
+      "bytes": 293308,
+      "sha256": "9702f1d622f317dbf9c5706258406612cf27cf11ee9d67db4bf273d5274a2ac8"
     }
   ]
 }

@@ -16,7 +16,7 @@ const readmes = ['README.md', 'README.en.md'].map(name => ({ name, text: readFil
 
 // These three totals are printed in banner.webp and banner-en.webp too.
 // If the catalogues change, update both banners together with the README declarations.
-const BANNER_COUNTS = { effects: 21, ornaments: 15, styles: 12 }
+const BANNER_COUNTS = { effects: 21, ornaments: 16, styles: 12 }
 const counts = {
   effects: PARTICLE_KINDS.length,
   ornaments: FRAMES.filter(frame => frame !== 'none').length,

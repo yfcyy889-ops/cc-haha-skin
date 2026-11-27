@@ -360,7 +360,7 @@ function related(entry, catalog) {
 }
 
 const BUBBLE_WORDS = { tint: '淡强调色', accent: '强调色', glass: '毛玻璃', outline: '描边' }
-const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷', fret: '回纹', cloud: '祥云', icecrack: '冰裂', vine: '藤蔓', pixel: '像素边', custom: '自定义边框' }
+const FRAME_WORDS = { filigree: '卷草', baroque: '巴洛克', lace: '蕾丝', botanical: '植物', nouveau: '新艺术', wave: '青海波', celestial: '星图', deco: '几何', circuit: '电路', print: '印刷', fret: '回纹', cloud: '祥云', icecrack: '冰裂', vine: '藤蔓', pixel: '像素边', origami: '纸窗折鹤', custom: '自定义边框' }
 
 /** The effect in the air, with its little drawing. */
 function effectFact(entry) {

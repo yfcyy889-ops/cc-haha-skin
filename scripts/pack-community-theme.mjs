@@ -143,6 +143,8 @@ const PY_CONVERT = `
 import base64, json, sys
 from PIL import Image, ImageOps
 src, dst, focus = sys.argv[1], sys.argv[2], sys.argv[3]
+crop_top = sys.argv[4] if len(sys.argv) > 4 else ""
+quality = int(sys.argv[5]) if len(sys.argv) > 5 and sys.argv[5] else 88
 im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
 tw, th = 1600, 1000
 sr = im.width / im.height
@@ -154,12 +156,18 @@ if sr > tr:
     x0 = (nw - tw) if focus == "right" else (0 if focus == "left" else (nw - tw) // 2)
     im = im.crop((x0, 0, x0 + tw, th))
 else:
-    nw = tw
-    nh = max(th, round(im.height * tw / im.width))
-    im = im.resize((nw, nh), Image.Resampling.LANCZOS)
-    y0 = max(0, (nh - th) // 3)
-    im = im.crop((0, y0, tw, y0 + th))
-im.save(dst, "WEBP", quality=88, method=6)
+    if crop_top != "":
+        crop_h = max(1, min(im.height, round(im.width / tr)))
+        max_y0 = max(0, im.height - crop_h)
+        y0 = max(0, min(max_y0, int(round(float(crop_top)))))
+        im = im.crop((0, y0, im.width, y0 + crop_h)).resize((tw, th), Image.Resampling.LANCZOS)
+    else:
+        nw = tw
+        nh = max(th, round(im.height * tw / im.width))
+        im = im.resize((nw, nh), Image.Resampling.LANCZOS)
+        y0 = max(0, (nh - th) // 3)
+        im = im.crop((0, y0, tw, y0 + th))
+im.save(dst, "WEBP", quality=quality, method=6)
 sample = im.resize((120, 75), Image.Resampling.BILINEAR).convert("RGBA")
 print(json.dumps({"w": tw, "h": th, "rgba": base64.b64encode(sample.tobytes()).decode("ascii")}))
 `.trim()
@@ -183,6 +191,23 @@ export async function packWallpaper({
   mode = 'auto',
   license = 'personal',
   focus = 'right',
+  fx = null,
+  fy = null,
+  cropTopPx = null,
+  webpQuality = 88,
+  webpOut = '',
+  palette = null,
+  look: explicitLook = null,
+  style: explicitStyle = null,
+  presentation: explicitPresentation = null,
+  effects: explicitEffects = undefined,
+  stickers: explicitStickers = [],
+  stickerFiles: explicitStickerFiles = [],
+  pet: explicitPet = null,
+  petFile = null,
+  particleSprites: explicitParticleSprites = null,
+  version = '1.0.0',
+  createdAt = null,
   description = '',
   sourceNote = '',
   tags = null,
@@ -199,8 +224,13 @@ export async function packWallpaper({
   const packId = packIdFromSlug(explicitSlug || displayName, 'theme')
   const slug = packId.replace(/^community-/, '')
   const tmpWebp = join(outDir, `.tmp-${packId}.webp`)
-  const out = JSON.parse(execFileSync(py, ['-c', PY_CONVERT, absImg, tmpWebp, focus], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
+  const pyArgs = ['-c', PY_CONVERT, absImg, tmpWebp, focus, cropTopPx === null || cropTopPx === undefined ? '' : String(cropTopPx), String(webpQuality)]
+  const out = JSON.parse(execFileSync(py, pyArgs, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }))
   const webpBytes = new Uint8Array(readFileSync(tmpWebp))
+  if (webpOut) {
+    mkdirSync(dirname(resolve(webpOut)), { recursive: true })
+    writeFileSync(resolve(webpOut), webpBytes)
+  }
   const rgba = new Uint8Array(Buffer.from(out.rgba, 'base64'))
 
   const clusters = E.extractPalette(rgba, 6)
@@ -211,28 +241,42 @@ export async function packWallpaper({
   const recipe = PRESETS[resolvedPresetKey]
   const lic = E.licenseId(license) || 'personal'
 
-  const look = resolvedMode === 'light'
+  const defaultLook = resolvedMode === 'light'
     ? { read: { light: 0.94, dark: 0.94 }, lift: { light: { side: 0.94, scrim: 0.8 }, dark: { side: 0.94, scrim: 0.88 } }, glass: 15, workBlur: 8, blur: 0 }
     : { read: { light: 0.94, dark: 0.92 }, lift: { light: { side: 0.94, scrim: 0.86 }, dark: { side: 0.92, scrim: 0.84 } }, glass: 16, workBlur: 9, blur: 0 }
+  const look = explicitLook ? { ...defaultLook, ...explicitLook } : defaultLook
+  const chosenNh = palette?.nh ?? picked.nh
+  const chosenNc = palette?.nc ?? Math.max(0.01, picked.nc)
+  const chosenAh = palette?.ah ?? picked.ah
+  const chosenAcc = palette?.acc ?? Math.max(0.085, picked.acc)
+  const resolvedFocusX = typeof fx === 'number' ? fx : (focus === 'right' ? 0.65 : focus === 'left' ? 0.35 : 0.5)
+  const resolvedFocusY = typeof fy === 'number' ? fy : 0.5
+  const resolvedStyle = explicitStyle
+    ? { profile: explicitStyle.profile ?? recipe.profile, ...recipe.style, ...explicitStyle }
+    : { profile: recipe.profile, ...recipe.style }
+  const resolvedPresentation = explicitPresentation
+    ? { ...E.presentationForProfile(resolvedStyle.profile), ...recipe.presentation, focus, ...explicitPresentation }
+    : { ...E.presentationForProfile(resolvedStyle.profile), ...recipe.presentation, focus }
+  const resolvedEffects = explicitEffects !== undefined ? structuredClone(explicitEffects) : structuredClone(recipe.effects)
 
   const design = {
     mode: resolvedMode,
-    nh: Math.round(picked.nh * 10) / 10,
-    nc: Math.round(Math.max(0.01, picked.nc) * 1000) / 1000,
-    ah: Math.round(picked.ah * 10) / 10,
-    acc: Math.round(Math.max(0.085, picked.acc) * 1000) / 1000,
+    nh: Math.round(chosenNh * 10) / 10,
+    nc: Math.round(chosenNc * 1000) / 1000,
+    ah: Math.round(chosenAh * 10) / 10,
+    acc: Math.round(chosenAcc * 1000) / 1000,
     radius: 1,
     overrides: { light: {}, dark: {} },
-    background: { fx: focus === 'right' ? 0.65 : focus === 'left' ? 0.35 : 0.5, fy: 0.5, zoom: 1, ...look },
-    style: { profile: recipe.profile, ...recipe.style },
-    presentation: { ...E.presentationForProfile(recipe.profile), ...recipe.presentation, focus },
-    effects: structuredClone(recipe.effects),
-    stickers: [],
-    pet: null,
+    background: { fx: resolvedFocusX, fy: resolvedFocusY, zoom: 1, ...look },
+    style: resolvedStyle,
+    presentation: resolvedPresentation,
+    effects: resolvedEffects,
+    stickers: Array.isArray(explicitStickers) ? structuredClone(explicitStickers) : [],
+    pet: explicitPet ? structuredClone(explicitPet) : null,
     name: displayName,
     author,
     license: lic,
-    version: '1.0.0',
+    version,
     remixOf: null,
   }
 
@@ -244,7 +288,15 @@ export async function packWallpaper({
     if (badSyn.length) throw new Error(`${displayName} (${v}) failed syntax contrast: ${badSyn.map(r => `${r.label} ${r.ratio.toFixed(2)}`).join(', ')}`)
   }
 
-  const files = await E.buildThemePack(design, { data: webpBytes, ext: 'webp' }, { createdAt: new Date().toISOString(), id: packId })
+  const packOpts = { createdAt: createdAt || new Date().toISOString(), id: packId }
+  if (explicitStickerFiles?.length) packOpts.stickers = explicitStickerFiles.map(data => ({ data: data instanceof Uint8Array ? data : new Uint8Array(data) }))
+  if (petFile) packOpts.pet = { data: petFile instanceof Uint8Array ? petFile : new Uint8Array(petFile) }
+  if (explicitParticleSprites) {
+    packOpts.particleSprites = Object.fromEntries(
+      Object.entries(explicitParticleSprites).map(([k, v]) => [k, { data: v instanceof Uint8Array ? v : new Uint8Array(v) }])
+    )
+  }
+  const files = await E.buildThemePack(design, { data: webpBytes, ext: 'webp' }, packOpts)
   const zip = E.writeZip(files)
   // Round-trip verify with the exact reader used by the API and desktop manager.
   await E.readThemePack(await E.readZip(zip))
@@ -273,7 +325,7 @@ export async function packWallpaper({
     sourceNote: sourceNote || '个人收藏壁纸 / 社区同人非商用主题，角色与插画权利归原版权方与原作者所有。',
   }
   writeFileSync(join(outDir, `${packId}.meta.json`), JSON.stringify(meta, null, 2) + '\n')
-  return { zipPath, meta }
+  return { zipPath, meta, webpBytes, design }
 }
 
 function parseArgs(argv) {

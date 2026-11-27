@@ -80,7 +80,7 @@ const HEX6 = /^#[0-9a-fA-F]{6}$/
 
 export function defaultOrnamentFinish(frame: Frame): OrnamentFinish {
   if (frame === 'celestial' || frame === 'circuit' || frame === 'pixel') return 'glow'
-  if (frame === 'none' || frame === 'custom') return 'flat'
+  if (frame === 'none' || frame === 'custom' || frame === 'origami') return 'flat'
   return 'metallic'
 }
 
@@ -401,8 +401,12 @@ ${rail}.sidebar-session-row--active { border-radius: 2px; box-shadow: inset 2px 
       out.push(`${label} { border: 2px solid ${accent}; border-radius: 0; letter-spacing: .05em; }
 ${rail}.sidebar-session-row--active { border-radius: 0; box-shadow: inset 3px 0 0 ${ink}; }
 ${scope(parts.composer)} { border-radius: 2px; }`)
+    } else if (p.frame === 'origami') {
+      out.push(`${label} { border-block: 1px solid var(--cc-bd); border-inline-start: 2px solid ${accent}; border-radius: 2px; letter-spacing: .045em; background-image: linear-gradient(90deg, ${transparent('--cc-ac', 8)}, transparent 56%); }
+${rail}.sidebar-session-row--active { border-radius: 3px; box-shadow: inset 3px 0 0 var(--cc-ac); }
+${scope(parts.message)} { border-radius: 4px; border-inline-start: 2px solid var(--cc-ac-border); }`)
     }
-    if (p.frame === 'print' || p.frame === 'filigree' || p.frame === 'baroque') {
+    if (p.frame === 'print' || p.frame === 'filigree' || p.frame === 'baroque' || p.frame === 'origami') {
       out.push(`${scope(parts.code)} {
   border-top: 1px solid var(--cc-bd);
   border-bottom: 3px double var(--cc-bd);

@@ -32,7 +32,11 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
   }
   const openTab = async (name: string) => {
     await openPanel()
-    const tab = (await r.find('tab')).find(x => x.attrs['data-control'] === `tab-${name}`)
+    let tab = (await r.find('tab')).find(x => x.attrs['data-control'] === `tab-${name}`)
+    for (let i = 0; i < 20 && !tab; i++) {
+      await r.sleep(100)
+      tab = (await r.find('tab')).find(x => x.attrs['data-control'] === `tab-${name}`)
+    }
     assert.ok(tab, `tab ${name}`)
     await r.click(tab.x, tab.y)
     await r.sleep(200)
@@ -244,6 +248,29 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
       })()`)
       assert.ok(homeSurface !== null, 'new-session home surface exists')
       assert.match(homeSurface, new RegExp(`, ${Number(home)}\\)$|^rgba\\(0, 0, 0, 0\\)$|, 0\\)$`), `new-session home surface lets wallpaper through (${homeSurface}, home ${home})`)
+    }
+    // Opening an opaque overlay page (Settings) must hide foreground stickers and pause/hide background effects,
+    // then restore both cleanly upon returning to the new-session page.
+    const settingsBtn = await r.evaluate<{ x: number; y: number } | null>(`(() => {
+      const b = document.querySelector('[data-testid="sidebar-settings-dock"] button')
+      if (!b) return null
+      const rc = b.getBoundingClientRect()
+      return { x: rc.x + rc.width / 2, y: rc.y + rc.height / 2 }
+    })()`)
+    if (settingsBtn) {
+      await r.click(settingsBtn.x, settingsBtn.y)
+      await r.waitFor(`document.querySelector('[data-testid="desktop-settings-root"]')`, 8000)
+      await r.waitFor(`[...document.querySelectorAll('#cc-haha-skin-stickers img')].every(i => i.style.opacity === '0')`, 5000)
+      assert.equal(await r.evaluate<string>(`document.getElementById('cc-haha-skin-fx')?.style.opacity ?? ''`), '0', 'ambient effects pause/hide behind opaque Settings page')
+      const [bx, by] = await r.evaluate<[number, number]>(`(() => {
+        const byTestId = document.querySelector('[data-testid="sidebar-new-session-button"]')
+        const e = byTestId || [...document.querySelectorAll('aside *, nav *, [data-testid="sidebar-shell"] *')].find(x => x.children.length === 0 && x.textContent.trim() === '新建会话')
+        const b = (e.closest('button, a, [role="button"]') || e).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]
+      })()`)
+      await r.click(bx, by)
+      await r.waitFor(`document.querySelector('[data-testid="empty-session-hero"], [data-testid="empty-session-composer-panel"]')`, 8000)
+      await r.waitFor(`[...document.querySelectorAll('#cc-haha-skin-stickers img')].some(i => i.style.opacity === '1')`, 5000)
+      assert.equal(await r.evaluate<string>(`document.getElementById('cc-haha-skin-fx')?.style.opacity ?? ''`), '1', 'ambient effects restore on returning to new-session page')
     }
   })
 

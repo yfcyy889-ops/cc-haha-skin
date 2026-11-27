@@ -80,6 +80,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, t(l.label)]));
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
   const TEMPLATES = [
+    { id: 'vermilion', label: t('朱砂纸阁') },
     { id: 'skyport', label: t('云海星港') },
     { id: 'astral', label: t('星穹书房') }, { id: 'sakura', label: t('樱庭画室') },
     { id: 'tactical', label: t('战术终端') }, { id: 'celadon', label: t('青瓷仙舟') }, { id: 'neonstreet', label: t('霓虹电玩街') },
@@ -231,55 +232,133 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(t('图片加载失败'))); i.src = url; });
   }
 
-  /* ── images ──────────────────────────────────────────── */
-  /** Load the official pictures the templates start from. Where one cannot load (offline, a bare checkout), a drawn stand-in is used. */
+  /* ── images (lazy-loaded per template on demand) ─────── */
+  const TPL_PIC_LOADING = new Map();
+  const TPL_DECOR_LOADING = new Map();
+
+  /** Load lightweight catalog metadata on boot; template pictures, stickers and pets load lazily on demand. */
   async function preloadTemplates() {
-    const decor = preloadDecor();
-    await Promise.all([...TEMPLATE_IDS].map(async id => {
-      try {
-        const res = await fetch(`../media/official-${id}/background.webp`);
-        if (!res.ok) return;
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        const el = await loadEl(URL.createObjectURL(new Blob([bytes], { type: 'image/webp' })));
-        TPL_PICS.set(id, { el, bytes });
-      } catch { /* the drawn stand-in will do */ }
-    }));
-    await decor;
+    await preloadDecor();
   }
-  /** The official themes' styles, effects, stickers and pets, so a template starts with them. */
+  /** Load official theme metadata from catalog.json without fetching any sticker/pet/background binaries up front. */
   async function preloadDecor() {
     let catalog;
     try { const res = await fetch('../data/catalog.json'); if (!res.ok) return; catalog = await res.json(); } catch { return; }
-    await Promise.all(catalog.themes.filter(e => e.kind === 'official').map(async e => {
+    for (const e of catalog.themes.filter(x => x.kind === 'official')) {
       const id = e.id.replace(/^official-/, '');
-      if (!OFFICIAL_TEMPLATE_IDS.has(id)) return;
+      if (!OFFICIAL_TEMPLATE_IDS.has(id)) continue;
+      const stickers = (e.stickers || []).map((st, i) => ({
+        asset: `tpl:${id}:sticker-${i + 1}`,
+        url: st.url,
+        anchor: st.anchor, layer: st.layer, size: st.size, x: st.x, y: st.y, opacity: st.opacity, where: st.where, flip: st.flip,
+      }));
+      const prepLayer = (layer, slot) => {
+        if (!layer) return null;
+        if (layer.kind === 'custom' && layer.spriteUrl) {
+          const { sprite: _s, spriteUrl, ...rest } = layer;
+          return { ...rest, asset: `tpl:${id}:particle-${slot}`, url: spriteUrl };
+        }
+        return { ...layer };
+      };
+      const fxPrimary = prepLayer(e.effects?.particles, 1);
+      const fxSecond = prepLayer(e.effects?.second, 2);
+      const hasCustomFx = Boolean(fxPrimary?.url || fxSecond?.url);
+      TPL_DECOR.set(id, {
+        style: e.style ? { ...PLAIN_STYLE, ...e.style } : { ...PLAIN_STYLE },
+        ...(e.presentation ? { presentation: E.parsePresentation(e.presentation) } : {}),
+        effects: {
+          particles: fxPrimary,
+          second: fxSecond,
+          wind: e.effects?.wind ? { ...e.effects.wind } : null,
+          motion: e.effects?.motion ? { ...e.effects.motion } : { drift: 0, parallax: 0 },
+        },
+        stickers,
+        pet: e.pet ? { asset: `tpl:${id}:pet`, url: e.pet.url, name: e.pet.name, description: e.pet.description || '' } : null,
+        name: (LANG === 'en' && e.en?.name) || e.name,
+        pictureUrl: e.picture?.url || null,
+        assetsLoaded: !stickers.length && !e.pet && !hasCustomFx,
+      });
+    }
+  }
+  /** Fetch and decode a single official template's background image on demand. */
+  async function ensureTemplatePic(id) {
+    if (!TEMPLATE_IDS.has(id)) return null;
+    if (TPL_PICS.has(id)) return TPL_PICS.get(id);
+    if (TPL_PIC_LOADING.has(id)) return TPL_PIC_LOADING.get(id);
+    const pending = (async () => {
+      try {
+        const picUrl = TPL_DECOR.get(id)?.pictureUrl ? '../' + TPL_DECOR.get(id).pictureUrl : `../media/official-${id}/background.webp`;
+        const res = await fetch(picUrl);
+        if (!res.ok) return null;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const el = await loadEl(URL.createObjectURL(new Blob([bytes], { type: 'image/webp' })));
+        const pic = { el, bytes };
+        TPL_PICS.set(id, pic);
+        return pic;
+      } catch {
+        return null; /* the drawn stand-in will do */
+      } finally {
+        TPL_PIC_LOADING.delete(id);
+      }
+    })();
+    TPL_PIC_LOADING.set(id, pending);
+    return pending;
+  }
+  /** Fetch a single official template's sticker and pet binaries into ASSETS on demand. */
+  async function ensureTemplateDecorAssets(id) {
+    const d = TPL_DECOR.get(id);
+    if (!d || d.assetsLoaded) return d || null;
+    if (TPL_DECOR_LOADING.has(id)) return TPL_DECOR_LOADING.get(id);
+    const pending = (async () => {
       const fetchAsset = async (key, url) => {
+        if (ASSETS.has(key)) return ASSETS.get(key);
         try {
           const res = await fetch('../' + url); if (!res.ok) return null;
           const data = new Uint8Array(await res.arrayBuffer());
           return await addAsset(key, data, url.endsWith('.webp') ? 'webp' : 'png');
         } catch { return null; }
       };
-      const stickers = [];
-      for (const [i, st] of (e.stickers || []).entries()) {
-        const a = await fetchAsset(`tpl:${id}:sticker-${i + 1}`, st.url);
-        if (a) stickers.push({ asset: a.key, anchor: st.anchor, layer: st.layer, size: st.size, x: st.x, y: st.y, opacity: st.opacity, where: st.where, flip: st.flip });
+      const loadedStickers = [];
+      for (const st of d.stickers) {
+        const a = st.url ? await fetchAsset(st.asset, st.url) : ASSETS.get(st.asset);
+        if (a) {
+          const { url: _u, ...clean } = st;
+          loadedStickers.push({ ...clean, asset: a.key });
+        }
       }
-      const petAsset = e.pet ? await fetchAsset(`tpl:${id}:pet`, e.pet.url) : null;
-      TPL_DECOR.set(id, {
-        style: e.style ? { ...PLAIN_STYLE, ...e.style } : { ...PLAIN_STYLE },
-        ...(e.presentation ? { presentation: E.parsePresentation(e.presentation) } : {}),
-        effects: {
-          particles: e.effects?.particles ? { ...e.effects.particles } : null,
-          second: e.effects?.second ? { ...e.effects.second } : null,
-          wind: e.effects?.wind ? { ...e.effects.wind } : null,
-          motion: e.effects?.motion ? { ...e.effects.motion } : { drift: 0, parallax: 0 },
-        },
-        stickers,
-        pet: petAsset ? { asset: petAsset.key, name: e.pet.name, description: e.pet.description || '' } : null,
-        name: (LANG === 'en' && e.en?.name) || e.name,
-      });
-    }));
+      d.stickers = loadedStickers;
+      if (d.pet) {
+        const petAsset = d.pet.url ? await fetchAsset(d.pet.asset, d.pet.url) : ASSETS.get(d.pet.asset);
+        if (petAsset) {
+          const { url: _u, ...cleanPet } = d.pet;
+          d.pet = { ...cleanPet, asset: petAsset.key };
+        } else {
+          d.pet = null;
+        }
+      }
+      for (const k of ['particles', 'second']) {
+        const layer = d.effects?.[k];
+        if (layer?.kind === 'custom' && layer.url) {
+          const spAsset = await fetchAsset(layer.asset, layer.url);
+          if (spAsset) {
+            const { url: _u, ...cleanLayer } = layer;
+            d.effects[k] = { ...cleanLayer, asset: spAsset.key };
+          } else {
+            d.effects[k] = null;
+          }
+        }
+      }
+      d.assetsLoaded = true;
+      TPL_DECOR_LOADING.delete(id);
+      return d;
+    })();
+    TPL_DECOR_LOADING.set(id, pending);
+    return pending;
+  }
+  /** Load a template's background + decor assets on demand, then return its cached image object. */
+  async function ensureTemplate(id) {
+    await Promise.all([ensureTemplatePic(id), ensureTemplateDecorAssets(id)]);
+    return templateImage(id);
   }
   /** Keep a sticker or pet picture (already checked and redrawn) under `key`. */
   async function addAsset(key, data, ext) {
@@ -532,8 +611,19 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       }
     } else if (st.img && st.img.startsWith('tpl:')) {
       const id = st.img.slice(4);
-      if (TEMPLATE_IDS.has(id)) templateImage(id); else { st.img = null; st.useImage = false; }
+      if (TEMPLATE_IDS.has(id)) await ensureTemplate(id); else { st.img = null; st.useImage = false; }
     }
+    const tplDecorIds = new Set();
+    if (st.tpl && OFFICIAL_TEMPLATE_IDS.has(st.tpl)) tplDecorIds.add(st.tpl);
+    for (const s of (Array.isArray(st.stickers) ? st.stickers : [])) {
+      const m = typeof s?.asset === 'string' && /^tpl:([^:]+):/.exec(s.asset);
+      if (m && OFFICIAL_TEMPLATE_IDS.has(m[1])) tplDecorIds.add(m[1]);
+    }
+    if (typeof st.pet?.asset === 'string') {
+      const m = /^tpl:([^:]+):/.exec(st.pet.asset);
+      if (m && OFFICIAL_TEMPLATE_IDS.has(m[1])) tplDecorIds.add(m[1]);
+    }
+    if (tplDecorIds.size) await Promise.all([...tplDecorIds].map(id => ensureTemplateDecorAssets(id)));
     st.style = { ...PLAIN_STYLE, ...(st.style && typeof st.style === 'object' ? st.style : {}) };
     if (st.presentation && typeof st.presentation === 'object' && !Array.isArray(st.presentation)) {
       st.presentation = E.parsePresentation(st.presentation);
@@ -606,6 +696,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   window.__ccHahaStudioCacheStats = () => ({
     imgs: IMGS.size,
     userImgs: [...IMGS.keys()].filter(k => k.startsWith('user:')),
+    tplPics: TPL_PICS.size,
+    tplCanvases: TPL_CANVAS.size,
     assets: ASSETS.size,
     userAssets: [...ASSETS.keys()].filter(k => k.startsWith('user:')),
     histLen: hist.stack.length,
@@ -689,7 +781,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         if (d.id === draft.id) {
           draft = { id: null, createdAt: null }; clearTimeout(scheduleSave.t);
           const rest = await D.listDrafts();
-          if (!(rest.length && await openDraft(rest[0].id))) await startDraft(stateFromImage(templateImage('dawn'), 'dawn'));
+          if (!(rest.length && await openDraft(rest[0].id))) await startDraft(stateFromImage(await ensureTemplate('dawn'), 'dawn'));
         }
         toast(t('已删除「{name}」。', { name: d.name || t('未命名') }));
         renderDraftList(); refreshDraftCount();
@@ -838,21 +930,37 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
   }
 
+  let tplClickSeq = 0;
   function renderTemplates() {
     const box = $('#tpls');
     if (!box.childElementCount) {
       for (const tpl of TEMPLATES) {
         const b = document.createElement('button'); b.className = 'tpl'; b.dataset.tpl = tpl.id;
         const plainSpec = tpl.officialPlain || tpl.plain;
-        const thumb = plainSpec ? null : (TPL_PICS.get(tpl.id)?.el.src || templateImage(tpl.id).thumb);
         const plainT = plainSpec ? HS.generate(plainSpec, plainSpec.mode) : null;
-        const bg = thumb
-          ? `background-image:url(${thumb})`
-          : `background:linear-gradient(115deg, ${plainT.s0} 0 28%, ${plainT.bg} 28% 76%, ${plainT.ac} 76% 100%)`;
         const label = TPL_DECOR.get(tpl.id)?.name || tpl.label;
-        b.innerHTML = `<span style="${bg}"></span><small>${label}${tpl.plain ? ' · ' + t('不用图') : ''}</small>`;
-        b.onclick = () => {
+        const span = document.createElement('span');
+        if (plainSpec) {
+          span.style.background = `linear-gradient(115deg, ${plainT.s0} 0 28%, ${plainT.bg} 28% 76%, ${plainT.ac} 76% 100%)`;
+        } else {
+          const picUrl = TPL_PICS.get(tpl.id)?.el.src
+            || (TPL_DECOR.get(tpl.id)?.pictureUrl ? '../' + TPL_DECOR.get(tpl.id).pictureUrl : `../media/official-${tpl.id}/background.webp`);
+          const imgEl = document.createElement('img');
+          imgEl.alt = '';
+          imgEl.loading = 'lazy';
+          imgEl.decoding = 'async';
+          imgEl.src = picUrl;
+          imgEl.onerror = () => { imgEl.onerror = null; imgEl.src = templateImage(tpl.id).thumb; };
+          span.appendChild(imgEl);
+        }
+        const small = document.createElement('small');
+        small.textContent = label + (tpl.plain ? ' · ' + t('不用图') : '');
+        b.append(span, small);
+        b.onclick = async () => {
+          const seq = ++tplClickSeq;
           if (tpl.officialPlain) {
+            await ensureTemplateDecorAssets(tpl.id);
+            if (seq !== tplClickSeq) return;
             S.useImage = false; S.img = null; S.tpl = tpl.id;
             applyDecor(tpl.id);
             applyCandidate({ id: 'soft', ...tpl.officialPlain });
@@ -860,7 +968,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
             S.useImage = false; S.img = null; S.tpl = 'plain';
             applyDecor('plain');
             applyCandidate({ id: 'soft', ...tpl.plain, mode: S.mode });
-          } else useImage(templateImage(tpl.id), tpl.id);
+          } else {
+            const img = await ensureTemplate(tpl.id);
+            if (seq !== tplClickSeq) return;
+            useImage(img, tpl.id);
+          }
           commit();
         };
         box.appendChild(b);
@@ -1450,7 +1562,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
 
   const BUBBLES = { plain: '原样', tint: '淡彩', accent: '强调色', glass: '毛玻璃', outline: '描边' };
   const ANCHORS = { hero: '标题上方', composer: '输入框上沿', corner: '右下角', 'corner-left': '左下角', sidebar: '侧栏底部（水印）' };
-  const PRESET_WORDS = { ink: '纸鹤', harbor: '灯笼', stardust: '月亮' };
+  const PRESET_WORDS = { vermilion: '朱砂纸鹤', ink: '纸鹤', harbor: '灯笼', stardust: '月亮' };
   async function stableAssetKey(data, ext) { return stableResourceKey(await sha256(data), ext); }
   const limitsFor = kind => (kind === 'pet' ? E.PET_PICTURE_LIMITS : kind === 'particle' ? E.PARTICLE_SPRITE_LIMITS : kind === 'frame' ? E.FRAME_IMAGE_LIMITS : E.STICKER_PICTURE_LIMITS);
   function canvasBytes(c, type, q) {
@@ -1509,6 +1621,48 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const seen = new Uint8Array(w * h), stack = [];
     for (let i = 0; i < w; i++) stack.push(i, (h - 1) * w + i);
     for (let j = 0; j < h; j++) stack.push(j * w, j * w + w - 1);
+    while (stack.length) {
+      const i = stack.pop();
+      if (seen[i]) continue; seen[i] = 1;
+      const dd = dist(i);
+      if (dd >= TOL + SOFT) continue;
+      if (dd < TOL) d[i * 4 + 3] = 0;
+      else { d[i * 4 + 3] = Math.round(d[i * 4 + 3] * (dd - TOL) / SOFT); continue; }
+      const px = i % w, py = (i - px) / w;
+      if (px > 0) stack.push(i - 1); if (px < w - 1) stack.push(i + 1);
+      if (py > 0) stack.push(i - w); if (py < h - 1) stack.push(i + w);
+    }
+    x.putImageData(img, 0, 0);
+    return c;
+  }
+  /** Whether a 9-slice border frame has a plain opaque centre (e.g. pure white) that should be punched transparent. */
+  function plainFrameCenter(c) {
+    const x = c.getContext('2d', { willReadFrequently: true }), w = c.width, h = c.height;
+    const cx = w >> 1, cy = h >> 1, dx = Math.max(4, Math.round(w * 0.16)), dy = Math.max(4, Math.round(h * 0.16));
+    const px = [[cx, cy], [cx - dx, cy - dy], [cx + dx, cy - dy], [cx - dx, cy + dy], [cx + dx, cy + dy]].map(([a, b]) => x.getImageData(a, b, 1, 1).data);
+    if (px.some(p => p[3] < 250)) return false;
+    return px.every(p => Math.abs(p[0] - px[0][0]) + Math.abs(p[1] - px[0][1]) + Math.abs(p[2] - px[0][2]) < 36);
+  }
+  /** Punch the plain solid centre (and matching outer backdrop corners) of a 9-slice border frame transparent. */
+  function cutFrameCenter(src) {
+    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0);
+    const img = x.getImageData(0, 0, c.width, c.height), d = img.data, w = c.width, h = c.height;
+    const cx = w >> 1, cy = h >> 1, ci = cy * w + cx;
+    const ref = [d[ci * 4], d[ci * 4 + 1], d[ci * 4 + 2]];
+    const TOL = 48, SOFT = 42;
+    const dist = i => Math.abs(d[i * 4] - ref[0]) + Math.abs(d[i * 4 + 1] - ref[1]) + Math.abs(d[i * 4 + 2] - ref[2]);
+    const seen = new Uint8Array(w * h), stack = [ci];
+    for (let i = 0; i < w; i++) {
+      if (dist(i) < TOL) stack.push(i);
+      const b = (h - 1) * w + i;
+      if (dist(b) < TOL) stack.push(b);
+    }
+    for (let j = 0; j < h; j++) {
+      const l = j * w, r = l + w - 1;
+      if (dist(l) < TOL) stack.push(l);
+      if (dist(r) < TOL) stack.push(r);
+    }
     while (stack.length) {
       const i = stack.pop();
       if (seen[i]) continue; seen[i] = 1;
@@ -1838,10 +1992,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const k = ids.map(([id]) => id).join(',') + '|' + LANG;
     if (box.dataset.k !== k) {
       box.dataset.k = k;
-      box.innerHTML = ids.length ? `<span class="hint" style="align-self:center">${t('官方挂件：')}</span>` + ids.map(([id, d]) => `<button data-tpl="${id}"><img alt="" src="${ASSETS.get(d.stickers[0].asset).url}">${t(PRESET_WORDS[id] || d.name)}</button>`).join('') : '';
-      box.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const presetSrc = d => ASSETS.get(d.stickers[0].asset)?.url || (d.stickers[0].url ? '../' + d.stickers[0].url : '');
+      box.innerHTML = ids.length ? `<span class="hint" style="align-self:center">${t('官方挂件：')}</span>` + ids.map(([id, d]) => `<button data-tpl="${id}"><img alt="" loading="lazy" src="${presetSrc(d)}">${t(PRESET_WORDS[id] || d.name)}</button>`).join('') : '';
+      box.querySelectorAll('button').forEach(b => b.onclick = async () => {
         if (S.stickers.length >= E.STICKER_LIMITS.count) { toast(t('最多 {n} 个挂件。', { n: E.STICKER_LIMITS.count })); return; }
-        const st = structuredClone(TPL_DECOR.get(b.dataset.tpl).stickers[0]);
+        const d = await ensureTemplateDecorAssets(b.dataset.tpl);
+        if (!d?.stickers.length) return;
+        const st = structuredClone(d.stickers[0]);
         S.stickers.push(st); if (st.where === 'home') showScene('home'); commit();
       });
     }
@@ -1855,9 +2012,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       box.dataset.k = k;
       if (!pet) {
         const presets = [...TPL_DECOR.entries()].filter(([, d]) => d.pet);
+        const petSrc = d => ASSETS.get(d.pet.asset)?.url || (d.pet.url ? '../' + d.pet.url : '');
         box.innerHTML = `<div class="row"><button class="btn" id="petPick">${t('上传一张图做桌宠')}</button><button type="button" class="btn" data-ai-open="pet">${aiAssetUi.openPromptBtn()}</button></div>`
-          + (presets.length ? `<div class="chips" style="margin-top:8px">${presets.map(([id, d]) => `<button data-tpl="${id}"><img alt="" src="${ASSETS.get(d.pet.asset).url}">${t('用「{name}」的{pet}', { name: d.name, pet: d.pet.name })}</button>`).join('')}</div>` : '');
-        box.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { S.pet = { ...TPL_DECOR.get(b.dataset.tpl).pet }; commit(); });
+          + (presets.length ? `<div class="chips" style="margin-top:8px">${presets.map(([id, d]) => `<button data-tpl="${id}"><img alt="" loading="lazy" src="${petSrc(d)}">${t('用「{name}」的{pet}', { name: d.name, pet: d.pet.name })}</button>`).join('')}</div>` : '');
+        box.querySelectorAll('[data-tpl]').forEach(b => b.onclick = async () => {
+          const d = await ensureTemplateDecorAssets(b.dataset.tpl);
+          if (!d?.pet) return;
+          S.pet = { ...d.pet }; commit();
+        });
       } else {
         box.innerHTML = `<div class="pet"><img class="th" alt="" src="${ASSETS.get(pet.asset).url}"><div class="fields">
           <div class="field"><label for="petName">${t('名字')}</label><input type="text" id="petName" maxlength="40"></div>
@@ -2419,10 +2581,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if ($('#promptMoodField')) $('#promptMoodField').hidden = !isBg;
     if ($('#promptPersonField')) $('#promptPersonField').hidden = !isBg;
     if ($('#promptRecipeBox')) $('#promptRecipeBox').hidden = !isBg;
-    if ($('#promptGenBtn')) $('#promptGenBtn').hidden = !(isBg && aiEnabledOnServer);
-    if ($('#promptGenPrivacy')) $('#promptGenPrivacy').hidden = !(isBg && aiEnabledOnServer);
-    if ($('#promptQuota') && !isBg) $('#promptQuota').hidden = true;
-    $('#promptCopy')?.classList.toggle('primary', !isBg || !aiEnabledOnServer);
+    if ($('#promptGenBtn')) {
+      $('#promptGenBtn').hidden = !aiEnabledOnServer;
+      $('#promptGenBtn').textContent = aiAssetUi.generateBtn(assetType);
+    }
+    if ($('#promptGenPrivacy')) $('#promptGenPrivacy').hidden = !aiEnabledOnServer;
+    $('#promptCopy')?.classList.toggle('primary', !aiEnabledOnServer);
     const jumpBtn = $('#promptJumpUpload');
     if (jumpBtn) {
       jumpBtn.hidden = isBg;
@@ -2534,6 +2698,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   let aiGenerating = false;
   async function generateInSite() {
     if (aiGenerating) return;
+    const assetType = prompt.assetType || 'background';
+    if (assetType === 'sticker' && S.stickers.length >= E.STICKER_LIMITS.count) {
+      toast(t('最多 {n} 个挂件。', { n: E.STICKER_LIMITS.count }));
+      return;
+    }
     const btn = $('#promptGenBtn'), statusEl = $('#promptGenStatus');
     const mood = prompt.mood ?? (S.mode === 'dark' ? 'dark' : 'light');
     const hex = String(tokens()[S.mode].ac || '#6F8695').toUpperCase();
@@ -2549,6 +2718,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json', ...emailAuthHeaders(url) },
         body: JSON.stringify({
+          assetType,
           subject: $('#promptSubject').value.trim(),
           style: prompt.style,
           mood,
@@ -2576,7 +2746,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
           toast(msg);
           return;
         }
-        showStatus(t('正在生成背景图，请稍候…'));
+        showStatus(aiAssetUi.generatingStatus(assetType));
         await new Promise(r => setTimeout(r, 1500));
         const pollUrl = `../api/ai/jobs/${encodeURIComponent(job.id)}`;
         const pollRes = await fetch(pollUrl, { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(pollUrl) });
@@ -2605,28 +2775,88 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       }
       const blob = await imgRes.blob();
       const ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png';
-      const img = await imageFromBlob(new File([blob], `ai-background.${ext}`, { type: blob.type || 'image/png' }));
-      useImage(img, null);
-      const subjectLabel = $('#promptSubject').value.trim().slice(0, 14) || `#${aiSessionHistory.length + 1}`;
-      aiSessionHistory.unshift({ img, label: subjectLabel });
-      const evictedAi = aiSessionHistory.length > 3;
-      if (evictedAi) aiSessionHistory.pop();
-      if (prompt.autoRecipe) {
-        applyAiRecipeNow(recommendAiRecipe({ style: prompt.style, mood, subject: $('#promptSubject').value.trim() }), true);
-      } else {
+      const file = new File([blob], `ai-${assetType}.${ext}`, { type: blob.type || 'image/png' });
+      let didCut = false;
+      if (assetType === 'background') {
+        const img = await imageFromBlob(file);
+        useImage(img, null);
+        const subjectLabel = $('#promptSubject').value.trim().slice(0, 14) || `#${aiSessionHistory.length + 1}`;
+        aiSessionHistory.unshift({ img, label: subjectLabel });
+        const evictedAi = aiSessionHistory.length > 3;
+        if (evictedAi) aiSessionHistory.pop();
+        if (prompt.autoRecipe) {
+          applyAiRecipeNow(recommendAiRecipe({ style: prompt.style, mood, subject: $('#promptSubject').value.trim() }), true);
+        } else {
+          commit();
+        }
+        if (evictedAi) pruneUnusedResources();
+        renderAiHistory();
+      } else if (assetType === 'frame') {
+        const { asset, canvas } = await decorFromBlob(file, 'frame');
+        S.frameAsset = asset.key;
+        S.customFrame = true;
+        S.presentation = E.parsePresentation({ ...presentationNow(), frame: 'custom', frameImage: `frame.${asset.ext}`, frameSlice: S.frameSlice });
+        view.tab = 'parts';
         commit();
+        if (plainFrameCenter(canvas)) {
+          const cut = await assetFromCanvas(cutFrameCenter(canvas), 'frame');
+          S.frameAsset = cut.key;
+          S.presentation = E.parsePresentation({ ...presentationNow(), frame: 'custom', frameImage: `frame.${cut.ext}`, frameSlice: S.frameSlice });
+          commit();
+          didCut = true;
+        }
+        flash($('#frameCustomBox'));
+      } else if (assetType === 'particle') {
+        const { asset, canvas } = await decorFromBlob(file, 'particle');
+        const d = E.CUSTOM_PARTICLE_DEFAULTS, old = S.effects.particles;
+        S.effects.particles = {
+          kind: 'custom',
+          asset: asset.key,
+          habit: old?.kind === 'custom' ? (old.habit || d.habit) : d.habit,
+          density: d.density, speed: d.speed, size: d.size, opacity: d.opacity, color: null, where: old ? old.where : 'home',
+        };
+        view.tab = 'decor';
+        if (S.effects.particles.where === 'home') showScene('home');
+        commit();
+        if (plainBackdrop(canvas)) {
+          const cut = await assetFromCanvas(cutBackdrop(canvas), 'particle');
+          if (S.effects.particles?.kind === 'custom') { S.effects.particles.asset = cut.key; commit(); didCut = true; }
+        }
+        flash($('#fxCustomBox'));
+      } else if (assetType === 'sticker') {
+        const { asset, canvas } = await decorFromBlob(file, 'sticker');
+        const anchor = S.stickers.some(x => x.anchor === 'composer') ? 'corner' : 'composer';
+        S.stickers.push({ asset: asset.key, anchor, layer: 'front', size: Math.min(120, E.STICKER_MAX_SIZE[anchor]), x: 0, y: 0, opacity: 1, where: 'home', flip: false });
+        view.tab = 'decor';
+        showScene('home');
+        commit();
+        if (plainBackdrop(canvas)) {
+          const cut = await assetFromCanvas(cutBackdrop(canvas), 'sticker');
+          S.stickers[S.stickers.length - 1].asset = cut.key;
+          commit();
+          didCut = true;
+        }
+        flash($('#stkList'));
+      } else if (assetType === 'pet') {
+        const { asset, canvas } = await decorFromBlob(file, 'pet');
+        S.pet = { asset: asset.key, name: S.pet?.name || '', description: S.pet?.description || '' };
+        view.tab = 'decor';
+        commit();
+        if (plainBackdrop(canvas)) {
+          const cut = await assetFromCanvas(cutBackdrop(canvas), 'pet');
+          if (S.pet) { S.pet.asset = cut.key; commit(); didCut = true; }
+        }
+        flash($('#petBox'));
       }
-      if (evictedAi) pruneUnusedResources();
       if (body?.quota && $('#promptQuota')) {
         $('#promptQuota').textContent = aiStudioText.quotaLine(body.quota.remaining, body.quota.limit);
         $('#promptQuota').hidden = false;
       } else {
         refreshAiQuota();
       }
-      renderAiHistory();
       showStatus('');
       openPrompt(false);
-      toast(t('已生成背景图并载入画布，可继续调整配色和可读性。'));
+      toast(aiAssetUi.generatedToast(assetType, didCut));
     } catch {
       const msg = t('站内生图请求失败（{status}）。', { status: 0 });
       showStatus(msg);
@@ -2836,7 +3066,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   $('#copyLink').onclick = () => { if (!canExport()) return; $('#linkOut').select(); copy($('#linkOut').value, LOCAL_SITE ? t('链接已复制。这是你电脑上的本地网站，链接只能在本机打开。') : t('链接已复制，发给别人就能打开这套配色的主题页。')); };
   $('#draftsBtn').onclick = () => openDrafts($('#draftsSheet').hidden);
   $('#draftsClose').onclick = () => openDrafts(false);
-  $('#newDraft').onclick = async () => { await startDraft(stateFromImage(templateImage('dawn'), 'dawn')); openDrafts(false); toast(t('已新建草稿。原来的草稿还在“草稿”里。')); };
+  $('#newDraft').onclick = async () => { await startDraft(stateFromImage(await ensureTemplate('dawn'), 'dawn')); openDrafts(false); toast(t('已新建草稿。原来的草稿还在“草稿”里。')); };
   $('#langSwitch a')?.addEventListener('click', async e => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault(); await saveDraft();
@@ -2902,7 +3132,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       else if (q.get('draft')) opened = await openDraft(q.get('draft'));
     } catch (e) { toast(t(e.message)); }
     if (!opened && dbOk) { const list = await D.listDrafts(); if (list.length) opened = await openDraft(list[0].id); }
-    if (!opened) await startDraft(stateFromImage(templateImage('dawn'), 'dawn'));
+    if (!opened) await startDraft(stateFromImage(await ensureTemplate('dawn'), 'dawn'));
     const patParam = q.get('pattern');
     if (patParam && PATTERNS.some(p => p.id === patParam)) {
       await usePattern(patParam, false);

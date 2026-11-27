@@ -116,7 +116,7 @@ try {
     const style=document.createElement('style'); style.textContent='.cc,.cc *{transition:none!important;animation:none!important}.cc-scene[data-scene="home"] .cc-comp{height:124px!important;width:680px!important}'; document.head.append(style)
     await document.fonts.ready
   })
-  const ornamentNames = { filigree:['卷草','Filigree'], baroque:['巴洛克','Baroque'], lace:['蕾丝','Lace'], botanical:['植物','Botanical'], nouveau:['新艺术','Art nouveau'], wave:['青海波','Seigaiha'], celestial:['星图','Celestial'], deco:['几何','Art deco'], circuit:['电路','Circuit'], print:['印刷','Print'], fret:['回纹','Fretwork'], cloud:['祥云','Ruyi clouds'], icecrack:['冰裂','Ice crack'], vine:['藤蔓','Vine'], pixel:['像素边','Pixel'] }
+  const ornamentNames = { filigree:['卷草','Filigree'], baroque:['巴洛克','Baroque'], lace:['蕾丝','Lace'], botanical:['植物','Botanical'], nouveau:['新艺术','Art nouveau'], wave:['青海波','Seigaiha'], celestial:['星图','Celestial'], deco:['几何','Art deco'], circuit:['电路','Circuit'], print:['印刷','Print'], fret:['回纹','Fretwork'], cloud:['祥云','Ruyi clouds'], icecrack:['冰裂','Ice crack'], vine:['藤蔓','Vine'], pixel:['像素边','Pixel'], origami:['纸窗折鹤','Origami lattice'] }
   for (const frame of Object.keys(ornamentNames)) {
     await page.evaluate(frame => {
       ornEntry.presentation={frame,ornamentStrength:1,material:'plain'}
@@ -126,11 +126,11 @@ try {
     const clip = await page.locator('.cc-scene[data-scene="home"] .cc-comp').boundingBox()
     await page.screenshot({ path:join(tmp,`orn-${frame}.png`), clip })
   }
-  await page.setViewportSize({width:1380,height:1120})
+  await page.setViewportSize({width:1440,height:880})
   await page.evaluate(async names => {
     preview.destroyPreview(cc)
     document.querySelector('link[href="/shared/preview.css"]').remove()
-    const host=document.querySelector('#capture'); host.className='grid'; host.style='grid-template-columns:repeat(3,1fr)'
+    const host=document.querySelector('#capture'); host.className='grid'; host.style='grid-template-columns:repeat(4,1fr)'
     host.innerHTML=Object.entries(names).map(([id,n])=>`<figure class="orn"><figcaption class="label"><b>${n[0]}</b><small>${n[1]}</small></figcaption><img style="display:block;width:100%;height:120px;object-fit:contain" src="/readme-image/orn-${id}.png"></figure>`).join('')
     await Promise.all([...host.querySelectorAll('img')].map(img=>img.decode()))
   },ornamentNames)

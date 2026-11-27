@@ -47,7 +47,7 @@ function injectSocialMeta(relPath, assetPrefix) {
   const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/)
   const descMatch = html.match(/<meta\s+name="description"\s+content="([^"]+)"/)
   const ogTitle = titleMatch ? titleMatch[1] : 'cc-haha-skin'
-  const ogDesc = descMatch ? descMatch[1] : 'cc-haha 主题下载与在线工坊：背景画、61 个颜色变量、21 种动效与 15 套边框花纹。'
+  const ogDesc = descMatch ? descMatch[1] : 'cc-haha 主题下载与在线工坊：背景画、61 个颜色变量、21 种动效与 16 套边框花纹。'
   const ogImg = `${assetPrefix}assets/social-preview.png`
   const block = [
     `<meta property="og:type" content="website">`,
@@ -103,7 +103,7 @@ mkdirSync(join(out, 'data'))
 async function addTheme(kind, files, extra) {
   const zip = E.writeZip(files, new Date(extra.publishedAt))
   const read = await E.readThemePack(await E.readZip(zip)) // the studio's own reader, on the bytes people download
-  const { design, info, picture, stickers, pet } = read
+  const { design, info, picture, stickers, pet, particleSprites, frameImage } = read
   if (!info?.id) throw new Error(`${extra.source}: the pack has no valid id`)
   const tokens = E.designTokens(design)
   const readability = {}
@@ -124,10 +124,19 @@ async function addTheme(kind, files, extra) {
     writeFileSync(join(out, 'media', info.id, picture.file), picture.data)
     pic = { url: `media/${info.id}/${picture.file}`, ...(pictureSize(picture.data) ?? {}) }
   }
-  // Stickers and the pet go next to the picture, for the previews.
+  // Stickers, pet, custom particle sprites and custom frame images go next to the picture, for the previews.
   const media = f => { mkdirSync(join(out, 'media', info.id), { recursive: true }); writeFileSync(join(out, 'media', info.id, f.file), f.data); return { url: `media/${info.id}/${f.file}`, ...(pictureSize(f.data) ?? {}) } }
   const stickerEntries = (design.stickers ?? []).map((s, i) => ({ ...s, ...media(stickers[i]) }))
   const petEntry = design.pet && pet ? { name: design.pet.name, description: design.pet.description, ...media(pet) } : null
+  const frameImageEntry = frameImage ? media(frameImage) : null
+  const spriteUrls = {}
+  for (const [name, asset] of Object.entries(particleSprites ?? {})) spriteUrls[name] = media(asset).url
+  const enrichFxLayer = layer => (layer?.kind === 'custom' && layer.sprite && spriteUrls[layer.sprite] ? { ...layer, spriteUrl: spriteUrls[layer.sprite] } : layer)
+  const effectsEntry = design.effects ? {
+    ...design.effects,
+    particles: enrichFxLayer(design.effects.particles),
+    ...(design.effects.second ? { second: enrichFxLayer(design.effects.second) } : {}),
+  } : null
   const license = design.license
   const entry = {
     id: info.id,
@@ -155,8 +164,9 @@ async function addTheme(kind, files, extra) {
     readability,
     style: design.style ?? null,
     presentation: design.presentation ?? null,
+    ...(frameImageEntry ? { frameImage: frameImageEntry } : {}),
     syntax: design.style?.syntax ? { light: E.syntaxColors(tokens.light, 'light'), dark: E.syntaxColors(tokens.dark, 'dark') } : null,
-    effects: design.effects ?? null,
+    effects: effectsEntry,
     stickers: stickerEntries,
     pet: petEntry,
   }

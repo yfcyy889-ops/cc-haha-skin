@@ -1,0 +1,51 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-vermilion",
+  "version": "1.7.0",
+  "name": "朱砂纸阁 · 暖昼工坊",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-11-27T08:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 8711,
+      "sha256": "e41fbe985bd87217e2c15f3c056ab141a04958bf6f05199e5f467512f46125a0"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 458238,
+      "sha256": "99eaea73089247e38120619dbce28ad4341221b95f6f9e063f91b69db68b01e1"
+    },
+    {
+      "path": "sticker-1.png",
+      "bytes": 96184,
+      "sha256": "618713a17f6f342676b7e35b4e005c8953fb63f72a44f4a896a32464e400f836"
+    },
+    {
+      "path": "pet.png",
+      "bytes": 94489,
+      "sha256": "e0513197bd10fcda1c7532f671cb8c4fa20e4ee4f0bed26f04ad678d77a75f76"
+    },
+    {
+      "path": "particle.png",
+      "bytes": 33984,
+      "sha256": "0958f44b6dbe66da550ab0e11db41531636adc46815553efe7eb1a18f02f3e2a"
+    }
+  ]
+}
