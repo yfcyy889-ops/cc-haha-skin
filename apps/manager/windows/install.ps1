@@ -20,11 +20,41 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Repo = (Resolve-Path (Join-Path $Here '..\..\..')).Path
+$Repo = (Resolve-Path -LiteralPath (Join-Path $Here '..\..\..')).Path
+if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+  throw 'LOCALAPPDATA environment variable is not set.'
+}
 $Home_ = Join-Path $env:LOCALAPPDATA 'cc-haha-skin'
 $App = Join-Path $Home_ 'app'
 $Logs = Join-Path $Home_ 'logs'
 $Zh = (Get-Culture).Name -like 'zh*' -or (Get-UICulture).Name -like 'zh*'
+
+# Reparse-point-safe recursive delete for Windows PowerShell 5.1: unlinks NTFS junctions
+# and directory symlinks directly without ever recursing into their targets.
+function Remove-TreeSafe([string]$Path) {
+  if ([string]::IsNullOrWhiteSpace($Path)) { return }
+  $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+  if ($null -eq $item) { return }
+  if ([bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    if ($item.PSIsContainer) {
+      [IO.Directory]::Delete($item.FullName, $false)
+    } else {
+      [IO.File]::Delete($item.FullName)
+    }
+    return
+  }
+  if ($item.PSIsContainer) {
+    foreach ($child in @(Get-ChildItem -LiteralPath $item.FullName -Force -ErrorAction Stop)) {
+      Remove-TreeSafe $child.FullName
+    }
+    [IO.Directory]::Delete($item.FullName, $false)
+  } else {
+    if ($item.Attributes -band [IO.FileAttributes]::ReadOnly) {
+      $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
+    }
+    [IO.File]::Delete($item.FullName)
+  }
+}
 
 # Shared by normal setup and package verification in a fresh, explicit directory.
 function Copy-ThemePayload([string]$Repo, [string]$App, [string]$DataDir) {
@@ -40,11 +70,11 @@ function Copy-ThemePayload([string]$Repo, [string]$App, [string]$DataDir) {
   foreach ($p in $parts) {
     $from = Join-Path $Repo $p[0]
     $to = Join-Path $App $p[1]
-    if (-not (Test-Path $from)) { throw "missing $from" }
+    if (-not (Test-Path -LiteralPath $from)) { throw "missing $from" }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
-    Copy-Item -Recurse -Force -Path $from -Destination $to
+    Copy-Item -Recurse -Force -LiteralPath $from -Destination $to
   }
-  Get-ChildItem -Recurse -File $App | Unblock-File
+  Get-ChildItem -LiteralPath $App -Recurse -File | ForEach-Object { Unblock-File -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
 
   $bundle = Join-Path $Repo 'community-packs'
   if (!(Test-Path -LiteralPath $bundle -PathType Container)) { return }
@@ -78,7 +108,7 @@ if ($PSBoundParameters.ContainsKey('PayloadOnly')) {
 
 New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 $LogFile = Join-Path $Logs 'install.log'
-function Log([string]$line) { Add-Content -Path $LogFile -Value ("{0} {1}" -f (Get-Date -Format s), $line) -Encoding UTF8 }
+function Log([string]$line) { Add-Content -LiteralPath $LogFile -Value ("{0} {1}" -f (Get-Date -Format s), $line) -Encoding UTF8 }
 function W([string]$zh, [string]$en) { if ($Zh) { $zh } else { $en } }
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -139,14 +169,43 @@ if (-not (Test-RunAsNode $Exe)) {
   exit 1
 }
 
-# ── 2. Copy the manager, the engine and the official themes ─────────────────
+# ── 2. Stage and swap the manager, engine, themes and launcher ──────────────
 
+function Test-IsManagerProcess([int]$ProcessId, [string]$CcHahaExe, [string]$LauncherExe) {
+  if ($ProcessId -le 0) { return $false }
+  $gp = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+  if ($null -eq $gp) { return $false }
+  $exe = ''
+  try { if ($gp.Path) { $exe = [string]$gp.Path } } catch { }
+  if ($exe -and ($exe -ieq $CcHahaExe -or $exe -ieq $LauncherExe)) { return $true }
+  $name = if ($gp.ProcessName) { [string]$gp.ProcessName } else { '' }
+  if ($name -ieq 'Claude Code Haha' -or $name -ieq 'cc-haha-skin') { return $true }
+  if ($name -ieq 'node') {
+    $cmd = $null
+    try {
+      $cim = Get-CimInstance Win32_Process -Filter ("ProcessId={0}" -f $ProcessId) -ErrorAction Stop
+      if ($cim -and $cim.CommandLine) { $cmd = [string]$cim.CommandLine }
+    } catch {
+      $cmd = $null
+    }
+    if ($null -eq $cmd) { return $true }
+    return ($cmd -match '(?i)(?:apps[\\/]manager[\\/]src[\\/](?:run|main)\.ts|start\.ts|cc-haha-skin|windows-install\.test\.mjs)')
+  }
+  return $false
+}
+
+$Launcher = Join-Path $Home_ 'cc-haha-skin.exe'
 $PidFile = Join-Path $Home_ 'manager.pid'
 $Busy = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue |
-  Where-Object { $_.Path -eq $Exe } | Select-Object -First 1
-if (Test-Path -LiteralPath $PidFile) {
+  Where-Object { $_.Path -ieq $Exe } | Select-Object -First 1
+if (-not $Busy) {
+  $Busy = Get-Process -Name 'cc-haha-skin' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -ieq $Launcher } | Select-Object -First 1
+}
+if (-not $Busy -and (Test-Path -LiteralPath $PidFile -PathType Leaf)) {
   $ManagerPid = 0
-  if (-not $Busy -and [int]::TryParse((Get-Content -LiteralPath $PidFile -Raw), [ref]$ManagerPid) -and $ManagerPid -gt 0) {
+  $RawPid = Get-Content -LiteralPath $PidFile -Raw -ErrorAction SilentlyContinue
+  if ($RawPid -and [int]::TryParse($RawPid.Trim(), [ref]$ManagerPid) -and (Test-IsManagerProcess $ManagerPid $Exe $Launcher)) {
     $Busy = Get-Process -Id $ManagerPid -ErrorAction SilentlyContinue
   }
 }
@@ -155,42 +214,86 @@ if ($Busy) {
   Say "请先完全退出 cc-haha（包括托盘图标），再运行安装。日志：$LogFile" "Quit cc-haha completely (including its tray icon), then run setup again. Log: $LogFile" 'Warning' | Out-Null
   exit 1
 }
-if (Test-Path $App) { Remove-Item -Recurse -Force $App }
-Copy-ThemePayload $Repo $App $Home_
-Copy-Item -LiteralPath (Join-Path $Here 'bootstrap.ts') -Destination (Join-Path $Home_ 'start.ts') -Force
-Set-Content -Path (Join-Path $Home_ 'cc-haha-path.txt') -Value $Exe -Encoding UTF8
-Copy-Item -Force (Join-Path $Here 'uninstall.ps1') (Join-Path $Home_ 'uninstall.ps1')
+
 $IconSource = Join-Path $Here 'cc-haha-skin.ico'
 $IconFile = Join-Path $Home_ 'cc-haha-skin.ico'
-if (Test-Path -LiteralPath $IconSource) { Copy-Item -Force $IconSource $IconFile }
-Log "copied to $App"
+$StageNonce = [Guid]::NewGuid().ToString('N')
+$AppStage = Join-Path $Home_ ('app.stage.' + $StageNonce)
+$AppBackup = Join-Path $Home_ ('app.prev.' + $StageNonce)
+$LauncherStage = Join-Path $Home_ ('cc-haha-skin.stage.' + $StageNonce + '.exe')
+$LauncherBackup = Join-Path $Home_ ('cc-haha-skin.prev.' + $StageNonce + '.exe')
+$MovedLauncher = $false
+$MovedApp = $false
 
-# ── 3. The launcher ────────────────────────────────────────────────────────
+try {
+  # Stage the complete app/ tree and compile the new launcher to temporary paths BEFORE touching live files.
+  Copy-ThemePayload $Repo $AppStage $Home_
 
-$Launcher = Join-Path $Home_ 'cc-haha-skin.exe'
-if (Test-Path $Launcher) {
-  try { Remove-Item -Force $Launcher } catch {
-    Say '「cc-haha（主题版）」正在运行。请先退出 cc-haha，再运行一次安装。' "'cc-haha (themes)' is running. Quit cc-haha first, then run setup again." 'Warning' | Out-Null
-    exit 1
+  $source = Get-Content -LiteralPath (Join-Path $Here 'launcher.cs') -Raw -Encoding UTF8
+  if (Test-Path -LiteralPath $IconSource -PathType Leaf) {
+    $cp = New-Object System.CodeDom.Compiler.CompilerParameters
+    $cp.GenerateExecutable = $true
+    $cp.OutputAssembly = $LauncherStage
+    $cp.ReferencedAssemblies.Add('System.dll') | Out-Null
+    $cp.CompilerOptions = ('/target:winexe /win32icon:"{0}"' -f $IconSource)
+    Add-Type -TypeDefinition $source -Language CSharp -CompilerParameters $cp
+  } else {
+    Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $LauncherStage -OutputType WindowsApplication
   }
+  Log "staged app and compiled launcher"
+
+  # Swap launcher first so a locked cc-haha-skin.exe aborts cleanly without touching live app/.
+  if (Test-Path -LiteralPath $Launcher) {
+    try {
+      [IO.File]::Move($Launcher, $LauncherBackup)
+      $MovedLauncher = $true
+    } catch {
+      Say '「cc-haha（主题版）」正在运行。请先退出 cc-haha，再运行一次安装。' "'cc-haha (themes)' is running. Quit cc-haha first, then run setup again." 'Warning' | Out-Null
+      exit 1
+    }
+  }
+  [IO.File]::Move($LauncherStage, $Launcher)
+
+  # Swap app/ directory atomically with rollback if the move fails.
+  $ExistingApp = Get-Item -LiteralPath $App -Force -ErrorAction SilentlyContinue
+  if ($null -ne $ExistingApp) {
+    if ([bool]($ExistingApp.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      Remove-TreeSafe $App
+    } else {
+      [IO.Directory]::Move($App, $AppBackup)
+      $MovedApp = $true
+    }
+  }
+  [IO.Directory]::Move($AppStage, $App)
+
+  if ($MovedApp) { Remove-TreeSafe $AppBackup; $MovedApp = $false }
+  if ($MovedLauncher) { Remove-TreeSafe $LauncherBackup; $MovedLauncher = $false }
+} catch {
+  if (-not (Test-Path -LiteralPath $App) -and $MovedApp -and (Test-Path -LiteralPath $AppBackup)) {
+    try { [IO.Directory]::Move($AppBackup, $App) } catch { }
+  }
+  if (-not (Test-Path -LiteralPath $Launcher) -and $MovedLauncher -and (Test-Path -LiteralPath $LauncherBackup)) {
+    try { [IO.File]::Move($LauncherBackup, $Launcher) } catch { }
+  }
+  throw
+} finally {
+  Remove-TreeSafe $AppStage
+  Remove-TreeSafe $LauncherStage
 }
-$source = Get-Content -Raw -Encoding UTF8 (Join-Path $Here 'launcher.cs')
-if (Test-Path -LiteralPath $IconFile) {
-  $cp = New-Object System.CodeDom.Compiler.CompilerParameters
-  $cp.GenerateExecutable = $true
-  $cp.OutputAssembly = $Launcher
-  $cp.ReferencedAssemblies.Add('System.dll') | Out-Null
-  $cp.CompilerOptions = ('/target:winexe /win32icon:"{0}"' -f $IconFile)
-  Add-Type -TypeDefinition $source -Language CSharp -CompilerParameters $cp
-} else {
-  Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $Launcher -OutputType WindowsApplication
-}
-Log "compiled $Launcher"
+
+Copy-Item -LiteralPath (Join-Path $Here 'bootstrap.ts') -Destination (Join-Path $Home_ 'start.ts') -Force
+Set-Content -LiteralPath (Join-Path $Home_ 'cc-haha-path.txt') -Value $Exe -Encoding UTF8
+Copy-Item -Force -LiteralPath (Join-Path $Here 'uninstall.ps1') -Destination (Join-Path $Home_ 'uninstall.ps1')
+if (Test-Path -LiteralPath $IconSource -PathType Leaf) { Copy-Item -Force -LiteralPath $IconSource -Destination $IconFile }
+Log "installed app to $App and launcher to $Launcher"
 
 $McpCmd = Join-Path $Home_ 'cc-haha-skin-mcp.cmd'
+$McpCmdTmp = Join-Path $Home_ ('cc-haha-skin-mcp.' + $StageNonce + '.tmp')
 $McpExeEscaped = $Exe.Replace('%', '%%')
-$McpContent = "@echo off`r`nsetlocal`r`nset `"ELECTRON_RUN_AS_NODE=1`"`r`nchcp 65001 >nul 2>&1`r`n`"$McpExeEscaped`" `"%~dp0app\apps\mcp\src\cli.ts`" %*`r`n"
-[IO.File]::WriteAllText($McpCmd, $McpContent, (New-Object System.Text.UTF8Encoding($false)))
+$McpContent = "@echo off`r`nsetlocal`r`nset `"NODE_OPTIONS=`"`r`nset `"ELECTRON_RUN_AS_NODE=1`"`r`nchcp 65001 >nul 2>&1`r`n`"$McpExeEscaped`" `"%~dp0app\apps\mcp\src\cli.ts`" %*`r`n"
+[IO.File]::WriteAllText($McpCmdTmp, $McpContent, (New-Object System.Text.UTF8Encoding($false)))
+if (Test-Path -LiteralPath $McpCmd) { Remove-TreeSafe $McpCmd }
+[IO.File]::Move($McpCmdTmp, $McpCmd)
 Log "wrote $McpCmd"
 
 # ── 4. Shortcuts ───────────────────────────────────────────────────────────
@@ -224,7 +327,7 @@ function Register-Protocol([string]$launcherPath) {
   New-Item -Path $cmd -Force | Out-Null
   Set-Item -Path $key -Value 'URL:cc-haha-skin Protocol'
   New-ItemProperty -Path $key -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
-  Set-Item -Path $cmd -Value ('"{0}" "%1"' -f $launcherPath)
+  Set-Item -Path $cmd -Value ('"{0}" --protocol-uri "%1"' -f $launcherPath)
   $ico = Join-Path (Split-Path -Parent $launcherPath) 'cc-haha-skin.ico'
   if (Test-Path -LiteralPath $ico) {
     $defIcon = Join-Path $key 'DefaultIcon'

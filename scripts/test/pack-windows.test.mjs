@@ -1,11 +1,13 @@
 // scripts/pack-windows.mjs: the Windows downloads carry what install.ps1 needs, and nothing of the installer's own sources.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { PAYLOAD, packWindows, readCommunityPacks, stagePayload, windowsVersion } from '../pack-windows.mjs'
+import { packUnix, stageUnixPayload } from '../pack-unix.mjs'
+import { computeDownloadsSourceHash } from '../sync-downloads.mjs'
 import { PACK_LIMITS, readZip, writeZip } from '../../packages/engine/src/pack.ts'
 
 describe('Windows downloads', () => {
@@ -97,5 +99,63 @@ describe('Windows downloads', () => {
       assert.equal(r.exe, null)
       assert.throws(() => packWindows({ version: '0.0.1-test.1', out, makensis: 'no-such-makensis', requireExe: true }), /makensis/)
     } finally { rmSync(out, { recursive: true, force: true }) }
+  })
+
+  it('rejects symlinks via lstatSync in Windows, Unix, and downloads source hash traversals and accepts hyphenated prereleases', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'pack-symlink-'))
+    try {
+      // 1. Validate workflow semver check upfront
+      const wf = readFileSync(new URL('../../.github/workflows/windows-installer.yml', import.meta.url), 'utf8')
+      assert.match(wf, /\^\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+/)
+
+      // 2. packUnix accepts hyphenated prerelease like packWindows
+      const outUnix = join(tmp, 'unix-out')
+      const unixRes = packUnix({ version: '0.1.0-rc-1.2', out: outUnix })
+      assert.ok(existsSync(unixRes.zip))
+
+      // 3. Symlink/junction rejection in stagePayload, stageUnixPayload, and computeDownloadsSourceHash
+      const fakeRepo = join(tmp, 'repo')
+      const external = join(tmp, 'external')
+      mkdirSync(external, { recursive: true })
+      writeFileSync(join(external, 'secret.txt'), 'secret')
+      for (const rel of [
+        'apps/manager/src', 'apps/manager/windows', 'apps/manager/unix', 'apps/mcp/src',
+        'packages/engine/src', 'themes/demo', 'apps/web/data',
+      ]) mkdirSync(join(fakeRepo, rel), { recursive: true })
+      writeFileSync(join(fakeRepo, 'apps/manager/version.json'), JSON.stringify({ version: '0.1.0' }))
+      writeFileSync(join(fakeRepo, 'apps/mcp/README.md'), 'readme')
+      writeFileSync(join(fakeRepo, 'apps/web/data/official.json'), '{}')
+      writeFileSync(join(fakeRepo, 'LICENSE'), 'MIT')
+      writeFileSync(join(fakeRepo, 'ASSETS-LICENSE.md'), 'CC0')
+      writeFileSync(join(fakeRepo, 'cc-haha-skin-setup.cmd'), '@echo off\n')
+      // Verify production source uses lstatSync (never statSync) in payload traversal loops.
+      for (const relScript of ['../pack-windows.mjs', '../pack-unix.mjs', '../sync-downloads.mjs']) {
+        const src = readFileSync(new URL(relScript, import.meta.url), 'utf8')
+        assert.match(src, /\blstatSync\b/, `${relScript} must use lstatSync`)
+      }
+
+      // Exercise real symlink rejection when permitted by OS/sandbox; fall back to lstat injection when sandbox blocks symlinkSync (EPERM).
+      const linkPath = join(fakeRepo, 'themes', 'linked')
+      let createdRealLink = false
+      try {
+        symlinkSync(external, linkPath, process.platform === 'win32' ? 'junction' : 'dir')
+        createdRealLink = true
+      } catch (err) {
+        if (err?.code !== 'EPERM' && err?.code !== 'EACCES') throw err
+        writeFileSync(linkPath, 'placeholder')
+      }
+      const fakeLstat = p => {
+        const st = lstatSync(p)
+        if (!createdRealLink && p === linkPath) {
+          return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { isSymbolicLink: () => true })
+        }
+        return st
+      }
+      assert.throws(() => stagePayload(join(tmp, 'win-stage'), fakeRepo, [], undefined, [], createdRealLink ? lstatSync : fakeLstat), /links are not shipped/)
+      assert.throws(() => stageUnixPayload(join(tmp, 'unix-stage'), fakeRepo, undefined, createdRealLink ? lstatSync : fakeLstat), /links are not shipped/)
+      assert.throws(() => computeDownloadsSourceHash(fakeRepo, { version: '0.1.0', hasExe: false, lstat: createdRealLink ? lstatSync : fakeLstat }), /links are not shipped/)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
   })
 })

@@ -190,6 +190,8 @@ export function check(tokens: ThemeTokens): RuleResult[] {
   })
 }
 
+const RGB_DERIVED_BASES = new Set<CustomThemeToken>(['bg', 's1', 't1', 't2', 'bd2', 'ac', 'er'])
+
 /** Fix failing pairs in a finished token set by moving the offending colour; reports what moved. */
 export function repair(tokens: ThemeTokens, variant: Variant): { tokens: ThemeTokens; changed: CustomThemeToken[] } {
   const away = variant === 'dark' ? 1 : -1
@@ -207,7 +209,13 @@ export function repair(tokens: ThemeTokens, variant: Variant): { tokens: ThemeTo
     if (T[key]![0] !== before) changed.add(key)
   }
   const out = { ...tokens }
-  for (const k of changed) out[k] = hex(fromLch(T[k]!))
+  for (const k of changed) {
+    out[k] = hex(fromLch(T[k]!))
+    if (RGB_DERIVED_BASES.has(k)) {
+      const parsed = parseHex(out[k])
+      if (parsed) out[`${k}-rgb` as CustomThemeToken] = triplet(parsed)
+    }
+  }
   return { tokens: out, changed: [...changed] }
 }
 

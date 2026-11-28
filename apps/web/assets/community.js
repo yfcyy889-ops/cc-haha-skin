@@ -1,9 +1,16 @@
-import { api, copy, fmtDate, getApi, getMe, openLogin, themeName, toast } from './site.js'
+import { api, copy, fmtDate, getApi, getMe, getMeTransientError, openLogin, themeName, toast } from './site.js'
 import { button, c, field, moreButton, node, select } from './community-i18n.js'
 
 export async function requireLogin(base) {
   const user = await getMe(base)
-  if (!user) await openLogin(base, c('登录后可以点赞、收藏和参与讨论。', 'Sign in to like, save and join the discussion.'))
+  if (!user) {
+    const transient = getMeTransientError()
+    if (transient) {
+      toast(transient.message || c('网络或登录服务暂时不可用，请稍后重试。', 'Network or sign-in service is temporarily unavailable. Please try again.'))
+      return null
+    }
+    await openLogin(base, c('登录后可以点赞、收藏和参与讨论。', 'Sign in to like, save and join the discussion.'))
+  }
   return user
 }
 
@@ -84,12 +91,16 @@ async function collectionPicker(workId, base, ownerId) {
   const { box } = dialog(c('加入合集', 'Add to collection'))
   const list = node('div', '', { class: 'community-list' })
   const message = node('p', '', { role: 'status', class: 'community-message' })
-  const more = moreButton(load)
-  let offset = 0
+  let offset = 0, reqSeq = 0, loading = false
+  const more = moreButton(() => load())
   box.append(list, message, more, node('a', c('创建或管理合集', 'Create or manage collections'), { href: base + 'collections/' }))
   async function load() {
+    if (loading) return
+    const seq = ++reqSeq
+    loading = true; more.disabled = true
     try {
-      const result = await api(base, `api/collections?ownerId=${ownerId}&limit=20&offset=${offset}`)
+      const result = await api(base, `api/collections?ownerId=${encodeURIComponent(ownerId)}&limit=20&offset=${offset}`)
+      if (seq !== reqSeq) return
       for (const collection of result.items) {
         let included = collection.workIds.includes(workId)
         const control = button(collection.title, async () => {
@@ -104,7 +115,8 @@ async function collectionPicker(workId, base, ownerId) {
       offset += result.items.length
       more.hidden = offset >= result.total
       if (!offset) message.textContent = c('还没有合集。先创建一个，再把作品放进来。', 'Create a collection before adding works.')
-    } catch (error) { message.textContent = error.message }
+    } catch (error) { if (seq === reqSeq) message.textContent = error.message }
+    finally { if (seq === reqSeq) { loading = false; more.disabled = false } }
   }
   await load()
 }
@@ -120,31 +132,39 @@ async function mountComments(workId, base) {
   const send = node('button', c('发表评论', 'Post comment'), { type: 'submit', class: 'btn', id: 'commentSend' })
   form.append(field(c('评论（纯文本，最多 1000 字）', 'Comment (plain text, up to 1,000 characters)'), body), send)
   const list = node('div', '', { class: 'community-list', 'aria-live': 'polite' })
-  const more = moreButton(load)
-  let offset = 0
+  let offset = 0, reqSeq = 0, loading = false
+  const more = moreButton(() => load(false))
   const user = await getMe(base)
   box.append(form, message, list, more)
   form.onsubmit = async event => {
     event.preventDefault()
+    if (send.disabled) return
     if (!(await requireLogin(base))) return
     send.disabled = true
     try {
       await api(base, `api/themes/${encodeURIComponent(workId)}/comments`, { method: 'POST', json: { body: body.value } })
-      body.value = ''; list.replaceChildren(); offset = 0; await load()
+      body.value = ''; await load(true)
     } catch (error) { message.textContent = error.message } finally { send.disabled = false }
   }
-  async function load() {
+  async function load(reset = false) {
+    if (!reset && loading) return
+    const seq = ++reqSeq
+    if (reset) { offset = 0; list.replaceChildren() }
+    loading = true; more.disabled = true
     try {
       const result = await api(base, `api/themes/${encodeURIComponent(workId)}/comments?limit=20&offset=${offset}`)
+      if (seq !== reqSeq) return
       for (const comment of result.items) {
         const item = node('article')
         const head = node('div', '', { class: 'comment-head' })
-        head.append(node('a', comment.author.nickname, { href: `${base}author/?id=${comment.authorId}` }), node('time', fmtDate(comment.createdAt), { datetime: comment.createdAt }))
+        head.append(node('a', comment.author.nickname, { href: `${base}author/?id=${encodeURIComponent(comment.authorId)}` }), node('time', fmtDate(comment.createdAt), { datetime: comment.createdAt }))
         item.append(head, node('p', comment.body, { class: 'comment-body' }))
         const actions = node('div', '', { class: 'community-actions' })
         if (user && (user.id === comment.authorId || user.admin)) actions.append(button(c('删除', 'Delete'), async () => {
-          try { await api(base, `api/comments/${encodeURIComponent(comment.id)}`, { method: 'DELETE' }); list.replaceChildren(); offset = 0; await load() }
-          catch (error) { message.textContent = error.message }
+          const btns = [...actions.querySelectorAll('button')]
+          btns.forEach(b => { b.disabled = true })
+          try { await api(base, `api/comments/${encodeURIComponent(comment.id)}`, { method: 'DELETE' }); await load(true) }
+          catch (error) { message.textContent = error.message; btns.forEach(b => { b.disabled = false }) }
         }, { class: 'btn ghost', 'data-comment-delete': comment.id }))
         actions.append(button(c('举报', 'Report'), async () => {
           if (!(await requireLogin(base))) return
@@ -152,9 +172,14 @@ async function mountComments(workId, base) {
           const reason = select([['spam', c('垃圾信息', 'Spam')], ['abuse', c('骚扰或不当内容', 'Abuse or inappropriate content')], ['privacy', c('隐私或版权', 'Privacy or copyright')], ['other', c('其他', 'Other')]])
           const detail = node('textarea', '', { maxlength: 1000, rows: 3 })
           const errorNote = node('p', '', { class: 'err', role: 'status' })
+          let submitting = false
+          element.addEventListener('cancel', ev => { if (submitting) ev.preventDefault() })
           report.append(field(c('原因', 'Reason'), reason), field(c('说明', 'Details'), detail), errorNote, button(c('提交举报', 'Submit report'), async () => {
+            if (submitting) return
+            submitting = true; reason.disabled = true; detail.disabled = true
             try { await api(base, `api/comments/${encodeURIComponent(comment.id)}/reports`, { method: 'POST', json: { reason: reason.value, detail: detail.value } }); element.close(); toast(c('举报已提交。', 'Report submitted.')) }
             catch (error) { errorNote.textContent = error.message }
+            finally { submitting = false; reason.disabled = false; detail.disabled = false }
           }))
         }, { class: 'btn ghost' }))
         item.append(actions); list.append(item)
@@ -162,9 +187,10 @@ async function mountComments(workId, base) {
       offset += result.items.length
       more.hidden = offset >= result.total
       message.textContent = offset ? '' : c('还没有评论。', 'No comments yet.')
-    } catch (error) { message.textContent = error.message }
+    } catch (error) { if (seq === reqSeq) message.textContent = error.message }
+    finally { if (seq === reqSeq) { loading = false; more.disabled = false } }
   }
-  await load()
+  await load(true)
 }
 
 export async function mountRankings(base, catalog) {

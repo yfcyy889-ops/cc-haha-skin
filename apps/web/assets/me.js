@@ -1,6 +1,7 @@
-import { THEME_STATUS, VERSION_STATUS, api, esc, fmtDate, gate, loadCatalog, loginErrorNote, miniPreview, openLogin, renderChrome, t, themeCard, toast } from './site.js'
+import { THEME_STATUS, VERSION_STATUS, api, esc, fmtDate, gate, getMeTransientError, loadCatalog, loginErrorNote, miniPreview, openLogin, renderChrome, t, themeCard, toast } from './site.js'
 import { c, field, node } from './community-i18n.js'
 import { mountNotifications, mountProfileEditor } from './community-profile.js'
+import { emailAuthHeaders } from './firebase-client.js'
 
 const BASE = '../'
 renderChrome({ base: BASE, active: 'me' })
@@ -11,11 +12,19 @@ const baseCtx = await gate(BASE, { needLogin: false })
 if (baseCtx?.user) {
   init(baseCtx.user)
 } else if (baseCtx) {
-  const meState = await api(BASE, 'api/me').catch(() => null)
-  if (meState?.pendingDeletion?.login) {
-    initPendingDeletionRecovery(meState.pendingDeletion.login)
+  if (getMeTransientError()) {
+    const retryCtx = await gate(BASE, { needLogin: true, why: t('登录后在这里看你的投稿和收藏。') })
+    if (retryCtx?.user) init(retryCtx.user)
   } else {
-    await gate(BASE, { needLogin: true, why: t('登录后在这里看你的投稿和收藏。') })
+    const meState = await api(BASE, 'api/me').catch(() => null)
+    if (meState?.user) {
+      init(meState.user)
+    } else if (meState?.pendingDeletion?.login) {
+      initPendingDeletionRecovery(meState.pendingDeletion.login)
+    } else {
+      const retryCtx = await gate(BASE, { needLogin: true, why: t('登录后在这里看你的投稿和收藏。') })
+      if (retryCtx?.user) init(retryCtx.user)
+    }
   }
 }
 
@@ -33,8 +42,11 @@ function initPendingDeletionRecovery(login) {
   $('#acctInfo').textContent = c('待完成注销账号：{login}', 'Account awaiting final cleanup: {login}', { login })
   const logoutBtn = $('#logout')
   if (logoutBtn) logoutBtn.hidden = true
+  const exportBox = $('#exportBox')
+  if (exportBox) exportBox.hidden = true
   $('#confirmLabel').textContent = t('输入你的用户名 {login} 确认', { login })
   $('#del').onclick = async () => {
+    if ($('#del').disabled) return
     const err = $('#delErr'); err.hidden = true
     $('#del').disabled = true
     try {
@@ -105,9 +117,68 @@ async function init(user) {
   $('#acctInfo').textContent = user.dev ? t('你用开发模式登录，账号名 {login}。', { login: user.login }) : c('本站账号：{login}。登录身份与公开昵称分别管理。', 'Site account: {login}. Sign-in identities and public display names are managed separately.', { login: user.login })
   if (!user.dev) $('#acctInfo').after(node('p', c('登录方式：{providers}', 'Sign-in methods: {providers}', { providers: (user.providers || []).map(provider => ({ github: 'GitHub', google: 'Google', x: 'X', firebase: t('邮箱') })[provider] || provider).join(' · ') || c('当前登录身份', 'Current identity') })))
   $('#confirmLabel').textContent = t('输入你的用户名 {login} 确认', { login: user.login })
-  $('#logout').onclick = async () => { try { await api(BASE, 'api/auth/logout', { method: 'POST' }); location.href = BASE } catch (error) { toast(error.message) } }
+  $('#logout').onclick = async () => {
+    const btn = $('#logout')
+    if (btn.disabled) return
+    btn.disabled = true
+    try { await api(BASE, 'api/auth/logout', { method: 'POST' }); location.href = BASE }
+    catch (error) { toast(error.message); btn.disabled = false }
+  }
+  const exportBtn = $('#exportData'), exportErr = $('#exportErr')
+  if (exportBtn) {
+    const idleLabel = exportBtn.textContent || c('导出我的数据 (.json)', 'Export my data (.json)')
+    exportBtn.onclick = async () => {
+      if (exportBtn.disabled) return
+      exportBtn.disabled = true
+      exportBtn.setAttribute('aria-busy', 'true')
+      exportBtn.textContent = c('正在导出…', 'Exporting…')
+      if (exportErr) { exportErr.hidden = true; exportErr.textContent = '' }
+      try {
+        const url = BASE + 'api/me/export'
+        const response = await fetch(url, {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: emailAuthHeaders(url),
+        })
+        const ct = response.headers.get('content-type') || ''
+        if (!response.ok) {
+          const body = ct.includes('json') ? await response.json().catch(() => null) : null
+          throw new Error(body?.message ? t(body.message) : t('请求失败（{status}）', { status: response.status }))
+        }
+        let blob
+        if (ct.includes('json')) {
+          const text = await response.text()
+          try { blob = new Blob([JSON.stringify(JSON.parse(text), null, 2)], { type: 'application/json' }) }
+          catch { blob = new Blob([text], { type: 'application/json' }) }
+        } else {
+          blob = await response.blob()
+        }
+        const safeLogin = String(user.login || 'account').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'account'
+        const stamp = new Date().toISOString().slice(0, 10)
+        const downloadUrl = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = downloadUrl
+        a.download = `cc-haha-skin-data-${safeLogin}-${stamp}.json`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000)
+        toast(c('个人数据已开始下载。', 'Your data export download has started.'))
+      } catch (error) {
+        const msg = error?.message || c('导出失败，请稍后重试。', 'Export failed. Please try again.')
+        if (exportErr) { exportErr.textContent = msg; exportErr.hidden = false }
+        else toast(msg)
+      } finally {
+        exportBtn.disabled = false
+        exportBtn.removeAttribute('aria-busy')
+        exportBtn.textContent = idleLabel
+      }
+    }
+  }
   let deletionRecovery = false
   $('#del').onclick = async () => {
+    if ($('#del').disabled) return
     const err = $('#delErr'); err.hidden = true
     const password = $('#deletePassword')
     const needPassword = emailAccount && !deletionRecovery
@@ -133,10 +204,16 @@ async function init(user) {
   }
 }
 
+let worksSeq = 0
 async function works() {
+  const seq = ++worksSeq
   const box = $('#works')
   let themes
-  try { themes = (await api(BASE, 'api/me/submissions')).themes } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return }
+  try { themes = (await api(BASE, 'api/me/submissions')).themes } catch (e) {
+    if (seq !== worksSeq) return
+    box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return
+  }
+  if (seq !== worksSeq) return
   $('#nWorks').textContent = themes.length || ''
   if (!themes.length) {
     box.innerHTML = `<p class="empty-note">${t('还没有投稿。在工坊里做好主题后，点“导出 → 投稿到主题库”。')}<br><br><a class="btn" href="${BASE}studio/">${t('去工坊')}</a></p>`
@@ -162,8 +239,10 @@ async function works() {
     if (th.preview) miniPreview(el.querySelector('.mini-shot'), th.preview, th.preview.defaultVariant, BASE, th.preview.tokens ? Object.keys(th.preview.tokens.light) : undefined)
     const w = el.querySelector('[data-withdraw]')
     if (w) w.onclick = async () => {
-      try { await api(BASE, `api/me/versions/${w.dataset.withdraw}/withdraw`, { method: 'POST' }); toast(t('已撤回。')); works() }
-      catch (e) { toast(e.message) }
+      if (w.disabled) return
+      w.disabled = true
+      try { await api(BASE, `api/me/versions/${encodeURIComponent(w.dataset.withdraw)}/withdraw`, { method: 'POST' }); toast(t('已撤回。')); works() }
+      catch (e) { toast(e.message); w.disabled = false }
     }
   }
 }

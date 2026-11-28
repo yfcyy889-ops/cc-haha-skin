@@ -44,6 +44,72 @@ public static class CcHahaSkinLauncher
         return MessageBoxW(IntPtr.Zero, Words(zh, en), Caption, type);
     }
 
+    private static void SetEnv(StringDictionary env, string key, string value)
+    {
+        if (env.ContainsKey(key)) env.Remove(key);
+        env[key] = value;
+    }
+
+    private static void RemoveEnv(StringDictionary env, string key)
+    {
+        if (env.ContainsKey(key)) env.Remove(key);
+    }
+
+    private static void LogLine(string logsDir, string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(logsDir);
+            string file = Path.Combine(logsDir, "manager.log");
+            string line = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) + " " + message + Environment.NewLine;
+            File.AppendAllText(file, line, Encoding.UTF8);
+        }
+        catch (Exception)
+        {
+            // Logging must never crash the launcher.
+        }
+    }
+
+    /// <summary>
+    /// Validate a protocol URI argument passed via --protocol-uri.
+    /// Rejects quotes, whitespace, control characters (&lt; 0x20), or non-cc-haha-skin:// schemes.
+    /// </summary>
+    public static bool IsValidProtocolUri(string uri)
+    {
+        if (string.IsNullOrEmpty(uri)) return false;
+        if (!uri.StartsWith("cc-haha-skin://", StringComparison.OrdinalIgnoreCase)) return false;
+        foreach (char c in uri)
+        {
+            if (c == '"' || c < 0x20 || char.IsWhiteSpace(c)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Validate and normalize launcher CLI arguments. In --protocol-uri mode, requires exactly
+    /// two arguments and a strictly validated cc-haha-skin:// URI; returns null on rejection.
+    /// </summary>
+    public static string[] NormalizeLaunchArgs(string[] args, out string rejection)
+    {
+        rejection = null;
+        if (args == null || args.Length == 0) return new string[0];
+        if (string.Equals(args[0], "--protocol-uri", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length != 2)
+            {
+                rejection = "protocol-uri requires exactly one URI argument (got " + (args.Length - 1) + ")";
+                return null;
+            }
+            if (!IsValidProtocolUri(args[1]))
+            {
+                rejection = "protocol-uri rejected invalid URI";
+                return null;
+            }
+            return new string[] { "--protocol-uri", args[1] };
+        }
+        return args;
+    }
+
     /// <summary>One argument quoted the way CommandLineToArgvW reads it back.</summary>
     public static string Quote(string arg)
     {
@@ -203,7 +269,7 @@ public static class CcHahaSkinLauncher
                 string httpsUrl = ParseProxyUrl(proxyServer, true);
                 if (!string.IsNullOrEmpty(httpsUrl))
                 {
-                    env["HTTPS_PROXY"] = httpsUrl;
+                    SetEnv(env, "HTTPS_PROXY", httpsUrl);
                     injected.Add("HTTPS_PROXY");
                 }
             }
@@ -212,7 +278,7 @@ public static class CcHahaSkinLauncher
                 string httpUrl = ParseProxyUrl(proxyServer, false);
                 if (!string.IsNullOrEmpty(httpUrl))
                 {
-                    env["HTTP_PROXY"] = httpUrl;
+                    SetEnv(env, "HTTP_PROXY", httpUrl);
                     injected.Add("HTTP_PROXY");
                 }
             }
@@ -221,7 +287,7 @@ public static class CcHahaSkinLauncher
                 string noProxy = ConvertProxyOverride(proxyOverride);
                 if (!string.IsNullOrEmpty(noProxy))
                 {
-                    env["NO_PROXY"] = noProxy;
+                    SetEnv(env, "NO_PROXY", noProxy);
                     injected.Add("NO_PROXY");
                 }
             }
@@ -229,13 +295,13 @@ public static class CcHahaSkinLauncher
         bool hasProxy = !string.IsNullOrEmpty(env["HTTPS_PROXY"]) || !string.IsNullOrEmpty(env["HTTP_PROXY"]);
         if (hasProxy && string.IsNullOrEmpty(env["NODE_USE_ENV_PROXY"]))
         {
-            env["NODE_USE_ENV_PROXY"] = "1";
+            SetEnv(env, "NODE_USE_ENV_PROXY", "1");
             injected.Add("NODE_USE_ENV_PROXY");
         }
         if (injected.Count > 0)
         {
             string list = string.Join(",", injected.ToArray());
-            env["CC_HAHA_SKIN_PROXY_ENV"] = list;
+            SetEnv(env, "CC_HAHA_SKIN_PROXY_ENV", list);
             return list;
         }
         return "";
@@ -277,6 +343,15 @@ public static class CcHahaSkinLauncher
         string main = Path.Combine(home, "start.ts");
         if (!File.Exists(main)) main = Path.Combine(Path.Combine(Path.Combine(Path.Combine(Path.Combine(home, "app"), "apps"), "manager"), "src"), "run.ts");
         string logs = Path.Combine(home, "logs");
+
+        string rejection;
+        string[] launchArgs = NormalizeLaunchArgs(args, out rejection);
+        if (launchArgs == null)
+        {
+            LogLine(logs, "launcher rejected protocol invocation: " + rejection);
+            return 1;
+        }
+
         string exe = File.Exists(pathFile) ? File.ReadAllText(pathFile, Encoding.UTF8).Trim() : "";
 
         if (exe.Length == 0 || !File.Exists(exe) || !File.Exists(main))
@@ -287,13 +362,13 @@ public static class CcHahaSkinLauncher
             return 2;
         }
 
-        ProcessStartInfo psi = new ProcessStartInfo(exe, Arguments(main, home, args));
+        ProcessStartInfo psi = new ProcessStartInfo(exe, Arguments(main, home, launchArgs));
         psi.UseShellExecute = false;
         psi.CreateNoWindow = true;
         psi.WorkingDirectory = home;
-        psi.EnvironmentVariables["ELECTRON_RUN_AS_NODE"] = "1";
-        psi.EnvironmentVariables.Remove("NODE_OPTIONS");
-        psi.EnvironmentVariables["CC_HAHA_SKIN_LAUNCHER_CAP"] = LauncherCapability;
+        SetEnv(psi.EnvironmentVariables, "ELECTRON_RUN_AS_NODE", "1");
+        RemoveEnv(psi.EnvironmentVariables, "NODE_OPTIONS");
+        SetEnv(psi.EnvironmentVariables, "CC_HAHA_SKIN_LAUNCHER_CAP", LauncherCapability);
         ConfigureSystemProxy(psi);
 
         Process process;
@@ -330,7 +405,8 @@ public static class CcHahaSkinLauncher
             Caption, MB_YESNO | MB_ICONWARNING);
         if (answer == IDYES && Directory.Exists(logs))
         {
-            try { Process.Start("explorer.exe", Quote(logs)); } catch (Exception) { }
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            try { Process.Start(explorer, Quote(logs)); } catch (Exception) { }
         }
         return code;
     }

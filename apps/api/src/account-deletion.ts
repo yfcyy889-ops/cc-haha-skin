@@ -1,3 +1,4 @@
+import { extractSummaryMediaKeys } from './schema.ts'
 import type { Db, Env, SqlValue, Statement, User } from './types.ts'
 
 const OWNED_THEMES = 'SELECT id FROM themes WHERE owner_id = ?'
@@ -10,7 +11,7 @@ const stmt = (sql: string, ...params: SqlValue[]): Statement => ({ sql, params }
 export const DEFAULT_BLOB_GC_GRACE_MS = 24 * 60 * 60 * 1000
 
 type FileRow = { pack_key: string; picture_key: string | null; summary: string | null }
-export type AccountAssets = { themes: number; files: FileRow[]; aiImageKeys: string[] }
+export type AccountAssets = { themes: number; files: FileRow[]; mediaKeys?: string[]; aiImageKeys: string[] }
 type Moderation = { actor: User; target: User; reason: string }
 export type DeletionProgressStatus = 'confirmed' | 'remote-deleted'
 
@@ -21,8 +22,11 @@ export function readAccountForDeletion(db: Db, id: number): Promise<User | null>
 export async function readAccountAssets(db: Db, id: number): Promise<AccountAssets> {
   const themes = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM themes WHERE owner_id = ?', id))?.n ?? 0
   const files = themes ? await db.all<FileRow>(`SELECT pack_key, picture_key, summary FROM versions WHERE theme_id IN (${OWNED_THEMES})`, id) : []
+  const mediaRows = themes
+    ? await db.all<{ media_key: string }>(`SELECT DISTINCT vm.media_key FROM version_media vm JOIN versions v ON v.id = vm.version_id WHERE v.theme_id IN (${OWNED_THEMES})`, id)
+    : []
   const aiRows = await db.all<{ image_key: string }>('SELECT image_key FROM ai_image_jobs WHERE user_id = ? AND image_key IS NOT NULL', id)
-  return { themes, files, aiImageKeys: aiRows.map(r => r.image_key) }
+  return { themes, files, mediaKeys: mediaRows.map(r => r.media_key), aiImageKeys: aiRows.map(r => r.image_key) }
 }
 
 /**
@@ -52,10 +56,9 @@ export async function clearConfirmedAccountDeletion(db: Db, userId: number): Pro
   await db.run("DELETE FROM account_deletion_jobs WHERE user_id = ? AND status = 'confirmed'", userId)
 }
 
-/** Every content-addressed file a version keeps, including media keys quoted in its summary. */
-const MEDIA_KEY = /"(media\/[0-9a-f]{64}\.(?:webp|png|jpg))"/g
+/** Every content-addressed file a version keeps, strictly from structured key fields (never free text). */
 export const blobKeys = (file: FileRow): string[] =>
-  [file.pack_key, ...(file.picture_key ? [file.picture_key] : []), ...Array.from((file.summary ?? '').matchAll(MEDIA_KEY), match => match[1])]
+  [file.pack_key, ...(file.picture_key ? [file.picture_key] : []), ...extractSummaryMediaKeys(file.summary)]
 
 export function deferSharedBlobStatements(keys: string[], reason: string, at: string, graceMs = DEFAULT_BLOB_GC_GRACE_MS): Statement[] {
   if (!keys.length) return []
@@ -90,7 +93,7 @@ export async function deleteLocalAccount(
   const guard = moderation ? ` AND ${USER_UNCHANGED} AND ${USER_UNCHANGED}` : ''
   const params = moderation ? [...permissionSnapshot(moderation.target), ...permissionSnapshot(moderation.actor)] : []
   const write = (sql: string) => stmt(sql + guard, id, ...params)
-  const sharedKeys = [...new Set(assets.files.flatMap(blobKeys))]
+  const sharedKeys = [...new Set([...assets.files.flatMap(blobKeys), ...(assets.mediaKeys ?? [])])]
   const writes: Statement[] = [
     write('DELETE FROM favorites WHERE user_id = ?'),
     write('DELETE FROM reports WHERE reporter_id = ?'),
@@ -98,16 +101,13 @@ export async function deleteLocalAccount(
     write('DELETE FROM email_auth_sessions WHERE user_id = ?'),
     write('DELETE FROM blob_upload_leases WHERE user_id = ?'),
     write('UPDATE audit SET actor_login = NULL WHERE actor_id = ?'),
+    // Always run owned-work cleanup unconditionally so mid-flight uploads can never leave orphan themes/versions.
+    write(`DELETE FROM favorites WHERE theme_id IN (${OWNED_THEMES})`),
+    write(`DELETE FROM reports WHERE theme_id IN (${OWNED_THEMES})`),
+    write(`DELETE FROM downloads WHERE theme_id IN (${OWNED_THEMES})`),
+    write(`DELETE FROM versions WHERE theme_id IN (${OWNED_THEMES})`),
+    write('DELETE FROM themes WHERE owner_id = ?'),
   ]
-  if (assets.themes || moderation) {
-    writes.push(
-      write(`DELETE FROM favorites WHERE theme_id IN (${OWNED_THEMES})`),
-      write(`DELETE FROM reports WHERE theme_id IN (${OWNED_THEMES})`),
-      write(`DELETE FROM downloads WHERE theme_id IN (${OWNED_THEMES})`),
-      write(`DELETE FROM versions WHERE theme_id IN (${OWNED_THEMES})`),
-      write('DELETE FROM themes WHERE owner_id = ?'),
-    )
-  }
   if (moderation) {
     writes.push(stmt(`INSERT INTO audit (at, actor_id, actor_login, action, target, detail)
       SELECT ?, ?, ?, 'user-delete', ?, ? WHERE ${USER_UNCHANGED} AND ${USER_UNCHANGED}`,
@@ -139,8 +139,8 @@ export async function deleteLocalAccount(
 }
 
 /**
- * Idempotently complete a pending local account deletion by user ID (e.g., after remote Firebase
- * deletion succeeded and the original D1 transaction failed). Does not require password or re-login.
+ * Idempotently complete a pending local account deletion by user ID ONLY when remote deletion
+ * has already succeeded (`status = 'remote-deleted'`). Does not require password or re-login.
  */
 export async function resumePendingAccountDeletion(
   env: Env,
@@ -151,25 +151,25 @@ export async function resumePendingAccountDeletion(
     'SELECT user_id, status FROM account_deletion_jobs WHERE user_id = ?',
     userId,
   )
-  if (!job) return { ok: true, recovered: false, deletedThemes: 0 }
+  if (!job || job.status !== 'remote-deleted') return { ok: true, recovered: false, deletedThemes: 0 }
   const existingUser = await env.db.get<{ id: number }>('SELECT id FROM users WHERE id = ?', userId)
   const assets = await readAccountAssets(env.db, userId)
   if (!existingUser && assets.themes === 0 && assets.aiImageKeys.length === 0) {
-    await env.db.run('DELETE FROM account_deletion_jobs WHERE user_id = ?', userId)
+    await env.db.run("DELETE FROM account_deletion_jobs WHERE user_id = ? AND status = 'remote-deleted'", userId)
     return { ok: true, recovered: true, deletedThemes: 0 }
   }
   await deleteLocalAccount(env, userId, at, assets)
   return { ok: true, recovered: true, deletedThemes: assets.themes }
 }
 
-/** Idempotently drain up to `limit` pending account deletion jobs. */
+/** Idempotently drain up to `limit` pending account deletion jobs whose remote deletion has completed. */
 export async function drainPendingAccountDeletions(
   env: Env,
   at: string,
-  limit = 20,
+  limit = 3,
 ): Promise<{ processed: number; deletedThemes: number }> {
   const rows = await env.db.all<{ user_id: number }>(
-    'SELECT user_id FROM account_deletion_jobs ORDER BY requested_at ASC LIMIT ?',
+    "SELECT user_id FROM account_deletion_jobs WHERE status = 'remote-deleted' ORDER BY requested_at ASC LIMIT ?",
     limit,
   )
   let processed = 0
@@ -190,17 +190,28 @@ export async function pruneExpiredUploadLeases(db: Db, at: string): Promise<numb
   return res.changes
 }
 
+/** Prune expired sessions, orphaned email bindings, expired OAuth transactions, and rate-limit buckets older than 2 days. */
+export async function pruneStaleEphemeralRows(db: Db, at: string): Promise<void> {
+  const rateCutoffDay = new Date(Date.parse(at) - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  await db.batch([
+    stmt('DELETE FROM rate WHERE day < ?', rateCutoffDay),
+    stmt('DELETE FROM sessions WHERE expires_at <= ?', at),
+    stmt('DELETE FROM email_auth_sessions WHERE NOT EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = email_auth_sessions.token_hash AND s.user_id = email_auth_sessions.user_id)'),
+    stmt('DELETE FROM oauth_transactions WHERE expires_at <= ?', at),
+  ])
+}
+
 /**
  * Safely sweep deferred shared R2 objects whose cooling-off window has elapsed (`not_before <= at`).
- * Re-verifies `versions` (pack_key, picture_key, and summary media refs) and active `blob_upload_leases`
- * using bounded queries (no full-table scan of `versions`) before deleting any object.
+ * Re-verifies `versions` (pack_key, picture_key), structured `version_media`, and active `blob_upload_leases`
+ * using indexed queries + atomic conditional DELETE before deleting any R2 object.
  */
 export async function sweepDeferredBlobs(
   env: Env,
   at: string,
   options: { limit?: number } = {},
 ): Promise<{ checked: number; deleted: number; retained: number }> {
-  const limit = Math.max(1, options.limit ?? 25)
+  const limit = Math.max(1, options.limit ?? 15)
   const due = await env.db.all<{ blob_key: string }>(
     'SELECT blob_key FROM blob_gc_deferred WHERE not_before <= ? ORDER BY not_before ASC LIMIT ?',
     at, limit,
@@ -212,7 +223,7 @@ export async function sweepDeferredBlobs(
   const mediaKeys = dueKeys.filter(k => k.startsWith('media/'))
   const referenced = new Set<string>()
 
-  // 1. Exact key checks in bounded chunks (<= 50 bind params per SQL statement).
+  // 1. Indexed set pre-checks in bounded chunks (<= 90 bind params per SQL statement, zero full-table scans).
   for (let i = 0; i < packKeys.length; i += 50) {
     const chunk = packKeys.slice(i, i + 50)
     const rows = await env.db.all<{ pack_key: string }>(
@@ -221,13 +232,16 @@ export async function sweepDeferredBlobs(
     )
     for (const r of rows) referenced.add(r.pack_key)
   }
-  for (let i = 0; i < mediaKeys.length; i += 50) {
-    const chunk = mediaKeys.slice(i, i + 50)
-    const rows = await env.db.all<{ picture_key: string }>(
-      `SELECT DISTINCT picture_key FROM versions WHERE picture_key IN (${chunk.map(() => '?').join(', ')})`,
-      ...chunk,
+  for (let i = 0; i < mediaKeys.length; i += 45) {
+    const chunk = mediaKeys.slice(i, i + 45)
+    const ph = chunk.map(() => '?').join(', ')
+    const rows = await env.db.all<{ k: string }>(
+      `SELECT DISTINCT picture_key AS k FROM versions WHERE picture_key IN (${ph})
+       UNION
+       SELECT DISTINCT media_key AS k FROM version_media WHERE media_key IN (${ph})`,
+      ...chunk, ...chunk,
     )
-    for (const r of rows) referenced.add(r.picture_key)
+    for (const r of rows) referenced.add(r.k)
   }
   for (let i = 0; i < dueKeys.length; i += 50) {
     const chunk = dueKeys.slice(i, i + 50)
@@ -238,35 +252,42 @@ export async function sweepDeferredBlobs(
     for (const r of rows) referenced.add(r.blob_key)
   }
 
-  // 2. For media/* keys not matched by picture_key or an active lease, verify no version summary
-  //    (stickers, pet, custom frame) references `"media/<sha>.<ext>"` via bounded LIMIT 1 probes.
-  for (const key of mediaKeys) {
-    if (referenced.has(key)) continue
-    const hit = await env.db.get<{ hit: number }>(
-      'SELECT 1 AS hit FROM versions WHERE instr(summary, ?) > 0 LIMIT 1',
-      `"${key}"`,
-    )
-    if (hit) referenced.add(key)
-  }
-
   let deleted = 0
   let retained = 0
-  const cleared: string[] = []
+  const retainedKeys: string[] = []
   for (const row of due) {
     if (referenced.has(row.blob_key)) {
       retained++
-      cleared.push(row.blob_key)
-    } else {
+      retainedKeys.push(row.blob_key)
+      continue
+    }
+    // 2. Atomic conditional claim BEFORE calling R2 delete: prevents TOCTOU races with concurrent
+    //    uploads, new leases, new version_media refs, or concurrent re-deferrals (not_before > at).
+    const claim = await env.db.run(
+      `DELETE FROM blob_gc_deferred
+       WHERE blob_key = ? AND not_before <= ?
+         AND NOT EXISTS (SELECT 1 FROM versions WHERE pack_key = ? OR picture_key = ?)
+         AND NOT EXISTS (SELECT 1 FROM version_media WHERE media_key = ?)
+         AND NOT EXISTS (SELECT 1 FROM blob_upload_leases WHERE blob_key = ? AND expires_at > ?)`,
+      row.blob_key, at, row.blob_key, row.blob_key, row.blob_key, row.blob_key, at,
+    )
+    if (claim.changes === 1) {
       await env.blobs.delete(row.blob_key)
       deleted++
-      cleared.push(row.blob_key)
+    } else {
+      retained++
+      retainedKeys.push(row.blob_key)
     }
   }
-  // Remove processed GC markers in chunks of <= 90 bind params.
+
+  // 3. Clear only non-re-deferred markers (`not_before <= at`) for retained keys so concurrent re-deferrals stay intact.
   const deletes: Statement[] = []
-  for (let i = 0; i < cleared.length; i += 90) {
-    const chunk = cleared.slice(i, i + 90)
-    deletes.push(stmt(`DELETE FROM blob_gc_deferred WHERE blob_key IN (${chunk.map(() => '?').join(', ')})`, ...chunk))
+  for (let i = 0; i < retainedKeys.length; i += 80) {
+    const chunk = retainedKeys.slice(i, i + 80)
+    deletes.push(stmt(
+      `DELETE FROM blob_gc_deferred WHERE not_before <= ? AND blob_key IN (${chunk.map(() => '?').join(', ')})`,
+      at, ...chunk,
+    ))
   }
   if (deletes.length) await env.db.batch(deletes)
   return { checked: due.length, deleted, retained }
@@ -282,8 +303,9 @@ export async function runScheduledMaintenance(
   sweptBlobs: { checked: number; deleted: number; retained: number }
   prunedLeases: number
 }> {
-  const drainedDeletions = await drainPendingAccountDeletions(env, at, options.deletionLimit ?? 10)
+  const drainedDeletions = await drainPendingAccountDeletions(env, at, options.deletionLimit ?? 3)
   const prunedLeases = await pruneExpiredUploadLeases(env.db, at)
-  const sweptBlobs = await sweepDeferredBlobs(env, at, { limit: options.blobLimit ?? 25 })
+  await pruneStaleEphemeralRows(env.db, at)
+  const sweptBlobs = await sweepDeferredBlobs(env, at, { limit: options.blobLimit ?? 15 })
   return { drainedDeletions, sweptBlobs, prunedLeases }
 }

@@ -2,47 +2,59 @@ import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync 
 import { createRequire } from 'node:module'
 import { dirname, extname, join, resolve } from 'node:path'
 
-let cachedEsbuild
+const cachedEsbuildByKey = new Map()
 
 function loadEsbuild(repoRoot) {
-  if (cachedEsbuild !== undefined) return cachedEsbuild
-  const parent = dirname(resolve(repoRoot))
+  const rootResolved = resolve(repoRoot || process.cwd())
+  const cacheKey = `${rootResolved}|${process.env.CC_HAHA_ESBUILD_PATH ?? ''}`
+  if (cachedEsbuildByKey.has(cacheKey)) return cachedEsbuildByKey.get(cacheKey)
+  const parent = dirname(rootResolved)
   const candidates = [
     process.env.CC_HAHA_ESBUILD_PATH,
-    join(repoRoot, '.deploy', 'wrangler', 'node_modules', 'esbuild', 'lib', 'main.js'),
+    join(rootResolved, '.deploy', 'wrangler', 'node_modules', 'esbuild', 'lib', 'main.js'),
     join(parent, 'cc-haha-skin', '.deploy', 'wrangler', 'node_modules', 'esbuild', 'lib', 'main.js'),
   ].filter(Boolean)
   const req = createRequire(import.meta.url)
   for (const p of candidates) {
     if (existsSync(p)) {
       try {
-        cachedEsbuild = req(p)
-        return cachedEsbuild
+        const mod = req(p)
+        cachedEsbuildByKey.set(cacheKey, mod)
+        return mod
       } catch { /* try next */ }
     }
   }
   try {
-    cachedEsbuild = req('esbuild')
-    return cachedEsbuild
+    const mod = req('esbuild')
+    cachedEsbuildByKey.set(cacheKey, mod)
+    return mod
   } catch {
-    cachedEsbuild = null
+    cachedEsbuildByKey.set(cacheKey, null)
     return null
   }
 }
 
 /**
  * Zero-dependency lexical fallback minifier for JS:
- * strips // and /* comments and trims blank lines/leading indentation while preserving
- * single/double-quoted strings, template literals (including nested ${...}), and regex literals.
+ * strips // and /* comments and trims blank lines/leading indentation outside template literals
+ * while preserving single/double-quoted strings, multiline template literals (including nested ${...}
+ * with regex literals inside expressions), and regex literals.
  */
 export function lexicalMinifyJs(source) {
   const n = source.length
-  let out = ''
+  const lines = []
+  let lineBuf = ''
   let i = 0
   let prevNonSpace = ''
   let prevWord = ''
   const regexAllowedBefore = new Set(['', '(', '[', '{', ',', ';', '=', ':', '!', '&', '|', '?', '+', '-', '*', '%', '~', '^', '<', '>', '\n'])
   const regexKeywords = new Set(['return', 'throw', 'case', 'in', 'of', 'typeof', 'void', 'delete', 'new', 'yield', 'await', 'else', 'do'])
+
+  const flushLine = () => {
+    const trimmed = lineBuf.trim()
+    if (trimmed) lines.push(trimmed)
+    lineBuf = ''
+  }
 
   const readString = q => {
     let s = q
@@ -57,6 +69,23 @@ export function lexicalMinifyJs(source) {
     return s
   }
 
+  const readRegex = () => {
+    let s = '/'
+    i++
+    let inClass = false
+    while (i < n) {
+      const rc = source[i]
+      s += rc
+      i++
+      if (rc === '\\' && i < n) { s += source[i]; i++; continue }
+      if (rc === '[') inClass = true
+      else if (rc === ']') inClass = false
+      else if (rc === '/' && !inClass) break
+    }
+    while (i < n && /[a-z]/i.test(source[i])) { s += source[i]; i++ }
+    return s
+  }
+
   const readTemplate = () => {
     let s = '`'
     i++
@@ -68,10 +97,22 @@ export function lexicalMinifyJs(source) {
         s += '${'
         i += 2
         let depth = 1
+        let innerPrevNonSpace = '{'
+        let innerPrevWord = ''
         while (i < n && depth > 0) {
           const tc = source[i]
-          if (tc === "'" || tc === '"') { s += readString(tc); continue }
-          if (tc === '`') { s += readTemplate(); continue }
+          if (tc === "'" || tc === '"') {
+            s += readString(tc)
+            innerPrevNonSpace = tc
+            innerPrevWord = ''
+            continue
+          }
+          if (tc === '`') {
+            s += readTemplate()
+            innerPrevNonSpace = '`'
+            innerPrevWord = ''
+            continue
+          }
           if (tc === '/' && source[i + 1] === '/') {
             i += 2
             while (i < n && source[i] !== '\n') i++
@@ -81,10 +122,29 @@ export function lexicalMinifyJs(source) {
             i += 2
             while (i + 1 < n && !(source[i] === '*' && source[i + 1] === '/')) i++
             i += 2
+            s += ' '
+            continue
+          }
+          if (tc === '/' && (regexAllowedBefore.has(innerPrevNonSpace) || regexKeywords.has(innerPrevWord))) {
+            s += readRegex()
+            innerPrevNonSpace = '/'
+            innerPrevWord = ''
+            continue
+          }
+          if (/[A-Za-z0-9_$]/.test(tc)) {
+            let w = ''
+            while (i < n && /[A-Za-z0-9_$]/.test(source[i])) { w += source[i]; i++ }
+            s += w
+            innerPrevNonSpace = w[w.length - 1]
+            innerPrevWord = w
             continue
           }
           if (tc === '{') depth++
           else if (tc === '}') depth--
+          if (tc !== ' ' && tc !== '\t' && tc !== '\r') {
+            innerPrevNonSpace = tc
+            innerPrevWord = ''
+          }
           s += tc
           i++
         }
@@ -100,13 +160,13 @@ export function lexicalMinifyJs(source) {
     const ch = source[i]
     const next = source[i + 1]
     if (ch === "'" || ch === '"') {
-      out += readString(ch)
+      lineBuf += readString(ch)
       prevNonSpace = ch
       prevWord = ''
       continue
     }
     if (ch === '`') {
-      out += readTemplate()
+      lineBuf += readTemplate()
       prevNonSpace = '`'
       prevWord = ''
       continue
@@ -120,24 +180,11 @@ export function lexicalMinifyJs(source) {
       i += 2
       while (i + 1 < n && !(source[i] === '*' && source[i + 1] === '/')) i++
       i += 2
-      out += ' '
+      lineBuf += ' '
       continue
     }
     if (ch === '/' && (regexAllowedBefore.has(prevNonSpace) || regexKeywords.has(prevWord))) {
-      let s = '/'
-      i++
-      let inClass = false
-      while (i < n) {
-        const rc = source[i]
-        s += rc
-        i++
-        if (rc === '\\' && i < n) { s += source[i]; i++; continue }
-        if (rc === '[') inClass = true
-        else if (rc === ']') inClass = false
-        else if (rc === '/' && !inClass) break
-      }
-      while (i < n && /[a-z]/i.test(source[i])) { s += source[i]; i++ }
-      out += s
+      lineBuf += readRegex()
       prevNonSpace = '/'
       prevWord = ''
       continue
@@ -145,24 +192,32 @@ export function lexicalMinifyJs(source) {
     if (/[A-Za-z0-9_$]/.test(ch)) {
       let w = ''
       while (i < n && /[A-Za-z0-9_$]/.test(source[i])) { w += source[i]; i++ }
-      out += w
+      lineBuf += w
       prevNonSpace = w[w.length - 1]
       prevWord = w
       continue
     }
-    if (ch !== ' ' && ch !== '\t' && ch !== '\r') {
+    if (ch === '\r') {
+      i++
+      continue
+    }
+    if (ch === '\n') {
+      flushLine()
+      prevNonSpace = '\n'
+      prevWord = ''
+      i++
+      continue
+    }
+    if (ch !== ' ' && ch !== '\t') {
       prevNonSpace = ch
       prevWord = ''
     }
-    out += ch
+    lineBuf += ch
     i++
   }
+  flushLine()
 
-  return out
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .filter(Boolean)
-    .join('\n') + '\n'
+  return lines.join('\n') + '\n'
 }
 
 /** Zero-dependency safe CSS comment & blank-line stripper preserving quoted strings and data URIs. */
@@ -233,14 +288,21 @@ export function minifyCss(code, { repoRoot, forceLexical = false } = {}) {
   return { code: lexicalMinifyCss(code), mode: 'lexical' }
 }
 
-/** Recursively minify all .js and .css files in dist/site and strip any .map files. */
-export function minifySiteDir(siteDir, { repoRoot } = {}) {
+/**
+ * Recursively minify all .js and .css files in dist/site and strip any .map files.
+ * Fails closed when `esbuild` is unavailable unless `allowFallback: true` is explicitly passed.
+ */
+export function minifySiteDir(siteDir, { repoRoot, allowFallback = false } = {}) {
+  const esb = loadEsbuild(repoRoot || process.cwd())
+  if (!esb && !allowFallback) {
+    throw new Error('esbuild is required for minifySiteDir() (install esbuild or pass { allowFallback: true } explicitly).')
+  }
   let jsFiles = 0
   let cssFiles = 0
   let removedMaps = 0
   let bytesBefore = 0
   let bytesAfter = 0
-  let mode = 'lexical'
+  let mode = esb ? 'esbuild' : 'lexical'
 
   const walk = dir => {
     for (const name of readdirSync(dir)) {

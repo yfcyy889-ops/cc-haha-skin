@@ -393,7 +393,7 @@ describe('v0.1.7 Batch 2: account deletion recovery, shared R2 safety & single-p
     await raw.run(
       `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at)
        VALUES (50,'t-keep','1.0.0','approved','Keep','cc0','s','packs/${'e'.repeat(64)}.zip','he',10,NULL,?,'[]',?)`,
-      JSON.stringify({ stickers: [{ url: stickerKey }] }), AT,
+      JSON.stringify({ stickers: [{ key: stickerKey }] }), AT,
     )
     const past = '2026-11-25T00:00:00.000Z'
     const future = '2026-11-28T00:00:00.000Z'
@@ -443,7 +443,7 @@ describe('v0.1.7 Batch 2: account deletion recovery, shared R2 safety & single-p
       DB: fakeD1,
       PACKS: fakeR2,
       ASSETS: { fetch: async () => new Response('ok') },
-      SECRET: 'cron-secret',
+      SECRET: 'cron-secret-012345678901234567890',
       PUBLIC_ORIGIN: ORIGIN,
     }
     // Reset query counter after schema migration check inside scheduled; measure maintenance budget cleanly.

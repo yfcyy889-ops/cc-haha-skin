@@ -6,7 +6,7 @@
 // No stale installer binaries can ever ship to the website.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PAYLOAD, ZIP_EXTRAS, packWindows } from './pack-windows.mjs'
@@ -38,7 +38,7 @@ export function resolveMakensis(explicit, repo = ROOT) {
 }
 
 /** Deterministic SHA-256 over every file that enters the Windows or Unix installer bundles. */
-export function computeDownloadsSourceHash(repo = ROOT, { version, hasExe }) {
+export function computeDownloadsSourceHash(repo = ROOT, { version, hasExe, lstat = lstatSync }) {
   const hash = createHash('sha256')
   hash.update(`version:${version}\nexe:${hasExe ? 1 : 0}\n`)
   const roots = [...new Set([
@@ -53,7 +53,8 @@ export function computeDownloadsSourceHash(repo = ROOT, { version, hasExe }) {
   const visit = rel => {
     const abs = join(repo, ...rel.split('/'))
     if (!existsSync(abs)) return
-    const st = statSync(abs)
+    const st = lstat(abs)
+    if (st.isSymbolicLink()) throw new Error(`links are not shipped: ${rel}`)
     if (st.isDirectory()) {
       for (const child of readdirSync(abs).sort()) visit(`${rel}/${child}`)
       return
@@ -215,7 +216,7 @@ export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe =
   try {
     for (const name of readdirSync(sourceDir)) {
       const src = join(sourceDir, name)
-      if (statSync(src).isFile()) copyFileSync(src, join(outDir, name))
+      if (lstatSync(src).isFile()) copyFileSync(src, join(outDir, name))
     }
   } finally {
     if (cleanupSourceDir) rmSync(sourceDir, { recursive: true, force: true })

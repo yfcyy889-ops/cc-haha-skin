@@ -25,29 +25,39 @@ if (ctx) {
     paint(profile); actions.append(counts)
     if (ctx.user?.id !== profile.id) {
       let followed = profile.followed
+      let followBusy = false
       const follow = button('', async () => {
+        if (followBusy) return
         if (!(await requireLogin(BASE))) return
+        followBusy = true
         try {
-          const result = await api(BASE, `api/profiles/${profile.id}/follow`, { method: followed ? 'DELETE' : 'PUT' })
+          const result = await api(BASE, `api/profiles/${encodeURIComponent(profile.id)}/follow`, { method: followed ? 'DELETE' : 'PUT' })
           followed = result.profile.followed; paint(result.profile); paintFollow()
         } catch (error) { toast(error.message) }
+        finally { followBusy = false }
       }, { id: 'followAuthor', 'aria-pressed': String(followed) })
       const paintFollow = () => { follow.textContent = c(followed ? '已关注' : '关注作者', followed ? 'Following' : 'Follow author'); follow.setAttribute('aria-pressed', String(followed)) }
       paintFollow(); actions.append(follow)
     } else actions.append(node('a', c('编辑资料', 'Edit profile'), { class: 'btn', href: BASE + 'me/#profile' }))
-    actions.append(node('a', c('作者的公开合集', 'Public collections'), { href: `${BASE}collections/?ownerId=${profile.id}` }))
+    actions.append(node('a', c('作者的公开合集', 'Public collections'), { href: `${BASE}collections/?ownerId=${encodeURIComponent(profile.id)}` }))
     prof.after(actions)
-    let offset = 0
+    let offset = 0, worksSeq = 0, worksLoading = false
     const more = moreButton(loadWorks), message = node('p', '', { role: 'status' })
     $('#themes').after(message, more)
     async function loadWorks() {
+      if (worksLoading) return
+      const seq = ++worksSeq
+      worksLoading = true; more.disabled = true
       try {
-        const result = await api(BASE, `api/themes?ownerId=${profile.id}&limit=24&offset=${offset}`)
+        const result = await api(BASE, `api/themes?ownerId=${encodeURIComponent(profile.id)}&limit=24&offset=${offset}`)
+        if (seq !== worksSeq) return
         const themes = result.themes.filter(entry => entry.ownerId === profile.id || (!entry.ownerId && entry.author === profile.login))
         $('#themes').append(...themes.map(entry => themeCard(entry, { base: BASE, order: Object.keys(entry.tokens.light) })))
         offset += result.themes.length; more.hidden = offset >= result.total
         $('#none').hidden = $('#themes').childElementCount > 0
-      } catch (error) { message.textContent = error.message }
+        message.textContent = ''
+      } catch (error) { if (seq === worksSeq) message.textContent = error.message }
+      finally { if (seq === worksSeq) { worksLoading = false; more.disabled = false } }
     }
     await loadWorks()
     const follows = node('section', '', { class: 'community-section' })

@@ -10,6 +10,7 @@
 import { createApp } from '../src/app.ts'
 import { runScheduledMaintenance } from '../src/account-deletion.ts'
 import { parseAiImageConfig } from '../src/ai-generate.ts'
+import { HttpError, errorResponse, withHsts } from '../src/http.ts'
 import { migrate } from '../src/schema.ts'
 import type { Blobs, Config, Db, SqlValue, Statement } from '../src/types.ts'
 
@@ -60,7 +61,9 @@ export type WorkerEnv = {
 
 /** Workers are public hosts: reject half-configured OAuth and unsafe callback origins. */
 export function workerConfig(env: WorkerEnv): Config {
-  if (typeof env.SECRET !== 'string' || !env.SECRET.trim()) throw new Error('SECRET configuration is required.')
+  if (typeof env.SECRET !== 'string' || env.SECRET.trim().length < 32) {
+    throw new Error('SECRET configuration must be at least 32 characters.')
+  }
   const values = [env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET, env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.X_CLIENT_ID, env.X_CLIENT_SECRET]
   if (values.some(value => value !== undefined && typeof value !== 'string')) throw new Error('OAuth configuration must use strings.')
   let configured = false
@@ -131,7 +134,11 @@ export default {
     if (!cached || cached.env !== env) {
       let config: Config
       try { config = workerConfig(env) } catch (error) {
-        return new Response(error instanceof Error ? error.message : 'Worker configuration is invalid.', { status: 500 })
+        console.error('worker config error', error)
+        return withHsts(
+          errorResponse(new HttpError(500, 'server-config', '服务器配置异常，请联系管理员。')),
+          url.protocol === 'https:',
+        )
       }
       cached = {
         env,
@@ -159,7 +166,7 @@ export default {
     const at = new Date(controller?.scheduledTime ?? Date.now()).toISOString()
     const job = (async () => {
       await migrate(db)
-      return runScheduledMaintenance({ db, blobs, config }, at)
+      return runScheduledMaintenance({ db, blobs, config }, at, { deletionLimit: 3, blobLimit: 15 })
     })()
     ctx?.waitUntil?.(job)
     return job

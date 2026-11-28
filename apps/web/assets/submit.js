@@ -49,20 +49,39 @@ async function init() {
   $('#form').onsubmit = e => { e.preventDefault(); send() }
 }
 
+let packSeq = 0
 async function usePack(blob, label) {
+  const seq = ++packSeq
   $('#formErr').hidden = true
+  $('#go').disabled = true
   let read
   try {
     read = await E.readThemePack(await E.readZip(new Uint8Array(await blob.arrayBuffer())))
   } catch (e) {
+    if (seq !== packSeq) return
     pack = null; $('#go').disabled = true
     $('#formErr').textContent = packError(e)
     $('#formErr').hidden = false
     return
   }
-  pack = { blob, read }
+  if (seq !== packSeq) return
   const d = read.design, info = read.info || {}
   const tokens = E.designTokens(d)
+
+  let nextObjectUrl = null
+  let wall = null
+  if (read.picture && d.background) {
+    nextObjectUrl = URL.createObjectURL(new Blob([read.picture.data], { type: read.picture.mimeType }))
+    const img = new Image(); img.src = nextObjectUrl
+    try { await img.decode() } catch { /* painted without the picture */ }
+    if (seq !== packSeq) { URL.revokeObjectURL(nextObjectUrl); return }
+    if (img.naturalWidth) wall = { url: nextObjectUrl, w: img.naturalWidth, h: img.naturalHeight, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, glass: d.background.glass, workBlur: d.background.workBlur, alphas: E.layoutAlphas(d.background, d.mode) }
+  }
+  if (seq !== packSeq) { if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl); return }
+
+  pack = { blob, read }
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
+  objectUrl = nextObjectUrl
 
   // preview
   const box = $('#shot')
@@ -72,14 +91,6 @@ async function usePack(blob, label) {
   usePack.observer?.disconnect()
   usePack.observer = new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` })
   usePack.observer.observe(box)
-  let wall = null
-  if (read.picture && d.background) {
-    if (objectUrl) URL.revokeObjectURL(objectUrl)
-    objectUrl = URL.createObjectURL(new Blob([read.picture.data], { type: read.picture.mimeType }))
-    const img = new Image(); img.src = objectUrl
-    try { await img.decode() } catch { /* painted without the picture */ }
-    if (img.naturalWidth) wall = { url: objectUrl, w: img.naturalWidth, h: img.naturalHeight, fx: d.background.fx, fy: d.background.fy, zoom: d.background.zoom, blur: d.background.blur, glass: d.background.glass, workBlur: d.background.workBlur, alphas: E.layoutAlphas(d.background, d.mode) }
-  }
   for (const u of decorUrls) URL.revokeObjectURL(u)
   decorUrls = []
   const blobUrl = f => { const u = URL.createObjectURL(new Blob([f.data], { type: f.mimeType })); decorUrls.push(u); return u }
@@ -131,6 +142,8 @@ async function usePack(blob, label) {
 }
 
 async function send() {
+  const go = $('#go')
+  if (go.disabled) return
   const err = $('#formErr')
   err.hidden = true
   if (!pack) { err.textContent = t('先选一个主题包。'); err.hidden = false; return }
@@ -144,7 +157,6 @@ async function send() {
   form.set('ownsAssets', $('#ownsAssets').checked ? 'yes' : 'no')
   form.set('hasPeople', people)
   form.set('peopleNote', $('#peopleNote').value)
-  const go = $('#go')
   go.disabled = true; go.textContent = t('正在检查…')
   try {
     const r = await api(BASE, 'api/submissions', { method: 'POST', form })

@@ -123,4 +123,71 @@ describe('release update policy and controller', () => {
     assert.equal(updater.view().local, true)
     assert.equal(existsSync(join(f.home, 'updates/pending.json')), false)
   })
+
+  it('enforces strict HTTPS GitHub redirect allowlist and hop cap in GithubUpdateSource', async () => {
+    assert.ok(feature)
+    const { isAllowedUpdateUrl } = await import('../src/update-source.ts')
+    const f = fixture()
+    const release = feature.selectRelease(f.raw)!
+
+    assert.ok(isAllowedUpdateUrl('https://api.github.com/repos/a/b'))
+    assert.ok(isAllowedUpdateUrl('https://github.com/a/b/releases/download/v1/x.zip'))
+    assert.ok(isAllowedUpdateUrl('https://release-assets.githubusercontent.com/blob/123'))
+    assert.ok(isAllowedUpdateUrl('https://objects.githubusercontent.com/github-production-release-asset/123'))
+    for (const bad of [
+      'http://objects.githubusercontent.com/blob/123',
+      'https://evil.example/a.zip',
+      'https://githubusercontent.com/a.zip',
+      'https://evil-githubusercontent.com/a.zip',
+      'https://user:pass@objects.githubusercontent.com/a.zip',
+      'https://127.0.0.1/a.zip',
+      'https://[::1]/a.zip',
+    ]) {
+      assert.equal(isAllowedUpdateUrl(bad), null, `must reject: ${bad}`)
+    }
+
+    // Allowed redirect chain: github.com -> release-assets.githubusercontent.com succeeds.
+    let privateCalls = 0
+    const okSource = new feature.GithubUpdateSource({
+      fetchImpl: async (url, init) => {
+        assert.equal(init?.redirect, 'manual')
+        if (String(url).startsWith('https://github.com/')) {
+          return new Response(null, { status: 302, headers: { location: 'https://release-assets.githubusercontent.com/asset/1' } })
+        }
+        return new Response(Buffer.from(f.bytes), { status: 200 })
+      },
+      privateRead: async () => { privateCalls++; return f.bytes },
+    })
+    const downloaded = await okSource.download(release)
+    assert.deepEqual(downloaded, f.bytes)
+    assert.equal(privateCalls, 0)
+
+    // Disallowed redirect targets fail closed without falling back to private CLI.
+    for (const badLoc of [
+      'https://evil.example/evil.zip',
+      'http://objects.githubusercontent.com/downgrade.zip',
+      'https://user:pass@objects.githubusercontent.com/cred.zip',
+      'https://127.0.0.1/ssrf.zip',
+    ]) {
+      let cliCalled = 0
+      const badSource = new feature.GithubUpdateSource({
+        fetchImpl: async () => new Response(null, { status: 302, headers: { location: badLoc } }),
+        privateRead: async () => { cliCalled++; return f.bytes },
+      })
+      await assert.rejects(badSource.download(release), /invalid-source-URL/)
+      assert.equal(cliCalled, 0, `must not fall back to CLI on disallowed redirect ${badLoc}`)
+    }
+
+    // Redirect loop exceeding 5 hops fails closed.
+    let loopHops = 0
+    const loopSource = new feature.GithubUpdateSource({
+      fetchImpl: async () => {
+        loopHops++
+        return new Response(null, { status: 302, headers: { location: `https://objects.githubusercontent.com/hop/${loopHops}` } })
+      },
+      privateRead: async () => { throw new Error('must not fall back') },
+    })
+    await assert.rejects(loopSource.download(release), /too-many-redirects/)
+    assert.equal(loopHops, 6)
+  })
 })

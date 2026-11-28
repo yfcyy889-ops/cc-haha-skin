@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { buildThemePack, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
-import { detectPillowPython } from '../src/image-ops.ts'
-import { McpServer, attachStdio, formatFramed, type JsonRpcResponse } from '../src/server.ts'
+import { PACK_LIMITS, buildThemePack, readThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
+import { png } from '../../../packages/engine/test/fixtures/png.ts'
+import { assertSafeLocalPath, detectPillowPython, prepareBackgroundImage, prepareDecorImage } from '../src/image-ops.ts'
+import { MAX_MESSAGE_BYTES, McpServer, attachStdio, formatFramed, type JsonRpcResponse } from '../src/server.ts'
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const OFFICIAL_DIR = join(REPO_ROOT, 'themes')
@@ -363,6 +364,181 @@ describe('cc-haha-skin local MCP server', () => {
       const callRes = lines[1].result as { structuredContent?: { assetType?: string; prompt?: string } }
       assert.equal(callRes.structuredContent?.assetType, 'particle')
       assert.match(String(callRes.structuredContent?.prompt), /枫叶/)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('enforces safe local paths, outputPath confinement/overwrite rules, folder limits, petName truncation, and passthrough image bounds (E4)', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+
+      // 1. assertSafeLocalPath rejects NUL, UNC, extended/device paths, reserved device names, and symlink/junction ancestors.
+      assert.throws(() => assertSafeLocalPath('bad\0path.zip'), /NUL/)
+      assert.throws(() => assertSafeLocalPath('\\\\server\\share\\theme.zip'), /UNC|device/)
+      assert.throws(() => assertSafeLocalPath('//server/share/theme.zip'), /UNC|device/)
+      assert.throws(() => assertSafeLocalPath('\\\\?\\C:\\theme.zip'), /UNC|device/)
+      assert.throws(() => assertSafeLocalPath('\\\\.\\pipe\\test'), /UNC|device/)
+      for (const reserved of ['CON', 'con.zip', 'NUL', 'aux.png', 'COM1', 'LPT9.zip', join(tmp, 'PRN', 'x.zip')]) {
+        assert.throws(() => assertSafeLocalPath(reserved), /reserved device/, reserved)
+      }
+
+      const realDir = join(tmp, 'real-dir')
+      mkdirSync(realDir, { recursive: true })
+      writeFileSync(join(realDir, 'sample.txt'), 'ok')
+      // Deterministic symlink/ancestor check via lstat hook (works even in sandboxes that disallow creating symlinks).
+      const fakeTarget = join(realDir, 'symlink-file.zip')
+      assert.throws(
+        () =>
+          assertSafeLocalPath(fakeTarget, ((p: string) => ({
+            isSymbolicLink: () => p === fakeTarget,
+            isDirectory: () => p !== fakeTarget,
+          })) as unknown as typeof import('node:fs').lstatSync),
+        /symbolic link/,
+      )
+      assert.throws(
+        () =>
+          assertSafeLocalPath(fakeTarget, ((p: string) => ({
+            isSymbolicLink: () => p === realDir,
+            isDirectory: () => p !== fakeTarget,
+          })) as unknown as typeof import('node:fs').lstatSync),
+        /symbolic link/,
+      )
+      const linkDir = join(tmp, 'link-dir')
+      let createdRealSymlink = false
+      try {
+        symlinkSync(realDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir')
+        createdRealSymlink = true
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code !== 'EPERM') throw err
+      }
+      if (createdRealSymlink) {
+        assert.throws(() => assertSafeLocalPath(join(linkDir, 'sample.txt')), /symbolic link/)
+      }
+
+      // 2. outputPath requires .zip, confines relative paths to <dataDir>/mcp-builds, and blocks overwrites unless overwrite=true.
+      const nonZip = await callTool(server, 'build_theme_pack', { name: '扩展名检查', id: 'mcp-ext-check', outputPath: 'not-a-zip.exe' })
+      assert.equal(nonZip.isError, true)
+      assert.match(nonZip.content[0].text, /\.zip/)
+
+      const relEscape = await callTool(server, 'build_theme_pack', { name: '相对逃逸', id: 'mcp-rel-escape', outputPath: '../../escape.zip' })
+      assert.equal(relEscape.isError, true)
+      assert.match(relEscape.content[0].text, /Relative outputPath/)
+
+      const relOk = await callTool(server, 'build_theme_pack', { name: '相对输出', id: 'mcp-rel-ok', outputPath: 'sub/custom.zip' })
+      assert.notEqual(relOk.isError, true, relOk.content[0].text)
+      const relPath = String(relOk.structuredContent!.outputPath)
+      assert.ok(relPath.startsWith(join(tmp, 'mcp-builds')), `expected relative output under mcp-builds, got ${relPath}`)
+      assert.equal(existsSync(relPath), true)
+
+      const noOverwrite = await callTool(server, 'build_theme_pack', { name: '禁止覆盖', id: 'mcp-rel-ok', outputPath: 'sub/custom.zip' })
+      assert.equal(noOverwrite.isError, true)
+      assert.match(noOverwrite.content[0].text, /already exists/)
+
+      const withOverwrite = await callTool(server, 'build_theme_pack', { name: '允许覆盖', id: 'mcp-rel-ok', outputPath: 'sub/custom.zip', overwrite: true })
+      assert.notEqual(withOverwrite.isError, true, withOverwrite.content[0].text)
+
+      // 3. Long theme name (>40 chars) without petName truncates pet.name cleanly to <=40 chars so read-back keeps pet.
+      const longName = '一二三四五六七八九十甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥一二三四五六七八九十长名字测试主题'
+      assert.ok(longName.length > 40 && longName.length <= 60)
+      const petFile = join(tmp, 'pet-64.png')
+      writeFileSync(petFile, png(64, 64))
+      const longPetBuild = await callTool(server, 'build_theme_pack', {
+        name: longName,
+        id: 'mcp-long-pet-name',
+        petImagePath: petFile,
+        autoCutout: false,
+      })
+      assert.notEqual(longPetBuild.isError, true, longPetBuild.content[0].text)
+      const builtBytes = await readZip(new Uint8Array(await import('node:fs').then(m => m.readFileSync(String(longPetBuild.structuredContent!.outputPath)))))
+      const builtPack = await readThemePack(builtBytes)
+      assert.ok(builtPack.design.pet && builtPack.design.pet.name.length <= 40 && builtPack.design.pet.name.length > 0)
+
+      // 4. readPackOrFolder rejects symlinked folders (when OS permits creating one) and folders exceeding PACK_LIMITS.maxEntries.
+      if (createdRealSymlink) {
+        const symAudit = await callTool(server, 'audit_theme_pack', { packPath: linkDir })
+        assert.equal(symAudit.isError, true)
+        assert.match(symAudit.content[0].text, /symbolic link/)
+      }
+
+      const crowdedDir = join(tmp, 'too-many-files')
+      mkdirSync(crowdedDir, { recursive: true })
+      for (let i = 0; i <= PACK_LIMITS.maxEntries; i++) {
+        writeFileSync(join(crowdedDir, `f-${i}.txt`), 'x')
+      }
+      const crowdedAudit = await callTool(server, 'audit_theme_pack', { packPath: crowdedDir })
+      assert.equal(crowdedAudit.isError, true)
+      assert.match(crowdedAudit.content[0].text, /maximum file count/)
+
+      // 5. image-ops passthrough enforces background dimension bounds (200x120..8192x8192) and rejects animated images.
+      const tinyPng = join(tmp, 'tiny-bg.png')
+      writeFileSync(tinyPng, png(64, 64))
+      assert.throws(() => prepareBackgroundImage(tinyPng, { usePillow: false }), /200x120/)
+
+      const okPng = join(tmp, 'ok-bg.png')
+      writeFileSync(okPng, png(240, 160))
+      const okBg = prepareBackgroundImage(okPng, { usePillow: false })
+      assert.equal(okBg.processedBy, 'passthrough')
+      assert.equal(okBg.width, 240)
+      assert.equal(okBg.height, 160)
+
+      // If Pillow is available, verify oversized decor downscale before flood_cut works cleanly.
+      const py = detectPillowPython()
+      if (py) {
+        const bigDecor = join(tmp, 'big-particle.png')
+        execFileSync(py, [
+          '-c',
+          `from PIL import Image, ImageDraw; im = Image.new("RGB", (900, 900), (255, 255, 255)); d = ImageDraw.Draw(im); d.ellipse([260, 260, 640, 640], fill=(200, 70, 50)); im.save(r"${bigDecor}", "PNG")`,
+        ])
+        const prep = prepareDecorImage(bigDecor, 'particle', { autoCutout: true })
+        assert.equal(prep.didCutout, true)
+        assert.ok(prep.width <= 256 && prep.height <= 256)
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('hardens stdio framing for arbitrary leading MIME headers, earlier LF/CRLF header ends, and MAX_MESSAGE_BYTES limits', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+      const input = new PassThrough()
+      const output = new PassThrough()
+      let rawOut = ''
+      output.on('data', chunk => {
+        rawOut += chunk.toString('utf8')
+      })
+      const errors: string[] = []
+      const transport = attachStdio(server, input, output, err => errors.push(err.message))
+
+      // 1. Content-Type header preceding Content-Length + LF-only frame immediately followed by CRLF frame in the same chunk!
+      const b1 = JSON.stringify({ jsonrpc: '2.0', id: 21, method: 'ping' })
+      const b2 = JSON.stringify({ jsonrpc: '2.0', id: 22, method: 'ping' })
+      input.write(
+        `Content-Type: application/vscode-jsonrpc; charset=utf-8\nContent-Length: ${Buffer.byteLength(b1, 'utf8')}\n\n${b1}`
+        + `Content-Length: ${Buffer.byteLength(b2, 'utf8')}\r\n\r\n${b2}`,
+      )
+
+      // 2. Oversized Content-Length rejected cleanly with -32600.
+      input.write(`Content-Length: ${MAX_MESSAGE_BYTES + 1}\r\n\r\n{}`)
+
+      // 3. Oversized line rejected cleanly, followed by a valid message that still works.
+      const huge = Buffer.alloc(MAX_MESSAGE_BYTES + 16, 0x61)
+      input.write(huge)
+      input.write('\n')
+      input.write(JSON.stringify({ jsonrpc: '2.0', id: 23, method: 'ping' }) + '\n')
+
+      await new Promise(r => setTimeout(r, 120))
+      transport.close()
+
+      assert.match(rawOut, /"id":21,"result":\{\}/)
+      assert.match(rawOut, /"id":22,"result":\{\}/)
+      assert.match(rawOut, /"id":23,"result":\{\}/)
+      assert.match(rawOut, /"code":-32600/)
+      assert.ok(errors.some(e => /Content-Length out of range/.test(e)))
+      assert.ok(errors.some(e => /exceeds maximum size/.test(e)))
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }

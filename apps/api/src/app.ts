@@ -2,9 +2,9 @@ import { LICENSES, licenseId, sha256Hex } from '../../../packages/engine/src/ind
 import { compareVersions, inspectPack, withDetail, type CheckItem, type Summary } from './checks.ts'
 import {
   HttpError, assertSameOrigin, attachment, bytes, errorResponse, isLocalHost, json, randomToken, readJson,
-  setCookie, sha256Text, withCookies,
+  setCookie, sha256Text, withCookies, withHsts,
 } from './http.ts'
-import { migrate } from './schema.ts'
+import { migrate, versionRank } from './schema.ts'
 import { createAuthService } from './auth-service.ts'
 import { newUserStatements } from './user-ids.ts'
 import { createCommunityMetrics, type RankingMetric, type RankingPeriod } from './community-metrics.ts'
@@ -189,23 +189,21 @@ const health: Handler = async ctx => json({
   github: ctx.auth.providers().github,
   providers: ctx.auth.providers(),
   reviewRequired: await readReviewRequired(ctx.env.db),
-  devLogin: ctx.env.config.devLogin && isLocalHost(ctx.request),
+  devLogin: ctx.env.config.devLogin && isLocalHost(ctx.request, ctx.info),
   publicOrigin: ctx.env.config.publicOrigin ?? null,
   aiGenerate: !!ctx.env.config.aiImage,
-  aiProvider: ctx.env.config.aiImage?.provider ?? null,
-  aiAdminOnly: ctx.env.config.aiImage ? (ctx.env.config.aiImage.adminOnly ?? true) : true,
   limits: { uploadBytes: MAX_UPLOAD_BYTES },
 })
 
 const me: Handler = async ctx => {
   if (ctx.user) return json({ user: ctx.auth.userJson(ctx.user) })
-  const pending = await ctx.auth.pendingDeletionSessionUser(ctx.request)
+  const pending = await ctx.auth.pendingDeletionSessionUser(ctx.request, ctx.info)
   return json(pending ? { user: null, pendingDeletion: { login: pending.login } } : { user: null })
 }
 
 /** Development login: an account named dev-…, only when enabled and only for requests to this machine. */
 const devLogin: Handler = async ctx => {
-  if (!ctx.env.config.devLogin || !isLocalHost(ctx.request)) throw new HttpError(404, 'not-found', '没有这个接口。')
+  if (!ctx.env.config.devLogin || !isLocalHost(ctx.request, ctx.info)) throw new HttpError(404, 'not-found', '没有这个接口。')
   const body = await readJson(ctx.request)
   const name = text(body.login, 30).toLowerCase().replace(/[^a-z0-9-]/g, '')
   if (!name) throw new HttpError(400, 'bad-login', '请输入一个名字（字母、数字或 -）。')
@@ -218,7 +216,7 @@ const devLogin: Handler = async ctx => {
   return withCookies(json({ user: ctx.auth.userJson(user) }), [cookie])
 }
 
-const oauthStart: Handler = async ctx => ctx.auth.start(ctx.request, ctx.params.provider)
+const oauthStart: Handler = async ctx => ctx.auth.start(ctx.request, ctx.params.provider, ctx.info.clientIp)
 const oauthCallback: Handler = async ctx => ctx.auth.callback(ctx.request, ctx.params.provider)
 const logout: Handler = async ctx => ctx.auth.logout(ctx.request)
 const emailAuth: Handler = async ctx => ctx.auth.emailAction(ctx.request, ctx.params.action, ctx.info.clientIp)
@@ -270,7 +268,7 @@ const getTheme: Handler = async ctx => {
     "SELECT version, reviewed_at, pack_bytes, pack_sha256 FROM versions WHERE theme_id = ? AND status = 'approved' ORDER BY id DESC", id)
   const favorited = ctx.user ? !!(await ctx.env.db.get('SELECT 1 AS x FROM favorites WHERE user_id = ? AND theme_id = ?', ctx.user.id, id)) : false
   const derived = await ctx.env.db.all<{ id: string; name: string }>(
-    "SELECT t.id, v.name FROM themes t JOIN versions v ON v.id = t.current_version_id WHERE t.status = 'listed' AND v.remix_of LIKE ?", `%"id":"${id}"%`)
+    "SELECT t.id, v.name FROM themes t JOIN versions v ON v.id = t.current_version_id WHERE t.status = 'listed' AND instr(v.remix_of, ?) > 0", `"id":"${id}"`)
   return json({
     theme: entry(row),
     versions: versions.map(v => ({ version: v.version, publishedAt: v.reviewed_at, bytes: v.pack_bytes, sha256: v.pack_sha256, url: `api/themes/${id}/versions/${v.version}/pack` })),
@@ -295,13 +293,13 @@ const downloadPack: Handler = async ctx => {
   if (!isPublic && !(await canSeeUnpublished(ctx, [v.owner_id]))) {
     throw new HttpError(v.theme_status === 'removed' ? 410 : 404, 'not-available', v.theme_status === 'removed' ? '这个主题已下架。' : '找不到这个版本。')
   }
+  if (isPublic && ctx.request.method !== 'HEAD') {
+    await metricLimit(ctx)
+  }
   const blob = await ctx.env.blobs.get(v.pack_key)
   if (!blob) throw new HttpError(500, 'missing-file', '主题包文件丢失了，请联系管理员。')
-  if (isPublic) {
-    if (ctx.request.method !== 'HEAD') {
-      await metricLimit(ctx)
-      await metrics(ctx).recordDownload(id, visitorKey(ctx))
-    }
+  if (isPublic && ctx.request.method !== 'HEAD') {
+    await metrics(ctx).recordDownload(id, visitorKey(ctx))
   }
   return bytes(blob.data, 'application/zip', { 'content-disposition': attachment(`${v.name}-${version}.zip`), 'cache-control': 'no-store' })
 }
@@ -309,11 +307,22 @@ const downloadPack: Handler = async ctx => {
 const media: Handler = async ctx => {
   const key = ctx.params.key
   if (!/^[0-9a-f]{64}\.(webp|png|jpg)$/.test(key)) throw new HttpError(404, 'not-found', '没有这张图。')
+  const mediaKey = `media/${key}`
   const refs = await ctx.env.db.all<{ status: string; theme_status: string; owner_id: number }>(
-    'SELECT v.status, t.status AS theme_status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.picture_key = ? OR instr(v.summary, ?) > 0', `media/${key}`, `"media/${key}"`)
+    `SELECT v.status, t.status AS theme_status, t.owner_id
+     FROM versions v JOIN themes t ON t.id = v.theme_id
+     WHERE v.picture_key = ?
+     UNION ALL
+     SELECT v.status, t.status AS theme_status, t.owner_id
+     FROM version_media vm
+     JOIN versions v ON v.id = vm.version_id
+     JOIN themes t ON t.id = v.theme_id
+     WHERE vm.media_key = ?`,
+    mediaKey, mediaKey,
+  )
   const isPublic = refs.some(r => r.status === 'approved' && r.theme_status === 'listed')
   if (!refs.length || (!isPublic && !(await canSeeUnpublished(ctx, refs.map(r => r.owner_id))))) throw new HttpError(404, 'not-found', '没有这张图。')
-  const blob = await ctx.env.blobs.get(`media/${key}`)
+  const blob = await ctx.env.blobs.get(mediaKey)
   if (!blob) throw new HttpError(404, 'not-found', '没有这张图。')
   return bytes(blob.data, blob.contentType, { 'cache-control': isPublic ? 'public, max-age=31536000, immutable' : 'private, no-store' })
 }
@@ -345,7 +354,7 @@ const report: Handler = async ctx => {
   await listedTheme(ctx, ctx.params.id)
   const body = await readJson(ctx.request)
   const reason = text(body.reason, 20)
-  if (!REPORT_REASONS[reason]) throw new HttpError(400, 'bad-reason', '请选择举报原因。')
+  if (!Object.hasOwn(REPORT_REASONS, reason)) throw new HttpError(400, 'bad-reason', '请选择举报原因。')
   const detail = text(body.detail, 1000)
   if (reason === 'other' && detail.length < 4) throw new HttpError(400, 'need-detail', '选“其他”时请写几句说明。')
   await limit(ctx, `report:${user.id}`, LIMITS.reportsPerDay, '今天举报次数太多了，明天再试。')
@@ -454,10 +463,41 @@ const readNotification: Handler = async ctx => {
 
 const submit: Handler = async ctx => {
   const user = needUser(ctx)
+  const maxFormBytes = MAX_UPLOAD_BYTES + 256 * 1024
   const length = Number(ctx.request.headers.get('content-length') ?? 0)
-  if (length > MAX_UPLOAD_BYTES + 256 * 1024) throw new HttpError(413, 'too-large', '主题包超过 16 MB。')
+  if (Number.isFinite(length) && length > maxFormBytes) throw new HttpError(413, 'too-large', '主题包超过 16 MB。')
   let form: FormData
-  try { form = await ctx.request.formData() } catch { throw new HttpError(400, 'bad-form', '表单读不出来。') }
+  let formTooLarge = false
+  try {
+    let formReq = ctx.request
+    if (ctx.request.body) {
+      let seen = 0
+      const limiter = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          seen += chunk.byteLength
+          if (seen > maxFormBytes) {
+            formTooLarge = true
+            controller.error(new HttpError(413, 'too-large', '主题包超过 16 MB。'))
+            return
+          }
+          controller.enqueue(chunk)
+        },
+      })
+      formReq = new Request(ctx.request.url, {
+        method: ctx.request.method,
+        headers: ctx.request.headers,
+        body: ctx.request.body.pipeThrough(limiter),
+        // @ts-expect-error Node undici requires duplex:'half' for streaming Request bodies
+        duplex: 'half',
+      })
+    }
+    form = await formReq.formData()
+  } catch (e) {
+    if (formTooLarge || (e instanceof HttpError && e.status === 413)) {
+      throw new HttpError(413, 'too-large', '主题包超过 16 MB。')
+    }
+    throw new HttpError(400, 'bad-form', '表单读不出来。')
+  }
   const file = form.get('pack')
   if (!file || typeof file === 'string') throw new HttpError(400, 'no-pack', '请选择一个主题包（.zip）。')
   if (file.size > MAX_UPLOAD_BYTES) throw new HttpError(413, 'too-large', '主题包超过 16 MB。')
@@ -519,7 +559,8 @@ const submit: Handler = async ctx => {
   const pictureKey = inspection.picture
     ? `media/${await sha256Hex(inspection.picture.data)}.${inspection.picture.ext}`
     : null
-  const uploadKeys = [...new Set([packKey, ...(pictureKey ? [pictureKey] : []), ...inspection.media.map(m => m.key)])]
+  const mediaKeys = [...new Set([...(pictureKey ? [pictureKey] : []), ...inspection.media.map(m => m.key)])]
+  const uploadKeys = [...new Set([packKey, ...mediaKeys])]
   const leaseId = randomToken(12)
   const nowIso = iso(ctx.now)
   const leaseExpires = iso(new Date(ctx.now.getTime() + 10 * 60 * 1000))
@@ -535,22 +576,23 @@ const submit: Handler = async ctx => {
   }
   await ctx.env.db.batch(leaseWrites)
 
-  await ctx.env.blobs.put(packKey, data, 'application/zip')
-  if (inspection.picture && pictureKey) {
-    await ctx.env.blobs.put(pictureKey, inspection.picture.data, inspection.picture.mimeType)
-  }
-  for (const m of inspection.media) await ctx.env.blobs.put(m.key, m.data, m.mimeType)
   const info = inspection.pack.info!
   const writes: Statement[] = []
   if (isNew) writes.push(stmt('INSERT INTO themes (id, owner_id, status, created_at) VALUES (?, ?, ?, ?)', id, user.id, 'unlisted', nowIso))
-  writes.push(stmt(`INSERT INTO versions (theme_id, version, status, name, description, tags, license, source_note, has_people, people_note, remix_of,
+  writes.push(stmt(`INSERT INTO versions (theme_id, version, version_rank, status, name, description, tags, license, source_note, has_people, people_note, remix_of,
       pack_key, pack_sha256, pack_bytes, picture_key, summary, checks, submitted_at)
     VALUES ((SELECT t.id FROM themes t JOIN users u ON u.id=t.owner_id
       LEFT JOIN user_bans b ON b.user_id=u.id AND b.banned=1
       WHERE t.id=? AND t.owner_id=? AND t.status<>'removed' AND b.user_id IS NULL),
-      ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  id, user.id, version, info.name ?? id, description, JSON.stringify(tags), info.license ?? 'reserved', sourceNote, hasPeople ? 1 : 0, peopleNote,
+      ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  id, user.id, version, versionRank(version), info.name ?? id, description, JSON.stringify(tags), info.license ?? 'reserved', sourceNote, hasPeople ? 1 : 0, peopleNote,
   remix ? JSON.stringify(remix) : null, packKey, sha, data.length, pictureKey, JSON.stringify(inspection.summary), JSON.stringify(items), nowIso))
+  for (const mediaKey of mediaKeys) {
+    writes.push(stmt(
+      'INSERT OR IGNORE INTO version_media (version_id, media_key) SELECT id, ? FROM versions WHERE theme_id = ? AND version = ?',
+      mediaKey, id, version,
+    ))
+  }
   writes.push(auditStmt(ctx, 'submit', id, `${info.name} ${version}`))
   writes.push(directPublishStatement(id, version, sha, nowIso))
   writes.push(stmt('DELETE FROM blob_upload_leases WHERE lease_id = ?', leaseId))
@@ -558,12 +600,24 @@ const submit: Handler = async ctx => {
     const chunk = uploadKeys.slice(i, i + 90)
     writes.push(stmt(`DELETE FROM blob_gc_deferred WHERE blob_key IN (${chunk.map(() => '?').join(', ')})`, ...chunk))
   }
+  const writtenKeys: string[] = []
   try {
+    writtenKeys.push(packKey)
+    await ctx.env.blobs.put(packKey, data, 'application/zip')
+    if (inspection.picture && pictureKey) {
+      writtenKeys.push(pictureKey)
+      await ctx.env.blobs.put(pictureKey, inspection.picture.data, inspection.picture.mimeType)
+    }
+    for (const m of inspection.media) {
+      writtenKeys.push(m.key)
+      await ctx.env.blobs.put(m.key, m.data, m.mimeType)
+    }
     await ctx.env.db.batch(writes)
   } catch (error) {
+    const deferKeys = [...new Set(writtenKeys)]
     const rollbackWrites: Statement[] = [
       stmt('DELETE FROM blob_upload_leases WHERE lease_id = ?', leaseId),
-      ...deferSharedBlobStatements(uploadKeys, 'submit-rollback', nowIso),
+      ...(deferKeys.length ? deferSharedBlobStatements(deferKeys, 'submit-rollback', nowIso) : []),
     ]
     await ctx.env.db.batch(rollbackWrites).catch(() => {})
     if (error instanceof Error) {
@@ -659,11 +713,195 @@ const withdraw: Handler = async ctx => {
     'SELECT v.theme_id, v.status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.id = ?', id)
   if (!v || v.owner_id !== user.id) throw new HttpError(404, 'not-found', '找不到这个投稿。')
   if (v.status !== 'pending') throw new HttpError(409, 'not-pending', '只有等待审核的版本可以撤回。')
-  await ctx.env.db.batch([
-    stmt("UPDATE versions SET status = 'withdrawn' WHERE id = ? AND status = 'pending'", id),
-    auditStmt(ctx, 'withdraw', v.theme_id, String(id)),
-  ])
+  const res = await ctx.env.db.run(
+    "UPDATE versions SET status = 'withdrawn' WHERE id = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM themes WHERE id = versions.theme_id AND owner_id = ?)",
+    id, user.id,
+  )
+  if (res.changes !== 1) throw new HttpError(409, 'not-pending', '只有等待审核的版本可以撤回。')
+  const a = auditStmt(ctx, 'withdraw', v.theme_id, String(id))
+  await ctx.env.db.run(a.sql, ...a.params)
   return json({ ok: true })
+}
+
+const exportMyData: Handler = async ctx => {
+  const user = needUser(ctx)
+  await limit(ctx, `export:${user.id}`, 10, '今天导出个人数据次数太多了，明天再试。')
+  const db = ctx.env.db
+  const profile = await db.get<{ nickname: string; bio: string; updated_at: string }>(
+    'SELECT nickname, bio, updated_at FROM content_profiles WHERE user_id = ?', user.id)
+  const authProviders = await db.all<{ provider: string; provider_login: string; created_at: string; last_login_at: string }>(
+    'SELECT provider, provider_login, created_at, last_login_at FROM auth_identities WHERE user_id = ? ORDER BY created_at ASC', user.id)
+  const themes = await db.all<{ id: string; status: string; current_version_id: number | null; removed_reason: string | null; removed_at: string | null; created_at: string }>(
+    'SELECT id, status, current_version_id, removed_reason, removed_at, created_at FROM themes WHERE owner_id = ? ORDER BY created_at DESC', user.id)
+  const versions = await db.all<{
+    id: number; theme_id: string; version: string; status: string; name: string; description: string; tags: string
+    license: string; source_note: string; has_people: number; people_note: string; remix_of: string | null
+    pack_sha256: string; pack_bytes: number; submitted_at: string; reviewed_at: string | null; review_reason: string | null
+  }>(
+    `SELECT v.id, v.theme_id, v.version, v.status, v.name, v.description, v.tags, v.license, v.source_note,
+            v.has_people, v.people_note, v.remix_of, v.pack_sha256, v.pack_bytes, v.submitted_at, v.reviewed_at, v.review_reason
+     FROM versions v JOIN themes t ON t.id = v.theme_id WHERE t.owner_id = ? ORDER BY v.id DESC`,
+    user.id,
+  )
+  const favorites = await db.all<{ theme_id: string; created_at: string }>(
+    'SELECT theme_id, created_at FROM favorites WHERE user_id = ? ORDER BY created_at DESC', user.id)
+  const likes = await db.all<{ work_id: string; first_liked_at: string; active: number }>(
+    'SELECT work_id, first_liked_at, active FROM metric_likes WHERE user_id = ? ORDER BY first_liked_at DESC', user.id)
+  const collections = await db.all<{ id: string; title: string; description: string; visibility: string; created_at: string; updated_at: string }>(
+    'SELECT id, title, description, visibility, created_at, updated_at FROM content_collections WHERE owner_id = ? ORDER BY created_at DESC', user.id)
+  const collectionItems = await db.all<{ collection_id: string; work_id: string; created_at: string }>(
+    `SELECT i.collection_id, i.work_id, i.created_at
+     FROM content_collection_items i JOIN content_collections c ON c.id = i.collection_id
+     WHERE c.owner_id = ? ORDER BY i.created_at ASC`,
+    user.id,
+  )
+  const comments = await db.all<{ id: string; work_id: string; body: string; status: string; created_at: string; updated_at: string }>(
+    'SELECT id, work_id, body, status, created_at, updated_at FROM content_comments WHERE user_id = ? ORDER BY created_at DESC', user.id)
+  const following = await db.all<{ user_id: number; login: string | null; created_at: string }>(
+    'SELECT f.followed_id AS user_id, u.login, f.created_at FROM content_follows f LEFT JOIN users u ON u.id = f.followed_id WHERE f.follower_id = ? ORDER BY f.created_at DESC', user.id)
+  const followers = await db.all<{ user_id: number; login: string | null; created_at: string }>(
+    'SELECT f.follower_id AS user_id, u.login, f.created_at FROM content_follows f LEFT JOIN users u ON u.id = f.follower_id WHERE f.followed_id = ? ORDER BY f.created_at DESC', user.id)
+  const themeReports = await db.all<{ id: number; theme_id: string; reason: string; detail: string; status: string; created_at: string; resolved_at: string | null; resolution: string | null }>(
+    'SELECT id, theme_id, reason, detail, status, created_at, resolved_at, resolution FROM reports WHERE reporter_id = ? ORDER BY created_at DESC', user.id)
+  const commentReports = await db.all<{ id: string; comment_id: string; reason: string; detail: string; status: string; created_at: string; resolved_at: string | null; resolution: string | null }>(
+    'SELECT id, comment_id, reason, detail, status, created_at, resolved_at, resolution FROM content_comment_reports WHERE reporter_id = ? ORDER BY created_at DESC', user.id)
+  const userNotifications = await db.all<{ id: string; comment_id: string; work_id: string | null; created_at: string; read_at: string | null }>(
+    `SELECT n.id, n.comment_id, c.work_id, n.created_at, n.read_at
+     FROM content_notifications n LEFT JOIN content_comments c ON c.id = n.comment_id
+     WHERE n.recipient_id = ? ORDER BY n.created_at DESC`,
+    user.id,
+  )
+  const aiJobs = await db.all<{
+    id: string; asset_type: string; status: string; provider: string; model: string
+    mime_type: string | null; width: number | null; height: number | null
+    error_code: string | null; error_message: string | null; created_at: string; updated_at: string
+  }>(
+    `SELECT id, asset_type, status, provider, model, mime_type, width, height, error_code, error_message, created_at, updated_at
+     FROM ai_image_jobs WHERE user_id = ? ORDER BY created_at DESC`,
+    user.id,
+  )
+
+  const itemsByCollection = new Map<string, Array<{ workId: string; addedAt: string }>>()
+  for (const item of collectionItems) {
+    let list = itemsByCollection.get(item.collection_id)
+    if (!list) { list = []; itemsByCollection.set(item.collection_id, list) }
+    list.push({ workId: item.work_id, addedAt: item.created_at })
+  }
+
+  return json({
+    exportedAt: iso(ctx.now),
+    account: {
+      id: user.id,
+      login: user.login,
+      name: user.name,
+      avatarUrl: user.avatar_url,
+      role: user.role,
+      createdAt: user.created_at,
+      profile: profile ? { nickname: profile.nickname, bio: profile.bio, updatedAt: profile.updated_at } : null,
+    },
+    authProviders: authProviders.map(p => ({
+      provider: p.provider,
+      providerLogin: p.provider_login,
+      createdAt: p.created_at,
+      lastLoginAt: p.last_login_at,
+    })),
+    themes: themes.map(t => ({
+      id: t.id,
+      status: t.status,
+      currentVersionId: t.current_version_id,
+      removedReason: t.removed_reason,
+      removedAt: t.removed_at,
+      createdAt: t.created_at,
+    })),
+    versions: versions.map(v => ({
+      id: v.id,
+      themeId: v.theme_id,
+      version: v.version,
+      status: v.status,
+      name: v.name,
+      description: v.description,
+      tags: JSON.parse(v.tags || '[]'),
+      license: v.license,
+      sourceNote: v.source_note,
+      hasPeople: Boolean(v.has_people),
+      peopleNote: v.people_note,
+      remixOf: v.remix_of ? JSON.parse(v.remix_of) : null,
+      packSha256: v.pack_sha256,
+      packBytes: v.pack_bytes,
+      submittedAt: v.submitted_at,
+      reviewedAt: v.reviewed_at,
+      reviewReason: v.review_reason,
+    })),
+    favorites: favorites.map(f => ({ themeId: f.theme_id, createdAt: f.created_at })),
+    likes: likes.map(l => ({ workId: l.work_id, firstLikedAt: l.first_liked_at, active: Boolean(l.active) })),
+    collections: collections.map(c => ({
+      id: c.id,
+      title: c.title,
+      description: c.description,
+      visibility: c.visibility,
+      items: itemsByCollection.get(c.id) ?? [],
+      createdAt: c.created_at,
+      updatedAt: c.updated_at,
+    })),
+    comments: comments.map(c => ({
+      id: c.id,
+      workId: c.work_id,
+      body: c.body,
+      status: c.status,
+      createdAt: c.created_at,
+      updatedAt: c.updated_at,
+    })),
+    follows: {
+      following: following.map(f => ({ userId: f.user_id, login: f.login, createdAt: f.created_at })),
+      followers: followers.map(f => ({ userId: f.user_id, login: f.login, createdAt: f.created_at })),
+    },
+    reports: {
+      themes: themeReports.map(r => ({
+        id: r.id,
+        themeId: r.theme_id,
+        reason: r.reason,
+        detail: r.detail,
+        status: r.status,
+        createdAt: r.created_at,
+        resolvedAt: r.resolved_at,
+        resolution: r.resolution,
+      })),
+      comments: commentReports.map(r => ({
+        id: r.id,
+        commentId: r.comment_id,
+        reason: r.reason,
+        detail: r.detail,
+        status: r.status,
+        createdAt: r.created_at,
+        resolvedAt: r.resolved_at,
+        resolution: r.resolution,
+      })),
+    },
+    notifications: userNotifications.map(n => ({
+      id: n.id,
+      commentId: n.comment_id,
+      workId: n.work_id,
+      createdAt: n.created_at,
+      readAt: n.read_at,
+    })),
+    aiJobs: aiJobs.map(j => ({
+      id: j.id,
+      assetType: j.asset_type,
+      status: j.status,
+      provider: j.provider,
+      model: j.model,
+      mimeType: j.mime_type,
+      width: j.width,
+      height: j.height,
+      errorCode: j.error_code,
+      errorMessage: j.error_message,
+      createdAt: j.created_at,
+      updatedAt: j.updated_at,
+    })),
+  }, 200, {
+    'cache-control': 'no-store',
+    'content-disposition': 'attachment; filename="cc-haha-skin-my-data.json"',
+  })
 }
 
 const myFavorites: Handler = async ctx => {
@@ -690,7 +928,7 @@ const deleteMe: Handler = async ctx => {
   if (!ctx.user) {
     // Allow idempotent recovery when remote Firebase deletion already succeeded but the previous
     // local D1 transaction failed (so Firebase lookup can no longer verify the session).
-    const pendingUser = await ctx.auth.pendingDeletionSessionUser(ctx.request)
+    const pendingUser = await ctx.auth.pendingDeletionSessionUser(ctx.request, ctx.info)
     if (!pendingUser) throw new HttpError(401, 'login-required', '请先登录。')
     if (body.confirm !== pendingUser.login) throw new HttpError(400, 'confirm', `请输入你的用户名 ${pendingUser.login} 确认删除。`)
     const clearOAuth = await ctx.auth.cancelPending(ctx.request)
@@ -702,7 +940,8 @@ const deleteMe: Handler = async ctx => {
   }
   const user = ctx.user
   if (body.confirm !== user.login) throw new HttpError(400, 'confirm', `请输入你的用户名 ${user.login} 确认删除。`)
-  const assets = await readAccountAssets(ctx.env.db, user.id)
+  // Preflight asset read before any remote Firebase mutation.
+  let assets = await readAccountAssets(ctx.env.db, user.id)
   const clearOAuth = await ctx.auth.cancelPending(ctx.request)
   const nowIso = iso(ctx.now)
   if (user.auth_email_uid) {
@@ -718,6 +957,8 @@ const deleteMe: Handler = async ctx => {
         throw error
       }
       await recordAccountDeletionProgress(ctx.env.db, user.id, reauth.uid, 'remote-deleted', nowIso).catch(() => {})
+      // Re-read assets AFTER remote Firebase deletion so any mid-flight uploads are captured before local cleanup.
+      assets = await readAccountAssets(ctx.env.db, user.id)
     }
   }
   await deleteLocalAccount(ctx.env, user.id, nowIso, assets)
@@ -837,7 +1078,7 @@ const listReports: Handler = async ctx => {
     `SELECT r.id, r.theme_id, r.reason, r.detail, r.status, r.created_at, r.resolution, u.login AS reporter, v.name, t.status AS theme_status
      FROM reports r JOIN users u ON u.id = r.reporter_id LEFT JOIN themes t ON t.id = r.theme_id LEFT JOIN versions v ON v.id = t.current_version_id
      ${status ? 'WHERE r.status = ?' : ''} ORDER BY r.created_at DESC LIMIT 200`, ...(status ? [status] : []))
-  return json({ reports: rows.map(r => ({ id: r.id, themeId: r.theme_id, themeName: r.name, themeStatus: r.theme_status, reason: r.reason, reasonLabel: REPORT_REASONS[r.reason] ?? r.reason, detail: r.detail, status: r.status, createdAt: r.created_at, resolution: r.resolution, reporter: r.reporter })) })
+  return json({ reports: rows.map(r => ({ id: r.id, themeId: r.theme_id, themeName: r.name, themeStatus: r.theme_status, reason: r.reason, reasonLabel: Object.hasOwn(REPORT_REASONS, r.reason) ? REPORT_REASONS[r.reason] : r.reason, detail: r.detail, status: r.status, createdAt: r.created_at, resolution: r.resolution, reporter: r.reporter })) })
 }
 
 async function removeTheme(ctx: Ctx, id: string, reason: string, extra: Statement[] = []) {
@@ -859,10 +1100,29 @@ const resolveReport: Handler = async ctx => {
   if (!r) throw new HttpError(404, 'not-found', '找不到这条举报。')
   if (r.status !== 'open') throw new HttpError(409, 'resolved', '这条举报已经处理过了。')
   const note = text(body.note, 500)
-  const close = (status: string) => stmt('UPDATE reports SET status = ?, resolved_at = ?, resolver_id = ?, resolution = ? WHERE id = ?', status, iso(ctx.now), ctx.user!.id, note || null, id)
-  if (body.action === 'remove') await removeTheme(ctx, r.theme_id, note, [close('resolved'), stmt("UPDATE reports SET status = 'resolved', resolved_at = ?, resolver_id = ?, resolution = ? WHERE theme_id = ? AND status = 'open'", iso(ctx.now), ctx.user!.id, note || null, r.theme_id)])
-  else if (body.action === 'dismiss') await ctx.env.db.batch([close('dismissed'), auditStmt(ctx, 'report-dismiss', r.theme_id, note)])
-  else throw new HttpError(400, 'bad-action', '只能“下架”或“驳回举报”。')
+  if (body.action === 'remove') {
+    const t = await ctx.env.db.get('SELECT 1 AS x FROM themes WHERE id = ?', r.theme_id)
+    if (!t) throw new HttpError(404, 'not-found', '找不到这个主题。')
+    if (note.length < 2) throw new HttpError(400, 'need-reason', '下架时请写明原因，会显示在主题页上。')
+    const claimed = await ctx.env.db.run(
+      "UPDATE reports SET status = 'resolved', resolved_at = ?, resolver_id = ?, resolution = ? WHERE id = ? AND status = 'open'",
+      iso(ctx.now), ctx.user!.id, note || null, id,
+    )
+    if (claimed.changes !== 1) throw new HttpError(409, 'resolved', '这条举报已经处理过了。')
+    await ctx.env.db.batch([
+      stmt("UPDATE themes SET status = 'removed', removed_reason = ?, removed_at = ? WHERE id = ?", note, iso(ctx.now), r.theme_id),
+      stmt("UPDATE reports SET status = 'resolved', resolved_at = ?, resolver_id = ?, resolution = ? WHERE theme_id = ? AND status = 'open'", iso(ctx.now), ctx.user!.id, note || null, r.theme_id),
+      auditStmt(ctx, 'remove', r.theme_id, note),
+    ])
+  } else if (body.action === 'dismiss') {
+    const claimed = await ctx.env.db.run(
+      "UPDATE reports SET status = 'dismissed', resolved_at = ?, resolver_id = ?, resolution = ? WHERE id = ? AND status = 'open'",
+      iso(ctx.now), ctx.user!.id, note || null, id,
+    )
+    if (claimed.changes !== 1) throw new HttpError(409, 'resolved', '这条举报已经处理过了。')
+    const a = auditStmt(ctx, 'report-dismiss', r.theme_id, note)
+    await ctx.env.db.run(a.sql, ...a.params)
+  } else throw new HttpError(400, 'bad-action', '只能“下架”或“驳回举报”。')
   return json({ ok: true })
 }
 
@@ -917,6 +1177,7 @@ const aiGen = (ctx: Ctx) => createAiGenerateService({
   fetchImpl: ctx.env.fetch,
   now: () => ctx.now,
   allowLocalHttp: !!ctx.env.config.allowLocalAiHttp,
+  secret: ctx.env.config.secret,
 })
 
 const createAiJob: Handler = async ctx => {
@@ -928,7 +1189,11 @@ const createAiJob: Handler = async ctx => {
 
 const getAiQuota: Handler = async ctx => json({ quota: await aiGen(ctx).getQuota(ctx.user, isAdmin(ctx)) })
 
-const getAiJob: Handler = async ctx => json({ job: await aiGen(ctx).getJob(ctx.user, ctx.params.id) })
+const getAiJob: Handler = async ctx => {
+  const user = needUser(ctx)
+  await limit(ctx, `ai-poll:${user.id}:${iso(ctx.now).slice(0, 16)}`, 30, '查询生图状态过于频繁，请稍后再试。')
+  return json({ job: await aiGen(ctx).getJob(user, ctx.params.id) })
+}
 
 const getAiJobImage: Handler = async ctx => {
   const img = await aiGen(ctx).getJobImage(ctx.user, ctx.params.id)
@@ -988,6 +1253,7 @@ const ROUTES: Array<[string, string, Handler]> = [
   ['GET', '/api/me/submissions', mySubmissions],
   ['POST', '/api/me/versions/:id/withdraw', withdraw],
   ['GET', '/api/me/favorites', myFavorites],
+  ['GET', '/api/me/export', exportMyData],
   ['DELETE', '/api/me', deleteMe],
   ['GET', '/api/admin/queue', queue],
   ['POST', '/api/admin/versions/:id/decision', decide],
@@ -1028,6 +1294,7 @@ export function createApp(env: Env) {
   return {
     async fetch(request: Request, info: RequestInfo = {}): Promise<Response> {
       const url = new URL(request.url)
+      const secure = url.protocol === 'https:' || (env.config.publicOrigin ?? '').startsWith('https:')
       try {
         ready ??= migrate(env.db).catch(e => { ready = null; throw e })
         await ready
@@ -1040,21 +1307,20 @@ export function createApp(env: Env) {
           if (method === request.method || (method === 'GET' && request.method === 'HEAD')) { found = [handler, params]; break }
         }
         if (!found) throw new HttpError(pathKnown ? 405 : 404, pathKnown ? 'method' : 'not-found', pathKnown ? '不支持这种请求。' : '没有这个接口。')
-        assertSameOrigin(request, env.config.publicOrigin)
+        assertSameOrigin(request, env.config.publicOrigin, env.config.legacyOrigins)
         const now = env.now?.() ?? new Date()
         // Password recovery and local logout remain usable when an earlier token is invalid or its provider is unavailable.
-        const user = url.pathname.startsWith('/api/auth/') ? null : await auth.session(request)
+        const user = url.pathname.startsWith('/api/auth/') ? null : await auth.session(request, info)
         if (user?.auth_email_verified === false && !['GET', 'HEAD'].includes(request.method) &&
           !url.pathname.startsWith('/api/auth/') && !(request.method === 'DELETE' && url.pathname === '/api/me') &&
           !/^\/api\/themes\/[^/]+\/(view|download)$/.test(url.pathname)) {
           throw new HttpError(403, 'email-unverified', '请先验证邮箱，再发布作品或参与社区互动。')
         }
-        const secure = url.protocol === 'https:' || (env.config.publicOrigin ?? '').startsWith('https:')
-        return await found[0]({ request, url, params: found[1], env, info, auth, user, now, secure })
+        return withHsts(await found[0]({ request, url, params: found[1], env, info, auth, user, now, secure }), secure)
       } catch (e) {
-        if (e instanceof HttpError) return errorResponse(e)
+        if (e instanceof HttpError) return withHsts(errorResponse(e), secure)
         console.error('api error', url.pathname, e)
-        return errorResponse(new HttpError(500, 'server-error', '服务器出错了，请稍后再试。'))
+        return withHsts(errorResponse(new HttpError(500, 'server-error', '服务器出错了，请稍后再试。')), secure)
       }
     },
   }

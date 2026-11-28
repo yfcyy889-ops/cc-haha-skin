@@ -7,6 +7,8 @@ import {
   designTokens, heroScrim, isCustomThemeId, layoutAlphas, nameFor, parseCustomThemeJson, readThemePack, readZip, skinRegions, surfaceAlphas, writeZip, type ThemeDesign,
 } from '../src/index.ts'
 
+import { png } from './fixtures/png.ts'
+
 const design = (over: Partial<ThemeDesign> = {}): ThemeDesign => ({
   mode: 'dark', nh: 264.537218, nc: 0.010843, ah: 268.20917, acc: 0.0712345, radius: 1.15,
   overrides: { light: { ac: '#1C5961' }, dark: {} },
@@ -14,7 +16,8 @@ const design = (over: Partial<ThemeDesign> = {}): ThemeDesign => ({
   name: '夜 · 群青', author: '小林', license: 'remix', version: '1.0.0', remixOf: null,
   ...over,
 })
-const picture = { data: new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4, 87, 69, 66, 80]), ext: 'webp' as const }
+// Real 1×1 static VP8 WebP fixture (valid RIFF/WEBP header and keyframe).
+const picture = { data: new Uint8Array(Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=', 'base64')), ext: 'webp' as const }
 const createdAt = '2026-10-14T00:00:00.000Z'
 
 async function roundTrip(d: ThemeDesign, pic = picture as typeof picture | null) {
@@ -113,6 +116,31 @@ describe('theme files', () => {
     await assert.rejects(readThemePack(new Map()), (e: unknown) => e instanceof ThemeFileError && e.code === 'no-theme-json')
     await assert.rejects(readThemePack(new Map([['theme.json', new TextEncoder().encode('{nope')]])), (e: unknown) => e instanceof ThemeFileError && e.code === 'bad-json')
     await assert.rejects(readThemePack(new Map([['theme.json', new TextEncoder().encode('{"$format":"other"}')]])), (e: unknown) => e instanceof ThemeFileError && e.code === 'not-a-theme')
+  })
+
+  it('validates background image magic, format match, animation, and dimension bounds in readThemePack (E3)', async () => {
+    // Corrupt / truncated background rejected as bad-picture.
+    const corruptFiles = await buildThemePack(design(), { data: new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4, 87, 69, 66, 80]), ext: 'webp' }, { createdAt })
+    await assert.rejects(readThemePack(await readZip(writeZip(corruptFiles))), (e: unknown) => e instanceof ThemeFileError && e.code === 'bad-picture')
+
+    // PNG bytes claiming .webp extension rejected.
+    const mismatchFiles = await buildThemePack(design(), { data: png(16, 16), ext: 'webp' }, { createdAt })
+    await assert.rejects(readThemePack(await readZip(writeZip(mismatchFiles))), (e: unknown) => e instanceof ThemeFileError && e.code === 'bad-picture')
+
+    // Animated PNG background rejected.
+    const apngBase = png(16, 16)
+    const apng = new Uint8Array(apngBase.length + 20)
+    apng.set(apngBase.subarray(0, 33), 0)
+    apng.set([0, 0, 0, 8, 0x61, 0x63, 0x54, 0x4c, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0], 33)
+    apng.set(apngBase.subarray(33), 53)
+    const animFiles = await buildThemePack(design(), { data: apng, ext: 'png' }, { createdAt })
+    await assert.rejects(readThemePack(await readZip(writeZip(animFiles))), (e: unknown) => e instanceof ThemeFileError && e.code === 'bad-picture')
+
+    // Oversized dimensions (> 8192) rejected.
+    const hugeHeader = png(16, 16)
+    new DataView(hugeHeader.buffer).setUint32(16, 9000)
+    const hugeFiles = await buildThemePack(design(), { data: hugeHeader, ext: 'png' }, { createdAt })
+    await assert.rejects(readThemePack(await readZip(writeZip(hugeFiles))), (e: unknown) => e instanceof ThemeFileError && e.code === 'bad-picture')
   })
 })
 

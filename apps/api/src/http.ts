@@ -59,6 +59,15 @@ export function withCookies(res: Response, cookies: string[]): Response {
   return res
 }
 
+export const HSTS_VALUE = 'max-age=31536000; includeSubDomains'
+
+export function withHsts(res: Response, secure: boolean): Response {
+  if (secure && !res.headers.has('strict-transport-security')) {
+    res.headers.set('strict-transport-security', HSTS_VALUE)
+  }
+  return res
+}
+
 /** The origin requests should come from: the configured public origin, or the request's own. */
 export function siteOrigin(request: Request, publicOrigin?: string): string {
   return (publicOrigin || new URL(request.url).origin).replace(/\/+$/, '')
@@ -67,22 +76,99 @@ export function siteOrigin(request: Request, publicOrigin?: string): string {
 /**
  * Requests that change something must come from our own pages. Browsers send
  * Origin on every POST/PUT/DELETE; Sec-Fetch-Site covers the rest.
+ * When `publicOrigin` is configured, never trust an arbitrary `request.url.origin`.
  */
-export function assertSameOrigin(request: Request, publicOrigin?: string): void {
+export function assertSameOrigin(request: Request, publicOrigin?: string, legacyOrigins: readonly string[] = []): void {
   if (request.method === 'GET' || request.method === 'HEAD') return
   const origin = request.headers.get('origin')
-  const ok = origin
-    ? origin === siteOrigin(request, publicOrigin) || origin === new URL(request.url).origin
-    : request.headers.get('sec-fetch-site') === 'same-origin'
-  if (!ok) throw new HttpError(403, 'cross-site', '请求不是从本站页面发出的，已拒绝。')
+  if (!origin) {
+    if (request.headers.get('sec-fetch-site') !== 'same-origin') {
+      throw new HttpError(403, 'cross-site', '请求不是从本站页面发出的，已拒绝。')
+    }
+    return
+  }
+  const expected = siteOrigin(request, publicOrigin)
+  if (origin === expected) return
+  if (publicOrigin && legacyOrigins.length) {
+    const reqOrigin = new URL(request.url).origin
+    if (origin === reqOrigin && legacyOrigins.some(item => item.replace(/\/+$/, '') === origin)) return
+  }
+  throw new HttpError(403, 'cross-site', '请求不是从本站页面发出的，已拒绝。')
+}
+
+/** Stream-read up to `maxBytes` UTF-8/raw bytes from a Request or Response body, aborting immediately on overflow. */
+export async function readBoundedStreamBytes(
+  stream: ReadableStream<Uint8Array> | null,
+  fallbackBuffer: () => Promise<ArrayBuffer>,
+  contentLengthHeader: string | null,
+  maxBytes: number,
+  onTooLarge: () => Error,
+): Promise<Uint8Array> {
+  if (contentLengthHeader !== null) {
+    const declared = Number(contentLengthHeader)
+    if (Number.isFinite(declared) && declared > maxBytes) throw onTooLarge()
+  }
+  if (!stream) {
+    const buf = new Uint8Array(await fallbackBuffer())
+    if (buf.byteLength > maxBytes) throw onTooLarge()
+    return buf
+  }
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw onTooLarge()
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const c of chunks) { out.set(c, offset); offset += c.byteLength }
+  return out
+}
+
+export async function readBoundedResponseText(
+  response: Response,
+  maxBytes: number,
+  onTooLarge: () => Error,
+): Promise<string> {
+  const data = await readBoundedStreamBytes(
+    response.body,
+    () => response.arrayBuffer(),
+    response.headers.get('content-length'),
+    maxBytes,
+    onTooLarge,
+  )
+  return new TextDecoder('utf-8').decode(data)
 }
 
 export async function readJson(request: Request, maxBytes = 16 * 1024): Promise<Record<string, unknown>> {
-  const length = Number(request.headers.get('content-length') ?? 0)
-  if (length > maxBytes) throw new HttpError(413, 'too-large', '请求太大。')
-  const text = await request.text()
-  if (text.length > maxBytes) throw new HttpError(413, 'too-large', '请求太大。')
-  if (!text) return {}
+  const tooLarge = () => new HttpError(413, 'too-large', '请求太大。')
+  const rawBytes = await readBoundedStreamBytes(
+    request.body,
+    () => request.arrayBuffer(),
+    request.headers.get('content-length'),
+    maxBytes,
+    tooLarge,
+  )
+  if (!rawBytes.byteLength) return {}
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes)
+  } catch {
+    throw new HttpError(400, 'bad-json', '请求格式有误。')
+  }
+  if (!text.trim()) return {}
   try {
     const v = JSON.parse(text)
     if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error()
@@ -92,9 +178,12 @@ export async function readJson(request: Request, maxBytes = 16 * 1024): Promise<
   }
 }
 
-export function isLocalHost(request: Request): boolean {
+export function isLocalHost(request: Request, info?: { localPeer?: boolean }): boolean {
   const host = new URL(request.url).hostname
-  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1'
+  const localHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1'
+  if (!localHost) return false
+  if (info?.localPeer === false) return false
+  return true
 }
 
 export function randomToken(bytes = 32): string {

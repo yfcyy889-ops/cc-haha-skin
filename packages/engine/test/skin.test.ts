@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { CC_HAHA_PARTS, SKIN_FLOORS, SKIN_VERIFIED_VERSIONS, buildSkinCss, cssString, onScreen, parseSkinTheme, skinRegions } from '../src/index.ts'
+import { CC_HAHA_PARTS, PLAIN_STYLE, SKIN_FLOORS, SKIN_VERIFIED_VERSIONS, buildSkinCss, buildStyleCss, cssString, onScreen, parseSkinTheme, skinRegions } from '../src/index.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 /** The official harbour theme as an older pack would state it: no glass or work-page blur. */
@@ -71,6 +71,33 @@ describe('the look the manager applies', () => {
     assert.ok(css.includes('content: "我的\\"主题\\"\\\\ } body { display:none } /*";'), 'the title stays inside one string')
     assert.ok(!css.includes('line\nbreak'), 'a subtitle with a control character is dropped')
     assert.equal(cssString('a"b\\c'), '"a\\"b\\\\c"')
+    assert.equal(cssString('</style><script>\x00\n\x1f\x7f'), '"\\3c /style>\\3c script>"')
+
+    // buildStyleCss re-validates hex values even when handed an unparsed SkinStyle object directly.
+    const dirtySyntax = {
+      keyword: '#112233',
+      string: 'red; } body { display: none',
+      function: '#445566',
+      number: '#112233',
+      type: '#112233',
+      property: '#112233',
+      parameter: '#112233',
+      punctuation: '#112233',
+      comment: '#112233',
+    }
+    const dirtyTerminal = Object.fromEntries([
+      'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
+      'bright-black', 'bright-red', 'bright-green', 'bright-yellow', 'bright-blue', 'bright-magenta', 'bright-cyan', 'bright-white',
+      'fg', 'cursor', 'selection',
+    ].map(k => [k, k === 'fg' ? '#000; } * { display: none' : '#123456'])) as Record<string, string>
+    const styleCss = buildStyleCss(
+      { ...PLAIN_STYLE, syntax: { light: dirtySyntax, dark: dirtySyntax }, terminal: { light: dirtyTerminal as never, dark: dirtyTerminal as never } },
+      { userBubble: '.u', composer: '.c', homeComposer: '.hc' },
+      ':root[data-skin]',
+      v => `[data-skin-ground="${v}"]`,
+    )
+    assert.doesNotMatch(styleCss, /display: none/)
+    assert.match(styleCss, /--color-code-keyword: #112233;/)
   })
 
   it('puts the theme\'s own words in place of the new-session title', () => {

@@ -231,14 +231,20 @@ function adviceInput(raw) {
   return body
 }
 
+let commentReportsViewSeq = 0
 async function commentReports(box) {
+  const myView = ++commentReportsViewSeq
   const list = node('div', '', { class: 'community-list' }), message = node('p', '', { role: 'status' })
-  let offset = 0
-  const more = moreButton(load)
+  let offset = 0, reqSeq = 0, loading = false
+  const more = moreButton(() => load())
   box.replaceChildren(list, message, more)
   async function load() {
+    if (loading) return
+    const seq = ++reqSeq
+    loading = true; more.disabled = true
     try {
       const result = await api(BASE, `api/admin/comment-reports?limit=20&offset=${offset}`)
+      if (seq !== reqSeq || myView !== commentReportsViewSeq) return
       for (const report of result.items) {
         const item = node('article')
         item.append(node('h3', report.reason), node('p', report.body || c('内容当前不可见。', 'Content is currently unavailable.'), { class: 'comment-body' }), node('p', report.detail), node('p', `${fmtDate(report.createdAt)} · ${report.status}`, { class: 'hint' }))
@@ -247,31 +253,51 @@ async function commentReports(box) {
           const detail = node('textarea', '', { rows: 2, maxlength: 1000 })
           item.append(field(c('处理说明', 'Resolution details'), detail))
           const controls = node('div', '', { class: 'community-actions' })
-          for (const [action, label] of [['hide', c('隐藏评论', 'Hide comment')], ['dismiss', c('驳回举报', 'Dismiss report')]]) controls.append(button(label, async () => {
-            try {
-              await api(BASE, `api/admin/comment-reports/${encodeURIComponent(report.id)}/resolve`, { method: 'POST', json: { action, detail: detail.value } })
-              await commentReports(box)
-            } catch (error) { message.textContent = error.message }
-          }))
+          let resolving = false
+          const actionButtons = []
+          for (const [action, label] of [['hide', c('隐藏评论', 'Hide comment')], ['dismiss', c('驳回举报', 'Dismiss report')]]) {
+            const btn = button(label, async () => {
+              if (resolving) return
+              resolving = true
+              actionButtons.forEach(b => { b.disabled = true })
+              detail.disabled = true
+              try {
+                await api(BASE, `api/admin/comment-reports/${encodeURIComponent(report.id)}/resolve`, { method: 'POST', json: { action, detail: detail.value } })
+                await commentReports(box)
+              } catch (error) {
+                message.textContent = error.message
+                resolving = false
+                actionButtons.forEach(b => { b.disabled = false })
+                detail.disabled = false
+              }
+            })
+            actionButtons.push(btn)
+            controls.append(btn)
+          }
           item.append(controls)
         }
         list.append(item)
       }
       offset += result.items.length; more.hidden = offset >= result.total
       message.textContent = offset ? '' : c('暂无评论举报。', 'No comment reports.')
-    } catch (error) { message.textContent = error.message }
+    } catch (error) { if (seq === reqSeq && myView === commentReportsViewSeq) message.textContent = error.message }
+    finally { if (seq === reqSeq && myView === commentReportsViewSeq) { loading = false; more.disabled = false } }
   }
   await load()
 }
 
+let queueSeq = 0
 async function queue() {
+  const seq = ++queueSeq
   const box = $('#queue')
   let items
   try { items = (await api(BASE, 'api/admin/queue')).queue } catch (error) {
+    if (seq !== queueSeq) return
     toast(error.message)
     box.innerHTML = `<p class="empty-note">${esc(error.message)}</p>`
     return
   }
+  if (seq !== queueSeq) return
   $('#nQueue').textContent = items.length || ''
   if (!items.length) { box.innerHTML = `<p class="empty-note">${t('没有待审核的投稿。')}</p>`; return }
   box.innerHTML = ''
@@ -311,26 +337,42 @@ async function queue() {
     }
     el.querySelector('.seg').onclick = ev => { const b = ev.target.closest('button'); if (b) { variant = b.dataset.v; paint() } }
     paint()
-    el.querySelectorAll('[data-decide]').forEach(b => {
+    const decideBtns = [...el.querySelectorAll('[data-decide]')]
+    const reasonEl = el.querySelector('[data-reason]')
+    let deciding = false
+    decideBtns.forEach(b => {
       b.onclick = async () => {
+        if (deciding) return
+        deciding = true
+        decideBtns.forEach(btn => { btn.disabled = true })
+        if (reasonEl) reasonEl.disabled = true
         try {
-          await api(BASE, `api/admin/versions/${it.versionId}/decision`, { method: 'POST', json: { decision: b.dataset.decide, reason: el.querySelector('[data-reason]').value } })
+          await api(BASE, `api/admin/versions/${encodeURIComponent(it.versionId)}/decision`, { method: 'POST', json: { decision: b.dataset.decide, reason: reasonEl.value } })
           toast(t(b.dataset.decide === 'approve' ? '已通过「{name}」，它现在出现在主题库里了。' : '已驳回「{name}」。', { name: e.name }))
           queue()
-        } catch (err) { toast(err.message) }
+        } catch (err) {
+          toast(err.message)
+          deciding = false
+          decideBtns.forEach(btn => { btn.disabled = false })
+          if (reasonEl) reasonEl.disabled = false
+        }
       }
     })
   }
 }
 
+let reportsSeq = 0
 async function reports() {
+  const seq = ++reportsSeq
   const box = $('#reports')
   let list
   try { list = (await api(BASE, 'api/admin/reports')).reports } catch (error) {
+    if (seq !== reportsSeq) return
     toast(error.message)
     box.innerHTML = `<p class="empty-note">${esc(error.message)}</p>`
     return
   }
+  if (seq !== reportsSeq) return
   $('#nReports').textContent = list.length || ''
   if (!list.length) { box.innerHTML = `<p class="empty-note">${t('没有待处理的举报。')}</p>`; return }
   box.innerHTML = list.map(r => `<div class="panel-box rep" data-id="${r.id}">
@@ -339,23 +381,41 @@ async function reports() {
       <label class="field"><span>${t('处理说明（下架时必填，会显示在主题页上）')}</span><input type="text" maxlength="500" data-note></label>
       <div class="row"><button class="btn" type="button" data-act="remove">${t('下架主题')}</button><button class="btn ghost" type="button" data-act="dismiss">${t('驳回举报')}</button></div>
     </div>`).join('')
-  box.querySelectorAll('.rep').forEach(el => el.querySelectorAll('[data-act]').forEach(b => {
-    b.onclick = async () => {
-      try {
-        await api(BASE, `api/admin/reports/${el.dataset.id}/resolve`, { method: 'POST', json: { action: b.dataset.act, note: el.querySelector('[data-note]').value } })
-        toast(b.dataset.act === 'remove' ? t('已下架。') : t('已驳回这条举报。')); reports()
-      } catch (e) { toast(e.message) }
-    }
-  }))
+  box.querySelectorAll('.rep').forEach(el => {
+    const actBtns = [...el.querySelectorAll('[data-act]')]
+    const noteEl = el.querySelector('[data-note]')
+    let resolving = false
+    actBtns.forEach(b => {
+      b.onclick = async () => {
+        if (resolving) return
+        resolving = true
+        actBtns.forEach(btn => { btn.disabled = true })
+        if (noteEl) noteEl.disabled = true
+        try {
+          await api(BASE, `api/admin/reports/${encodeURIComponent(el.dataset.id)}/resolve`, { method: 'POST', json: { action: b.dataset.act, note: noteEl.value } })
+          toast(b.dataset.act === 'remove' ? t('已下架。') : t('已驳回这条举报。')); reports()
+        } catch (e) {
+          toast(e.message)
+          resolving = false
+          actBtns.forEach(btn => { btn.disabled = false })
+          if (noteEl) noteEl.disabled = false
+        }
+      }
+    })
+  })
 }
 
+let auditSeq = 0
 async function audit() {
+  const seq = ++auditSeq
   let rows
   try { rows = (await api(BASE, 'api/admin/audit')).audit } catch (error) {
+    if (seq !== auditSeq) return
     toast(error.message)
     $('#audit').innerHTML = `<tr><td colspan="5" class="hint">${esc(error.message)}</td></tr>`
     return
   }
+  if (seq !== auditSeq) return
   $('#audit').innerHTML = rows.map(r => {
     let detail = r.detail
     if (r.action === 'review-policy') {

@@ -110,27 +110,53 @@ async function inflateRaw(data: Uint8Array, limit: number): Promise<Uint8Array> 
 }
 
 const UNSAFE_NAME = /[\u0000-\u001f\u007f\\:*?"<>|]/
+const SHA256_HEX = /^[0-9a-f]{64}$/
+const UNLISTED_ALLOWED = new Set(['manifest.json', 'README.txt', 'LICENSE.txt'])
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
 
 /** The members of a pack by name, with a single wrapping folder taken off. */
 export async function readZip(bytes: Uint8Array, limits: ZipLimits = PACK_LIMITS): Promise<Map<string, Uint8Array>> {
   if (bytes.length > limits.maxArchiveBytes) throw new PackError('too-large', 'The pack is larger than 32 MB.')
+  if (bytes.length < 22) throw new PackError('not-a-zip', 'This is not a .zip file.')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let end = -1
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xffff); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) { end = i; break }
+    if (view.getUint32(i, true) === 0x06054b50 && i + 22 + view.getUint16(i + 20, true) === bytes.length) {
+      end = i
+      break
+    }
   }
   if (end < 0) throw new PackError('not-a-zip', 'This is not a .zip file.')
+  const disk = view.getUint16(end + 4, true)
+  const cdDisk = view.getUint16(end + 6, true)
+  const diskCount = view.getUint16(end + 8, true)
   const count = view.getUint16(end + 10, true)
-  let cursor = view.getUint32(end + 16, true)
+  const cdSize = view.getUint32(end + 12, true)
+  const cdOffset = view.getUint32(end + 16, true)
+  if (disk !== 0 || cdDisk !== 0 || diskCount !== count) {
+    throw new PackError('unsafe-archive', 'Multi-disk archives are not supported.')
+  }
+  if (count === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    throw new PackError('unsafe-archive', 'ZIP64 archives are not supported.')
+  }
   if (count > limits.maxEntries) throw new PackError('unsafe-archive', `The pack holds more than ${limits.maxEntries} files.`)
+  if (cdOffset + cdSize !== end) throw new PackError('not-a-zip', 'The pack directory is damaged.')
+  let cursor = cdOffset
   const decoder = new TextDecoder()
   const raw = new Map<string, Uint8Array>()
+  const seenLower = new Set<string>()
   let total = 0
   for (let i = 0; i < count; i++) {
-    if (cursor + 46 > bytes.length || view.getUint32(cursor, true) !== 0x02014b50) throw new PackError('not-a-zip', 'The pack directory is damaged.')
+    if (cursor + 46 > end || view.getUint32(cursor, true) !== 0x02014b50) throw new PackError('not-a-zip', 'The pack directory is damaged.')
     const madeBy = view.getUint16(cursor + 4, true) >> 8
     const flags = view.getUint16(cursor + 8, true)
     const method = view.getUint16(cursor + 10, true)
+    const cdCrc = view.getUint32(cursor + 16, true)
     const compressed = view.getUint32(cursor + 20, true)
     const size = view.getUint32(cursor + 24, true)
     const nameLength = view.getUint16(cursor + 28, true)
@@ -138,27 +164,90 @@ export async function readZip(bytes: Uint8Array, limits: ZipLimits = PACK_LIMITS
     const comment = view.getUint16(cursor + 32, true)
     const external = view.getUint32(cursor + 38, true)
     const local = view.getUint32(cursor + 42, true)
-    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength))
-    cursor += 46 + nameLength + extra + comment
+    const nextCursor = cursor + 46 + nameLength + extra + comment
+    if (nextCursor > end) throw new PackError('not-a-zip', 'The pack directory is damaged.')
+    const cdNameBytes = bytes.subarray(cursor + 46, cursor + 46 + nameLength)
+    const name = decoder.decode(cdNameBytes)
+    cursor = nextCursor
     if (flags & 1) throw new PackError('unsafe-archive', 'Encrypted members are not supported.')
-    if (madeBy === 3 && ((external >>> 16) & 0o170000) === 0o120000) throw new PackError('unsafe-archive', 'The pack contains a link.')
-    if (name.endsWith('/')) continue
-    if (!name || name.length > 200 || name.startsWith('/') || UNSAFE_NAME.test(name) || name.split('/').some(s => s === '' || s === '.' || s === '..')) {
+    if (madeBy === 3 || madeBy === 19) {
+      const mode = (external >>> 16) & 0o170000
+      if (mode !== 0 && mode !== 0o100000 && mode !== 0o040000) {
+        throw new PackError('unsafe-archive', 'The pack contains a link or special file.')
+      }
+    }
+    if ((madeBy === 0 || madeBy === 10 || madeBy === 11 || madeBy === 14) && (external & 0x0400) !== 0) {
+      throw new PackError('unsafe-archive', 'The pack contains a link or special file.')
+    }
+    const isDir = name.endsWith('/')
+    const checkName = isDir ? name.slice(0, -1) : name
+    if (!checkName || checkName.length > 200 || checkName.startsWith('/') || UNSAFE_NAME.test(checkName) || checkName.split('/').some(s => s === '' || s === '.' || s === '..')) {
       throw new PackError('unsafe-archive', 'The pack contains an unsafe file name.')
     }
+    if (isDir) continue
     if (method !== 0 && method !== 8) throw new PackError('unsafe-archive', 'The pack uses an unsupported compression method.')
+    if (method === 0 && compressed !== size) throw new PackError('unsafe-archive', 'A stored member has mismatched sizes.')
     if (size > limits.maxEntryBytes) throw new PackError('unsafe-archive', 'A member is too large.')
     total += size
     if (total > limits.maxTotalBytes) throw new PackError('unsafe-archive', 'The pack inflates to too much data.')
-    if (local + 30 > bytes.length || view.getUint32(local, true) !== 0x04034b50) throw new PackError('not-a-zip', 'The pack is damaged.')
-    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
-    if (start + compressed > bytes.length) throw new PackError('not-a-zip', 'The pack is truncated.')
+    if (local + 30 > cdOffset || view.getUint32(local, true) !== 0x04034b50) throw new PackError('not-a-zip', 'The pack is damaged.')
+    const lfhFlags = view.getUint16(local + 6, true)
+    const lfhMethod = view.getUint16(local + 8, true)
+    const lfhCrc = view.getUint32(local + 14, true)
+    const lfhCompressed = view.getUint32(local + 18, true)
+    const lfhUncompressed = view.getUint32(local + 22, true)
+    const lfhNameLength = view.getUint16(local + 26, true)
+    const lfhExtraLength = view.getUint16(local + 28, true)
+    const start = local + 30 + lfhNameLength + lfhExtraLength
+    if (start + compressed > cdOffset) throw new PackError('not-a-zip', 'The pack is truncated.')
+    if (lfhFlags !== flags || lfhMethod !== method) {
+      throw new PackError('unsafe-archive', 'Local file header does not match central directory.')
+    }
+    const lfhNameBytes = bytes.subarray(local + 30, local + 30 + lfhNameLength)
+    if (!bytesEqual(lfhNameBytes, cdNameBytes)) {
+      throw new PackError('unsafe-archive', 'Local file header name does not match central directory.')
+    }
+    const lfhMatchesCd = lfhCrc === cdCrc && lfhCompressed === compressed && lfhUncompressed === size
+    if (!lfhMatchesCd) {
+      const hasDataDescriptor = (flags & 0x08) !== 0
+      const lfhZeroed = hasDataDescriptor && lfhCrc === 0 && lfhCompressed === 0 && lfhUncompressed === 0
+      if (!lfhZeroed) {
+        throw new PackError('unsafe-archive', 'Local file header does not match central directory.')
+      }
+      const dd = start + compressed
+      const ddWithSig = dd + 16 <= cdOffset
+        && view.getUint32(dd, true) === 0x08074b50
+        && view.getUint32(dd + 4, true) === cdCrc
+        && view.getUint32(dd + 8, true) === compressed
+        && view.getUint32(dd + 12, true) === size
+      const ddRaw = dd + 12 <= cdOffset
+        && view.getUint32(dd, true) === cdCrc
+        && view.getUint32(dd + 4, true) === compressed
+        && view.getUint32(dd + 8, true) === size
+      if (!ddWithSig && !ddRaw) {
+        throw new PackError('unsafe-archive', 'Data descriptor does not match central directory.')
+      }
+    }
     const body = bytes.subarray(start, start + compressed)
-    const data = method === 0 ? body.slice() : await inflateRaw(body, size)
+    let data: Uint8Array
+    if (method === 0) {
+      data = body.slice()
+    } else {
+      try {
+        data = await inflateRaw(body, size)
+      } catch (e) {
+        if (e instanceof PackError) throw e
+        throw new PackError('not-a-zip', 'A member could not be inflated.')
+      }
+    }
     if (data.length !== size) throw new PackError('unsafe-archive', 'A member is not the size it declares.')
-    if (raw.has(name)) throw new PackError('unsafe-archive', 'A file appears twice in the pack.')
+    if (crc32(data) !== cdCrc) throw new PackError('checksum-mismatch', 'A member failed CRC-32 verification.')
+    const lower = name.toLowerCase()
+    if (raw.has(name) || seenLower.has(lower)) throw new PackError('unsafe-archive', 'A file appears twice in the pack.')
+    seenLower.add(lower)
     raw.set(name, data)
   }
+  if (cursor !== end) throw new PackError('not-a-zip', 'The pack directory is damaged.')
   const names = [...raw.keys()]
   const top = names[0]?.includes('/') ? `${names[0].split('/')[0]}/` : null
   if (top && names.every(n => n.startsWith(top))) {
@@ -173,16 +262,36 @@ export async function describeFiles(files: PackFile[]): Promise<ManifestFile[]> 
   return Promise.all(files.map(async f => ({ path: f.path, bytes: f.data.length, sha256: await sha256Hex(f.data) })))
 }
 
-/** Every file a manifest lists must be in the pack, byte for byte. */
+/** Every file a manifest lists must be in the pack, byte for byte, and no extra content files may be unlisted. */
 export async function verifyManifestFiles(files: Map<string, Uint8Array>, listed: unknown): Promise<void> {
-  if (!Array.isArray(listed)) return
-  for (const item of listed.slice(0, PACK_LIMITS.maxEntries)) {
-    if (!item || typeof item !== 'object') continue
+  if (!Array.isArray(listed) || listed.length === 0 || listed.length > PACK_LIMITS.maxEntries) {
+    throw new PackError('checksum-mismatch', `manifest.json must list between 1 and ${PACK_LIMITS.maxEntries} files.`)
+  }
+  const seen = new Set<string>()
+  for (const item of listed) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new PackError('checksum-mismatch', 'manifest.json contains an invalid file entry.')
+    }
     const { path, bytes, sha256 } = item as Partial<ManifestFile>
-    const data = typeof path === 'string' ? files.get(path) : undefined
-    if (!data) throw new PackError('checksum-mismatch', `manifest.json lists ${String(path).slice(0, 80)}, which is missing.`)
-    if ((typeof bytes === 'number' && bytes !== data.length) || (typeof sha256 === 'string' && sha256 !== await sha256Hex(data))) {
-      throw new PackError('checksum-mismatch', `${String(path).slice(0, 80)} does not match manifest.json.`)
+    if (typeof path !== 'string' || !path || seen.has(path)) {
+      throw new PackError('checksum-mismatch', `manifest.json has an invalid or duplicate file path: ${String(path).slice(0, 80)}.`)
+    }
+    seen.add(path)
+    if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 0) {
+      throw new PackError('checksum-mismatch', `manifest.json has an invalid byte length for ${path.slice(0, 80)}.`)
+    }
+    if (typeof sha256 !== 'string' || !SHA256_HEX.test(sha256)) {
+      throw new PackError('checksum-mismatch', `manifest.json has an invalid sha256 for ${path.slice(0, 80)}.`)
+    }
+    const data = files.get(path)
+    if (!data) throw new PackError('checksum-mismatch', `manifest.json lists ${path.slice(0, 80)}, which is missing.`)
+    if (bytes !== data.length || sha256 !== await sha256Hex(data)) {
+      throw new PackError('checksum-mismatch', `${path.slice(0, 80)} does not match manifest.json.`)
+    }
+  }
+  for (const name of files.keys()) {
+    if (!UNLISTED_ALLOWED.has(name) && !seen.has(name)) {
+      throw new PackError('checksum-mismatch', `${name.slice(0, 80)} is not listed in manifest.json.`)
     }
   }
 }

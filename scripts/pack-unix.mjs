@@ -9,7 +9,7 @@
 // Carries the same manager payload as pack-windows.mjs plus unix/install.sh and
 // unix/uninstall.sh. Pure Node (zero external tar/zip dependencies, no network).
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeZip } from '../packages/engine/src/pack.ts'
@@ -43,12 +43,12 @@ function copyNormalized(from, to, relPosix) {
   cpSync(from, to)
 }
 
-export function stageUnixPayload(dir, repo = ROOT, version) {
+export function stageUnixPayload(dir, repo = ROOT, version, lstat = lstatSync) {
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   const copied = []
   const visit = rel => {
-    const from = join(repo, rel), s = statSync(from)
+    const from = join(repo, rel), s = lstat(from)
     if (s.isSymbolicLink()) throw new Error(`links are not shipped: ${rel}`)
     if (s.isDirectory()) {
       for (const child of readdirSync(from).sort()) visit(join(rel, child))
@@ -72,7 +72,7 @@ export function stageUnixPayload(dir, repo = ROOT, version) {
 }
 
 export function packUnix({ version, out = join(ROOT, 'dist', 'unix') }, repo = ROOT) {
-  if (!version || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(String(version))) {
+  if (!version || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.\d+)?)?$/.test(String(version))) {
     throw new Error('Give a semantic version, e.g. --version 0.1.0')
   }
   mkdirSync(out, { recursive: true })

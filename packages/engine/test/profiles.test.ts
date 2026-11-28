@@ -16,6 +16,7 @@ describe('complete interface profiles', () => {
     assert.deepEqual([...grouped].sort(), [...feature.UI_PROFILES].sort())
     for (const id of grouped) { assert.equal(feature.parseUiProfile(id), id); assert.ok(feature.profileGroup(id)) }
     assert.equal(feature.parseUiProfile('url(evil)'), null)
+    assert.equal(feature.profileCss('retro;} body{display:none' as never, ':root[data-skin]', { composer: '.c', homeComposer: '.hc', userBubble: '.u' }), '')
     assert.deepEqual(parseSkinTweaks({}), DEFAULT_TWEAKS)
     assert.equal(parseSkinTweaks({ profile: 'vivid' }).profile, 'vivid')
     assert.equal(parseSkinTweaks({ profile: 'bad' }).profile, undefined)

@@ -175,7 +175,7 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
   const license = read.info?.license ?? null
   const asset = (a: { data: Uint8Array; mimeType: string }): Asset => ({ data: a.data, mimeType: a.mimeType, sha256: sha256(a.data) })
   const picture = read.picture ? asset(read.picture) : null
-  const particleSprites: Record<string, Asset> = {}
+  const particleSprites: Record<string, Asset> = Object.create(null)
   for (const [file, pic] of Object.entries(read.particleSprites || {})) particleSprites[file] = asset(pic)
   const frameImage = read.frameImage ? asset(read.frameImage) : null
   const fx = parsed.theme.effects
@@ -189,7 +189,7 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
     entry: {
       id,
       name: read.info?.name || read.design.name || id,
-      nameEn: names[id] ?? null,
+      nameEn: Object.hasOwn(names, id) ? names[id] : null,
       author: read.info?.author ?? null,
       license: { id: license, short: license ? LICENSES[license].short : null },
       version: read.info?.version ?? '1.0.0',
@@ -241,15 +241,28 @@ export class Library {
   readonly petsRoot: string
   #names: Record<string, string>
   #cache = new Map<string, LoadedTheme>()
+  #assetCache = new Map<string, Asset>()
   #log: (line: string) => void
 
   constructor(opts: { dataDir: string; officialDir?: string | null; officialNames?: Record<string, string>; log?: (line: string) => void; petsRoot?: string }) {
     this.dataDir = opts.dataDir
     this.officialDir = opts.officialDir ?? null
     this.petsRoot = opts.petsRoot ?? ccHahaPetsRoot()
-    this.#names = opts.officialNames ?? {}
+    this.#names = Object.assign(Object.create(null), opts.officialNames ?? {})
     this.#log = opts.log ?? (() => {})
     mkdirSync(this.themesDir, { recursive: true })
+  }
+
+  #indexThemeAssets(t: LoadedTheme, target: Map<string, Asset> = this.#assetCache) {
+    for (const a of [t.picture, t.frameImage ?? null, ...t.stickers, ...Object.values(t.particleSprites || {})]) {
+      if (a) target.set(a.sha256, a)
+    }
+  }
+
+  #rebuildAssetCache() {
+    const next = new Map<string, Asset>()
+    for (const t of this.#cache.values()) this.#indexThemeAssets(t, next)
+    this.#assetCache = next
   }
 
   get themesDir() { return join(this.dataDir, 'themes') }
@@ -281,6 +294,7 @@ export class Library {
       } catch (e) { this.#log(`imported theme ${name} skipped: ${describeError(e).message}`) }
     }
     this.#cache = nextCache
+    this.#rebuildAssetCache()
     return out
   }
 
@@ -292,7 +306,9 @@ export class Library {
   async get(id: string): Promise<LoadedTheme | null> {
     if (!isCustomThemeId(id)) return null
     if (!this.#cache.has(id)) await this.list()
-    return this.#cache.get(id) ?? null
+    const hit = this.#cache.get(id) ?? null
+    if (hit) this.#indexThemeAssets(hit)
+    return hit
   }
 
   /**
@@ -335,6 +351,7 @@ export class Library {
       return { ok: false, ...describeError(e) }
     }
     this.#cache.set(id, t)
+    this.#rebuildAssetCache()
     let settled = false
     const commit = () => {
       if (settled) return
@@ -362,9 +379,11 @@ export class Library {
         }
         if (previousCache) this.#cache.set(id, previousCache)
         else this.#cache.delete(id)
+        this.#rebuildAssetCache()
       } else if (swapped) {
         try { rmSync(target, { force: true }) } catch { /* ignore */ }
         this.#cache.delete(id)
+        this.#rebuildAssetCache()
       }
     }
     return { ok: true, entry: t.entry, replaced, commit, rollback }
@@ -387,6 +406,7 @@ export class Library {
     if (!existsSync(target)) return false
     rmSync(target, { force: true })
     this.#cache.delete(id)
+    this.#rebuildAssetCache()
     this.removePet(id)
     const s = this.settings()
     if (s.current === id) s.current = null
@@ -405,12 +425,12 @@ export class Library {
       const saved = JSON.parse(readFileSync(this.settingsFile, 'utf8'))
       if (saved && typeof saved === 'object' && !Array.isArray(saved)) raw = saved
     } catch { /* none yet */ }
-    const tweaks: Record<string, SkinTweaks> = {}
-    if (raw.tweaks && typeof raw.tweaks === 'object') {
+    const tweaks: Record<string, SkinTweaks> = Object.create(null)
+    if (raw.tweaks && typeof raw.tweaks === 'object' && !Array.isArray(raw.tweaks)) {
       for (const [id, t] of Object.entries(raw.tweaks as Record<string, unknown>)) if (isCustomThemeId(id)) tweaks[id] = parseSkinTweaks(t)
     }
-    const pets: Record<string, string> = {}
-    if (raw.pets && typeof raw.pets === 'object') {
+    const pets: Record<string, string> = Object.create(null)
+    if (raw.pets && typeof raw.pets === 'object' && !Array.isArray(raw.pets)) {
       for (const [id, f] of Object.entries(raw.pets as Record<string, unknown>)) if (isCustomThemeId(id) && typeof f === 'string' && f === petFolderName(id)) pets[id] = f
     }
     return { current: isCustomThemeId(raw.current) ? raw.current : null, favorites: themeIds(raw.favorites, COLLECTION_LIMITS.favorites), recent: themeIds(raw.recent, COLLECTION_LIMITS.recent), tweaks, schedule: parseSchedule(raw.schedule), pets }
@@ -451,7 +471,8 @@ export class Library {
   }
 
   tweaks(id: string): SkinTweaks {
-    return this.settings().tweaks[id] ?? { ...DEFAULT_TWEAKS }
+    const map = this.settings().tweaks
+    return Object.hasOwn(map, id) ? map[id] : { ...DEFAULT_TWEAKS }
   }
 
   setTweaks(id: string, raw: unknown): SkinTweaks {
@@ -496,7 +517,7 @@ export class Library {
     try {
       mkdirSync(root, { recursive: true, mode: 0o700 })
       if (lstatSync(root).isSymbolicLink()) return { ok: false, code: 'pet-folder' }
-      if (existsSync(dir) && s.pets[id] !== folder) return { ok: false, code: 'pet-exists' }
+      if (existsSync(dir) && (!Object.hasOwn(s.pets, id) || s.pets[id] !== folder)) return { ok: false, code: 'pet-exists' }
       const tmp = `${dir}.${process.pid}.tmp`
       rmSync(tmp, { recursive: true, force: true })
       mkdirSync(tmp, { recursive: true })
@@ -518,7 +539,7 @@ export class Library {
   /** Take back a pet this manager put into cc-haha's folder. */
   removePet(id: string, root = this.petsRoot) {
     const s = this.settings()
-    const folder = s.pets[id]
+    const folder = Object.hasOwn(s.pets, id) ? s.pets[id] : undefined
     if (!folder) return
     try { rmSync(join(root, folder), { recursive: true, force: true }) } catch { /* already gone */ }
     delete s.pets[id]
@@ -526,7 +547,8 @@ export class Library {
   }
 
   petInstalled(id: string, root = this.petsRoot): boolean {
-    const folder = this.settings().pets[id]
+    const pets = this.settings().pets
+    const folder = Object.hasOwn(pets, id) ? pets[id] : undefined
     return Boolean(folder && existsSync(join(root, folder, 'pet.json')))
   }
 
@@ -549,7 +571,7 @@ export class Library {
     try { parsed = JSON.parse(raw) } catch { return { ok: false, code: 'invalid-backup' } }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, code: 'invalid-backup' }
     if (parsed.format !== 'cc-haha-skin-settings' || parsed.version !== 1) return { ok: false, code: 'invalid-backup' }
-    const nextTweaks: Record<string, SkinTweaks> = {}
+    const nextTweaks: Record<string, SkinTweaks> = Object.create(null)
     if (parsed.tweaks !== undefined) {
       if (!parsed.tweaks || typeof parsed.tweaks !== 'object' || Array.isArray(parsed.tweaks)) return { ok: false, code: 'invalid-backup' }
       const entries = Object.entries(parsed.tweaks as Record<string, unknown>)
@@ -569,7 +591,7 @@ export class Library {
     const cur = this.settings()
     const merged: Settings = {
       ...cur,
-      tweaks: { ...cur.tweaks, ...nextTweaks },
+      tweaks: Object.assign(Object.create(null), cur.tweaks, nextTweaks),
       favorites: parsed.favorites !== undefined ? themeIds(parsed.favorites, COLLECTION_LIMITS.favorites) : cur.favorites,
       schedule: parsed.schedule !== undefined ? parseSchedule(parsed.schedule) : cur.schedule,
     }
@@ -577,14 +599,12 @@ export class Library {
     return { ok: true, count: Object.keys(nextTweaks).length }
   }
 
-  /** A picture by its SHA-256: a background, a sticker, a custom particle sprite or a pet. */
+  /** A picture by its SHA-256: a background, a sticker, a custom particle sprite or a frame image. */
   async asset(sha: string): Promise<Asset | null> {
-    for (const e of await this.list()) {
-      const t = await this.get(e.id)
-      if (!t) continue
-      for (const a of [t.picture, t.frameImage ?? null, ...t.stickers, ...Object.values(t.particleSprites || {})]) if (a?.sha256 === sha) return a
-    }
-    return null
+    const cached = this.#assetCache.get(sha)
+    if (cached) return cached
+    await this.list()
+    return this.#assetCache.get(sha) ?? null
   }
 
   /** The stylesheet, picture, effects and stickers that dress cc-haha in a theme, with someone's adjustments. */
@@ -593,7 +613,7 @@ export class Library {
     const look = Boolean(t.picture && theme.look)
     const p = theme.effects.particles
     const s2 = p && theme.effects.second && (theme.effects.second.kind !== p.kind || (p.kind === 'custom' && theme.effects.second.sprite !== p.sprite)) ? theme.effects.second : null
-    const spriteSha = (layer: typeof p) => (layer?.kind === 'custom' && layer.sprite ? t.particleSprites?.[layer.sprite]?.sha256 ?? null : null)
+    const spriteSha = (layer: typeof p) => (layer?.kind === 'custom' && layer.sprite && t.particleSprites && Object.hasOwn(t.particleSprites, layer.sprite) ? t.particleSprites[layer.sprite].sha256 : null)
     return {
       id: t.entry.id,
       css: buildSkinCss(theme, parts),

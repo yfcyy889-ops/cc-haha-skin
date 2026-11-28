@@ -93,12 +93,28 @@ export class ApiError extends Error {
 }
 
 let healthPromise = null
+let lastHealthTransientError = null
 /** The API's /health, or null when the site is served without a backend (npm run site, static hosting). */
 export function getApi(base) {
-  healthPromise ??= fetch(base + 'api/health', { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(base + 'api/health') })
-    .then(async r => (r.ok && (r.headers.get('content-type') || '').includes('json') ? (await r.json()) : null))
-    .then(h => (h && h.api === 1 ? h : null))
-    .catch(() => null)
+  if (!healthPromise) {
+    lastHealthTransientError = null
+    const pending = fetch(base + 'api/health', { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(base + 'api/health') })
+      .then(async r => {
+        const body = (r.headers.get('content-type') || '').includes('json') ? await r.json().catch(() => null) : null
+        if (r.status >= 500) {
+          lastHealthTransientError = new ApiError(r.status, body)
+          if (healthPromise === pending) healthPromise = null
+          return null
+        }
+        return r.ok && body && body.api === 1 ? body : null
+      })
+      .catch(error => {
+        lastHealthTransientError = error
+        if (healthPromise === pending) healthPromise = null
+        return null
+      })
+    healthPromise = pending
+  }
   return healthPromise
 }
 
@@ -107,37 +123,71 @@ export async function api(base, path, { method = 'GET', json, form } = {}) {
   if (json !== undefined) { init.body = JSON.stringify(json); init.headers['content-type'] = 'application/json' }
   if (form) init.body = form
   const r = await fetch(base + path, init)
-  const body = (r.headers.get('content-type') || '').includes('json') ? await r.json() : null
+  const body = (r.headers.get('content-type') || '').includes('json') ? await r.json().catch(() => null) : null
   if (!r.ok) {
     // A failed deletion can mean a wrong reauthentication password. Keep the
     // current session so the person can correct it without losing their place.
     if (r.status === 401 && !path.startsWith('api/auth/') && !(path === 'api/me' && method === 'DELETE')) {
-      clearEmailAuth(); mePromise = null
+      clearEmailAuth(); mePromise = null; lastMeTransientError = null
     }
     throw new ApiError(r.status, body)
   }
-  if (path === 'api/auth/logout' || (path === 'api/me' && method === 'DELETE')) { clearEmailAuth(); mePromise = null }
+  if (path === 'api/auth/logout' || (path === 'api/me' && method === 'DELETE')) { clearEmailAuth(); mePromise = null; lastMeTransientError = null }
   return body
 }
 
 let mePromise = null
+let lastMeTransientError = null
+export function getMeTransientError() { return lastMeTransientError }
 export function getMe(base) {
-  mePromise ??= getApi(base).then(h => (h ? api(base, 'api/me').then(b => {
-    if (!b.user?.providers?.includes('firebase')) clearEmailAuth()
-    return b.user
-  }).catch(() => null) : null))
+  if (!mePromise) {
+    lastMeTransientError = null
+    const pending = getApi(base).then(h => {
+      if (!h) {
+        if (lastHealthTransientError) {
+          lastMeTransientError = lastHealthTransientError
+          if (mePromise === pending) mePromise = null
+        }
+        return null
+      }
+      return api(base, 'api/me').then(b => {
+        if (!b.user?.providers?.includes('firebase')) clearEmailAuth()
+        return b.user
+      }).catch(error => {
+        const transient = !(error instanceof ApiError) || error.status >= 500
+        if (transient) {
+          lastMeTransientError = error
+          if (mePromise === pending) mePromise = null
+        }
+        return null
+      })
+    })
+    mePromise = pending
+  }
   return mePromise
 }
 
 /* ── account: header menu and the login dialog ─────────────── */
 async function initAccount(base, active) {
   const box = document.getElementById('acct')
+  if (!box) return
   const health = await getApi(base)
-  if (!box || !health) return
+  if (!health) {
+    if (lastHealthTransientError) {
+      box.innerHTML = `<button type="button" class="btn ghost" id="acctRetryBtn">${t('重试')}</button>`
+      box.querySelector('#acctRetryBtn').onclick = () => initAccount(base, active)
+    }
+    return
+  }
   // No way to sign in on this site yet: no button that only leads to a dead end.
   if (!canLogin(health)) return
   const user = await getMe(base)
   if (!user) {
+    if (lastMeTransientError) {
+      box.innerHTML = `<button type="button" class="btn ghost" id="acctRetryBtn">${t('重试')}</button>`
+      box.querySelector('#acctRetryBtn').onclick = () => initAccount(base, active)
+      return
+    }
     const canRegister = health.providers?.email || ['google', 'github', 'x'].some(provider => health.providers?.[provider] ?? (provider === 'github' && health.github))
     box.innerHTML = `<button type="button" class="btn ghost" id="loginBtn" aria-haspopup="dialog">${t('登录')}</button>${canRegister ? `<button type="button" class="btn primary" id="registerBtn" aria-haspopup="dialog">${t('注册')}</button>` : ''}`
     box.querySelector('#loginBtn').onclick = () => openLogin(base)
@@ -565,8 +615,8 @@ export function themeCard(entry, { base, order, lazy = false }) {
   a.innerHTML = `<div class="card-shot"></div>
     <div class="card-meta">
       <b>${esc(themeName(entry))}</b>
-      <span class="badges">${kindBadge(entry)}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.s1}"></i><i style="background:${T.ac}"></i></span></span>
-      <span class="by">${esc(who + style)}${popularity(entry) ? ' · ' + popularity(entry) : ''}</span>
+      <span class="badges">${kindBadge(entry)}<span class="sw" aria-hidden="true"><i style="background:${esc(T.bg)}"></i><i style="background:${esc(T.s1)}"></i><i style="background:${esc(T.ac)}"></i></span></span>
+      <span class="by">${esc(who + style)}${popularity(entry) ? ' · ' + esc(popularity(entry)) : ''}</span>
       <span class="extras">${tags.map(w => `<i>${esc(w)}</i>`).join('')}</span>
     </div>`
   a.setAttribute('aria-label', `${themeName(entry)}${t('，')}${authorName(entry)}${entry.kind === 'demo' ? t('，演示数据') : entry.kind === 'official' ? t('，官方主题') : ''}`)
@@ -642,12 +692,41 @@ export function themeCard(entry, { base, order, lazy = false }) {
  */
 export async function gate(base, { needLogin = false, why = '' } = {}) {
   const show = id => { const el = document.getElementById(id); if (el) el.hidden = false }
+  const hide = id => { const el = document.getElementById(id); if (el) el.hidden = true }
+  const showTransient = error => {
+    hide('needApi'); hide('needLogin')
+    let box = document.getElementById('needRetry')
+    if (!box) {
+      box = document.createElement('div')
+      box.id = 'needRetry'
+      box.className = 'panel-box gate'
+      box.setAttribute('role', 'alert')
+      const anchor = document.getElementById('needLogin') || document.getElementById('needApi') || document.getElementById('loading')
+      if (anchor) anchor.after(box)
+      else (document.getElementById('main') || document.body).prepend(box)
+    }
+    const detail = error instanceof ApiError && error.message
+      ? error.message
+      : c('网络或登录服务暂时不可用，你的登录状态未被清除，请稍后重试。', 'Network or sign-in service is temporarily unavailable. Your session has not been cleared; please retry shortly.')
+    box.innerHTML = `<h2>${esc(c('连接暂时中断', 'Connection temporarily unavailable'))}</h2>
+      <p class="hint" id="needRetryWhy">${esc(detail)}</p>
+      <p><button class="btn primary" type="button" id="gateRetry">${esc(t('重试'))}</button></p>`
+    box.hidden = false
+    const btn = box.querySelector('#gateRetry')
+    if (btn) btn.onclick = () => { btn.disabled = true; location.reload() }
+  }
+  hide('needRetry')
   const health = await getApi(base)
   const loading = document.getElementById('loading')
   if (loading) loading.hidden = true
-  if (!health) { show('needApi'); return null }
+  if (!health) {
+    if (lastHealthTransientError) { showTransient(lastHealthTransientError); return null }
+    show('needApi')
+    return null
+  }
   const user = await getMe(base)
   if (needLogin && !user) {
+    if (lastMeTransientError) { showTransient(lastMeTransientError); return null }
     show('needLogin')
     const w = document.getElementById('needLoginWhy'), b = document.getElementById('gateLogin')
     if (!canLogin(health)) {
@@ -671,6 +750,7 @@ function clearPreviewMedia(box) {
   if (!state) return
   privatePreviewMedia.delete(box); state.controller.abort()
   for (const url of state.urls.values()) if (url) URL.revokeObjectURL(url)
+  if (privatePreviewMedia.size === 0) privatePreviewObserver?.disconnect()
 }
 
 /** A small live preview of an entry inside `box` (any element with class mini-shot). */
@@ -698,7 +778,7 @@ export function miniPreview(box, entry, variant, base, order) {
     privatePreviewObserver ??= new MutationObserver(() => {
       for (const element of privatePreviewMedia.keys()) if (!element.isConnected) clearPreviewMedia(element)
     })
-    privatePreviewObserver.observe(document.body, { childList: true, subtree: true })
+    if (privatePreviewMedia.size === 1) privatePreviewObserver.observe(document.body, { childList: true, subtree: true })
     Promise.all([...state.urls.keys()].map(async url => {
       try {
         const response = await fetch(url, { credentials: 'same-origin', headers: emailAuthHeaders(url), redirect: 'error', signal: state.controller.signal })

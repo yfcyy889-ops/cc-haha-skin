@@ -355,7 +355,7 @@ test('Node and Worker hosts expose optional Google and X configuration without e
   assert.equal(settings.googleClientSecret, 'google-secret')
   assert.equal(settings.xClientId, 'x-id')
   assert.equal(settings.xClientSecret, 'x-secret')
-  const env = { SECRET: 'worker-secret', PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret', X_CLIENT_ID: 'x-id', X_CLIENT_SECRET: 'x-secret', ADMIN_LOGINS: 'owner, second' } as WorkerEnv
+  const env = { SECRET: 'worker-secret-01234567890123456789', PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret', X_CLIENT_ID: 'x-id', X_CLIENT_SECRET: 'x-secret', ADMIN_LOGINS: 'owner, second' } as WorkerEnv
   const result = workerConfig(env)
   assert.equal(result.googleClientId, 'google-id')
   assert.equal(result.googleClientSecret, 'google-secret')
@@ -363,7 +363,7 @@ test('Node and Worker hosts expose optional Google and X configuration without e
   assert.equal(result.xClientSecret, 'x-secret')
   assert.equal(result.devLogin, false)
   assert.deepEqual(result.adminLogins, ['owner', 'second'])
-  for (const invalid of [{ ...env, SECRET: ' ' }, { ...env, GOOGLE_CLIENT_SECRET: undefined }, { ...env, PUBLIC_ORIGIN: undefined }, { ...env, PUBLIC_ORIGIN: 'http://skin.example' }, { ...env, PUBLIC_ORIGIN: 'https://skin.example/path' }]) {
+  for (const invalid of [{ ...env, SECRET: ' ' }, { ...env, SECRET: 'short-secret' }, { ...env, GOOGLE_CLIENT_SECRET: undefined }, { ...env, PUBLIC_ORIGIN: undefined }, { ...env, PUBLIC_ORIGIN: 'http://skin.example' }, { ...env, PUBLIC_ORIGIN: 'https://skin.example/path' }]) {
     assert.throws(() => workerConfig(invalid), /configuration|SECRET|PUBLIC_ORIGIN|configured/i)
   }
 })

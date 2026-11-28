@@ -19,7 +19,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Library, defaultDataDir } from './library.ts'
 import { locateCcHaha } from './locate.ts'
-import { Manager } from './manager.ts'
+import { Manager, cleanChildEnv } from './manager.ts'
 import { DEFAULT_ALLOWED_ORIGINS, DEFAULT_SITE_ORIGIN, PROTOCOL_SCHEME, enqueueInstallRequest, normalizeAllowedOrigin, parseInstallUri } from './protocol.ts'
 import { Updater } from './updates.ts'
 import { materializeBundledLicenses } from './bundled-licenses.ts'
@@ -31,19 +31,55 @@ export const EXIT = { ok: 0, failed: 1, notFound: 2, alreadyRunning: 3, noPipe: 
 
 export function parseArgs(argv: string[]) {
   const o = { app: null as string | null, dataDir: null as string | null, official: null as string | null, trace: false, passthrough: [] as string[], protocolUris: [] as string[] }
+  const rawPassthrough: string[] = []
+  let protocolMode = false
+  const isProtocolArg = (arg: string) => arg.toLowerCase().startsWith(`${PROTOCOL_SCHEME}:`)
   const take = (arg: string) => {
-    if (arg.toLowerCase().startsWith(`${PROTOCOL_SCHEME}://`)) o.protocolUris.push(arg)
-    else o.passthrough.push(arg)
+    if (isProtocolArg(arg)) {
+      protocolMode = true
+      o.protocolUris.push(arg)
+    } else {
+      rawPassthrough.push(arg)
+    }
+  }
+  const consumeProtocolFlag = (list: string[], idx: number): number | null => {
+    const a = list[idx]
+    if (a === '--protocol-uri') {
+      protocolMode = true
+      o.protocolUris.push(list[idx + 1] ?? '')
+      return idx + 1
+    }
+    if (a.startsWith('--protocol-uri=')) {
+      protocolMode = true
+      o.protocolUris.push(a.slice('--protocol-uri='.length))
+      return idx
+    }
+    return null
   }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--') { for (const rest of argv.slice(i + 1)) take(rest); break }
+    if (a === '--') {
+      const rest = argv.slice(i + 1)
+      for (let j = 0; j < rest.length; j++) {
+        const nextIdx = consumeProtocolFlag(rest, j)
+        if (nextIdx !== null) { j = nextIdx; continue }
+        take(rest[j])
+      }
+      break
+    }
+    const nextIdx = consumeProtocolFlag(argv, i)
+    if (nextIdx !== null) { i = nextIdx; continue }
     if (a === '--app') o.app = argv[++i] ?? null
     else if (a === '--data-dir') o.dataDir = argv[++i] ?? null
     else if (a === '--official') o.official = argv[++i] ?? null
     else if (a === '--trace') o.trace = true
     else take(a)
   }
+  // Security boundary: protocol invocations never forward any passthrough arguments to cc-haha,
+  // and normal CLI invocations never forward Electron/Chromium option flags starting with '-'.
+  o.passthrough = protocolMode || o.protocolUris.length > 0
+    ? []
+    : rawPassthrough.filter(arg => arg.length > 0 && !arg.startsWith('-'))
   return o
 }
 
@@ -67,9 +103,21 @@ function makeLog(dataDir: string) {
   }
 }
 
+function winSystemPath(...parts: string[]): string {
+  return join(process.env.SystemRoot || 'C:\\Windows', ...parts)
+}
+
 function openFolder(path: string) {
-  const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [path]] : process.platform === 'darwin' ? ['open', [path]] : ['xdg-open', [path]]
-  try { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false }).unref() } catch { /* no file manager */ }
+  const [cmd, args] = process.platform === 'win32'
+    ? [winSystemPath('explorer.exe'), [path]]
+    : process.platform === 'darwin'
+      ? ['open', [path]]
+      : ['xdg-open', [path]]
+  try {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false })
+    child.on('error', () => {})
+    child.unref()
+  } catch { /* no file manager */ }
 }
 
 export function officialNames(): Record<string, string> {
@@ -324,11 +372,15 @@ export function acquireManagerLock(dataDir: string, opts: ManagerLockOptions = {
 function openUrl(url: string) {
   if (!/^https?:\/\/[^\s"'<>]+$/i.test(url)) return
   const [cmd, args] = process.platform === 'win32'
-    ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
+    ? [winSystemPath('System32', 'rundll32.exe'), ['url.dll,FileProtocolHandler', url]]
     : process.platform === 'darwin'
       ? ['open', [url]]
       : ['xdg-open', [url]]
-  spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref()
+  try {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' })
+    child.on('error', () => {})
+    child.unref()
+  } catch { /* no browser handler */ }
 }
 
 export async function main(argv = process.argv.slice(2)): Promise<number> {
@@ -366,19 +418,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (!held.ours) {
     // Another manager already has cc-haha open; starting cc-haha again just brings its window forward.
     log('a manager is already running; asking cc-haha to come forward')
-    const env = { ...process.env }
-    delete env.ELECTRON_RUN_AS_NODE
-    const injectedProxy = env.CC_HAHA_SKIN_PROXY_ENV
-    if (typeof injectedProxy === 'string' && injectedProxy.trim()) {
-      const allowed = new Set(['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY'])
-      for (const rawKey of injectedProxy.split(',')) {
-        const key = rawKey.trim()
-        if (allowed.has(key)) delete env[key]
-      }
-    }
-    delete env.CC_HAHA_SKIN_PROXY_ENV
-    delete env.CC_HAHA_SKIN_LAUNCHER_CAP
-    spawn(app, o.passthrough, { env, detached: true, stdio: 'ignore' }).unref()
+    const env = cleanChildEnv(process.env)
+    const spawnArgs = o.passthrough.length > 0 ? ['--', ...o.passthrough] : []
+    try {
+      const child = spawn(app, spawnArgs, { env, detached: true, stdio: 'ignore' })
+      child.on('error', () => {})
+      child.unref()
+    } catch { /* ignore */ }
     return EXIT.ok
   }
 
@@ -395,7 +441,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   const updater = new Updater({ root: ROOT, dataDir, onChange: () => { void manager?.notifyUpdates() } })
   manager = new Manager({
     app,
-    args: o.passthrough,
+    args: o.passthrough.length > 0 ? ['--', ...o.passthrough] : [],
     library,
     log,
     openFolder,

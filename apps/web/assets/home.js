@@ -166,8 +166,8 @@ function renderCatalog(catalog) {
     const T = e.tokens[e.defaultVariant]
     const thumb = e.picture?.url
       ? `<img class="pick-image" src="${esc(BASE + e.picture.url)}" alt="" width="112" height="70">`
-      : `<span class="pick-image pick-plain" aria-hidden="true" style="--p-bg:${T.bg};--p-s0:${T.s0};--p-s1:${T.s1};--p-bd:${T.bd};--p-t1:${T.t1};--p-t2:${T.t2};--p-ac:${T.ac}"><span class="pick-plain-side"><i></i><i></i><i></i></span><span class="pick-plain-main"><span class="pick-plain-line"></span><span class="pick-plain-comp"><b></b></span></span></span>`
-    return `<button type="button" class="pick" data-id="${esc(e.id)}" aria-pressed="false">${thumb}<span class="sw" aria-hidden="true"><i style="background:${T.bg}"></i><i style="background:${T.ac}"></i></span><span class="pick-name">${esc(themeName(e))}</span></button>`
+      : `<span class="pick-image pick-plain" aria-hidden="true" style="--p-bg:${esc(T.bg)};--p-s0:${esc(T.s0)};--p-s1:${esc(T.s1)};--p-bd:${esc(T.bd)};--p-t1:${esc(T.t1)};--p-t2:${esc(T.t2)};--p-ac:${esc(T.ac)}"><span class="pick-plain-side"><i></i><i></i><i></i></span><span class="pick-plain-main"><span class="pick-plain-line"></span><span class="pick-plain-comp"><b></b></span></span></span>`
+    return `<button type="button" class="pick" data-id="${esc(e.id)}" aria-pressed="false">${thumb}<span class="sw" aria-hidden="true"><i style="background:${esc(T.bg)}"></i><i style="background:${esc(T.ac)}"></i></span><span class="pick-name">${esc(themeName(e))}</span></button>`
   }).join('') + `<a class="more" href="${BASE}themes/">${t('更多主题 →')}</a>`
   picker.onclick = e => {
     const b = e.target.closest('.pick')
@@ -296,14 +296,31 @@ function dressShowroom(entry, mode) {
 /* The theme's own effect drifts over the whole painting, softly, behind the words. */
 let air = null, airLoad = null, airEntry = null
 const heroSpriteCache = new Map()
-function heroSpriteFor(url) {
+const heroBlobSprites = new Map()
+function heroSpriteFor(url, onReady) {
   if (!url) return null
-  const hit = heroSpriteCache.get(url)
-  if (hit) return hit.complete && hit.naturalWidth ? hit : null
+  const isBlob = typeof url === 'string' && url.startsWith('blob:')
+  const store = isBlob ? heroBlobSprites : heroSpriteCache
+  const hit = store.get(url)
+  if (hit) {
+    if (hit.img.complete && hit.img.naturalWidth) return hit.img
+    if (typeof onReady === 'function') hit.listeners.add(onReady)
+    return null
+  }
   if (typeof Image !== 'function') return null
   const img = new Image()
-  heroSpriteCache.set(url, img)
-  img.onload = () => { if (airEntry) heroAir(airEntry) }
+  const entry = { img, listeners: new Set(typeof onReady === 'function' ? [onReady] : []) }
+  store.set(url, entry)
+  img.onload = () => {
+    const callbacks = [...entry.listeners]
+    entry.listeners.clear()
+    for (const fn of callbacks) fn()
+    if (isBlob && store.get(url) === entry) store.delete(url)
+  }
+  img.onerror = () => {
+    entry.listeners.clear()
+    if (store.get(url) === entry) store.delete(url)
+  }
   img.src = url
   return null
 }
@@ -312,9 +329,10 @@ function heroAir(entry) {
   const canvas = $('#heroFx')
   const p = entry.effects?.particles
   if (!canvas) return
+  const onSpriteReady = () => { if (airEntry === entry) heroAir(entry) }
   const particles = p
     ? (p.kind === 'custom'
-      ? { kind: 'custom', density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: null, habit: p.habit || 'fall', sprite: heroSpriteFor(p.spriteUrl ? BASE + p.spriteUrl : null) }
+      ? { kind: 'custom', density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: null, habit: p.habit || 'fall', sprite: heroSpriteFor(p.spriteUrl ? BASE + p.spriteUrl : null, onSpriteReady) }
       : { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null })
     : null
   const spec = { particles, wind: entry.effects?.wind || null, parallax: 0, intensity: 0.75, tone: showroom?.dataset.tone === 'light' ? 'light' : 'dark' }
@@ -370,15 +388,21 @@ async function loadCommunity(catalog) {
   section.dataset.loaded = 'true'
   if (!(await getApi(BASE))) return
   let activeSort = 'downloads'
+  let reqSeq = 0
   const sorts = [
     ['downloads', c('下载热度', 'Most downloaded')],
     ['likes', c('最多点赞', 'Most liked')],
     ['newest', c('最新发布', 'Latest')],
   ]
   async function renderSort(sortKey) {
+    const seq = ++reqSeq
     activeSort = sortKey
+    section.querySelectorAll('.community-bar .seg button').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.sort === activeSort))
+    })
     try {
       const result = await api(BASE, `api/themes?sort=${encodeURIComponent(sortKey)}&limit=6&offset=0`)
+      if (seq !== reqSeq) return
       const wrap = node('div', '', { class: 'wrap' })
       wrap.append(node('p', 'COMMUNITY', { class: 'kicker' }))
       const head = node('div', '', { class: 'sec-h' })
@@ -390,7 +414,7 @@ async function loadCommunity(catalog) {
       const bar = node('div', '', { class: 'community-bar' })
       const seg = node('div', '', { class: 'seg', role: 'group', 'aria-label': c('排序', 'Sort') })
       for (const [key, label] of sorts) {
-        const b = node('button', label, { type: 'button', 'aria-pressed': String(key === activeSort) })
+        const b = node('button', label, { type: 'button', 'data-sort': key, 'aria-pressed': String(key === activeSort) })
         b.onclick = () => { if (key !== activeSort) renderSort(key) }
         seg.append(b)
       }

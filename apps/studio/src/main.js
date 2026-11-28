@@ -286,16 +286,19 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (TPL_PICS.has(id)) return TPL_PICS.get(id);
     if (TPL_PIC_LOADING.has(id)) return TPL_PIC_LOADING.get(id);
     const pending = (async () => {
+      let url = null;
       try {
         const picUrl = TPL_DECOR.get(id)?.pictureUrl ? '../' + TPL_DECOR.get(id).pictureUrl : `../media/official-${id}/background.webp`;
         const res = await fetch(picUrl);
         if (!res.ok) return null;
         const bytes = new Uint8Array(await res.arrayBuffer());
-        const el = await loadEl(URL.createObjectURL(new Blob([bytes], { type: 'image/webp' })));
+        url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+        const el = await loadEl(url);
         const pic = { el, bytes };
         TPL_PICS.set(id, pic);
         return pic;
       } catch {
+        if (url) URL.revokeObjectURL(url);
         return null; /* the drawn stand-in will do */
       } finally {
         TPL_PIC_LOADING.delete(id);
@@ -615,14 +618,15 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
     const tplDecorIds = new Set();
     if (st.tpl && OFFICIAL_TEMPLATE_IDS.has(st.tpl)) tplDecorIds.add(st.tpl);
-    for (const s of (Array.isArray(st.stickers) ? st.stickers : [])) {
-      const m = typeof s?.asset === 'string' && /^tpl:([^:]+):/.exec(s.asset);
+    const collectTplDecor = asset => {
+      if (typeof asset !== 'string') return;
+      const m = /^tpl:([^:]+):/.exec(asset);
       if (m && OFFICIAL_TEMPLATE_IDS.has(m[1])) tplDecorIds.add(m[1]);
-    }
-    if (typeof st.pet?.asset === 'string') {
-      const m = /^tpl:([^:]+):/.exec(st.pet.asset);
-      if (m && OFFICIAL_TEMPLATE_IDS.has(m[1])) tplDecorIds.add(m[1]);
-    }
+    };
+    for (const s of (Array.isArray(st.stickers) ? st.stickers : [])) collectTplDecor(s?.asset);
+    collectTplDecor(st.pet?.asset);
+    collectTplDecor(st.effects?.particles?.asset);
+    collectTplDecor(st.effects?.second?.asset);
     if (tplDecorIds.size) await Promise.all([...tplDecorIds].map(id => ensureTemplateDecorAssets(id)));
     st.style = { ...PLAIN_STYLE, ...(st.style && typeof st.style === 'object' ? st.style : {}) };
     if (st.presentation && typeof st.presentation === 'object' && !Array.isArray(st.presentation)) {
@@ -1554,10 +1558,10 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (pending && $('#kitOut')) $('#kitOut').textContent = t(PENDING_CSS);
     if (pending && $('#jsonView')) $('#jsonView').textContent = t(PENDING_CSS);
   }
-  function startProfile(profile) {
+  function startProfile(profile, { commit: doCommit = true } = {}) {
     S.style.profile = profile; delete S.style.customize;
     delete S.presentation; S.cssDraft = ''; S.customFrame = false; S.frameAsset = null;
-    commit();
+    if (doCommit) commit();
   }
 
   const BUBBLES = { plain: '原样', tint: '淡彩', accent: '强调色', glass: '毛玻璃', outline: '描边' };
@@ -2113,7 +2117,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const btn = $('#dlZip'); btn.disabled = true;
     try {
       const blob = await buildZip();
-      const filename = themeName().replace(/[\\/:*?"<>|·\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') + '.zip';
+      const filename = (themeName().replace(/[\\/:*?"<>|·\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'theme') + '.zip';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(t('主题包已开始下载。'));
     } catch (e) { toast(t('打包失败：') + e.message); }
@@ -2358,7 +2362,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     el.addEventListener('input', () => applySlice(false));
     el.addEventListener('change', () => applySlice(true));
   }
-  $('#componentCss')?.addEventListener('input', e => { S.cssDraft = e.target.value; commit(); });
+  const componentCssEl = $('#componentCss');
+  if (componentCssEl) {
+    componentCssEl.addEventListener('input', e => { S.cssDraft = e.target.value; renderPresentation(); scheduleSave(); });
+    componentCssEl.addEventListener('change', () => commit());
+    componentCssEl.addEventListener('blur', () => commit());
+  }
   $('#applyComponentCss')?.addEventListener('click', () => {
     const checked = E.parseComponentCss(S.cssDraft);
     if (!checked.ok) { renderPresentation(); toast(checked.reason); return; }
@@ -2494,7 +2503,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!recipe) return;
     const mood = prompt.mood ?? (S.mode === 'dark' ? 'dark' : 'light');
     S.mode = mood;
-    if (recipe.profile) startProfile(recipe.profile);
+    if (recipe.profile) startProfile(recipe.profile, { commit: false });
     const basePres = resolvedPresentation() || E.presentationForProfile(S.style.profile);
     const nextPres = E.parsePresentation({
       ...basePres,
@@ -2707,6 +2716,18 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       toast(t('最多 {n} 个挂件。', { n: E.STICKER_LIMITS.count }));
       return;
     }
+    const targetDraftId = draft.id;
+    const subject = $('#promptSubject').value.trim();
+    const style = prompt.style;
+    const person = prompt.person;
+    const lang = prompt.lang;
+    const autoRecipe = prompt.autoRecipe;
+    const draftSwitched = () => draft.id !== targetDraftId;
+    const notifySwitched = () => {
+      const msg = t('生图已完成，但你已切换到其他草稿，未改动当前草稿。');
+      showStatus(msg);
+      toast(msg);
+    };
     const btn = $('#promptGenBtn'), statusEl = $('#promptGenStatus');
     const mood = prompt.mood ?? (S.mode === 'dark' ? 'dark' : 'light');
     const hex = String(tokens()[S.mode].ac || '#6F8695').toUpperCase();
@@ -2723,12 +2744,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         headers: { 'content-type': 'application/json', ...emailAuthHeaders(url) },
         body: JSON.stringify({
           assetType,
-          subject: $('#promptSubject').value.trim(),
-          style: prompt.style,
+          subject,
+          style,
           mood,
-          person: prompt.person,
+          person,
           hex,
-          lang: prompt.lang,
+          lang,
           idempotencyKey,
         }),
       });
@@ -2744,6 +2765,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       let job = body?.job;
       const deadline = Date.now() + 90_000;
       while (job && (job.status === 'queued' || job.status === 'running')) {
+        if (draftSwitched()) { notifySwitched(); refreshAiQuota(); return; }
         if (Date.now() > deadline) {
           const msg = t('等待生图结果超时，请稍后重试或复制提示词到外部绘图工具。');
           showStatus(msg);
@@ -2752,6 +2774,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         }
         showStatus(aiAssetUi.generatingStatus(assetType));
         await new Promise(r => setTimeout(r, 1500));
+        if (draftSwitched()) { notifySwitched(); refreshAiQuota(); return; }
         const pollUrl = `../api/ai/jobs/${encodeURIComponent(job.id)}`;
         const pollRes = await fetch(pollUrl, { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(pollUrl) });
         const pollBody = (pollRes.headers.get('content-type') || '').includes('json') ? await pollRes.json() : null;
@@ -2769,6 +2792,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         toast(msg);
         return;
       }
+      if (draftSwitched()) { notifySwitched(); refreshAiQuota(); return; }
       const imgUrl = '../' + job.imageUrl;
       const imgRes = await fetch(imgUrl, { cache: 'no-store', credentials: 'same-origin', headers: emailAuthHeaders(imgUrl) });
       if (!imgRes.ok) {
@@ -2778,18 +2802,20 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         return;
       }
       const blob = await imgRes.blob();
+      if (draftSwitched()) { notifySwitched(); refreshAiQuota(); return; }
       const ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png';
       const file = new File([blob], `ai-${assetType}.${ext}`, { type: blob.type || 'image/png' });
       let didCut = false;
       if (assetType === 'background') {
         const img = await imageFromBlob(file);
+        if (draftSwitched()) { pruneUnusedResources(); notifySwitched(); refreshAiQuota(); return; }
         useImage(img, null);
-        const subjectLabel = $('#promptSubject').value.trim().slice(0, 14) || `#${aiSessionHistory.length + 1}`;
+        const subjectLabel = subject.slice(0, 14) || `#${aiSessionHistory.length + 1}`;
         aiSessionHistory.unshift({ img, label: subjectLabel });
         const evictedAi = aiSessionHistory.length > 3;
         if (evictedAi) aiSessionHistory.pop();
-        if (prompt.autoRecipe) {
-          applyAiRecipeNow(recommendAiRecipe({ style: prompt.style, mood, subject: $('#promptSubject').value.trim() }), true);
+        if (autoRecipe) {
+          applyAiRecipeNow(recommendAiRecipe({ style, mood, subject }), true);
         } else {
           commit();
         }
@@ -2797,6 +2823,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         renderAiHistory();
       } else if (assetType === 'frame') {
         const { asset, canvas } = await decorFromBlob(file, 'frame');
+        if (draftSwitched()) { pruneUnusedResources(); notifySwitched(); refreshAiQuota(); return; }
         S.frameAsset = asset.key;
         S.customFrame = true;
         S.presentation = E.parsePresentation({ ...presentationNow(), frame: 'custom', frameImage: `frame.${asset.ext}`, frameSlice: S.frameSlice });
@@ -2804,14 +2831,19 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         commit();
         if (plainFrameCenter(canvas)) {
           const cut = await assetFromCanvas(cutFrameCenter(canvas), 'frame');
-          S.frameAsset = cut.key;
-          S.presentation = E.parsePresentation({ ...presentationNow(), frame: 'custom', frameImage: `frame.${cut.ext}`, frameSlice: S.frameSlice });
-          commit();
-          didCut = true;
+          if (!draftSwitched()) {
+            S.frameAsset = cut.key;
+            S.presentation = E.parsePresentation({ ...presentationNow(), frame: 'custom', frameImage: `frame.${cut.ext}`, frameSlice: S.frameSlice });
+            commit();
+            didCut = true;
+          } else {
+            pruneUnusedResources();
+          }
         }
-        flash($('#frameCustomBox'));
+        if (!draftSwitched()) flash($('#frameCustomBox'));
       } else if (assetType === 'particle') {
         const { asset, canvas } = await decorFromBlob(file, 'particle');
+        if (draftSwitched()) { pruneUnusedResources(); notifySwitched(); refreshAiQuota(); return; }
         const d = E.CUSTOM_PARTICLE_DEFAULTS, old = S.effects.particles;
         S.effects.particles = {
           kind: 'custom',
@@ -2824,11 +2856,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         commit();
         if (plainBackdrop(canvas)) {
           const cut = await assetFromCanvas(cutBackdrop(canvas), 'particle');
-          if (S.effects.particles?.kind === 'custom') { S.effects.particles.asset = cut.key; commit(); didCut = true; }
+          if (!draftSwitched() && S.effects.particles?.kind === 'custom') { S.effects.particles.asset = cut.key; commit(); didCut = true; }
+          else if (draftSwitched()) pruneUnusedResources();
         }
-        flash($('#fxCustomBox'));
+        if (!draftSwitched()) flash($('#fxCustomBox'));
       } else if (assetType === 'sticker') {
         const { asset, canvas } = await decorFromBlob(file, 'sticker');
+        if (draftSwitched()) { pruneUnusedResources(); notifySwitched(); refreshAiQuota(); return; }
         const anchor = S.stickers.some(x => x.anchor === 'composer') ? 'corner' : 'composer';
         S.stickers.push({ asset: asset.key, anchor, layer: 'front', size: Math.min(120, E.STICKER_MAX_SIZE[anchor]), x: 0, y: 0, opacity: 1, where: 'home', flip: false });
         view.tab = 'decor';
@@ -2836,21 +2870,27 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         commit();
         if (plainBackdrop(canvas)) {
           const cut = await assetFromCanvas(cutBackdrop(canvas), 'sticker');
-          S.stickers[S.stickers.length - 1].asset = cut.key;
-          commit();
-          didCut = true;
+          if (!draftSwitched() && S.stickers.length) {
+            S.stickers[S.stickers.length - 1].asset = cut.key;
+            commit();
+            didCut = true;
+          } else if (draftSwitched()) {
+            pruneUnusedResources();
+          }
         }
-        flash($('#stkList'));
+        if (!draftSwitched()) flash($('#stkList'));
       } else if (assetType === 'pet') {
         const { asset, canvas } = await decorFromBlob(file, 'pet');
+        if (draftSwitched()) { pruneUnusedResources(); notifySwitched(); refreshAiQuota(); return; }
         S.pet = { asset: asset.key, name: S.pet?.name || '', description: S.pet?.description || '' };
         view.tab = 'decor';
         commit();
         if (plainBackdrop(canvas)) {
           const cut = await assetFromCanvas(cutBackdrop(canvas), 'pet');
-          if (S.pet) { S.pet.asset = cut.key; commit(); didCut = true; }
+          if (!draftSwitched() && S.pet) { S.pet.asset = cut.key; commit(); didCut = true; }
+          else if (draftSwitched()) pruneUnusedResources();
         }
-        flash($('#petBox'));
+        if (!draftSwitched()) flash($('#petBox'));
       }
       if (body?.quota && $('#promptQuota')) {
         $('#promptQuota').textContent = aiStudioText.quotaLine(body.quota.remaining, body.quota.limit);
@@ -2933,7 +2973,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
     $('#toSubmit').onclick = async () => {
       if (!canExport()) return;
-      const left = HS.check(tokens()[S.mode]).filter(c => !c.pass).length;
+      const all = tokens();
+      const left = ['light', 'dark'].reduce((n, v) => n + HS.check(all[v]).filter(c => !c.pass).length, 0);
       if (left) { toast(t('还有 {n} 项可读性没通过，先点右上角的可读性徽章修好再投稿。', { n: left })); return; }
       try { await D.putInbox(await buildZip(), 'pack'); location.href = '../submit/?from=studio'; }
       catch (e) { toast(t('没能把主题包交给投稿页：{error}。可以先下载 .zip，再在投稿页选择它。', { error: e.message })); }
@@ -2966,7 +3007,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
           code: shareCode(),
           lang: LANG,
         });
-        const filename = themeName().replace(/[\\/:*?"<>|·\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') + '-poster.png';
+        const filename = (themeName().replace(/[\\/:*?"<>|·\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'theme') + '-poster.png';
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = filename;
@@ -2985,14 +3026,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     gachaBtn.textContent = phase8Text.gachaBtn();
     gachaBtn.title = phase8Text.gachaTitle();
     const GACHA_ARCHETYPES = [
-      { mode: 'dark', nh: 238, nc: 0.014, ah: 44, acc: 0.125, profile: 'ornate', frame: 'baroque', finish: 'metallic', atmos: 'polar-starlight', pats: ['damask', 'starchart', 'mesh'] },
-      { mode: 'light', nh: 36, nc: 0.011, ah: 350, acc: 0.115, profile: 'illustrated', frame: 'botanical', finish: 'flat', atmos: 'sakura-breeze', pats: ['washi', 'floral', 'clouds'] },
+      { mode: 'dark', nh: 238, nc: 0.014, ah: 44, acc: 0.125, profile: 'retro', frame: 'baroque', finish: 'metallic', atmos: 'polar-aurora', pats: ['damask', 'starchart', 'mesh'] },
+      { mode: 'light', nh: 36, nc: 0.011, ah: 350, acc: 0.115, profile: 'vivid', frame: 'botanical', finish: 'flat', atmos: 'sakura-flurry', pats: ['washi', 'floral', 'clouds'] },
       { mode: 'dark', nh: 175, nc: 0.015, ah: 162, acc: 0.135, profile: 'glass', frame: 'wave', finish: 'glow', atmos: 'summer-fireflies', pats: ['mesh', 'seigaiha', 'contour'] },
-      { mode: 'dark', nh: 262, nc: 0.016, ah: 198, acc: 0.155, profile: 'neon', frame: 'circuit', finish: 'glow', atmos: 'jiangnan-rain', pats: ['mesh', 'contour', 'terrazzo'] },
+      { mode: 'dark', nh: 262, nc: 0.016, ah: 198, acc: 0.155, profile: 'neon', frame: 'circuit', finish: 'glow', atmos: 'misty-drizzle', pats: ['mesh', 'contour', 'terrazzo'] },
       { mode: 'light', nh: 86, nc: 0.009, ah: 152, acc: 0.105, profile: 'paper', frame: 'icecrack', finish: 'flat', atmos: 'ink-cranes', pats: ['washi', 'lattice', 'contour'] },
-      { mode: 'dark', nh: 28, nc: 0.013, ah: 34, acc: 0.13, profile: 'craft', frame: 'cloud', finish: 'metallic', atmos: 'lantern-night', pats: ['fans', 'damask', 'terrazzo'] },
+      { mode: 'dark', nh: 28, nc: 0.013, ah: 34, acc: 0.13, profile: 'paper', frame: 'cloud', finish: 'metallic', atmos: 'lantern-night', pats: ['fans', 'damask', 'terrazzo'] },
       { mode: 'dark', nh: 215, nc: 0.012, ah: 28, acc: 0.12, profile: 'soft', frame: 'lace', finish: 'metallic', atmos: 'hearth-snow', pats: ['glow', 'mesh', 'starchart'] },
-      { mode: 'light', nh: 62, nc: 0.01, ah: 138, acc: 0.11, profile: 'organic', frame: 'vine', finish: 'flat', atmos: 'butterfly-glade', pats: ['contour', 'terrazzo', 'washi'] },
+      { mode: 'light', nh: 62, nc: 0.01, ah: 138, acc: 0.11, profile: 'natural', frame: 'vine', finish: 'flat', atmos: 'meadow-breeze', pats: ['contour', 'terrazzo', 'washi'] },
     ];
     let lastGacha = -1;
     gachaBtn.onclick = async () => {
@@ -3007,7 +3048,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         const ah = (arch.ah + jitter() + 360) % 360;
         Object.assign(S, { mode: arch.mode, nh, nc: arch.nc, ah, acc: arch.acc, ov: { light: {}, dark: {} }, nameEdited: false, name: '' });
         tokCache.key = null;
-        startProfile(arch.profile);
+        startProfile(arch.profile, { commit: false });
         const basePres = resolvedPresentation() || E.presentationForProfile(arch.profile);
         S.customFrame = false;
         S.presentation = E.parsePresentation({ ...basePres, frame: arch.frame, ornamentFinish: arch.finish, ornamentStrength: 0.85 });
@@ -3122,24 +3163,39 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     dbOk = await D.available();
     if (dbOk) { try { await migrateLegacyDraft(); } catch { /* keep going */ } }
     const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+    const requestedProfile = E.parseUiProfile(q.get('profile'));
+    const patParam = q.get('pattern');
+    const validPattern = patParam && PATTERNS.some(p => p.id === patParam) ? patParam : null;
     let opened = false;
+    let applyPattern = false;
     try {
       if (q.get('theme')) {
         opened = await openFromCatalog(q.get('theme'));
         // A profile link starts from this successfully imported new draft only.
         // Failed imports must never apply a URL choice to a recovered old draft.
-        const profile = E.parseUiProfile(q.get('profile'));
-        if (opened && profile) { startProfile(profile); await saveDraft(); }
+        if (opened && requestedProfile) { startProfile(requestedProfile); await saveDraft(); }
+        applyPattern = Boolean(opened && validPattern);
       }
-      else if (h.get('code')) { await startDraft(stateFromCode(h.get('code'))); opened = true; toast(t('已用链接里的配色新建一份草稿。')); }
-      else if (q.get('from') === 'inbox') opened = await openFromInbox();
-      else if (q.get('draft')) opened = await openDraft(q.get('draft'));
+      else if (h.get('code')) { await startDraft(stateFromCode(h.get('code'))); opened = true; applyPattern = Boolean(validPattern); toast(t('已用链接里的配色新建一份草稿。')); }
+      else if (q.get('from') === 'inbox') { opened = await openFromInbox(); applyPattern = Boolean(opened && validPattern); }
+      else if (q.get('draft')) { opened = await openDraft(q.get('draft')); applyPattern = Boolean(opened && validPattern); }
+      else if (requestedProfile) {
+        await startDraft(stateFromImage(await ensureTemplate('dawn'), 'dawn'));
+        startProfile(requestedProfile);
+        await saveDraft();
+        opened = true;
+        applyPattern = Boolean(validPattern);
+      }
+      else if (validPattern) {
+        await startDraft(stateFromImage(await ensureTemplate('dawn'), 'dawn'));
+        opened = true;
+        applyPattern = true;
+      }
     } catch (e) { toast(t(e.message)); }
     if (!opened && dbOk) { const list = await D.listDrafts(); if (list.length) opened = await openDraft(list[0].id); }
     if (!opened) await startDraft(stateFromImage(await ensureTemplate('dawn'), 'dawn'));
-    const patParam = q.get('pattern');
-    if (patParam && PATTERNS.some(p => p.id === patParam)) {
-      await usePattern(patParam, false);
+    if (applyPattern && validPattern) {
+      await usePattern(validPattern, false);
     }
     render(); fit(); refreshDraftCount();
     const aiParam = q.get('ai');

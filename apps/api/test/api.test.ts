@@ -499,7 +499,7 @@ describe('GitHub login', () => {
 describe('Workers entry', () => {
   it('serves pages from static assets and /api from the app', async () => {
     const assets = { fetch: async (r: Request) => new Response('asset:' + new URL(r.url).pathname) }
-    const env = { DB: fakeD1(), PACKS: fakeR2(), ASSETS: assets, SECRET: 's', ADMIN_LOGINS: 'someone' }
+    const env = { DB: fakeD1(), PACKS: fakeR2(), ASSETS: assets, SECRET: 's'.repeat(32), ADMIN_LOGINS: 'someone' }
     assert.equal(await (await worker.fetch(new Request('https://x.example/themes/'), env)).text(), 'asset:/themes/')
     const healthRes = await worker.fetch(new Request('https://x.example/api/health'), env)
     assert.equal(healthRes.headers.get('x-frame-options'), 'DENY')

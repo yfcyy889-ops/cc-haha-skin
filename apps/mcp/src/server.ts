@@ -3,6 +3,8 @@ import { createMcpRegistry, type McpContext, type McpPromptDef, type McpResource
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const
 export const DEFAULT_PROTOCOL_VERSION = '2024-11-05'
+export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024
+const MIME_HEADER_LINE = /^[A-Za-z0-9-]+:\s/
 
 export type JsonRpcRequest = {
   jsonrpc?: string
@@ -219,7 +221,19 @@ export function attachStdio(
 ): { close: () => void } {
   let buf: Buffer = Buffer.alloc(0)
   let detectedMode: FramingMode = 'line'
+  let discardingLine = false
   let chain = Promise.resolve()
+
+  const dispatchError = (code: number, message: string, mode: FramingMode) => {
+    if (onError) onError(new Error(message))
+    chain = chain
+      .then(() => {
+        output.write(formatFramed({ jsonrpc: '2.0', id: null, error: { code, message } }, mode))
+      })
+      .catch(err => {
+        if (onError) onError(err instanceof Error ? err : new Error(String(err)))
+      })
+  }
 
   const dispatchRaw = (rawJson: string, mode: FramingMode) => {
     chain = chain
@@ -239,43 +253,89 @@ export function attachStdio(
       })
   }
 
+  const sliceRest = (offset: number): Buffer => (offset >= buf.length ? Buffer.alloc(0) : buf.subarray(offset))
+
   const drain = () => {
     for (;;) {
+      if (discardingLine) {
+        const nl = buf.indexOf(0x0a)
+        if (nl < 0) {
+          buf = Buffer.alloc(0)
+          return
+        }
+        buf = sliceRest(nl + 1)
+        discardingLine = false
+      }
+
       // Skip leading CR/LF/whitespace between messages
       let start = 0
       while (start < buf.length && (buf[start] === 0x20 || buf[start] === 0x09 || buf[start] === 0x0d || buf[start] === 0x0a)) {
         start++
       }
-      if (start > 0) buf = buf.subarray(start)
+      if (start > 0) buf = sliceRest(start)
       if (buf.length === 0) return
 
-      const head = buf.subarray(0, Math.min(buf.length, 32)).toString('ascii')
-      if (/^Content-Length:/i.test(head)) {
+      const head = buf.subarray(0, Math.min(buf.length, 128)).toString('ascii')
+      if (MIME_HEADER_LINE.test(head)) {
         detectedMode = 'content-length'
-        let headerEnd = buf.indexOf('\r\n\r\n')
-        let sepLen = 4
-        if (headerEnd < 0) {
-          headerEnd = buf.indexOf('\n\n')
+        const crlfEnd = buf.indexOf('\r\n\r\n')
+        const lfEnd = buf.indexOf('\n\n')
+        let headerEnd = -1
+        let sepLen = 0
+        if (crlfEnd >= 0 && (lfEnd < 0 || crlfEnd < lfEnd)) {
+          headerEnd = crlfEnd
+          sepLen = 4
+        } else if (lfEnd >= 0) {
+          headerEnd = lfEnd
           sepLen = 2
         }
-        if (headerEnd < 0) return
+        if (headerEnd < 0) {
+          if (buf.length > MAX_MESSAGE_BYTES) {
+            buf = Buffer.alloc(0)
+            dispatchError(-32600, `Message header exceeds maximum size (${MAX_MESSAGE_BYTES} bytes)`, 'content-length')
+          }
+          return
+        }
+        if (headerEnd > MAX_MESSAGE_BYTES) {
+          buf = Buffer.alloc(0)
+          dispatchError(-32600, `Message header exceeds maximum size (${MAX_MESSAGE_BYTES} bytes)`, 'content-length')
+          return
+        }
         const headerStr = buf.subarray(0, headerEnd).toString('ascii')
-        const m = /Content-Length:\s*(\d+)/i.exec(headerStr)
-        if (!m) {
-          buf = buf.subarray(headerEnd + sepLen)
+        const matches = [...headerStr.matchAll(/^Content-Length:\s*(\d+)\s*$/gim)]
+        if (matches.length !== 1) {
+          buf = sliceRest(headerEnd + sepLen)
+          dispatchError(-32600, 'Invalid or missing Content-Length header', 'content-length')
           continue
         }
-        const len = Number(m[1])
+        const len = Number(matches[0][1])
+        if (!Number.isSafeInteger(len) || len < 0 || len > MAX_MESSAGE_BYTES) {
+          buf = Buffer.alloc(0)
+          dispatchError(-32600, `Content-Length out of range (max ${MAX_MESSAGE_BYTES} bytes)`, 'content-length')
+          return
+        }
         const bodyStart = headerEnd + sepLen
         if (buf.length < bodyStart + len) return
         const body = buf.subarray(bodyStart, bodyStart + len).toString('utf8')
-        buf = buf.subarray(bodyStart + len)
+        buf = sliceRest(bodyStart + len)
         dispatchRaw(body, 'content-length')
       } else {
         const nl = buf.indexOf(0x0a)
-        if (nl < 0) return
+        if (nl < 0) {
+          if (buf.length > MAX_MESSAGE_BYTES) {
+            buf = Buffer.alloc(0)
+            discardingLine = true
+            dispatchError(-32600, `Message exceeds maximum size (${MAX_MESSAGE_BYTES} bytes)`, 'line')
+          }
+          return
+        }
+        if (nl > MAX_MESSAGE_BYTES) {
+          buf = sliceRest(nl + 1)
+          dispatchError(-32600, `Message exceeds maximum size (${MAX_MESSAGE_BYTES} bytes)`, 'line')
+          continue
+        }
         const line = buf.subarray(0, nl).toString('utf8').trim()
-        buf = buf.subarray(nl + 1)
+        buf = sliceRest(nl + 1)
         if (line) {
           detectedMode = 'line'
           dispatchRaw(line, detectedMode)

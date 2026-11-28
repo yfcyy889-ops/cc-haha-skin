@@ -885,4 +885,103 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('ignores Runtime.bindingCalled from subframes and returns { missing: true } for unknown picture SHAs', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'skin-mgr-subframe-'))
+    const lib = new Library({ dataDir, officialDir: join(ROOT, 'themes') })
+    lib.setCurrent('official-dawn')
+    const child = new EventEmitter() as EventEmitter & { stdio: unknown[]; kill: () => void }
+    const toApp = new PassThrough()
+    const fromApp = new PassThrough()
+    child.stdio = [null, null, null, toApp, fromApp]
+    child.kill = () => child.emit('exit', 0)
+    const received: Array<{ contextId: number; msg: Record<string, unknown> }> = []
+    let buf = ''
+    let nextScript = 1
+    toApp.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf8')
+      let i: number
+      while ((i = buf.indexOf('\0')) >= 0) {
+        const msg = JSON.parse(buf.slice(0, i)) as { id: number; method: string; params?: Record<string, unknown> }
+        buf = buf.slice(i + 1)
+        if (msg.method === 'Browser.getVersion') {
+          fromApp.write(JSON.stringify({ id: msg.id, result: { userAgent: 'Claude Code Haha/0.9.0 Chrome/150.0.0.0' } }) + '\0')
+        } else if (msg.method === 'Target.getTargets') {
+          fromApp.write(JSON.stringify({ id: msg.id, result: { targetInfos: [{ targetId: 'T1', type: 'page', attached: false }] } }) + '\0')
+        } else if (msg.method === 'Target.attachToTarget') {
+          fromApp.write(JSON.stringify({ id: msg.id, result: { sessionId: 'S1' } }) + '\0')
+        } else if (msg.method === 'Page.getFrameTree') {
+          fromApp.write(JSON.stringify({ id: msg.id, result: { frameTree: { frame: { id: 'MAIN-FRAME' } } } }) + '\0')
+        } else if (msg.method === 'Page.addScriptToEvaluateOnNewDocument') {
+          fromApp.write(JSON.stringify({ id: msg.id, result: { identifier: String(nextScript++) } }) + '\0')
+        } else if (msg.method === 'Runtime.evaluate') {
+          const expr = String(msg.params?.expression ?? '')
+          const m = /receive\((.*)\)$/.exec(expr)
+          if (m) received.push({ contextId: Number(msg.params?.contextId), msg: JSON.parse(m[1]) })
+          fromApp.write(JSON.stringify({ id: msg.id, result: {} }) + '\0')
+        } else {
+          fromApp.write(JSON.stringify({ id: msg.id, result: {} }) + '\0')
+        }
+      }
+    })
+    const mgr = new Manager({
+      app: 'fake-cc-haha',
+      library: lib,
+      log: () => {},
+      openFolder: () => {},
+      spawnImpl: (() => child) as never,
+    })
+    const running = mgr.run()
+    try {
+      await new Promise(r => setTimeout(r, 80))
+      fromApp.write(JSON.stringify({
+        method: 'Runtime.executionContextCreated',
+        sessionId: 'S1',
+        params: { context: { id: 10, name: 'cc-haha-skin', auxData: { frameId: 'MAIN-FRAME' } } },
+      }) + '\0')
+      fromApp.write(JSON.stringify({
+        method: 'Runtime.executionContextCreated',
+        sessionId: 'S1',
+        params: { context: { id: 20, name: 'cc-haha-skin', auxData: { frameId: 'SUB-FRAME-1' } } },
+      }) + '\0')
+      await new Promise(r => setTimeout(r, 30))
+
+      // Main frame says hello (establishes contextId = 10).
+      fromApp.write(JSON.stringify({
+        method: 'Runtime.bindingCalled',
+        sessionId: 'S1',
+        params: { name: '__ccHahaSkinSend', payload: JSON.stringify({ t: 'hello', lang: 'zh' }), executionContextId: 10 },
+      }) + '\0')
+      await new Promise(r => setTimeout(r, 40))
+
+      // Subframe attempts to switch theme to null -> must be ignored and must NOT overwrite contextId!
+      fromApp.write(JSON.stringify({
+        method: 'Runtime.bindingCalled',
+        sessionId: 'S1',
+        params: { name: '__ccHahaSkinSend', payload: JSON.stringify({ t: 'use', id: null }), executionContextId: 20 },
+      }) + '\0')
+      await new Promise(r => setTimeout(r, 50))
+      assert.equal(mgr.currentId, 'official-dawn', 'subframe binding call must not change theme')
+
+      // Missing picture SHA request from main frame returns { t: 'picture', sha256, missing: true } to contextId 10.
+      const missingSha = 'e'.repeat(64)
+      fromApp.write(JSON.stringify({
+        method: 'Runtime.bindingCalled',
+        sessionId: 'S1',
+        params: { name: '__ccHahaSkinSend', payload: JSON.stringify({ t: 'picture', sha256: missingSha }), executionContextId: 10 },
+      }) + '\0')
+      let picReply: { contextId: number; msg: Record<string, unknown> } | undefined
+      for (let i = 0; i < 60 && !picReply; i++) {
+        picReply = received.find(r => r.msg.t === 'picture' && r.msg.sha256 === missingSha)
+        if (!picReply) await new Promise(r => setTimeout(r, 20))
+      }
+      assert.ok(picReply, 'manager must reply to unknown picture SHA')
+      assert.equal(picReply.contextId, 10, 'reply must stay routed to main-frame contextId')
+      assert.deepEqual(picReply.msg, { t: 'picture', sha256: missingSha, missing: true })
+    } finally {
+      child.emit('exit', 0)
+      await running
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
 })

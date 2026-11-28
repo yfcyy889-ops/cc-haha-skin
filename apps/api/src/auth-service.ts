@@ -1,6 +1,6 @@
 import { OAuthProviderError, buildAuthorizationUrl, exchangeAuthorizationCode, type OAuthProfile, type OAuthProvider } from './auth-providers.ts'
 import { HttpError, isLocalHost, json, randomToken, redirect, setCookie, sha256Text, withCookies } from './http.ts'
-import type { Config, Db, SqlValue, Statement, User } from './types.ts'
+import type { Config, Db, RequestInfo, SqlValue, Statement, User } from './types.ts'
 import { newUserStatements, userIdMigrationStatements } from './user-ids.ts'
 import { createFirebaseAuth, FirebaseAuthError } from './firebase-auth.ts'
 
@@ -45,13 +45,16 @@ const USER_SELECT = `SELECT u.*,
   (SELECT group_concat(i.provider) FROM auth_identities i WHERE i.user_id=u.id) AS auth_providers
   FROM users u`
 
-/** Reject ambiguous cookie names and malformed encodings instead of turning them into credentials. */
+const AUTH_COOKIE_NAMES = new Set(['hs_session', 'hs_oauth'])
+
+/** Reject ambiguous or malformed cookies only for auth-owned cookie names so third-party cookies never break sessions. */
 function cookies(request: Request): Record<string, string> {
   const result: Record<string, string> = Object.create(null)
   for (const part of (request.headers.get('cookie') ?? '').split(';')) {
     const at = part.indexOf('=')
     if (at < 1) continue
     const key = part.slice(0, at).trim()
+    if (!AUTH_COOKIE_NAMES.has(key)) continue
     if (Object.hasOwn(result, key)) return Object.create(null)
     try { result[key] = decodeURIComponent(part.slice(at + 1).trim()) } catch { return Object.create(null) }
   }
@@ -168,12 +171,12 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     } : null
   }
 
-  async function session(request: Request): Promise<User | null> {
+  async function session(request: Request, info?: RequestInfo): Promise<User | null> {
     const token = cookies(request).hs_session
     if (!validToken(token)) return null
     const tokenHash = await sha256Text(token)
     const user = await db.get<User>(`${USER_SELECT} JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id=u.id AND b.banned=1)`, tokenHash, now().toISOString())
-    if (user?.dev && (!config.devLogin || !isLocalHost(request))) return null
+    if (user?.dev && (!config.devLogin || !isLocalHost(request, info))) return null
     if (user && (user.auth_providers ?? '').split(',').includes('firebase')) {
       const binding = await db.get<{ firebase_uid: string }>('SELECT firebase_uid FROM email_auth_sessions WHERE token_hash=? AND user_id=?', tokenHash, user.id)
       const bearer = /^Bearer ([A-Za-z0-9_.-]+)$/.exec(request.headers.get('authorization') ?? '')?.[1]
@@ -226,7 +229,18 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     return setCookie('hs_session', token, { maxAge: duration, secure: secure(request) })
   }
 
-  async function start(request: Request, providerValue: string): Promise<Response> {
+  async function hmacHex(value: string): Promise<string> {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(config.secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value)))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  }
+
+  async function bumpRate(bucket: string, date: string, max: number): Promise<void> {
+    await db.run('INSERT INTO rate(key,day,count) VALUES(?,?,1) ON CONFLICT(key,day) DO UPDATE SET count=count+1', bucket, date)
+    const row = await db.get<{ count: number }>('SELECT count FROM rate WHERE key=? AND day=?', bucket, date)
+    if ((row?.count ?? 0) > max) throw new HttpError(429, 'rate-limited', '请求过于频繁，请稍后再试。')
+  }
+
+  async function start(request: Request, providerValue: string, clientIp?: string): Promise<Response> {
     const provider = providerName(providerValue)
     if (!providers()[provider]) throw new HttpError(404, 'provider-not-configured', '这个站点还没有配置此登录方式。')
     const requestUrl = new URL(request.url)
@@ -242,8 +256,12 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
       return redirect(next.href, [])
     }
     const callback = callbackUrl(request, provider)
+    const at = now()
+    const window15m = Math.floor(at.getTime() / (15 * 60 * 1000))
+    const date = at.toISOString().slice(0, 10)
+    await bumpRate(`oauth-start:${await hmacHex(`${window15m}|${clientIp || 'unknown'}`)}`, date, 60)
     const state = randomToken(), browser = randomToken(), codeVerifier = randomToken(), nonce = randomToken()
-    const at = now(), expires = new Date(at.getTime() + TRANSACTION_SECONDS * 1000)
+    const expires = new Date(at.getTime() + TRANSACTION_SECONDS * 1000)
     const target = await buildAuthorizationUrl(provider, config, { callbackUrl: callback, state, codeVerifier, nonce, selectAccount: params.get('switch') === '1' })
     const previousBrowser = cookies(request).hs_oauth
     const statements = [stmt('DELETE FROM oauth_transactions WHERE expires_at <= ?', at.toISOString())]
@@ -280,6 +298,10 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
       user ??= await find()
     }
     if (!user) throw new HttpError(503, 'identity-conflict', '登录暂时无法完成，请重试。')
+    // Check bans BEFORE mutating profile fields or login timestamps.
+    if (await db.get('SELECT 1 FROM user_bans WHERE user_id=? AND banned=1', user.id)) {
+      throw new HttpError(403, 'account-banned', '该账号已被封禁，请联系管理员。')
+    }
     await db.batch([
       stmt('UPDATE auth_identities SET provider_login=?,last_login_at=? WHERE provider=? AND subject=? AND user_id=?', profile.login, at, profile.provider, profile.subject, user.id),
       // Preserve a previously published account handle, including after provider renames.
@@ -337,14 +359,18 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
   }
 
   async function emailRate(action: string, email: string, clientIp?: string) {
-    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(config.secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-    const hash = async (value: string) => [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value)))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-    const date = now().toISOString().slice(0, 10)
-    for (const [kind, value, max] of [['ip', clientIp || 'unknown', 100], ['email', email, action === 'login' ? 30 : 10]] as const) {
-      const bucket = `email-auth:${await hash(`${date}|${action}|${kind}|${value}`)}`
-      await db.run('INSERT INTO rate(key,day,count) VALUES(?,?,1) ON CONFLICT(key,day) DO UPDATE SET count=count+1', bucket, date)
-      const row = await db.get<{ count: number }>('SELECT count FROM rate WHERE key=? AND day=?', bucket, date)
-      if ((row?.count ?? 0) > max) throw new HttpError(429, 'rate-limited', '请求过于频繁，请稍后再试。')
+    const at = now()
+    const date = at.toISOString().slice(0, 10)
+    const ip = clientIp || 'unknown'
+    if (action === 'login') {
+      // Login uses a per-IP daily limit + 15-minute (ip, email) window so an attacker cannot lock out a victim's email globally for 24h.
+      const window15m = Math.floor(at.getTime() / (15 * 60 * 1000))
+      await bumpRate(`email-auth:${await hmacHex(`${date}|login|ip|${ip}`)}`, date, 100)
+      await bumpRate(`email-auth:${await hmacHex(`${window15m}|login|ip-email|${ip}|${email}`)}`, date, 15)
+      return
+    }
+    for (const [kind, value, max] of [['ip', ip, 100], ['email', email, 10]] as const) {
+      await bumpRate(`email-auth:${await hmacHex(`${date}|${action}|${kind}|${value}`)}`, date, max)
     }
   }
   const emailFailure = (error: unknown): never => {
@@ -410,20 +436,24 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
   }
 
   /**
-   * Look up a local user whose session cookie is still valid and who already has a
-   * persisted deletion job (e.g., remote Firebase identity was deleted, then local D1 failed).
+   * Look up a local user whose session cookie is still valid and whose remote identity deletion
+   * has already succeeded (`status = 'remote-deleted'`, not banned, dev-host guarded).
    */
-  async function pendingDeletionSessionUser(request: Request): Promise<User | null> {
+  async function pendingDeletionSessionUser(request: Request, info?: RequestInfo): Promise<User | null> {
     const token = cookies(request).hs_session
     if (!validToken(token)) return null
     const tokenHash = await sha256Text(token)
-    return db.get<User>(
+    const user = await db.get<User>(
       `${USER_SELECT}
        JOIN sessions s ON s.user_id = u.id
        JOIN account_deletion_jobs j ON j.user_id = u.id
-       WHERE s.token_hash = ? AND s.expires_at > ?`,
+       WHERE s.token_hash = ? AND s.expires_at > ?
+         AND j.status = 'remote-deleted'
+         AND NOT EXISTS (SELECT 1 FROM user_bans b WHERE b.user_id = u.id AND b.banned = 1)`,
       tokenHash, now().toISOString(),
     )
+    if (user?.dev && (!config.devLogin || !isLocalHost(request, info))) return null
+    return user
   }
 
   return {
