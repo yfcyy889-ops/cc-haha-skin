@@ -18,8 +18,17 @@ import type { Updater } from './updates.ts'
 
 export const WORLD = 'cc-haha-skin'
 const BINDING = '__ccHahaSkinSend'
+export const GITHUB_REPO_URL = 'https://github.com/yfcyy889-ops/cc-haha-skin'
 const here = dirname(fileURLToPath(import.meta.url))
 const RENDERER = readFileSync(join(here, 'renderer.js'), 'utf8')
+const DEFAULT_MANAGER_VERSION: string | null = (() => {
+  try {
+    const raw = JSON.parse(readFileSync(join(here, '..', 'version.json'), 'utf8')) as { version?: unknown }
+    return typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : null
+  } catch {
+    return null
+  }
+})()
 
 /**
  * The engine's ambient effects (packages/engine/src/ambient.ts) as plain
@@ -102,7 +111,7 @@ export type PageMessage =
   | { t: 'remove'; id: string }
   | { t: 'picture'; sha256: string }
   | { t: 'import'; data: string }
-  | { t: 'open'; what: 'folder' }
+  | { t: 'open'; what: 'folder' | 'site' | 'help' | 'github' }
   | { t: 'open'; what: 'studio'; id: string | null }
   | { t: 'settings-export' }
   | { t: 'settings-import'; json: string }
@@ -178,8 +187,11 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
     case 'import':
       return typeof m.data === 'string' && m.data.length <= MAX_IMPORT_BASE64 && /^[A-Za-z0-9+/]*={0,2}$/.test(m.data) ? { t: 'import', data: m.data } : null
     case 'open':
-      if (m.what === 'folder') return { t: 'open', what: 'folder' }
+      if ((m.what === 'folder' || m.what === 'site' || m.what === 'help' || m.what === 'github') && Object.keys(m).length === 2) {
+        return { t: 'open', what: m.what }
+      }
       if (m.what === 'studio') {
+        if (!Object.keys(m).every(k => k === 't' || k === 'what' || k === 'id')) return null
         if (m.id === undefined || m.id === null) return { t: 'open', what: 'studio', id: null }
         return isCustomThemeId(m.id) ? { t: 'open', what: 'studio', id: m.id } : null
       }
@@ -569,6 +581,7 @@ export class Manager {
     const themeOriginal = currentTheme && withoutPresentation ? applySkinTweaks(currentTheme.theme, withoutPresentation) : null
     return {
       t: 'library', themes: view, current: this.#currentId, version: this.#version,
+      managerVersion: this.#o.protocol?.managerVersion ?? this.#o.updater?.view().version ?? DEFAULT_MANAGER_VERSION,
       verified: this.#version ? SKIN_VERIFIED_VERSIONS.includes(this.#version) : false,
       tweaks: this.#currentId ? lib.tweaks(this.#currentId) : null,
       presentation: effective ? effective.presentation ?? (effective.style.profile ? presentationForProfile(effective.style.profile) : DEFAULT_PRESENTATION) : null,
@@ -720,15 +733,22 @@ export class Manager {
         await this.#broadcast(await this.#libraryMessage())
         return
       }
-      case 'open':
+      case 'open': {
+        const origin = (this.#o.protocol?.origin || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '')
         if (msg.what === 'studio') {
-          const origin = (this.#o.protocol?.origin || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '')
           const url = msg.id ? `${origin}/studio/?theme=${encodeURIComponent(msg.id)}` : `${origin}/studio/`
           this.#o.openUrl?.(url)
+        } else if (msg.what === 'site') {
+          this.#o.openUrl?.(`${origin}/`)
+        } else if (msg.what === 'help') {
+          this.#o.openUrl?.(`${origin}/help/`)
+        } else if (msg.what === 'github') {
+          this.#o.openUrl?.(GITHUB_REPO_URL)
         } else {
           this.#o.openFolder(lib.themesDir)
         }
         return
+      }
       case 'settings-export':
         await this.#reply(page, { t: 'settings-backup', json: lib.exportSettingsJson() })
         return

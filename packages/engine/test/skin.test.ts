@@ -145,8 +145,8 @@ describe('the look the manager applies', () => {
     const parsed = parseSkinTheme(t)
     assert.ok(parsed.ok)
     const css = buildSkinCss(parsed.theme)
-    // #content-area (opaque in cc-haha 0.8.0) must be cleared so the wallpaper shows through.
-    assert.match(css, /:root\[data-skin\]\[data-skin-look\] #content-area \{\n {2}background-color: transparent;\n\}/)
+    // #content-area (opaque in cc-haha 0.8.0+) must be cleared so the wallpaper shows through.
+    assert.match(css, /:root\[data-skin\]\[data-skin-look\] #content-area \{\n {2}background-color: transparent;\n {2}background-image: none;\n\}/)
     // Both 0.7.x direct home wrapper and 0.8.0 desktop outer wrapper around .scrollbar-autohide are handled without double-painting.
     assert.ok(css.includes('div:has(> [data-testid="empty-session-composer-shell"]):not(.scrollbar-autohide)'))
     assert.ok(css.includes('div:has(> div.scrollbar-autohide > [data-testid="empty-session-composer-shell"])'))
@@ -157,5 +157,31 @@ describe('the look the manager applies', () => {
     // Custom hero text applies to both legacy 0.7.x DOM and 0.8.0's [data-testid="empty-session-hero"].
     assert.match(css, /:root\[data-skin\]\[data-skin-look\] \[data-testid="empty-session-hero"\] h1::after \{/)
     assert.match(css, /:root\[data-skin\]\[data-skin-look\] \[data-testid="empty-session-hero"\] h1 \+ p::after \{/)
+  })
+
+  it('supports cc-haha 0.9.0 V6C neutral chrome tokens, derived paper/user-msg aliases, and sidebar-glass-backdrop clearing', () => {
+    assert.ok(SKIN_VERIFIED_VERSIONS.includes('0.9.0'))
+    // Picture-free (colour-only) themes must still override --cc-paper, --v6c-* and --color-*-glass on 0.9.0.
+    const plain = parseSkinTheme({ ...harbor(), background: null })
+    assert.ok(plain.ok)
+    const plainCss = buildSkinCss(plain.theme)
+    assert.match(plainCss, /--cc-paper: var\(--cc-bg\);/)
+    assert.match(plainCss, /--cc-paper-rgb: var\(--cc-bg-rgb\);/)
+    assert.match(plainCss, /--cc-user-msg: var\(--cc-s1\);/)
+    assert.match(plainCss, /--v6c-wall: var\(--cc-s0\);/)
+    assert.match(plainCss, /--v6c-raised-fill: var\(--cc-bg\);/)
+    assert.match(plainCss, /--v6c-raised-fill: var\(--cc-s1\);/)
+    assert.match(plainCss, /--v6c-send-fill: var\(--cc-ac\);/)
+    assert.match(plainCss, /--v6c-send-fg: var\(--cc-on-ac\);/)
+    assert.match(plainCss, /--color-sidebar-glass: rgba\(/)
+    assert.match(plainCss, /--color-surface-composer-glass: rgba\(/)
+    assert.ok(!plainCss.includes('sidebar-glass-backdrop'), 'colour-only themes keep native sidebar backdrop tinted via --color-sidebar-glass')
+
+    // Picture themes clear [data-testid="sidebar-glass-backdrop"] and v6c-main-canvas background-image.
+    const pictured = parseSkinTheme(harbor())
+    assert.ok(pictured.ok)
+    const lookCss = buildSkinCss(pictured.theme)
+    assert.match(lookCss, /:root\[data-skin\]\[data-skin-look\] \[data-testid="sidebar-glass-backdrop"\] \{\n {2}background: transparent;\n {2}backdrop-filter: none;\n {2}-webkit-backdrop-filter: none;\n\}/)
+    assert.match(lookCss, /:root\[data-skin\]\[data-skin-look\] \[data-testid="session-chat-surface"\] \{\n {2}background-color: rgba\(var\(--cc-bg-rgb\), var\(--skin-amb\)\);\n {2}background-image: none;\n\}/)
   })
 })

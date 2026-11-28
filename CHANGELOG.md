@@ -2,6 +2,18 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.10] - 2026-11-28
+
+### 适配与升级
+
+- **全面适配 Claude Code Haha v0.9.0（V6C 纯净中性主题重构，100% 向后兼容 0.7.3–0.8.0）**：
+  - 引擎 `packages/engine/src/skin.ts` 与 `contract.ts` 新增 `v0.9.0` 派生变量映射：`--cc-paper` / `--cc-paper-rgb` / `--cc-user-msg`，以及 V6C 中性控件/发送键/磨砂层变量（`--v6c-wall*`、`--v6c-raised-fill*`、`--v6c-field-fill`、`--v6c-track-fill`、`--v6c-row-highlight`、`--v6c-send-*`、`--color-surface-glass`、`--color-surface-dialog-glass`、`--color-surface-composer-glass`、`--color-sidebar-glass`、`--color-surface-glass-border`），确保现有全部 v1 纯配色与插画主题包无需修改即完美融入 `v0.9.0` 浅/深色界面。
+  - 背景图模式（`${LOOK}`）自动清除 `v0.9.0` 侧栏新增的 `[data-testid="sidebar-glass-backdrop"]` 独立灰底磨砂层（消除双层磨砂遮挡壁纸）以及 `.v6c-main-canvas` / `.v6c-ambient-shell` 渐变背景图，并将 `'0.9.0'` 加入 `SKIN_VERIFIED_VERSIONS`（零未核对告警）。
+  - 官网首页、主题库、详情页、在线工坊、下载卡片与双语文档同步更新适配版本为 `cc-haha 0.7.3–0.9.0`。
+- **桌面端内置「主题」面板全面重构为官网级居中画廊弹窗并接入官方入口**：
+  - 将 `apps/manager/src/renderer.js` 由原左下窄条浮窗升级为 `888px` 居中毛玻璃 3 列视觉画廊弹窗：单行顶栏集成 `cc-haha-skin` 品牌徽标、版本角标、居中分段标签栏（主题 / 外观 / 设置）与带标签胶囊入口（**官网** / **工坊** / **GitHub**）；次栏整合当前启用主题看板（支持一键恢复原版）、圆角搜索框与实时计数筛选胶囊；主区采用 3 列 16:10 宽幅封面卡片网格（支持可视优先懒加载、悬停缩放、底部色板芯片、悬浮特性徽标、原版浅/深双分示意卡片及纯配色迷你界面示意卡片）；「外观」与「设置」标签页同步升级为对称双栏工作台布局。
+  - 顶栏、底栏与「设置 → 官方入口」4 磁贴卡片直达官网主题库（`cc-haha-skin.com`）、在线主题工坊、GitHub 仓库与帮助/MCP 教程；后端 `apps/manager/src/manager.ts` 采用零参数严格白名单路由（`what: 'site' | 'studio' | 'help' | 'github' | 'folder'`），拒绝渲染端传入任意外部 URL。
+
 ## [0.1.9] - 2026-11-27
 
 ### 新增

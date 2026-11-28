@@ -10,8 +10,8 @@ It never changes cc-haha's files and opens no network port, and every palette is
 **[Theme library](https://cc-haha-skin.com/?lang=en) · [Theme studio](https://cc-haha-skin.com/studio/?lang=en) · [Install (Windows / Unix)](#install) · [AI & MCP Guide](#install--craft-themes-with-ai--mcp) · [中文](README.md)**
 
 ![MIT / AGPL-3.0 licence](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
-![cc-haha 0.7.3–0.7.5 · 0.7.8–0.8.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.8.0-20233A?style=flat-square)
-![Windows v0.1.9 verified](https://img.shields.io/badge/Windows-v0.1.9%20verified-2E6F45?style=flat-square)
+![cc-haha 0.7.3–0.7.5 · 0.7.8–0.9.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.9.0-20233A?style=flat-square)
+![Windows v0.1.10 verified](https://img.shields.io/badge/Windows-v0.1.10%20verified-2E6F45?style=flat-square)
 ![23 official themes (18 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-23%20(18%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
 </div>
@@ -37,25 +37,25 @@ Twenty-three official themes ship with the project: eighteen under `CC0 1.0` (si
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
 <details open>
-<summary><b>Real Windows screenshots</b> (official cc-haha v0.8.0 on Windows 11, opened through the v0.1.9 manager)</summary>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.9.0 / v0.8.0 on Windows 11, opened through the v0.1.10 manager)</summary>
 
 | Vermilion Pavilion · Warm Atelier (light · home) | Claude Muse · Ginkgo Cloister (light · home) |
 | --- | --- |
-| <img src="docs/images/manager-vermilion-home-win-zh.webp" alt="Official cc-haha v0.8.0 on Windows 11 wearing Vermilion Pavilion · Warm Atelier" width="480"> | <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Official cc-haha v0.8.0 on Windows 11 wearing Claude Muse · Ginkgo Cloister" width="480"> |
+| <img src="docs/images/manager-vermilion-home-win-zh.webp" alt="Official cc-haha v0.9.0 on Windows 11 wearing Vermilion Pavilion · Warm Atelier" width="480"> | <img src="docs/images/manager-claudette-home-win-zh.webp" alt="Official cc-haha v0.8.0 on Windows 11 wearing Claude Muse · Ginkgo Cloister" width="480"> |
 
 | Vermilion Pavilion · conversation (light) | Gemini Neko · Twin-Star Sanctuary (dark · conversation) |
 | --- | --- |
-| <img src="docs/images/manager-vermilion-chat-win-zh.webp" alt="A conversation in Vermilion Pavilion on official cc-haha v0.8.0 on Windows 11" width="480"> | <img src="docs/images/manager-hakimi-chat-win-zh.webp" alt="A conversation in Gemini Neko · Twin-Star Sanctuary on official cc-haha v0.8.0 on Windows 11" width="480"> |
+| <img src="docs/images/manager-vermilion-chat-win-zh.webp" alt="A conversation in Vermilion Pavilion on official cc-haha v0.9.0 on Windows 11" width="480"> | <img src="docs/images/manager-hakimi-chat-win-zh.webp" alt="A conversation in Gemini Neko · Twin-Star Sanctuary on official cc-haha v0.9.0 on Windows 11" width="480"> |
 
-| DeepSeek Whale · Abyssal Cabin (dark · conversation) | Themes panel (Night Harbour) |
+| DeepSeek Whale · Abyssal Cabin (dark · conversation) | Upgraded Themes panel (v0.1.10) |
 | --- | --- |
-| <img src="docs/images/manager-whale-chat-win-zh.webp" alt="A conversation in DeepSeek Whale · Abyssal Cabin on official cc-haha v0.8.0 on Windows 11" width="480"> | <img src="docs/images/manager-panel-win-en.webp" alt="The Themes panel on Windows 11" width="480"> |
+| <img src="docs/images/manager-whale-chat-win-zh.webp" alt="A conversation in DeepSeek Whale · Abyssal Cabin on official cc-haha v0.8.0 on Windows 11" width="480"> | <img src="docs/images/manager-panel-win-en.webp" alt="The upgraded Themes panel inside official cc-haha v0.9.0 on Windows 11 with Website and GitHub links" width="480"> |
 
 <p align="center">
   <img src="docs/images/readme/switch.webp" alt="Switching between Astral Study, Sakura Atelier and Night Harbour inside the Themes panel" width="720">
 </p>
 
-Captured on **Windows 11** running the unmodified **official cc-haha v0.8.0** (the Themes panel and switching clip were captured on v0.7.9) through the manager with a sample conversation; see [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) and [docs/screenshots.md](docs/screenshots.md).
+Captured on **Windows 11** running the unmodified **official cc-haha v0.9.0 / v0.8.0** (switching clip captured on v0.7.9) through the manager with a sample conversation; see [docs/windows-test-2026-11.md](docs/windows-test-2026-11.md) and [docs/screenshots.md](docs/screenshots.md).
 
 </details>
 
@@ -115,9 +115,9 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 
 ## Install
 
-The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (`v0.1.9` verified end-to-end on Windows 11 with official cc-haha v0.8.0 — silent setup, theme switching, `cc-haha-skin://` one-click install, bundled local MCP and restore — plus Linux core flow; native macOS testing is still pending).
+The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (`v0.1.10` verified end-to-end on Windows 11 with official cc-haha v0.8.0 and v0.9.0 — silent setup, theme switching, `cc-haha-skin://` one-click install, bundled local MCP and restore — plus Linux core flow; native macOS testing is still pending).
 
-Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0).
+Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0, 0.9.0).
 
 1. Download the latest release directly from the **[site download page](https://cc-haha-skin.com/help/?lang=en#install)** or **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** (byte-identical SHA-256 across both):
    - Windows: `cc-haha-skin-Setup-v*.exe` (recommended) or the portable `cc-haha-skin-windows-v*.zip` (extract and double-click `cc-haha-skin-setup.cmd`)
@@ -187,7 +187,7 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 
 | Feature | Status |
 | --- | --- |
-| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the local MCP server and goes back to the original look; no cc-haha file is changed | Available (v0.1.9 released): verified on Windows 11 (official cc-haha v0.8.0) and Linux; native macOS pending |
+| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the local MCP server and goes back to the original look; no cc-haha file is changed | Available (v0.1.10 released): verified on Windows 11 (official cc-haha v0.8.0 / v0.9.0) and Linux; native macOS pending |
 | Twenty-three official themes: eighteen under `CC0 1.0` (Vermilion Pavilion · Warm Atelier, Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Ginkgo Cloister, GPT Dragon · Wisteria Cloud Stairs, DeepSeek Whale · Abyssal Cabin, Gemini Neko · Twin-Star Sanctuary, Desk Cats Café). Vermilion Pavilion, Night Harbour, Paper & Ink and Stardust carry stickers, Vermilion Pavilion and Paper & Ink include desktop pets, and Vermilion Pavilion bundles a bespoke maple leaf particle sprite | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |

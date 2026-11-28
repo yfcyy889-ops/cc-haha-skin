@@ -248,9 +248,14 @@ const DATA_URL = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/
 export function buildCustomThemeCss(theme: Pick<CustomThemeDefinition, 'variants' | 'background'>, backgroundDataUrl?: string | null): string {
   const light = `:root[data-custom-theme]${NOT_DARK}`
   const dark = `:root[data-custom-theme]:is(${DARK_GROUNDS})`
+  const derived = [
+    '  --cc-paper: var(--cc-bg);',
+    '  --cc-paper-rgb: var(--cc-bg-rgb);',
+    '  --cc-user-msg: var(--cc-s1);',
+  ].join('\n')
   const parts = [
-    `${light} {\n${declarations(theme.variants.light)}\n}`,
-    `${dark} {\n${declarations(theme.variants.dark)}\n}`,
+    `${light} {\n${[declarations(theme.variants.light), derived].filter(Boolean).join('\n')}\n}`,
+    `${dark} {\n${[declarations(theme.variants.dark), derived].filter(Boolean).join('\n')}\n}`,
   ]
   const bg = theme.background
   if (bg && backgroundDataUrl && DATA_URL.test(backgroundDataUrl)) {
