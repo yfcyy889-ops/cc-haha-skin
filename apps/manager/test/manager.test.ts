@@ -511,4 +511,198 @@ describe('library cache, prototype safety, and renderer hardening', () => {
     assert.match(rawRenderer, /linear-gradient\(135deg, \$\{g\[0\]\} 0%, \$\{g\[1\]\} 65%, \$\{g\[2\]\}38 100%\)/)
     assert.match(rawRenderer, /for \(const c of \[g\[0\], g\[1\], g\[2\]\]\)/)
   })
+
+  it('pins open gallery thumbnail Blob URLs against LRU eviction and revokes all picture URLs on teardown()', async () => {
+    const revoked: string[] = []
+    const created: string[] = []
+    let blobSeq = 0
+    let htmlObserverCb: (() => void) | null = null
+
+    class FakeEl {
+      tagName: string
+      id = ''
+      textContent = ''
+      innerHTML = ''
+      value = ''
+      type = ''
+      src = ''
+      scrollTop = 0
+      offsetWidth = 100
+      offsetHeight = 100
+      isConnected = true
+      complete = false
+      naturalWidth = 0
+      dataset: Record<string, string> = {}
+      attrs: Record<string, string> = {}
+      style: Record<string, unknown> = {
+        setProperty() {},
+        removeProperty() {},
+      }
+      children: FakeEl[] = []
+      listeners: Record<string, Array<(...a: unknown[]) => void>> = {}
+      parentElement: FakeEl | null = null
+      classList = {
+        _set: new Set<string>(),
+        add: (c: string) => { this.classList._set.add(c) },
+        remove: (c: string) => { this.classList._set.delete(c) },
+        contains: (c: string) => this.classList._set.has(c),
+      }
+      constructor(tag: string) { this.tagName = tag.toUpperCase() }
+      append(...nodes: unknown[]) {
+        for (const n of nodes) {
+          if (n instanceof FakeEl) { n.parentElement = this; this.children.push(n) }
+        }
+      }
+      appendChild(n: FakeEl) { this.append(n); return n }
+      attachShadow() { return new FakeEl('shadow-root') }
+      setAttribute(k: string, v: string) {
+        this.attrs[k] = v
+        if (k === 'class') for (const c of v.split(/\s+/).filter(Boolean)) this.classList.add(c)
+        if (k === 'id') this.id = v
+      }
+      getAttribute(k: string) { return this.attrs[k] ?? null }
+      removeAttribute(k: string) { delete this.attrs[k] }
+      hasAttribute(k: string) { return k in this.attrs }
+      toggleAttribute(k: string, force?: boolean) {
+        if (force === false) delete this.attrs[k]
+        else this.attrs[k] = ''
+      }
+      addEventListener(type: string, fn: (...a: unknown[]) => void) {
+        ;(this.listeners[type] ||= []).push(fn)
+      }
+      removeEventListener(type: string, fn: (...a: unknown[]) => void) {
+        const list = this.listeners[type]
+        if (!list) return
+        const idx = list.indexOf(fn)
+        if (idx >= 0) list.splice(idx, 1)
+      }
+      replaceWith(next: FakeEl) {
+        if (!this.parentElement) return
+        const idx = this.parentElement.children.indexOf(this)
+        if (idx >= 0) { next.parentElement = this.parentElement; this.parentElement.children[idx] = next }
+      }
+      remove() {
+        if (!this.parentElement) return
+        const idx = this.parentElement.children.indexOf(this)
+        if (idx >= 0) this.parentElement.children.splice(idx, 1)
+        this.parentElement = null
+      }
+      focus() {}
+      getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } }
+      matches(sel: string): boolean {
+        return sel.split(',').map(s => s.trim()).some(part => {
+          if (part === 'img[data-sha]') return this.tagName === 'IMG' && typeof this.dataset.sha === 'string' && this.dataset.sha.length > 0
+          if (part.startsWith('.')) return this.classList.contains(part.slice(1))
+          return this.tagName === part.toUpperCase()
+        })
+      }
+      querySelectorAll(sel: string): FakeEl[] {
+        const out: FakeEl[] = []
+        const walk = (node: FakeEl) => {
+          for (const child of node.children) {
+            if (child.matches(sel)) out.push(child)
+            walk(child)
+          }
+        }
+        walk(this)
+        return out
+      }
+      querySelector(sel: string): FakeEl | null { return this.querySelectorAll(sel)[0] ?? null }
+    }
+
+    const root = new FakeEl('html')
+    root.dataset.theme = 'white'
+    const body = new FakeEl('body')
+    const head = new FakeEl('head')
+    let createdBtn: FakeEl | null = null
+    const winObj: Record<string, unknown> = {
+      innerWidth: 1280, innerHeight: 800,
+      addEventListener: () => {}, removeEventListener: () => {},
+    }
+    winObj.top = winObj
+    const ctx: Record<string, unknown> = {
+      window: winObj,
+      HTMLStyleElement: FakeEl,
+      HTMLInputElement: class {},
+      setTimeout, clearTimeout,
+      requestAnimationFrame: (fn: () => void) => { fn(); return 1 },
+      document: {
+        documentElement: root, body, head, hidden: false,
+        hasFocus: () => true,
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        createElement: (tag: string) => {
+          const node = new FakeEl(tag)
+          if (tag === 'button' && !createdBtn) createdBtn = node
+          return node
+        },
+      },
+      location: { href: 'https://main.invalid/' },
+      navigator: { language: 'en' },
+      MutationObserver: class {
+        cb: () => void
+        constructor(cb: () => void) { this.cb = cb }
+        observe(target: unknown) { if (target === root) htmlObserverCb = this.cb }
+        disconnect() {}
+      },
+      __ccHahaSkinSend: () => {},
+      URL: {
+        createObjectURL: () => {
+          const url = `blob:thumb-${++blobSeq}`
+          created.push(url)
+          return url
+        },
+        revokeObjectURL: (u: string) => revoked.push(u),
+      },
+      Blob, atob,
+    }
+
+    runInNewContext(rendererSource(null), ctx)
+    const api = ctx.__ccHahaSkin as { receive: (m: unknown) => void }
+    assert.ok(createdBtn, 'Themes button should be created on boot')
+
+    // Open the gallery panel and populate 28 pictured themes (> MAX_PICTURES = 24).
+    createdBtn!.listeners.click[0]()
+    const galleryShas = Array.from({ length: 28 }, (_, i) => (i + 1).toString(16).padStart(64, '0'))
+    api.receive({
+      t: 'library',
+      current: null,
+      themes: galleryShas.map((sha, i) => ({
+        id: `official-t-${i}`,
+        name: `Theme ${i}`,
+        source: 'official',
+        author: 'official',
+        license: 'CC0',
+        hasPicture: true,
+        pictureSha: sha,
+        defaultVariant: 'light',
+        swatches: { light: ['#fff', '#eee', '#c64', '#222'], dark: ['#111', '#222', '#c64', '#eee'] },
+      })),
+    })
+
+    for (const sha of galleryShas) {
+      api.receive({ t: 'picture', sha256: sha, mimeType: 'image/png', data: 'AA==' })
+    }
+    assert.equal(created.length, 28)
+    assert.equal(revoked.length, 0, 'rendered gallery thumbnails must stay pinned and never be revoked while panel is open')
+
+    // An unmounted picture still gets evicted once unpinned entries push past cap, without revoking mounted gallery thumbnails.
+    const unmountedSha1 = 'd'.repeat(64)
+    const unmountedSha2 = 'e'.repeat(64)
+    api.receive({ t: 'picture', sha256: unmountedSha1, mimeType: 'image/png', data: 'AA==' })
+    api.receive({ t: 'picture', sha256: unmountedSha2, mimeType: 'image/png', data: 'AA==' })
+    assert.equal(revoked.includes('blob:thumb-29'), true, 'unmounted blob URL is evicted')
+    for (let i = 1; i <= 28; i++) {
+      assert.equal(revoked.includes(`blob:thumb-${i}`), false, `mounted thumbnail blob:thumb-${i} must not be revoked`)
+    }
+
+    // Trigger teardown() via pet window transition -> every remaining Blob URL in state.pictures must be revoked.
+    assert.ok(htmlObserverCb, 'html MutationObserver should be registered')
+    root.dataset.windowKind = 'pet'
+    htmlObserverCb!()
+    assert.equal(new Set(revoked).size, created.length, 'teardown() must revoke every remaining cached Blob URL')
+  })
 })

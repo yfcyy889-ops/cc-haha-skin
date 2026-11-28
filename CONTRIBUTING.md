@@ -41,7 +41,7 @@ npm run check:site   # 浏览器检查：每个页面三种宽度、主要流程
 - 一个 PR 做一件事，标题说清楚改了什么。
 - 说明影响范围和你怎么测的；界面改动附截图，并说明是实测还是示意。
 - 提交前跑一遍 `npm test`；改了网站或工坊，再跑一遍 `npm run check:site`。
-- 目前没有自动 CI，维护者会在本地复跑测试。
+- PR 与推送到 `main` 会自动运行 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)（Ubuntu + Node 24：i18n 键检查、引擎/后端/MCP/换肤器非 E2E 及跨平台脚本测试）；Windows 专属脚本测试与 `npm run check:site` 仍需在本地复跑。
 
 ## 发版（维护者）
 

@@ -1,4 +1,4 @@
-import { api, copy, getApi, getMe, loadCatalog, renderChrome, themeCard, toast } from './site.js'
+import { api, copy, getApi, getMe, hasTransientHealthError, initAccount, loadCatalog, renderChrome, themeCard, toast } from './site.js'
 import { button, c, field, moreButton, node, select } from './community-i18n.js'
 import { dialog, requireLogin } from './community.js'
 
@@ -9,15 +9,34 @@ const header = document.querySelector('#collectionHeader'), content = document.q
 const params = new URLSearchParams(location.search)
 let user, catalog
 let viewSeq = 0
-try {
-  if (!(await getApi(BASE))) message.textContent = c('连接网站后可用。', 'Available with the website backend.')
-  else {
-    user = await getMe(BASE)
-    catalog = await loadCatalog(BASE, { community: false })
-    if (params.get('id')) await showCollection(params.get('id'))
-    else await showList()
-  }
-} catch (error) { message.textContent = error.message }
+let hadTransientHealthError = false
+async function boot() {
+  message.replaceChildren()
+  try {
+    if (!(await getApi(BASE))) {
+      if (hasTransientHealthError()) {
+        hadTransientHealthError = true
+        message.replaceChildren(
+          node('span', c('网络或后端服务暂时不可用，请稍后重试。', 'Network or backend service is temporarily unavailable. Please retry shortly.')),
+          ' ',
+          button(c('重试', 'Retry'), () => boot(), { class: 'btn ghost' }),
+        )
+      } else {
+        message.textContent = c('连接网站后可用。', 'Available with the website backend.')
+      }
+    } else {
+      if (hadTransientHealthError) {
+        hadTransientHealthError = false
+        initAccount(BASE, 'collections')
+      }
+      user = await getMe(BASE)
+      catalog = await loadCatalog(BASE, { community: false })
+      if (params.get('id')) await showCollection(params.get('id'))
+      else await showList()
+    }
+  } catch (error) { message.textContent = error.message }
+}
+await boot()
 
 async function showList() {
   const myView = ++viewSeq

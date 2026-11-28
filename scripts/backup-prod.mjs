@@ -16,7 +16,6 @@ import {
   STRICT_R2_KEY_PATTERN,
   assertExportedSqlHealthy,
   expectedHashFromR2Key,
-  extractAuthoritativeR2KeysFromSqlite,
   resolveWranglerBin,
   verifySqlDumpWithSqlite,
   verifyWranglerConfig,
@@ -197,7 +196,7 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
   await runD1Export(wranglerBin, PRODUCTION_LOCK.databaseName, sqlFile)
   const sqlBytes = readFileSync(sqlFile)
   const sqlText = sqlBytes.toString('utf8')
-  const health = assertExportedSqlHealthy(sqlText)
+  const health = assertExportedSqlHealthy(sqlText, ['users', 'themes', 'versions'], { verifySqlite: false })
   if (!health.ok) {
     throw new Error(`Exported D1 SQL failed health check: ${health.errors.join('; ')}`)
   }
@@ -244,10 +243,17 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     aiImageJobsColumns = (extractWranglerJson(colOut)?.[0]?.results ?? []).map(r => r.name)
   }
 
-  // Validate the exported SQL dump in `:memory:` SQLite against live table list & row counts!
-  const dumpCheck = verifySqlDumpWithSqlite(sqlText, counts, tables)
+  // Validate the exported SQL dump in a single `:memory:` SQLite restore against live table list & row counts!
+  const needsFallbackR2 = !tables.includes('version_media')
+  const dumpCheck = verifySqlDumpWithSqlite(sqlText, counts, tables, {
+    strictExactCounts: false,
+    extractR2Keys: needsFallbackR2,
+  })
   if (!dumpCheck.ok) {
     throw new Error(`Exported D1 SQL failed SQLite integrity/count verification: ${dumpCheck.errors.join('; ')}`)
+  }
+  for (const w of dumpCheck.warnings ?? []) {
+    console.warn(`[backup-prod] WARN: ${w}`)
   }
 
   // 3. Authoritative active R2 keys directly from D1 SQL (never regex-scanning raw SQL comments/bios/audit logs!)
@@ -269,8 +275,8 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     const rows = extractWranglerJson(r2Out)?.[0]?.results ?? []
     r2Keys = [...new Set(rows.map(r => r.k).filter(k => typeof k === 'string' && STRICT_R2_KEY_PATTERN.test(k)))].sort()
   } else {
-    // Graceful pre-migration fallback: read ONLY `versions` structured fields & `ai_image_jobs` from the verified SQLite dump.
-    r2Keys = extractAuthoritativeR2KeysFromSqlite(sqlText)
+    // Graceful pre-migration fallback: reuse authoritative keys from the verified SQLite restore above.
+    r2Keys = dumpCheck.r2Keys ?? []
   }
 
   // 4. Incremental R2 object cold backup with atomic `.tmp` write -> SHA-256 verify -> rename

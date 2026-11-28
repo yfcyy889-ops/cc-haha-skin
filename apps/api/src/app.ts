@@ -219,7 +219,7 @@ const devLogin: Handler = async ctx => {
 const oauthStart: Handler = async ctx => ctx.auth.start(ctx.request, ctx.params.provider, ctx.info.clientIp)
 const oauthCallback: Handler = async ctx => ctx.auth.callback(ctx.request, ctx.params.provider)
 const logout: Handler = async ctx => ctx.auth.logout(ctx.request)
-const emailAuth: Handler = async ctx => ctx.auth.emailAction(ctx.request, ctx.params.action, ctx.info.clientIp)
+const emailAuth: Handler = async ctx => ctx.auth.emailAction(ctx.request, ctx.params.action, ctx.info.clientIp, ctx.info)
 
 /* ── handlers: public ──────────────────────────────────────────────── */
 
@@ -725,7 +725,9 @@ const withdraw: Handler = async ctx => {
 
 const exportMyData: Handler = async ctx => {
   const user = needUser(ctx)
-  await limit(ctx, `export:${user.id}`, 10, '今天导出个人数据次数太多了，明天再试。')
+  if (ctx.request.method !== 'HEAD') {
+    await limit(ctx, `export:${user.id}`, 10, '今天导出个人数据次数太多了，明天再试。')
+  }
   const db = ctx.env.db
   const profile = await db.get<{ nickname: string; bio: string; updated_at: string }>(
     'SELECT nickname, bio, updated_at FROM content_profiles WHERE user_id = ?', user.id)
@@ -947,7 +949,7 @@ const deleteMe: Handler = async ctx => {
   if (user.auth_email_uid) {
     // Verify fresh credentials first, persist confirmed deletion progress (without any password)
     // BEFORE removing the remote Firebase identity, then complete local D1 cleanup idempotently.
-    const reauth = await ctx.auth.reauthEmailForDeletion(ctx.request, user, body.password, ctx.info.clientIp)
+    const reauth = await ctx.auth.reauthEmailForDeletion(ctx.request, user, body.password, ctx.info.clientIp, ctx.info)
     if (reauth) {
       await recordAccountDeletionProgress(ctx.env.db, user.id, reauth.uid, 'confirmed', nowIso)
       try {

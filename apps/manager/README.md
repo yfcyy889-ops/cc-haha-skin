@@ -4,9 +4,9 @@
 
 它不改 cc-haha 的任何文件。用平时的 cc-haha 图标打开，还是原版；cc-haha 自动更新也不受影响。
 
-![换肤器里的“主题”面板](../../docs/images/manager-panel-zh.webp)
+![换肤器里的“主题”面板](../../docs/images/manager-panel-win-zh.webp)
 
-> **测试版。** 在官方 cc-haha 0.7.3、0.7.4 和 0.7.5 上逐项测过（Linux）；在 Windows 11 上用 cc-haha 0.7.8 和 0.7.9 实际打开过，九套官方主题的浅色、深色都切换过（见 [docs/windows-test-2026-11.md](../../docs/windows-test-2026-11.md)）。Windows 安装程序的界面还没有人工走过一遍；macOS 没有测试环境。遇到问题请把日志发给我们，见下面“出了问题”。
+> **正式版（`v0.1.12`）。** 已在官方 cc-haha `0.7.3–0.7.5`（Linux）与 `0.7.8–0.9.0`（Windows 11 实机）上完成安装向导、23 套官方主题浅/深色切换、`cc-haha-skin://` 协议一键安装、居中三列画廊弹窗、内置免 Node.js 本地 MCP 与恢复原版全流程实测（见 [docs/windows-test-2026-11.md](../../docs/windows-test-2026-11.md)）；macOS 暂无真机测试环境。遇到问题请把日志发给我们，见下面“出了问题”。
 
 ## 在 Windows 上安装
 
@@ -22,19 +22,20 @@
      2. 确认这个 cc-haha 允许换肤器借用它的运行环境；
      3. 把换肤器的文件复制到 `%LOCALAPPDATA%\cc-haha-skin`；
      4. 用 Windows 自带的编译器生成一个小启动程序 `cc-haha-skin.exe`；
-     5. 在桌面和开始菜单放一个 **“cc-haha（主题版）”**，并为当前用户注册 `cc-haha-skin://` 协议（`HKCU\Software\Classes\cc-haha-skin`），用于从网站一键传给换肤器确认安装（卸载时自动清除）。
+     5. 在桌面和开始菜单放一个 **“cc-haha（主题版）”**，为当前用户注册 `cc-haha-skin://` 协议（`HKCU\Software\Classes\cc-haha-skin`）用于从网站一键传给换肤器确认安装，并生成免 Node.js 的本地 MCP 启动器 `%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`（卸载时自动清除）。
    - 不联网、不下载任何东西、不需要管理员权限。解压出来的文件夹装好后可以删掉。
 3. 以后点 **“cc-haha（主题版）”** 打开 cc-haha。
 
 ## 使用
 
 - 点之前，先**完全退出**正在运行的 cc-haha，包括任务栏右下角托盘里的图标。cc-haha 只允许开一个，已经开着的那个换肤器接不上。
-- 打开后，左下角（设置旁边）有一个 **“主题”** 按钮：
+- 打开后，左下角（设置旁边）有一个 **“主题”** 按钮，点击后弹出**居中三列画廊弹窗**（Studio Gallery Modal，内置 23 套官方主题：18 套 CC0 + 5 套个人自用）：
   - 点一个主题就换上，下次打开还是它；
   - **原版 cc-haha**：不用主题；
   - **导入主题包…**：选一个 `.zip`，检查通过就加进列表并换上；
   - 自己导入的主题可以删除，官方主题不能；
-  - **主题文件夹**：打开存放导入主题的文件夹。
+  - **主题文件夹**：打开存放导入主题的文件夹；
+  - **内置本地 MCP**：安装包自带免 Node.js 启动器（Windows：`%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`；macOS / Linux：`~/.local/bin/cc-haha-skin-mcp`），可直接接入 cc-haha、Claude Code、Codex、Cursor 等客户端，让 AI 本地制作、54 项体检并安全安装主题，详见 [apps/mcp/README.md](../mcp/README.md)。
   - 鼠标在主题上停一下就能**预览**，移开恢复；点了才换上。
   - 右上角的骰子：**随机换一个**主题。
   - **我的微调**：按自己的口味调当前主题，不改主题包本身——界面透明一些还是实一些、毛玻璃强弱、动效强弱、可选的“流畅动效（60 帧）”（默认关闭，省电用 30 帧），也可以关掉动效或挂件；“恢复主题原样”一键回去。每个主题各记各的。

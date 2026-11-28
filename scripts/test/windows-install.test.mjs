@@ -70,8 +70,8 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     }
     const setup = join(repo, 'apps/manager/windows/install.ps1')
     const ps = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
-    const run = (args) => execFileSync(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-      '-STA', ...args], { env, windowsHide: true, encoding: 'utf8', timeout: 25000 })
+    const run = (args, opts = {}) => execFileSync(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-STA', ...args], { env, windowsHide: true, encoding: 'utf8', timeout: 25000, ...opts })
     // Verify unmodified install.ps1 and uninstall.ps1 parse with zero PowerShell syntax errors.
     for (const scriptPath of [setup, join(repo, 'apps/manager/windows/uninstall.ps1')]) {
       env.FixtureParse = scriptPath
@@ -84,7 +84,7 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     const launcher = join(manager, 'cc-haha-skin.exe')
     const mcpCmd = join(manager, 'cc-haha-skin-mcp.cmd')
     const install = () => run(['-File', setup, '-Quiet'])
-    const uninstall = () => run(['-File', join(manager, 'uninstall.ps1')])
+    const uninstall = (opts = {}) => run(['-File', join(manager, 'uninstall.ps1')], opts)
     env.FixtureHost = host
     run(['-Command', "Add-Type -TypeDefinition 'public class TestHost { public static void Main() { System.Threading.Thread.Sleep(90000); } }' -OutputType ConsoleApplication -OutputAssembly $env:FixtureHost"])
     const original = readFileSync(host)
@@ -110,20 +110,22 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     assert.match(readFileSync(mcpCmd, 'utf8'), /set "NODE_OPTIONS="/)
     assert.match(readFileSync(mcpCmd, 'utf8'), /ELECTRON_RUN_AS_NODE=1/)
     assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" --protocol-uri "%1"`)
-    const readShortcut = (folder, target) => {
+    const readShortcut = (folder, target, expectedWorkDir) => {
       env.FixtureLinkFolder = folder
       env.FixtureTarget = target
-      const count = run(['-Command', [
+      env.FixtureWorkDir = expectedWorkDir || ''
+      const out = run(['-Command', [
         "$s=New-Object -ComObject WScript.Shell",
-        "$links=@(Get-ChildItem -LiteralPath $env:FixtureLinkFolder -Filter *.lnk | Where-Object { $s.CreateShortcut($_.FullName).TargetPath -eq $env:FixtureTarget })",
-        '$links.Count',
+        "$links=@(Get-ChildItem -LiteralPath $env:FixtureLinkFolder -Filter *.lnk | ForEach-Object { $s.CreateShortcut($_.FullName) } | Where-Object { $_.TargetPath -eq $env:FixtureTarget })",
+        "$wdOk = ($links.Count -eq 1) -and ([string]::IsNullOrEmpty($env:FixtureWorkDir) -or ($links[0].WorkingDirectory -ieq $env:FixtureWorkDir))",
+        "'{0}|{1}' -f $links.Count, $wdOk",
       ].join('; ')]).trim()
-      assert.equal(count, '1')
+      assert.equal(out, '1|True', `shortcut TargetPath/WorkingDirectory for ${target}`)
     }
     const menu = join(env.FixturePrograms, 'cc-haha-skin')
-    readShortcut(env.FixtureDesktop, launcher)
-    readShortcut(menu, launcher)
-    readShortcut(menu, ps)
+    readShortcut(env.FixtureDesktop, launcher, manager)
+    readShortcut(menu, launcher, manager)
+    readShortcut(menu, ps, env.LOCALAPPDATA)
     const saved = join(manager, 'themes/导入的 主题.json')
     mkdirSync(dirname(saved), { recursive: true })
     writeFileSync(saved, 'retained theme')
@@ -178,8 +180,20 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     assert.equal(readFileSync(settings, 'utf8'), '{"lang":"zh"}')
     install()
     assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" --protocol-uri "%1"`)
+    // Create a ReadOnly subdirectory and ReadOnly file inside the install home, and start full uninstall
+    // with process CWD inside the install home to verify CWD escape + ReadOnly directory/file removal.
+    const roDir = join(manager, 'readonly-subdir')
+    const roFile = join(roDir, 'locked.txt')
+    mkdirSync(roDir, { recursive: true })
+    writeFileSync(roFile, 'readonly-content')
+    env.FixtureRoDir = roDir
+    env.FixtureRoFile = roFile
+    run(['-Command', [
+      '[IO.File]::SetAttributes($env:FixtureRoFile, ([IO.File]::GetAttributes($env:FixtureRoFile) -bor [IO.FileAttributes]::ReadOnly))',
+      '[IO.File]::SetAttributes($env:FixtureRoDir, ([IO.File]::GetAttributes($env:FixtureRoDir) -bor [IO.FileAttributes]::ReadOnly))',
+    ].join('; ')])
     env.FixtureKeep = 'No'
-    uninstall()
+    uninstall({ cwd: manager })
     assert.equal(existsSync(env.FixtureProtocol), false)
     assert.equal(existsSync(manager), false)
     assert.equal(existsSync(menu), false)

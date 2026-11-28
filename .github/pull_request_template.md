@@ -5,7 +5,11 @@
 ## 影响范围
 
 - [ ] 主题引擎 `packages/engine`
+- [ ] 桌面换肤器 `apps/manager`
+- [ ] 本地 MCP `apps/mcp`
+- [ ] 网站前端 `apps/web`
 - [ ] 主题工坊 `apps/studio`
+- [ ] 社区后端 `apps/api`
 - [ ] 官方主题 `themes/`
 - [ ] cc-haha 补丁 `integrations/cc-haha/`
 - [ ] 文档

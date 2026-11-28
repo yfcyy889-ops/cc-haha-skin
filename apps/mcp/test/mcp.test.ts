@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { PACK_LIMITS, buildThemePack, readThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { png } from '../../../packages/engine/test/fixtures/png.ts'
 import { assertSafeLocalPath, detectPillowPython, prepareBackgroundImage, prepareDecorImage } from '../src/image-ops.ts'
+import { loadOfficialNames } from '../src/cli.ts'
 import { MAX_MESSAGE_BYTES, McpServer, attachStdio, formatFramed, type JsonRpcResponse } from '../src/server.ts'
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
@@ -352,18 +353,54 @@ describe('cc-haha-skin local MCP server', () => {
           params: { name: 'get_asset_prompt', arguments: { assetType: 'particle', subject: '秋红枫叶', lang: 'zh' } },
         }) + '\n',
       )
+      child.stdin.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: { name: 'list_local_themes', arguments: { source: 'official' } },
+        }) + '\n',
+      )
 
-      for (let i = 0; i < 60 && lines.length < 2; i++) await new Promise(r => setTimeout(r, 50))
+      for (let i = 0; i < 60 && lines.length < 3; i++) await new Promise(r => setTimeout(r, 50))
       child.stdin.end()
       await new Promise<void>(resolveClose => child.once('close', () => resolveClose()))
 
-      assert.equal(lines.length, 2)
+      assert.equal(lines.length, 3)
       assert.equal(lines[0].id, 1)
       assert.equal((lines[0].result as { serverInfo: { name: string } }).serverInfo.name, 'cc-haha-skin')
       assert.equal(lines[1].id, 2)
       const callRes = lines[1].result as { structuredContent?: { assetType?: string; prompt?: string } }
       assert.equal(callRes.structuredContent?.assetType, 'particle')
       assert.match(String(callRes.structuredContent?.prompt), /枫叶/)
+      assert.equal(lines[2].id, 3)
+      const listRes = lines[2].result as { structuredContent?: { themes?: Array<{ id: string; nameEn?: string | null }> } }
+      const vermilion = listRes.structuredContent?.themes?.find(t => t.id === 'official-vermilion')
+      assert.equal(vermilion?.nameEn, 'Vermilion Pavilion · Warm Atelier')
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('loads official English theme names from keyed official.json object and tolerates array format', () => {
+    const names = loadOfficialNames(REPO_ROOT)
+    assert.equal(names['official-vermilion'], 'Vermilion Pavilion · Warm Atelier')
+    assert.equal(names['official-dawn'], 'Dawn Hills')
+    assert.equal(names['$comment'], undefined)
+
+    const tmp = makeTempDir('cc-haha-official-names-')
+    try {
+      mkdirSync(join(tmp, 'apps', 'web', 'data'), { recursive: true })
+      writeFileSync(
+        join(tmp, 'apps', 'web', 'data', 'official.json'),
+        JSON.stringify([
+          { id: 'official-array-a', nameEn: 'Array Legacy A' },
+          { id: 'official-array-b', en: { name: 'Array Nested B' } },
+        ]),
+      )
+      const arrNames = loadOfficialNames(tmp)
+      assert.equal(arrNames['official-array-a'], 'Array Legacy A')
+      assert.equal(arrNames['official-array-b'], 'Array Nested B')
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }

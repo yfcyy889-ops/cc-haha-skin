@@ -1,4 +1,4 @@
-import { THEME_STATUS, VERSION_STATUS, api, esc, fmtDate, gate, getMeTransientError, loadCatalog, loginErrorNote, miniPreview, openLogin, renderChrome, t, themeCard, toast } from './site.js'
+import { THEME_STATUS, VERSION_STATUS, api, esc, fmtDate, gate, getMeTransientError, initAccount, loadCatalog, loginErrorNote, miniPreview, openLogin, renderChrome, t, themeCard, toast } from './site.js'
 import { c, field, node } from './community-i18n.js'
 import { mountNotifications, mountProfileEditor } from './community-profile.js'
 import { emailAuthHeaders } from './firebase-client.js'
@@ -14,16 +14,23 @@ if (baseCtx?.user) {
 } else if (baseCtx) {
   if (getMeTransientError()) {
     const retryCtx = await gate(BASE, { needLogin: true, why: t('登录后在这里看你的投稿和收藏。') })
-    if (retryCtx?.user) init(retryCtx.user)
+    if (retryCtx?.user) {
+      initAccount(BASE, 'me')
+      init(retryCtx.user)
+    }
   } else {
     const meState = await api(BASE, 'api/me').catch(() => null)
     if (meState?.user) {
+      initAccount(BASE, 'me')
       init(meState.user)
     } else if (meState?.pendingDeletion?.login) {
       initPendingDeletionRecovery(meState.pendingDeletion.login)
     } else {
       const retryCtx = await gate(BASE, { needLogin: true, why: t('登录后在这里看你的投稿和收藏。') })
-      if (retryCtx?.user) init(retryCtx.user)
+      if (retryCtx?.user) {
+        initAccount(BASE, 'me')
+        init(retryCtx.user)
+      }
     }
   }
 }

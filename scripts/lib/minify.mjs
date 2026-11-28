@@ -244,6 +244,7 @@ export function lexicalMinifyCss(source) {
       i += 2
       while (i + 1 < n && !(source[i] === '*' && source[i + 1] === '/')) i++
       i += 2
+      out += ' '
       continue
     }
     out += ch

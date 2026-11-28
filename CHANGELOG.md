@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.12] - 2026-11-28
+
+### 修复与公开上架就绪收口（二次独立复审清零）
+
+- **老版本客户端平滑升级与本地 MCP 零丢失桥接**：
+  - `scripts/pack-manager.mjs` 过渡版默认保持旧端兼容白名单（`includeMcp=false`，`--include-mcp` 供后续版本启用），确保所有已安装 `v0.1.6–v0.1.10` 客户端均可零报错端内升级至 `v0.1.12`；同时 `apps/manager/src/main.ts` 新增 `restoreBundledMcpIfMissing()`，升级首启时自动从 `app.previous/apps/mcp` 无损恢复已安装的本地 MCP Server（严格拒绝符号链接），彻底避免老客户端升级丢 MCP。
+- **跨平台安装/卸载与桌面画廊细节修复**：
+  - 修复 Linux `apps/manager/unix/install.sh` 生成的 `.desktop` 菜单无参启动静默退出问题（`.desktop` 恢复 `Exec=<launcher> %u`，由生成的启动脚本仅在单参 `cc-haha-skin:*` 时转交 `--protocol-uri`）。
+  - 修复 Windows 开始菜单「卸载换肤器 → 不保留主题」因快捷方式工作目录占用 `%LOCALAPPDATA%\cc-haha-skin` 导致报错残留的问题（`install.ps1` 改用 `$env:LOCALAPPDATA`、`uninstall.ps1` 主动切出 CWD，并在 `Remove-TreeSafe` 删除目录与重解析点前清 `ReadOnly`）。
+  - `apps/manager/src/renderer.js` `activePictureShas()` 固定当前面板内已挂载缩略图 SHA（避免 23+4 套主题滚动时 LRU 提前 `revokeObjectURL`）并在 `teardown()` 彻底回收；`apps/mcp/src/cli.ts` 修复 `official.json` 对象结构解析，恢复 MCP 返回全部官方主题英文名。
+- **后端 SQLite、Clean-Clone 构建、灾备与门面文档/CI 收口**：
+  - 修复 `apps/api/src/schema.ts`（`SCHEMA_VERSION=2026112802`）与迁移 SQL 中 `json_each` `typeof(m.value)='text'` 导致的 `summary.media` 对象项死代码问题，统一改为 `m.type` / `s.type` / `p.type` 类型守卫。
+  - 补齐 `auth-service.ts` 邮箱流程 `isLocalHost(request, info)` 对端校验、`HEAD /api/me/export` 免扣限额；`scripts/build-site.mjs` 默认允许零依赖全新 `git clone` 走已修复词法压缩（生产 `deploy-guard.mjs` / `deploy-cloudflare.mjs` 传 `CC_HAHA_REQUIRE_ESBUILD=1` 仍保持 Fail-Closed）；`backup-prod.mjs` 合并单次 SQLite 回放校验并容忍活跃线上微小行差；修正 `site.js` / `collections.js` / `me.js` 弱网边缘状态。
+  - 新增 GitHub Actions PR 自动测试工作流 `.github/workflows/ci.yml`，并全面同步 `README.md` / `README.en.md` / `ROADMAP.md` / `docs/{install,privacy,release-checklist}.md` / `apps/{manager,api}/README.md` / `SECURITY.md` / `CONTRIBUTING.md` 至最新正式版状态。
+
 ## [0.1.11] - 2026-11-28
 
 ### 安全加固（全栈 5 路独立审计清零）

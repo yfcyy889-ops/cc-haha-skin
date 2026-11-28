@@ -714,4 +714,129 @@ describe('B1-B6 Backend Remediation Regressions', () => {
     assert.equal(midDelRes.status, 404)
     assert.equal([...map.keys()].filter(k => k.startsWith('ai-jobs/')).length, 0, 'orphaned ai-jobs R2 blob must be deleted when job row disappeared')
   })
+
+  it('B1+/B6+: version_media SQL guards handle object/text media & plain-string stickers/particleSprites, HEAD /api/me/export skips rate limit, and emailAction/reauth honor localPeer: false', async () => {
+    const mediaObjKey = `media/${'a'.repeat(64)}.png`
+    const mediaStrKey = `media/${'b'.repeat(64)}.webp`
+    const stickerKey = `media/${'c'.repeat(64)}.png`
+    const spriteKey = `media/${'d'.repeat(64)}.webp`
+    const mixedMediaSummary = JSON.stringify({
+      media: [{ key: mediaObjKey }, mediaStrKey, 123, null],
+      stickers: ['plain-string', { key: stickerKey }],
+      particleSprites: { bad: 'plain-string', good: { key: spriteKey } },
+    })
+    const nonObjectOnlySummary = JSON.stringify({
+      stickers: ['plain-string'],
+      particleSprites: { a: 'plain-string' },
+    })
+    const expectedMixed = [mediaObjKey, mediaStrKey, stickerKey, spriteKey].sort()
+
+    // 1. Triggers (INSERT + UPDATE) and migrate() backfill on schema.ts
+    const raw: Db & { close(): void } = openSqlite(':memory:')
+    openDbs.push(raw)
+    await migrate(raw)
+    await raw.run("INSERT INTO users(id,login,name,role,created_at) VALUES (1,'u1','U1','user',?)", AT)
+    await raw.run("INSERT INTO themes(id,owner_id,status,created_at) VALUES ('t-mix',1,'listed',?)", AT)
+    await raw.run(
+      `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at)
+       VALUES (1,'t-mix','1.0.0','approved','M','cc0','s','packs/m.zip','hm',1,NULL,?,'[]',?)`,
+      mixedMediaSummary, AT,
+    )
+    const afterInsert = (await raw.all<{ media_key: string }>('SELECT media_key FROM version_media WHERE version_id = 1 ORDER BY media_key')).map(r => r.media_key)
+    assert.deepEqual(afterInsert, expectedMixed, 'insert trigger must index both object and text media items and skip plain-string stickers/sprites')
+
+    // Update trigger handles plain-string stickers & particleSprites without malformed JSON error, then restores mixed
+    await raw.run('UPDATE versions SET summary = ? WHERE id = 1', nonObjectOnlySummary)
+    assert.deepEqual(await raw.all('SELECT media_key FROM version_media WHERE version_id = 1'), [])
+    await raw.run('UPDATE versions SET summary = ? WHERE id = 1', mixedMediaSummary)
+    const afterUpdate = (await raw.all<{ media_key: string }>('SELECT media_key FROM version_media WHERE version_id = 1 ORDER BY media_key')).map(r => r.media_key)
+    assert.deepEqual(afterUpdate, expectedMixed)
+
+    // Backfill path in migrate() re-indexes cleanly when schema_meta is lowered
+    await raw.run('DELETE FROM version_media WHERE version_id = 1')
+    await raw.run('UPDATE schema_meta SET version = 20261128 WHERE id = 1')
+    await migrate(raw)
+    const afterBackfill = (await raw.all<{ media_key: string }>('SELECT media_key FROM version_media WHERE version_id = 1 ORDER BY media_key')).map(r => r.media_key)
+    assert.deepEqual(afterBackfill, expectedMixed)
+    assert.equal((await raw.get<{ version: number }>('SELECT version FROM schema_meta WHERE id = 1'))?.version, 2026112802)
+
+    // 2. Standalone migration SQL file (2026-11-28-version-media-and-rank.sql) backfills & triggers cleanly on both shapes
+    const leg = new DatabaseSync(':memory:')
+    try {
+      leg.exec(`
+        CREATE TABLE users (id INTEGER PRIMARY KEY, login TEXT NOT NULL);
+        CREATE TABLE themes (id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'unlisted', current_version_id INTEGER, removed_reason TEXT, removed_at TEXT, created_at TEXT NOT NULL);
+        CREATE TABLE versions (id INTEGER PRIMARY KEY, theme_id TEXT NOT NULL, version TEXT NOT NULL, status TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', license TEXT NOT NULL, source_note TEXT NOT NULL, has_people INTEGER NOT NULL DEFAULT 0, people_note TEXT NOT NULL DEFAULT '', remix_of TEXT, pack_key TEXT NOT NULL, pack_sha256 TEXT NOT NULL, pack_bytes INTEGER NOT NULL, picture_key TEXT, summary TEXT NOT NULL, checks TEXT NOT NULL, submitted_at TEXT NOT NULL, reviewed_at TEXT, reviewer_id INTEGER, review_reason TEXT, UNIQUE(theme_id, version));
+        CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor_id INTEGER, actor_login TEXT, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
+        INSERT INTO users(id,login) VALUES (1,'u');
+        INSERT INTO themes(id,owner_id,status,current_version_id,created_at) VALUES ('t1',1,'listed',1,'2026-11-01T00:00:00Z');
+      `)
+      leg.prepare(
+        `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at)
+         VALUES (1,'t1','1.0.0','approved','T1','cc0','s','packs/1.zip','h1',1,NULL,?,'[]','2026-11-01T00:00:00Z')`,
+      ).run(mixedMediaSummary)
+      leg.prepare(
+        `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at)
+         VALUES (2,'t1','1.1.0','approved','T2','cc0','s','packs/2.zip','h2',1,NULL,?,'[]','2026-11-01T00:00:00Z')`,
+      ).run(nonObjectOnlySummary)
+      const migSql = readFileSync(new URL('../migrations/2026-11-28-version-media-and-rank.sql', import.meta.url), 'utf8')
+      leg.exec(migSql)
+      const migRows = leg.prepare('SELECT version_id, media_key FROM version_media ORDER BY version_id, media_key').all() as Array<{ version_id: number; media_key: string }>
+      assert.deepEqual(migRows.map(r => r.media_key), expectedMixed)
+      const metaRow = leg.prepare('SELECT version FROM schema_meta WHERE id = 1').get() as { version: number }
+      assert.equal(metaRow.version, 2026112802)
+    } finally {
+      leg.close()
+    }
+
+    // 3. HEAD /api/me/export does NOT charge the daily export rate limit
+    const { blobs } = makeMemoryBlobs()
+    const tok = randomToken()
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)', await sha256Text(tok), 1, AT, '2027-01-01T00:00:00Z')
+    const app = createApp({
+      db: raw, blobs,
+      config: { adminLogins: [], devLogin: false, secret: 's'.repeat(32), publicOrigin: ORIGIN },
+      now: () => new Date(AT),
+    })
+    for (let i = 0; i < 12; i++) {
+      const headRes = await app.fetch(new Request(ORIGIN + '/api/me/export', { method: 'HEAD', headers: { cookie: 'hs_session=' + tok } }))
+      assert.equal(headRes.status, 200)
+    }
+    const getAfterHead = await app.fetch(new Request(ORIGIN + '/api/me/export', { method: 'GET', headers: { cookie: 'hs_session=' + tok } }))
+    assert.equal(getAfterHead.status, 200, 'HEAD /api/me/export must not exhaust GET export quota')
+
+    // 4. emailAction & reauthEmailForDeletion enforce localPeer: false on http://localhost
+    const httpApp = createApp({
+      db: raw, blobs,
+      config: { adminLogins: [], devLogin: false, secret: 's'.repeat(32), firebaseApiKey: 'fb-k', firebaseProjectId: 'proj-y' },
+      now: () => new Date(AT),
+    })
+    const spoofedEmail = await httpApp.fetch(new Request('http://localhost:5175/api/auth/email/login', {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5175', 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'u@example.com', password: 'password123' }),
+    }), { localPeer: false, clientIp: '203.0.113.5' })
+    assert.equal(spoofedEmail.status, 403)
+    assert.equal((await spoofedEmail.json() as { error: string }).error, 'email-https')
+
+    const authSvc = createAuthService({
+      db: raw,
+      config: { adminLogins: [], devLogin: false, secret: 's'.repeat(32), firebaseApiKey: 'fb-k', firebaseProjectId: 'proj-y' },
+      now: () => new Date(AT),
+    })
+    const fakeEmailUser = {
+      id: 1, github_id: null, login: 'u1', name: 'U1', avatar_url: null, role: 'user', dev: 0, created_at: AT,
+      auth_email_uid: 'uid-1', auth_email: 'u@example.com', auth_email_verified: true,
+    }
+    await assert.rejects(
+      authSvc.reauthEmailForDeletion(
+        new Request('http://localhost:5175/api/me', { method: 'DELETE' }),
+        fakeEmailUser,
+        'password123',
+        '203.0.113.5',
+        { localPeer: false },
+      ),
+      { status: 403, code: 'email-https' },
+    )
+  })
 })

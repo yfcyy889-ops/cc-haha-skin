@@ -10,19 +10,34 @@ function readVersion(repoRoot: string): string {
     const v = JSON.parse(readFileSync(join(repoRoot, 'apps/manager/version.json'), 'utf8')) as { version?: string }
     if (typeof v.version === 'string' && v.version.trim()) return v.version.trim()
   } catch { /* fallback */ }
-  return '0.1.9'
+  return '0.1.12'
 }
 
-function readOfficialNames(repoRoot: string): Record<string, string> {
+export function loadOfficialNames(repoRoot: string): Record<string, string> {
   try {
-    const raw = JSON.parse(readFileSync(join(repoRoot, 'apps/web/data/official.json'), 'utf8')) as Array<{ id?: string; nameEn?: string }>
-    const out: Record<string, string> = {}
-    for (const item of raw) {
-      if (item.id && item.nameEn) out[item.id] = item.nameEn
+    const raw = JSON.parse(readFileSync(join(repoRoot, 'apps/web/data/official.json'), 'utf8')) as unknown
+    const out: Record<string, string> = Object.create(null)
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (!item || typeof item !== 'object') continue
+        const rec = item as { id?: unknown; nameEn?: unknown; en?: { name?: unknown } }
+        const id = typeof rec.id === 'string' ? rec.id : null
+        const name = typeof rec.en?.name === 'string' ? rec.en.name : typeof rec.nameEn === 'string' ? rec.nameEn : null
+        if (id && name) out[id] = name
+      }
+      return out
+    }
+    if (raw && typeof raw === 'object') {
+      for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (!value || typeof value !== 'object') continue
+        const rec = value as { en?: { name?: unknown }; nameEn?: unknown }
+        const name = typeof rec.en?.name === 'string' ? rec.en.name : typeof rec.nameEn === 'string' ? rec.nameEn : null
+        if (name) out[id] = name
+      }
     }
     return out
   } catch {
-    return {}
+    return Object.create(null)
   }
 }
 
@@ -76,7 +91,7 @@ if (process.argv[1] && resolve(fileURLToPath(import.meta.url)) === resolve(proce
     repoRoot,
     dataDir,
     officialDir,
-    officialNames: readOfficialNames(repoRoot),
+    officialNames: loadOfficialNames(repoRoot),
     version,
   })
   attachStdio(server, process.stdin, process.stdout, err => {

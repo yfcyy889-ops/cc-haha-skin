@@ -94,11 +94,22 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
     const truncated = healthy + '\nINSERT INTO themes VALUES (' + "'unclosed".repeat(20)
     assert.equal(assertExportedSqlHealthy(truncated).ok, false)
 
-    // Row count verification detects missing rows against live D1 counts.
-    assert.equal(verifySqlDumpWithSqlite(healthy, { users: 0, themes: 1, versions: 0 }).ok, true)
-    const mismatch = verifySqlDumpWithSqlite(healthy, { users: 0, themes: 2, versions: 0 })
+    // Row count verification detects missing rows against live D1 counts (strict mode).
+    assert.equal(verifySqlDumpWithSqlite(healthy, { users: 0, themes: 1, versions: 0 }, undefined, { strictExactCounts: true }).ok, true)
+    const mismatch = verifySqlDumpWithSqlite(healthy, { users: 0, themes: 2, versions: 0 }, undefined, { strictExactCounts: true })
     assert.equal(mismatch.ok, false)
     assert.ok(mismatch.errors.some(e => e.includes('row count mismatch')))
+
+    // Default live-traffic mode tolerates minor T0->T1 deltas with warnings, but fails on 0-row or >=20% suspicious drops.
+    const minorDelta = verifySqlDumpWithSqlite(healthy, { users: 0, themes: 2, versions: 0 })
+    assert.equal(minorDelta.ok, true)
+    assert.equal(minorDelta.warnings.length, 1)
+    const emptyLive = verifySqlDumpWithSqlite(healthy, { users: 1, themes: 1, versions: 0 })
+    assert.equal(emptyLive.ok, false)
+    assert.ok(emptyLive.errors.some(e => e.includes('dump=0')))
+    const suspiciousDrop = verifySqlDumpWithSqlite(healthy, { users: 0, themes: 5, versions: 0 })
+    assert.equal(suspiciousDrop.ok, false)
+    assert.ok(suspiciousDrop.errors.some(e => e.includes('dropped suspiciously')))
   })
 
   it('extracts content-addressed and ai-jobs R2 keys cleanly and ignores untrusted comments/bios/pet descriptions', () => {
@@ -170,18 +181,21 @@ describe('production frontend minifier & zero-sourcemap guard (scripts/lib/minif
     }
   })
 
-  it('strips CSS comments safely without breaking data URIs', () => {
+  it('strips CSS comments safely without breaking data URIs or fusing adjacent tokens', () => {
     const css = `
       /* ornament comment */
-      .orn { background-image: url("data:image/svg+xml,%3Csvg%3E/*not-a-comment*/%3C/svg%3E"); color: #111; }
+      .orn { margin: 10px/*c*/20px; background-image: url("data:image/svg+xml,%3Csvg%3E/*not-a-comment*/%3C/svg%3E"); color: #111; }
     `
     const lex = lexicalMinifyCss(css)
     assert.ok(!lex.includes('ornament comment'))
     assert.ok(lex.includes('data:image/svg+xml'))
+    assert.ok(!lex.includes('10px20px'), 'removing /*c*/ between CSS tokens must not fuse them')
+    assert.ok(lex.includes('10px 20px'))
 
     const prod = minifyCss(css, { repoRoot: root })
     assert.ok(prod.code.includes('data:image/svg+xml'))
     assert.ok(!prod.code.includes('ornament comment'))
+    assert.ok(!prod.code.includes('10px20px'))
   })
 
   it('minifies a site directory, removes .map files, and fails closed when esbuild is missing unless allowFallback is true', () => {
@@ -199,10 +213,12 @@ describe('production frontend minifier & zero-sourcemap guard (scripts/lib/minif
       assert.equal(fallbackStats.mode, 'lexical')
       assert.equal(fallbackStats.removedMaps, 1)
 
-      // Re-seed files and run against real repoRoot (with esbuild present).
+      // Re-seed files and run against real repoRoot (strict esbuild when available; fallback on clean clones).
+      const hasEsbuild = minifyJs('export const x = 1; // hi', { repoRoot: root }).mode === 'esbuild'
       writeFileSync(join(tmp, 'app.js'), '// secret comment\nexport function calc(longVariableName) { return longVariableName + 1; }\n', 'utf8')
       writeFileSync(join(tmp, 'app.js.map'), '{"version":3,"sources":["app.js"]}', 'utf8')
-      const stats = minifySiteDir(tmp, { repoRoot: root })
+      const stats = minifySiteDir(tmp, { repoRoot: root, allowFallback: !hasEsbuild })
+      assert.equal(stats.mode, hasEsbuild ? 'esbuild' : 'lexical')
       assert.equal(stats.jsFiles, 1)
       assert.equal(stats.cssFiles, 1)
       assert.equal(stats.removedMaps, 1)

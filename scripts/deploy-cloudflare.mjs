@@ -844,7 +844,7 @@ function createRun({ sys, io, say, repoRoot, pin, opts }) {
 
   async function build() {
     step(6, '构建网站页面')
-    const r = await sys.run(sys.execPath, [path.join(repoRoot, 'scripts', 'build-site.mjs')], { cwd: repoRoot, env: sys.env, logFile: paths.log, quiet: true })
+    const r = await sys.run(sys.execPath, [path.join(repoRoot, 'scripts', 'build-site.mjs')], { cwd: repoRoot, env: { ...sys.env, CC_HAHA_REQUIRE_ESBUILD: '1' }, logFile: paths.log, quiet: true })
     if (r.code !== 0 || !fs.existsSync(path.join(paths.site, 'index.html'))) throw failure(r, '构建失败。')
     say('  ✓ dist/site')
   }
