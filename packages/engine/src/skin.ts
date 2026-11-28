@@ -164,9 +164,11 @@ export function parseSkinTheme(raw: unknown): { ok: true; theme: SkinTheme } | {
  */
 export type CcHahaParts = {
   shell: string
-  /** Main right-hand viewport container (cc-haha 0.8.0 paints bg-[var(--color-surface)] on #content-area). */
+  /** Main right-hand viewport container (cc-haha 0.8.0+ paints bg/v6c-main-canvas on #content-area). */
   contentArea?: string
   sidebar: string
+  /** Non-wrapping frosted backdrop behind the sidebar in cc-haha 0.9.0+ (cleared under a wallpaper to avoid double frost). */
+  sidebarBackdrop?: string
   /** Inside the sidebar; gets colour without a second blur (nested backdrop filters misdraw). */
   sidebarDock: string
   tabBar: string
@@ -202,6 +204,7 @@ export const CC_HAHA_PARTS: CcHahaParts = {
   shell: '.app-shell',
   contentArea: '#content-area',
   sidebar: '.sidebar-panel',
+  sidebarBackdrop: '[data-testid="sidebar-glass-backdrop"]',
   sidebarDock: '[data-testid="sidebar-settings-dock"]',
   tabBar: '[data-testid="tab-bar"]',
   // 0.7.x (and 0.8.0 mobile) puts bg-[var(--color-surface)] directly on the parent of empty-session-composer-shell;
@@ -258,7 +261,7 @@ export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationP
 }
 
 /** Official cc-haha releases the look was checked against, by screenshot and computed style. */
-export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5', '0.7.8', '0.7.9', '0.8.0']
+export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5', '0.7.8', '0.7.9', '0.8.0', '0.9.0']
 
 /** cc-haha's built-in palettes that sit on a dark ground. Others are found by measuring (see the manager). */
 export const CC_HAHA_DARK_PALETTES: readonly string[] = DARK_PALETTE_NAMES
@@ -281,6 +284,43 @@ function rgbOf(hex: string | undefined): string | null {
   if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return null
   const n = Number.parseInt(hex.slice(1), 16)
   return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`
+}
+
+/**
+ * Derived tokens for cc-haha 0.9.0+'s V6C Pure Neutral theme layer.
+ * 0.9.0 split `--cc-paper` / `--cc-paper-rgb` / `--cc-user-msg` out of `--cc-bg` / `--cc-s1`
+ * and moved raised controls, recessed fields, tracks, monochrome send keys and glass overlays
+ * onto literal `--v6c-*` / `--color-*-glass` tokens. Deriving them from the pack's existing
+ * 61 tokens keeps every v1 theme pack harmonious on 0.9.0 without changing the pack format
+ * or regressing 0.7.3–0.8.0.
+ */
+function v090Declarations(tokens: CustomThemeTokens, v: Variant): string {
+  const dark = v === 'dark'
+  const bgRgb = rgbOf(tokens.bg) ?? 'var(--cc-bg-rgb)'
+  const s0Rgb = rgbOf(tokens.s0) ?? bgRgb
+  const s1Rgb = rgbOf(tokens.s1) ?? bgRgb
+  const s2Rgb = rgbOf(tokens.s2) ?? s1Rgb
+  return [
+    '  --cc-paper: var(--cc-bg);',
+    '  --cc-paper-rgb: var(--cc-bg-rgb);',
+    '  --cc-user-msg: var(--cc-s1);',
+    '  --v6c-wall: var(--cc-s0);',
+    '  --v6c-wall-base: var(--cc-s0);',
+    `  --v6c-raised-fill: ${dark ? 'var(--cc-s1)' : 'var(--cc-bg)'};`,
+    `  --v6c-raised-fill-hover: ${dark ? 'var(--cc-bd)' : 'var(--cc-s2)'};`,
+    `  --v6c-field-fill: ${dark ? 'var(--cc-s2)' : 'var(--cc-s0)'};`,
+    `  --v6c-track-fill: ${dark ? 'var(--cc-s0)' : 'var(--cc-s1)'};`,
+    `  --v6c-row-highlight: ${dark ? 'var(--cc-bd)' : 'var(--cc-s1)'};`,
+    '  --v6c-send-fill: var(--cc-ac);',
+    '  --v6c-send-fill-hover: var(--cc-ac2);',
+    '  --v6c-send-fill-pressed: var(--cc-ac2);',
+    '  --v6c-send-fg: var(--cc-on-ac);',
+    `  --color-surface-glass: rgba(${dark ? s2Rgb : bgRgb}, 0.94);`,
+    `  --color-surface-dialog-glass: rgba(${dark ? s1Rgb : bgRgb}, 0.95);`,
+    `  --color-surface-composer-glass: rgba(${dark ? s1Rgb : bgRgb}, 0.96);`,
+    `  --color-sidebar-glass: rgba(${s0Rgb}, 0.92);`,
+    '  --color-surface-glass-border: rgba(var(--cc-t1-rgb), 0.10);',
+  ].join('\n')
 }
 
 /** A CSS string literal for words a pack supplies (already free of control characters). */
@@ -309,7 +349,10 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
     }
     return out.filter(Boolean).join('\n\n') + '\n'
   }
-  for (const v of ['light', 'dark'] as const) out.push(`${ROOT}${ground(v)} {\n${declarations(theme.variants[v])}\n}`)
+  for (const v of ['light', 'dark'] as const) {
+    const body = [declarations(theme.variants[v]), v090Declarations(theme.variants[v], v)].filter(Boolean).join('\n')
+    out.push(`${ROOT}${ground(v)} {\n${body}\n}`)
+  }
   const style = theme.style ? buildStyleCss(theme.style, { userBubble: parts.userBubble, composer: parts.composer, homeComposer: parts.homeComposer }, ROOT, ground) : ''
   if (style) out.push(style)
   const profile = profileCss(theme.style.profile, ROOT, parts)
@@ -397,9 +440,15 @@ ${LOOK} #root,
 ${LOOK} ${P.shell},
 ${LOOK} ${P.contentArea ?? '#content-area'} {
   background-color: transparent;
+  background-image: none;
 }`)
 
   out.push(`/* Sidebar, tab bar, conversation header. */
+${LOOK} ${P.sidebarBackdrop ?? '[data-testid="sidebar-glass-backdrop"]'} {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 ${LOOK} ${P.sidebar},
 ${LOOK} ${P.tabBar} {
   background-color: rgba(var(--skin-side-rgb), var(--skin-side));
@@ -424,6 +473,7 @@ ${LOOK} ${P.sessionHeader} {
   out.push(`/* New-session page. */
 ${LOOK} ${P.home} {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-home));
+  background-image: none;
 }
 /* The hero's own soft backing, drawn where the manager measured the title and subtitle
    (--skin-hero-*): an element of the page itself would be clipped by its overflow. */
@@ -462,10 +512,12 @@ ${LOOK} ${P.starters} {
   out.push(`/* Conversation page: the margins let the picture through, the reading column keeps a surface. */
 ${LOOK} ${P.chatSurface} {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-amb));
+  background-image: none;
 }
 /* A new session in a tab, before its first message: as open as the new-session page. */
 ${LOOK} ${P.chatSurface}:has(${P.emptyHero}) {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-home));
+  background-image: none;
 }
 ${LOOK} ${P.scrollArea} {
   --skin-col-w: min(100%, calc(var(--chat-content-max-width, 800px) + 72px));
@@ -477,6 +529,7 @@ ${LOOK} ${P.scrollArea} {
 }
 ${LOOK} ${P.composerShell} {
   background-color: transparent;
+  background-image: none;
 }
 ${LOOK} ${P.composerShell}::before {
   display: none;

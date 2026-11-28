@@ -74,10 +74,13 @@ describe('messages from the page', () => {
     assert.deepEqual(parsePageMessage('{"t":"use","id":null}'), { t: 'use', id: null })
     assert.deepEqual(parsePageMessage('{"t":"use","id":"official-dawn"}'), { t: 'use', id: 'official-dawn' })
     assert.deepEqual(parsePageMessage('{"t":"open","what":"folder"}'), { t: 'open', what: 'folder' })
+    assert.deepEqual(parsePageMessage('{"t":"open","what":"site"}'), { t: 'open', what: 'site' })
+    assert.deepEqual(parsePageMessage('{"t":"open","what":"help"}'), { t: 'open', what: 'help' })
+    assert.deepEqual(parsePageMessage('{"t":"open","what":"github"}'), { t: 'open', what: 'github' })
     assert.deepEqual(parsePageMessage(JSON.stringify({ t: 'picture', sha256: 'a'.repeat(64) })), { t: 'picture', sha256: 'a'.repeat(64) })
     for (const bad of [
       'not json', '[]', '{"t":"use","id":"../../etc/passwd"}', '{"t":"use","id":"X"}', '{"t":"remove"}',
-      '{"t":"open","what":"/bin/sh"}', '{"t":"open","what":"site","url":"https://evil.example"}', '{"t":"picture","sha256":"../x"}',
+      '{"t":"open","what":"/bin/sh"}', '{"t":"open","what":"site","url":"https://evil.example"}', '{"t":"open","what":"github","url":"https://evil.example"}', '{"t":"picture","sha256":"../x"}',
       '{"t":"import","data":"not base64!"}', '{"t":"exec","cmd":"calc"}', 42,
     ]) assert.equal(parsePageMessage(bad), null, String(bad))
     assert.equal(parsePageMessage(JSON.stringify({ t: 'import', data: 'A'.repeat(45 * 1024 * 1024) })), null, 'larger than a 32 MB pack')
@@ -86,6 +89,7 @@ describe('messages from the page', () => {
   it('reads the cc-haha version from the user agent', () => {
     assert.equal(versionFromUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) claude-code-desktop/0.7.3 Chrome/148.0.7778.280 Electron/42.7.0 Safari/537.36'), '0.7.3')
     assert.equal(versionFromUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Claude Code Haha/0.8.0 Chrome/150.0.0.0 Electron/43.0.0 Safari/537.36'), '0.8.0')
+    assert.equal(versionFromUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Claude Code Haha/0.9.0 Chrome/150.0.0.0 Electron/43.0.0 Safari/537.36'), '0.9.0')
     assert.equal(versionFromUserAgent('Mozilla/5.0 Chrome/148'), null)
   })
 

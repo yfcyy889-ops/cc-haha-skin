@@ -160,7 +160,7 @@ function renderCatalog(catalog) {
       heroMake.href = remixable ? `${BASE}studio/?${params}` : `${BASE}theme/?id=${encodeURIComponent(entry.id)}`
       heroMake.innerHTML = remixable ? `${t('以此制作')}<span aria-hidden="true"> ↗</span>` : `${t('查看主题')}<span aria-hidden="true"> →</span>`
     }
-    $('#cap').innerHTML = `${t('界面示意（已适配 cc-haha v0.7.3–0.8.0）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
+    $('#cap').innerHTML = `${t('界面示意（已适配 cc-haha v0.7.3–0.9.0）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
   }
   picker.innerHTML = official.map(e => {
     const T = e.tokens[e.defaultVariant]

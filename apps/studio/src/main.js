@@ -37,7 +37,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   translatePage();
-  if ($('#stageNote')) $('#stageNote').textContent = pick('示意界面，颜色对应 cc-haha 0.7.3–0.8.0 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.3–0.8.0's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
+  if ($('#stageNote')) $('#stageNote').textContent = pick('示意界面，颜色对应 cc-haha 0.7.3–0.9.0 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.3–0.9.0's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
   $('#langSwitch')?.insertAdjacentHTML('afterbegin', langSwitch('navlink'));
   $('#langSwitch')?.after(createThemeToggle('iconbtn studio-theme-toggle'));
   if ($('#artGuideLink')) $('#artGuideLink').textContent = ' ' + studioExtraText.artGuideLink();

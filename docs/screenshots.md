@@ -100,7 +100,14 @@ CC_HAHA_APP="/opt/Claude Code Haha/claude-code-desktop" DISPLAY=:99 \
 2026-11-27 在 Windows 11 上对未修改的官方 **cc-haha v0.8.0** 通过换肤器（隔离临时环境 + 示例会话 `demo-app`，不含个人真实聊天或本地用户路径）重新拍摄并缩至 1200×750 WebP：
 
 - `manager-vermilion-home-win-zh.webp`、`manager-vermilion-chat-win-zh.webp`：第 23 套官方旗舰主题《朱砂纸阁 · 暖昼工坊》的新会话与示例对话页。
-- `manager-claudette-home-win-zh.webp`、`manager-hakimi-chat-win-zh.webp`、`manager-whale-chat-win-zh.webp`：新版 AI 拟人官方主题（Claude 娘 · 银杏书廊、Gemini 猫娘 · 双子星殿、DeepSeek 鲸鱼娘 · 深海研究舱）的 v0.8.0 实机界面。
+- `manager-claudette-home-win-zh.webp`、`manager-hakimi-chat-win-zh.webp`、`manager-whale-chat-win-zh.webp`：新版 AI 拟人官方主题（Claude 娘 · 银杏书廊、Gemini 猫娘 · 双子星殿、DeepSeek 鲸鱼娘 · 深海研究舱）的实机界面。
+
+### 2026-11-28 Windows 11 官方 cc-haha v0.9.0 与 v0.1.10 焕新面板实机更新
+
+2026-11-28 在 Windows 11 上对未修改的官方 **cc-haha v0.9.0**（V6C 纯净中性主题重构版）通过 `v0.1.10` 换肤器（隔离临时环境 + 示例会话 `demo-app`，不含个人真实聊天或本地用户路径）重新拍摄并缩至 1200×750 WebP：
+
+- `manager-vermilion-home-win-zh.webp`、`manager-vermilion-chat-win-zh.webp`、`manager-hakimi-chat-win-zh.webp`：展示 `v0.9.0` 侧栏单层磨砂通透与 V6C 中性控件随主题配色的实机效果。
+- `manager-panel-win-zh.webp`、`manager-panel-win-en.webp`：展示 `v0.1.10` 焕新后的毛玻璃主题面板、16:10 宽幅主题卡片与顶栏/底栏官网/工坊/GitHub 官方入口（中英文双语实拍）。
 
 ## 以前的截图
 
