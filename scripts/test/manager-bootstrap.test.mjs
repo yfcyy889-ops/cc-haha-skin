@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, it } from 'node:test'
 import { makeManagerPackage } from '../pack-manager.mjs'
 import { createManagerUpdate, readManagerUpdate } from '../../apps/manager/src/update-package.ts'
-import { stageUpdate } from '../../apps/manager/src/update-install.ts'
+import { acquireInstallLock, stageUpdate } from '../../apps/manager/src/update-install.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..')
 const temps = []
@@ -51,10 +51,15 @@ it('the new main uses newly installed modules instead of the installer module ca
 
 it('does not start main while another process is installing the queued update', async () => {
   const f = await fixture(() => 'export async function main(){ return 0 }')
-  writeFileSync(join(f.home, 'updates/install.lock'), String(process.pid))
-  assert.throws(() => execFileSync(process.execPath, [join(f.home, 'start.ts')], { cwd: f.home, timeout: 30_000, stdio: 'pipe' }))
-  assert.equal(existsSync(f.marker), false)
-  assert.equal(JSON.parse(readFileSync(join(f.home, 'app/apps/manager/version.json'), 'utf8')).version, '1.0.0')
+  const lock = acquireInstallLock(join(f.home, 'updates'))
+  assert.equal(lock.ours, true)
+  try {
+    assert.throws(() => execFileSync(process.execPath, [join(f.home, 'start.ts')], { cwd: f.home, timeout: 30_000, stdio: 'pipe' }))
+    assert.equal(existsSync(f.marker), false)
+    assert.equal(JSON.parse(readFileSync(join(f.home, 'app/apps/manager/version.json'), 'utf8')).version, '1.0.0')
+  } finally {
+    lock.release()
+  }
 })
 
 it('recovers the old app after installation was interrupted between the two directory moves', async () => {
