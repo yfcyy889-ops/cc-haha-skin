@@ -20,8 +20,15 @@ const LICENSE_PATH = /^themes\/([a-z0-9][a-z0-9-]*)\/LICENSE\.txt$/
  *   the active `app/themes/<id>/` directory.
  * - `'direct'` (`--direct-licenses`, for v0.1.8+ once clients run v0.1.7's allowlist): includes
  *   `themes/<id>/LICENSE.txt` directly in the ZIP.
+ * `includeMcp`:
+ * - `false` (default for v0.1.6–v0.1.10 auto-update compatibility): omits `apps/mcp/*` so
+ *   existing clients whose `isUpdatePath()` allowlist predates MCP still accept the update ZIP.
+ *   On first launch after upgrade, `main.ts` calls `restoreBundledMcpIfMissing()` to preserve
+ *   any previously installed `apps/mcp/` from `../app.previous/apps/mcp`.
+ * - `true` (`--include-mcp`, opt-in for future v0.1.13+ once clients run the MCP allowlist):
+ *   bundles `apps/mcp/src` and `apps/mcp/README.md` directly in the ZIP.
  */
-export function makeManagerPackage({ version, out, licenseMode = 'compat', includeMcp = true }, repo = ROOT) {
+export function makeManagerPackage({ version, out, licenseMode = 'compat', includeMcp = false }, repo = ROOT) {
   compareVersions(version, version)
   if (licenseMode !== 'compat' && licenseMode !== 'direct') {
     throw new Error('licenseMode must be "compat" or "direct"')
@@ -66,19 +73,20 @@ export function makeManagerPackage({ version, out, licenseMode = 'compat', inclu
   writeFileSync(file, bytes)
   const sha256 = digest(bytes)
   writeFileSync(file + '.sha256', `${sha256}  cc-haha-skin-manager-v${version}.zip\n`)
-  return { file, sha256, licenseMode, licenseCount: Object.keys(licenses).length }
+  return { file, sha256, licenseMode, includeMcp, licenseCount: Object.keys(licenses).length }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    let version, out = join(ROOT, 'dist/updates'), licenseMode = 'compat', includeMcp = true
+    let version, out = join(ROOT, 'dist/updates'), licenseMode = 'compat', includeMcp = false
     for (let i = 2; i < process.argv.length; i++) {
       if (process.argv[i] === '--version') version = process.argv[++i]
       else if (process.argv[i] === '--out') out = resolve(process.argv[++i])
       else if (process.argv[i] === '--direct-licenses') licenseMode = 'direct'
       else if (process.argv[i] === '--compat-licenses') licenseMode = 'compat'
+      else if (process.argv[i] === '--include-mcp') includeMcp = true
       else if (process.argv[i] === '--no-mcp') includeMcp = false
-      else throw new Error('Use --version <version> [--out <folder>] [--direct-licenses|--compat-licenses] [--no-mcp]')
+      else throw new Error('Use --version <version> [--out <folder>] [--direct-licenses|--compat-licenses] [--include-mcp|--no-mcp]')
     }
     const result = makeManagerPackage({ version, out, licenseMode, includeMcp })
     console.log(`manager update package → ${result.file} (${result.licenseMode})\nSHA-256 ${result.sha256}`)

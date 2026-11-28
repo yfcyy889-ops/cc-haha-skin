@@ -94,6 +94,7 @@ export class ApiError extends Error {
 
 let healthPromise = null
 let lastHealthTransientError = null
+export function hasTransientHealthError() { return Boolean(lastHealthTransientError) }
 /** The API's /health, or null when the site is served without a backend (npm run site, static hosting). */
 export function getApi(base) {
   if (!healthPromise) {
@@ -168,10 +169,14 @@ export function getMe(base) {
 }
 
 /* ── account: header menu and the login dialog ─────────────── */
-async function initAccount(base, active) {
+let acctSeq = 0
+let acctMenuAbort = null
+export async function initAccount(base, active = '') {
   const box = document.getElementById('acct')
   if (!box) return
+  const seq = ++acctSeq
   const health = await getApi(base)
+  if (seq !== acctSeq) return
   if (!health) {
     if (lastHealthTransientError) {
       box.innerHTML = `<button type="button" class="btn ghost" id="acctRetryBtn">${t('重试')}</button>`
@@ -182,6 +187,7 @@ async function initAccount(base, active) {
   // No way to sign in on this site yet: no button that only leads to a dead end.
   if (!canLogin(health)) return
   const user = await getMe(base)
+  if (seq !== acctSeq) return
   if (!user) {
     if (lastMeTransientError) {
       box.innerHTML = `<button type="button" class="btn ghost" id="acctRetryBtn">${t('重试')}</button>`
@@ -210,8 +216,10 @@ async function initAccount(base, active) {
   const btn = box.querySelector('#acctBtn'), menu = box.querySelector('#acctMenu')
   const set = open => { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)) }
   btn.onclick = e => { e.stopPropagation(); set(menu.hidden) }
-  document.addEventListener('click', e => { if (!box.contains(e.target)) set(false) })
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false) })
+  acctMenuAbort?.abort()
+  acctMenuAbort = new AbortController()
+  document.addEventListener('click', e => { if (!box.contains(e.target)) set(false) }, { signal: acctMenuAbort.signal })
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false) }, { signal: acctMenuAbort.signal })
   box.querySelector('#switchAccountBtn').onclick = () => {
     set(false)
     btn.focus()
@@ -453,12 +461,18 @@ export function loadCatalog(base, { community = true } = {}) {
     return { ...c, mode: 'static' }
   })()
   if (!community) return catalogPromise
-  communityCatalogPromise ??= catalogPromise.then(async catalog => {
-    if (!(await getApi(base))) return catalog
-    let entries = []
-    try { entries = (await api(base, 'api/themes?limit=60&offset=0')).themes } catch { /* official works remain usable */ }
-    return { ...catalog, mode: 'community', themes: [...catalog.themes.filter(entry => entry.kind === 'official'), ...entries] }
-  })
+  if (!communityCatalogPromise) {
+    const pending = catalogPromise.then(async catalog => {
+      if (!(await getApi(base))) {
+        if (hasTransientHealthError() && communityCatalogPromise === pending) communityCatalogPromise = null
+        return catalog
+      }
+      let entries = []
+      try { entries = (await api(base, 'api/themes?limit=60&offset=0')).themes } catch { /* official works remain usable */ }
+      return { ...catalog, mode: 'community', themes: [...catalog.themes.filter(entry => entry.kind === 'official'), ...entries] }
+    })
+    communityCatalogPromise = pending
+  }
   return communityCatalogPromise
 }
 

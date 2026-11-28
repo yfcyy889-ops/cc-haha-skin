@@ -14,7 +14,7 @@
 // does not accept the debugging pipe; 1 anything else.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Library, defaultDataDir } from './library.ts'
@@ -118,6 +118,79 @@ function openFolder(path: string) {
     child.on('error', () => {})
     child.unref()
   } catch { /* no file manager */ }
+}
+
+function safeLstat(path: string) {
+  try { return lstatSync(path) } catch { return null }
+}
+
+function isPlainDir(path: string): boolean {
+  const st = safeLstat(path)
+  return Boolean(st && !st.isSymbolicLink() && st.isDirectory())
+}
+
+function isPlainFile(path: string): boolean {
+  const st = safeLstat(path)
+  return Boolean(st && !st.isSymbolicLink() && st.isFile())
+}
+
+function copyPlainFilesSkipSymlinks(srcDir: string, dstDir: string): number {
+  if (!isPlainDir(srcDir)) return 0
+  const existingDst = safeLstat(dstDir)
+  if (existingDst) {
+    if (existingDst.isSymbolicLink() || !existingDst.isDirectory()) return 0
+  } else {
+    mkdirSync(dstDir, { recursive: true })
+  }
+  let copied = 0
+  for (const name of readdirSync(srcDir).sort()) {
+    const from = join(srcDir, name)
+    const to = join(dstDir, name)
+    const s = safeLstat(from)
+    if (!s || s.isSymbolicLink()) continue
+    if (s.isDirectory()) {
+      copied += copyPlainFilesSkipSymlinks(from, to)
+    } else if (s.isFile()) {
+      if (safeLstat(to)) continue
+      writeFileSync(to, readFileSync(from), { flag: 'wx' })
+      copied++
+    }
+  }
+  return copied
+}
+
+/**
+ * Restore plain `apps/mcp/` files from `../app.previous/apps/mcp` when missing in `appRoot`.
+ * Keeps `cc-haha-skin-mcp.cmd` working after v0.1.9/v0.1.10 clients apply a compat-mode update
+ * package via older `update-install.ts` code that did not carry `apps/mcp/` forward.
+ * Checks `lstatSync` to skip symlinks at every level.
+ */
+export function restoreBundledMcpIfMissing(appRoot: string): boolean {
+  const root = resolve(appRoot)
+  if (!isPlainDir(root)) return false
+
+  const dstApps = join(root, 'apps')
+  const dstMcp = join(dstApps, 'mcp')
+  const dstSrc = join(dstMcp, 'src')
+  const dstCli = join(dstSrc, 'cli.ts')
+  if (safeLstat(dstCli)) return false
+
+  for (const dir of [dstApps, dstMcp, dstSrc]) {
+    const st = safeLstat(dir)
+    if (st && (st.isSymbolicLink() || !st.isDirectory())) return false
+  }
+
+  const prevRoot = resolve(root, '..', 'app.previous')
+  const prevApps = join(prevRoot, 'apps')
+  const prevMcp = join(prevApps, 'mcp')
+  const prevSrc = join(prevMcp, 'src')
+  const prevCli = join(prevSrc, 'cli.ts')
+  if (!isPlainDir(prevRoot) || !isPlainDir(prevApps) || !isPlainDir(prevMcp) || !isPlainDir(prevSrc) || !isPlainFile(prevCli)) {
+    return false
+  }
+
+  const copied = copyPlainFilesSkipSymlinks(prevMcp, dstMcp)
+  return copied > 0 && isPlainFile(dstCli)
 }
 
 export function officialNames(): Record<string, string> {
@@ -429,8 +502,10 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
 
   // Ensure official theme LICENSE.txt files exist in the active app/ directory even when
-  // an older v0.1.6 updater extracted the compat-mode transition package.
+  // an older v0.1.6 updater extracted the compat-mode transition package, and preserve
+  // previously installed apps/mcp/ files after older v0.1.9/v0.1.10 updaters swap app/.
   try { await materializeBundledLicenses(ROOT) } catch { /* non-fatal on read-only checkouts */ }
+  try { restoreBundledMcpIfMissing(ROOT) } catch { /* non-fatal on read-only checkouts */ }
 
   const configuredOrigin = process.env.CC_HAHA_SKIN_SITE_ORIGIN
     ? normalizeAllowedOrigin(process.env.CC_HAHA_SKIN_SITE_ORIGIN, false)

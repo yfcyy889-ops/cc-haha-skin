@@ -37,7 +37,8 @@ CREATE TRIGGER version_media_after_insert AFTER INSERT ON versions BEGIN
   INSERT OR IGNORE INTO version_media(version_id, media_key)
     SELECT NEW.id, json_extract(s.value, '$.key')
     FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.stickers') = 'array' THEN json_extract(NEW.summary, '$.stickers') ELSE '[]' END) s
-    WHERE typeof(json_extract(s.value, '$.key')) = 'text'
+    WHERE s.type = 'object'
+      AND typeof(json_extract(s.value, '$.key')) = 'text'
       AND length(json_extract(s.value, '$.key')) IN (74, 75)
       AND substr(json_extract(s.value, '$.key'), 1, 6) = 'media/'
       AND substr(json_extract(s.value, '$.key'), 7, 64) NOT GLOB '*[^0-9a-f]*'
@@ -61,19 +62,20 @@ CREATE TRIGGER version_media_after_insert AFTER INSERT ON versions BEGIN
   INSERT OR IGNORE INTO version_media(version_id, media_key)
     SELECT NEW.id, json_extract(p.value, '$.key')
     FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.particleSprites') = 'object' THEN json_extract(NEW.summary, '$.particleSprites') ELSE '{}' END) p
-    WHERE typeof(json_extract(p.value, '$.key')) = 'text'
+    WHERE p.type = 'object'
+      AND typeof(json_extract(p.value, '$.key')) = 'text'
       AND length(json_extract(p.value, '$.key')) IN (74, 75)
       AND substr(json_extract(p.value, '$.key'), 1, 6) = 'media/'
       AND substr(json_extract(p.value, '$.key'), 7, 64) NOT GLOB '*[^0-9a-f]*'
       AND substr(json_extract(p.value, '$.key'), 71) IN ('.webp', '.png', '.jpg');
   INSERT OR IGNORE INTO version_media(version_id, media_key)
-    SELECT NEW.id, CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END
+    SELECT NEW.id, CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END
     FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.media') = 'array' THEN json_extract(NEW.summary, '$.media') ELSE '[]' END) m
-    WHERE typeof(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END) = 'text'
-      AND length(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END) IN (74, 75)
-      AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 1, 6) = 'media/'
-      AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 7, 64) NOT GLOB '*[^0-9a-f]*'
-      AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 71) IN ('.webp', '.png', '.jpg');
+    WHERE typeof(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END) = 'text'
+      AND length(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END) IN (74, 75)
+      AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 1, 6) = 'media/'
+      AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 7, 64) NOT GLOB '*[^0-9a-f]*'
+      AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 71) IN ('.webp', '.png', '.jpg');
 END;
 
 DROP TRIGGER IF EXISTS version_media_after_update;
@@ -90,7 +92,8 @@ CREATE TRIGGER version_media_after_update AFTER UPDATE OF picture_key, summary O
   INSERT OR IGNORE INTO version_media(version_id, media_key)
     SELECT NEW.id, json_extract(s.value, '$.key')
     FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.stickers') = 'array' THEN json_extract(NEW.summary, '$.stickers') ELSE '[]' END) s
-    WHERE typeof(json_extract(s.value, '$.key')) = 'text'
+    WHERE s.type = 'object'
+      AND typeof(json_extract(s.value, '$.key')) = 'text'
       AND length(json_extract(s.value, '$.key')) IN (74, 75)
       AND substr(json_extract(s.value, '$.key'), 1, 6) = 'media/'
       AND substr(json_extract(s.value, '$.key'), 7, 64) NOT GLOB '*[^0-9a-f]*'
@@ -114,19 +117,20 @@ CREATE TRIGGER version_media_after_update AFTER UPDATE OF picture_key, summary O
   INSERT OR IGNORE INTO version_media(version_id, media_key)
     SELECT NEW.id, json_extract(p.value, '$.key')
     FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.particleSprites') = 'object' THEN json_extract(NEW.summary, '$.particleSprites') ELSE '{}' END) p
-    WHERE typeof(json_extract(p.value, '$.key')) = 'text'
+    WHERE p.type = 'object'
+      AND typeof(json_extract(p.value, '$.key')) = 'text'
       AND length(json_extract(p.value, '$.key')) IN (74, 75)
       AND substr(json_extract(p.value, '$.key'), 1, 6) = 'media/'
       AND substr(json_extract(p.value, '$.key'), 7, 64) NOT GLOB '*[^0-9a-f]*'
       AND substr(json_extract(p.value, '$.key'), 71) IN ('.webp', '.png', '.jpg');
   INSERT OR IGNORE INTO version_media(version_id, media_key)
-    SELECT NEW.id, CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END
+    SELECT NEW.id, CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END
     FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.media') = 'array' THEN json_extract(NEW.summary, '$.media') ELSE '[]' END) m
-    WHERE typeof(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END) = 'text'
-      AND length(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END) IN (74, 75)
-      AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 1, 6) = 'media/'
-      AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 7, 64) NOT GLOB '*[^0-9a-f]*'
-      AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 71) IN ('.webp', '.png', '.jpg');
+    WHERE typeof(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END) = 'text'
+      AND length(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END) IN (74, 75)
+      AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 1, 6) = 'media/'
+      AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 7, 64) NOT GLOB '*[^0-9a-f]*'
+      AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 71) IN ('.webp', '.png', '.jpg');
 END;
 
 -- Backfill `version_media` strictly from structured fields (never scans `pet.description`).
@@ -144,6 +148,7 @@ SELECT v.id, json_extract(s.value, '$.key')
 FROM versions v, json_each(v.summary, '$.stickers') s
 WHERE json_valid(v.summary)
   AND json_type(v.summary, '$.stickers') = 'array'
+  AND s.type = 'object'
   AND typeof(json_extract(s.value, '$.key')) = 'text'
   AND length(json_extract(s.value, '$.key')) IN (74, 75)
   AND substr(json_extract(s.value, '$.key'), 1, 6) = 'media/'
@@ -175,6 +180,7 @@ SELECT v.id, json_extract(p.value, '$.key')
 FROM versions v, json_each(v.summary, '$.particleSprites') p
 WHERE json_valid(v.summary)
   AND json_type(v.summary, '$.particleSprites') = 'object'
+  AND p.type = 'object'
   AND typeof(json_extract(p.value, '$.key')) = 'text'
   AND length(json_extract(p.value, '$.key')) IN (74, 75)
   AND substr(json_extract(p.value, '$.key'), 1, 6) = 'media/'
@@ -182,15 +188,15 @@ WHERE json_valid(v.summary)
   AND substr(json_extract(p.value, '$.key'), 71) IN ('.webp', '.png', '.jpg');
 
 INSERT OR IGNORE INTO version_media (version_id, media_key)
-SELECT v.id, CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END
+SELECT v.id, CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END
 FROM versions v, json_each(v.summary, '$.media') m
 WHERE json_valid(v.summary)
   AND json_type(v.summary, '$.media') = 'array'
-  AND typeof(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END) = 'text'
-  AND length(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END) IN (74, 75)
-  AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 1, 6) = 'media/'
-  AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 7, 64) NOT GLOB '*[^0-9a-f]*'
-  AND substr(CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END, 71) IN ('.webp', '.png', '.jpg');
+  AND typeof(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END) = 'text'
+  AND length(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END) IN (74, 75)
+  AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 1, 6) = 'media/'
+  AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 7, 64) NOT GLOB '*[^0-9a-f]*'
+  AND substr(CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END, 71) IN ('.webp', '.png', '.jpg');
 
 -- Add monotonic integer `version_rank` column (run once on pre-rank databases; `migrate()` checks PRAGMA table_info).
 ALTER TABLE versions ADD COLUMN version_rank INTEGER NOT NULL DEFAULT 0;
@@ -229,3 +235,5 @@ CREATE TRIGGER version_review_decided AFTER UPDATE OF status ON versions
     CASE NEW.status WHEN 'approved' THEN 'approve' ELSE 'reject' END,NEW.theme_id,
     NEW.name || ' ' || NEW.version || CASE NEW.status WHEN 'rejected' THEN ': ' || COALESCE(NEW.review_reason,'') ELSE '' END);
 END;
+
+INSERT OR IGNORE INTO schema_meta (id, version) VALUES (1, 2026112802);

@@ -147,22 +147,29 @@ export function verifyWranglerConfig(tomlText, lock = PRODUCTION_LOCK) {
 /**
  * Load an exported D1 SQL dump into an isolated `:memory:` SQLite database and verify
  * that it parses cleanly, creates every expected table, and matches expected row counts.
+ *
+ * When `strictExactCounts` is false (default, appropriate for live traffic between the T0 D1
+ * export and T1 count query), minor live deltas emit warnings instead of failing, while empty
+ * tables (live > 0, dump === 0) or suspicious drops (`got < Math.floor(expected * 0.8)` when
+ * `expected >= 5`) still fail closed. Set `strictExactCounts: true` for exact count assertions.
  */
 export function verifySqlDumpWithSqlite(
   sqlText,
   expectedCounts = null,
   expectedTables = ['users', 'themes', 'versions'],
+  { strictExactCounts = false, extractR2Keys = false } = {},
 ) {
   const errors = []
+  const warnings = []
   const text = String(sqlText ?? '')
-  if (!text.trim()) return { ok: false, errors: ['Exported SQL is empty.'], tables: [], counts: {} }
+  if (!text.trim()) return { ok: false, errors: ['Exported SQL is empty.'], warnings, tables: [], counts: {}, ...(extractR2Keys ? { r2Keys: [] } : {}) }
   const db = new DatabaseSync(':memory:')
   try {
     try {
       db.exec(text)
     } catch (err) {
       errors.push(`SQLite dump failed to execute cleanly: ${err instanceof Error ? err.message : String(err)}`)
-      return { ok: false, errors, tables: [], counts: {} }
+      return { ok: false, errors, warnings, tables: [], counts: {}, ...(extractR2Keys ? { r2Keys: [] } : {}) }
     }
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name")
@@ -174,7 +181,7 @@ export function verifySqlDumpWithSqlite(
     }
     const counts = {}
     if (expectedCounts && typeof expectedCounts === 'object') {
-      for (const [tbl, expected] of Object.entries(expectedCounts)) {
+      for (const [tbl, rawExpected] of Object.entries(expectedCounts)) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tbl)) {
           errors.push(`Invalid table name in expectedCounts: "${tbl}".`)
           continue
@@ -183,21 +190,35 @@ export function verifySqlDumpWithSqlite(
           errors.push(`Restored SQLite dump missing counted table "${tbl}".`)
           continue
         }
+        const expected = Number(rawExpected)
         const got = Number(db.prepare(`SELECT COUNT(*) AS n FROM "${tbl}"`).get()?.n ?? 0)
         counts[tbl] = got
-        if (got !== Number(expected)) {
-          errors.push(`Restored table "${tbl}" row count mismatch: dump=${got}, live=${expected}.`)
+        if (got !== expected) {
+          if (strictExactCounts) {
+            errors.push(`Restored table "${tbl}" row count mismatch: dump=${got}, live=${expected}.`)
+          } else if (expected > 0 && got === 0) {
+            errors.push(`Restored table "${tbl}" row count mismatch: dump=0 while live=${expected}.`)
+          } else if (expected >= 5 && got < Math.floor(expected * 0.8)) {
+            errors.push(`Restored table "${tbl}" row count dropped suspiciously: dump=${got}, live=${expected}.`)
+          } else {
+            warnings.push(`Restored table "${tbl}" minor live-traffic delta between export and count query: dump=${got}, live=${expected}.`)
+          }
         }
       }
     }
-    return { ok: errors.length === 0, errors, tables, counts }
+    const r2Keys = extractR2Keys ? extractAuthoritativeR2KeysFromOpenDb(db, tableSet) : undefined
+    return { ok: errors.length === 0, errors, warnings, tables, counts, ...(extractR2Keys ? { r2Keys } : {}) }
   } finally {
     db.close()
   }
 }
 
 /** Verify a D1 SQL export file is non-empty, contains expected core tables, and loads cleanly into SQLite. */
-export function assertExportedSqlHealthy(sqlText, expectedTables = ['users', 'themes', 'versions']) {
+export function assertExportedSqlHealthy(
+  sqlText,
+  expectedTables = ['users', 'themes', 'versions'],
+  { verifySqlite = true } = {},
+) {
   const text = String(sqlText ?? '')
   const errors = []
   if (text.trim().length < 256) errors.push('Exported SQL is suspiciously small (< 256 bytes).')
@@ -207,7 +228,7 @@ export function assertExportedSqlHealthy(sqlText, expectedTables = ['users', 'th
       errors.push(`Exported SQL missing core table "${tbl}".`)
     }
   }
-  if (errors.length === 0) {
+  if (verifySqlite && errors.length === 0) {
     const sqliteRes = verifySqlDumpWithSqlite(text, null, expectedTables)
     if (!sqliteRes.ok) errors.push(...sqliteRes.errors)
   }
@@ -241,6 +262,50 @@ export function extractR2KeysFromSql(sqlText) {
   return [...keys].sort()
 }
 
+function extractAuthoritativeR2KeysFromOpenDb(db, tables) {
+  const keys = new Set()
+  const add = val => {
+    if (typeof val === 'string' && STRICT_R2_KEY_PATTERN.test(val)) keys.add(val)
+  }
+  const addMedia = val => {
+    if (typeof val === 'string' && STRICT_MEDIA_KEY.test(val)) keys.add(val)
+  }
+  if (tables.has('versions')) {
+    for (const row of db.prepare('SELECT pack_key, picture_key, summary FROM versions').all()) {
+      add(row.pack_key)
+      add(row.picture_key)
+      if (!tables.has('version_media') && typeof row.summary === 'string') {
+        let s
+        try { s = JSON.parse(row.summary) } catch { s = null }
+        if (s && typeof s === 'object' && !Array.isArray(s)) {
+          if (Array.isArray(s.media)) {
+            for (const item of s.media) addMedia(typeof item === 'string' ? item : item?.key)
+          }
+          if (Array.isArray(s.stickers)) {
+            for (const st of s.stickers) addMedia(st?.key)
+          }
+          if (s.pet && typeof s.pet === 'object') addMedia(s.pet.key)
+          if (s.frameImage && typeof s.frameImage === 'object') addMedia(s.frameImage.key)
+          if (s.particleSprites && typeof s.particleSprites === 'object') {
+            for (const sp of Object.values(s.particleSprites)) addMedia(sp?.key)
+          }
+        }
+      }
+    }
+  }
+  if (tables.has('version_media')) {
+    for (const row of db.prepare('SELECT media_key FROM version_media WHERE media_key IS NOT NULL').all()) {
+      add(row.media_key)
+    }
+  }
+  if (tables.has('ai_image_jobs')) {
+    for (const row of db.prepare('SELECT image_key FROM ai_image_jobs WHERE image_key IS NOT NULL').all()) {
+      add(row.image_key)
+    }
+  }
+  return [...keys].sort()
+}
+
 /**
  * Extract authoritative R2 object keys by loading the SQL dump into `:memory:` SQLite and reading ONLY
  * `versions` (`pack_key`, `picture_key`, structured `summary` media fields), `version_media` (if present),
@@ -254,47 +319,7 @@ export function extractAuthoritativeR2KeysFromSqlite(sqlText) {
     const tables = new Set(
       db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => String(r.name)),
     )
-    const keys = new Set()
-    const add = val => {
-      if (typeof val === 'string' && STRICT_R2_KEY_PATTERN.test(val)) keys.add(val)
-    }
-    const addMedia = val => {
-      if (typeof val === 'string' && STRICT_MEDIA_KEY.test(val)) keys.add(val)
-    }
-    if (tables.has('versions')) {
-      for (const row of db.prepare('SELECT pack_key, picture_key, summary FROM versions').all()) {
-        add(row.pack_key)
-        add(row.picture_key)
-        if (!tables.has('version_media') && typeof row.summary === 'string') {
-          let s
-          try { s = JSON.parse(row.summary) } catch { s = null }
-          if (s && typeof s === 'object' && !Array.isArray(s)) {
-            if (Array.isArray(s.media)) {
-              for (const item of s.media) addMedia(typeof item === 'string' ? item : item?.key)
-            }
-            if (Array.isArray(s.stickers)) {
-              for (const st of s.stickers) addMedia(st?.key)
-            }
-            if (s.pet && typeof s.pet === 'object') addMedia(s.pet.key)
-            if (s.frameImage && typeof s.frameImage === 'object') addMedia(s.frameImage.key)
-            if (s.particleSprites && typeof s.particleSprites === 'object') {
-              for (const sp of Object.values(s.particleSprites)) addMedia(sp?.key)
-            }
-          }
-        }
-      }
-    }
-    if (tables.has('version_media')) {
-      for (const row of db.prepare('SELECT media_key FROM version_media WHERE media_key IS NOT NULL').all()) {
-        add(row.media_key)
-      }
-    }
-    if (tables.has('ai_image_jobs')) {
-      for (const row of db.prepare('SELECT image_key FROM ai_image_jobs WHERE image_key IS NOT NULL').all()) {
-        add(row.image_key)
-      }
-    }
-    return [...keys].sort()
+    return extractAuthoritativeR2KeysFromOpenDb(db, tables)
   } finally {
     db.close()
   }

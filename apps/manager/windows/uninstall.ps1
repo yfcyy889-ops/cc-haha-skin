@@ -11,6 +11,8 @@ if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
   Say '找不到 LOCALAPPDATA 环境变量，无法安全卸载。' 'LOCALAPPDATA is not set; cannot safely uninstall.' 'OK' 'Warning' | Out-Null
   exit 1
 }
+Set-Location -LiteralPath $env:LOCALAPPDATA
+[Environment]::CurrentDirectory = $env:LOCALAPPDATA
 $Home_ = Join-Path $env:LOCALAPPDATA 'cc-haha-skin'
 
 # Reparse-point-safe recursive delete for Windows PowerShell 5.1: unlinks NTFS junctions
@@ -19,6 +21,9 @@ function Remove-TreeSafe([string]$Path) {
   if ([string]::IsNullOrWhiteSpace($Path)) { return }
   $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
   if ($null -eq $item) { return }
+  if ([bool]($item.Attributes -band [IO.FileAttributes]::ReadOnly)) {
+    $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
+  }
   if ([bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     if ($item.PSIsContainer) {
       [IO.Directory]::Delete($item.FullName, $false)
@@ -33,9 +38,6 @@ function Remove-TreeSafe([string]$Path) {
     }
     [IO.Directory]::Delete($item.FullName, $false)
   } else {
-    if ($item.Attributes -band [IO.FileAttributes]::ReadOnly) {
-      $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
-    }
     [IO.File]::Delete($item.FullName)
   }
 }

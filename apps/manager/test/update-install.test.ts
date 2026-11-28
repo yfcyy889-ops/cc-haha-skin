@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 import { createManagerUpdate, readManagerUpdate } from '../src/update-package.ts'
 import { materializeBundledLicenses } from '../src/bundled-licenses.ts'
+import { restoreBundledMcpIfMissing } from '../src/main.ts'
 import { Updater } from '../src/updates.ts'
 import { readZip } from '../../../packages/engine/src/pack.ts'
 // @ts-ignore plain JS script
@@ -88,8 +89,8 @@ describe('updates at the next manager start', () => {
     const personalThemes = ['claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats']
     const outDir = mkdtempSync(join(tmpdir(), 'mgr-pack-v017-')); temps.push(outDir)
 
-    // 1. Build transition compat update package (with includeMcp: false for v0.1.6 reader simulation) and verify v0.1.6 legacy allowlist accepts every file!
-    const compatPkg = makeManagerPackage({ version: '0.1.7', out: outDir, licenseMode: 'compat', includeMcp: false }, repoRoot)
+    // 1. Build transition compat update package (default includeMcp: false for v0.1.6-v0.1.10 reader compatibility) and verify v0.1.6 legacy allowlist accepts every file!
+    const compatPkg = makeManagerPackage({ version: '0.1.7', out: outDir, licenseMode: 'compat' }, repoRoot)
     const compatBytes = new Uint8Array(readFileSync(compatPkg.file))
     const compatEntries = await readZip(compatBytes, { maxArchiveBytes: 32 * 1024 * 1024, maxEntries: 512, maxEntryBytes: 16 * 1024 * 1024, maxTotalBytes: 48 * 1024 * 1024 })
     const legacyV016Allow = (p: string) =>
@@ -145,8 +146,8 @@ describe('updates at the next manager start', () => {
     assert.equal(newLauncherUpdater.view().launcherOutdated, false)
     assert.equal(newLauncherUpdater.view().launcherCap, 'proxy-v2')
 
-    // 3. Verify direct-license mode (v0.1.8+ after v0.1.7 rollout) packs and extracts raw themes/<id>/LICENSE.txt directly.
-    const directPkg = makeManagerPackage({ version: '0.1.8', out: outDir, licenseMode: 'direct' }, repoRoot)
+    // 3. Verify direct-license + opt-in MCP mode packs and extracts raw themes/<id>/LICENSE.txt and apps/mcp/* directly.
+    const directPkg = makeManagerPackage({ version: '0.1.8', out: outDir, licenseMode: 'direct', includeMcp: true }, repoRoot)
     const directBytes = new Uint8Array(readFileSync(directPkg.file))
     const directParsed = await readManagerUpdate(directBytes)
     for (const slug of personalThemes) {
@@ -287,5 +288,57 @@ describe('updates at the next manager start', () => {
     assert.equal(okCode, 3)
     assert.equal(JSON.parse(readFileSync(join(okRun.appDir, 'apps/manager/version.json'), 'utf8')).version, '1.0.1')
     assert.equal(JSON.parse(readFileSync(join(okRun.home, 'updates/result.json'), 'utf8')).status, 'installed')
+  })
+
+  it('restoreBundledMcpIfMissing() restores plain apps/mcp files from ../app.previous and skips symlinks at every level', () => {
+    const { home, app } = fixture()
+    // 1. No app.previous -> returns false.
+    assert.equal(restoreBundledMcpIfMissing(app), false)
+
+    // 2. Populate ../app.previous/apps/mcp with plain files + an optional symlink/junction outside.
+    const prevMcp = join(home, 'app.previous', 'apps', 'mcp')
+    mkdirSync(join(prevMcp, 'src'), { recursive: true })
+    writeFileSync(join(prevMcp, 'src', 'cli.ts'), '// restored cli v0.1.10\n')
+    writeFileSync(join(prevMcp, 'src', 'server.ts'), '// restored server v0.1.10\n')
+    writeFileSync(join(prevMcp, 'README.md'), '# Local MCP\n')
+
+    const externalDir = join(home, 'external-secret')
+    mkdirSync(externalDir, { recursive: true })
+    writeFileSync(join(externalDir, 'secret.txt'), 'must-not-copy')
+    const linkedSub = join(prevMcp, 'linked-outside')
+    let linkCreated = false
+    try {
+      symlinkSync(externalDir, linkedSub, process.platform === 'win32' ? 'junction' : 'dir')
+      linkCreated = true
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'EPERM' && (err as NodeJS.ErrnoException)?.code !== 'EACCES') throw err
+    }
+
+    assert.equal(restoreBundledMcpIfMissing(app), true)
+    assert.equal(readFileSync(join(app, 'apps', 'mcp', 'src', 'cli.ts'), 'utf8'), '// restored cli v0.1.10\n')
+    assert.equal(readFileSync(join(app, 'apps', 'mcp', 'src', 'server.ts'), 'utf8'), '// restored server v0.1.10\n')
+    assert.equal(readFileSync(join(app, 'apps', 'mcp', 'README.md'), 'utf8'), '# Local MCP\n')
+    if (linkCreated) {
+      assert.equal(existsSync(join(app, 'apps', 'mcp', 'linked-outside')), false, 'symlink/junction inside app.previous/apps/mcp must be skipped')
+    }
+
+    // 3. Second call when cli.ts already exists -> no-op, returns false and preserves newer cli.ts.
+    writeFileSync(join(app, 'apps', 'mcp', 'src', 'cli.ts'), '// newer cli\n')
+    assert.equal(restoreBundledMcpIfMissing(app), false)
+    assert.equal(readFileSync(join(app, 'apps', 'mcp', 'src', 'cli.ts'), 'utf8'), '// newer cli\n')
+
+    // 4. Refuses to follow a symlinked destination apps/mcp or symlinked app.previous.
+    if (linkCreated) {
+      const home2 = mkdtempSync(join(tmpdir(), 'mcp-restore-sym-')); temps.push(home2)
+      const app2 = join(home2, 'app')
+      mkdirSync(join(app2, 'apps'), { recursive: true })
+      const trapDst = join(home2, 'trap-dst')
+      mkdirSync(trapDst, { recursive: true })
+      symlinkSync(trapDst, join(app2, 'apps', 'mcp'), process.platform === 'win32' ? 'junction' : 'dir')
+      mkdirSync(join(home2, 'app.previous', 'apps', 'mcp', 'src'), { recursive: true })
+      writeFileSync(join(home2, 'app.previous', 'apps', 'mcp', 'src', 'cli.ts'), '// should not copy\n')
+      assert.equal(restoreBundledMcpIfMissing(app2), false)
+      assert.equal(existsSync(join(trapDst, 'src', 'cli.ts')), false, 'must never write through symlinked apps/mcp')
+    }
   })
 })

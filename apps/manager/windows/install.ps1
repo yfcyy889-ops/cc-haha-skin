@@ -35,6 +35,9 @@ function Remove-TreeSafe([string]$Path) {
   if ([string]::IsNullOrWhiteSpace($Path)) { return }
   $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
   if ($null -eq $item) { return }
+  if ([bool]($item.Attributes -band [IO.FileAttributes]::ReadOnly)) {
+    $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
+  }
   if ([bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     if ($item.PSIsContainer) {
       [IO.Directory]::Delete($item.FullName, $false)
@@ -49,9 +52,6 @@ function Remove-TreeSafe([string]$Path) {
     }
     [IO.Directory]::Delete($item.FullName, $false)
   } else {
-    if ($item.Attributes -band [IO.FileAttributes]::ReadOnly) {
-      $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
-    }
     [IO.File]::Delete($item.FullName)
   }
 }
@@ -300,11 +300,11 @@ Log "wrote $McpCmd"
 
 $Name = W 'cc-haha（主题版）' 'cc-haha (themes)'
 $shell = New-Object -ComObject WScript.Shell
-function New-Shortcut([string]$path, [string]$target, [string]$arguments, [string]$icon, [string]$description) {
+function New-Shortcut([string]$path, [string]$target, [string]$arguments, [string]$icon, [string]$description, [string]$workingDirectory = $Home_) {
   $s = $shell.CreateShortcut($path)
   $s.TargetPath = $target
   $s.Arguments = $arguments
-  $s.WorkingDirectory = $Home_
+  $s.WorkingDirectory = $workingDirectory
   $s.IconLocation = $icon
   $s.Description = $description
   $s.Save()
@@ -316,7 +316,7 @@ $desc = W '用 cc-haha-skin 换肤器打开 cc-haha' 'Open cc-haha with the cc-h
 $ShortcutIcon = if (Test-Path -LiteralPath $IconFile) { "$IconFile,0" } else { "$Exe,0" }
 New-Shortcut (Join-Path $desktop "$Name.lnk") $Launcher '' $ShortcutIcon $desc
 New-Shortcut (Join-Path $menu "$Name.lnk") $Launcher '' $ShortcutIcon $desc
-New-Shortcut (Join-Path $menu ((W '卸载换肤器' 'Uninstall the manager') + '.lnk')) "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -STA -File `"$(Join-Path $Home_ 'uninstall.ps1')`"" "$env:SystemRoot\System32\shell32.dll,31" (W '卸载 cc-haha-skin 换肤器' 'Uninstall the cc-haha-skin manager')
+New-Shortcut (Join-Path $menu ((W '卸载换肤器' 'Uninstall the manager') + '.lnk')) "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -STA -File `"$(Join-Path $Home_ 'uninstall.ps1')`"" "$env:SystemRoot\System32\shell32.dll,31" (W '卸载 cc-haha-skin 换肤器' 'Uninstall the cc-haha-skin manager') $env:LOCALAPPDATA
 Log 'shortcuts created'
 
 # ── 5. Protocol handler (cc-haha-skin://) ─────────────────────────────────

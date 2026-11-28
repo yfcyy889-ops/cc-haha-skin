@@ -377,10 +377,10 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     if (error instanceof FirebaseAuthError && error.code === 'unavailable') throw new HttpError(503, 'email-unavailable', '邮箱登录服务暂时不可用，请稍后再试。')
     throw new HttpError(401, 'email-login-failed', '邮箱或密码有误，或此账号暂时无法登录。')
   }
-  async function emailAction(request: Request, action: string, clientIp?: string): Promise<Response> {
+  async function emailAction(request: Request, action: string, clientIp?: string, info?: RequestInfo): Promise<Response> {
     if (!firebase.enabled) throw new HttpError(404, 'provider-not-configured', '这个站点还没有配置此登录方式。')
     if (!['register', 'login', 'resend', 'reset'].includes(action)) throw new HttpError(404, 'not-found', '没有这个接口。')
-    if (!secure(request) && !isLocalHost(request)) throw new HttpError(403, 'email-https', '邮箱密码登录需要 HTTPS 连接。')
+    if (!secure(request) && !isLocalHost(request, info)) throw new HttpError(403, 'email-https', '邮箱密码登录需要 HTTPS 连接。')
     const body = await emailBody(request)
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
     const password = typeof body.password === 'string' ? body.password : ''
@@ -412,10 +412,10 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     }
     return generic()
   }
-  async function reauthEmailForDeletion(request: Request, user: User, password: unknown, clientIp?: string): Promise<{ idToken: string; uid: string } | null> {
+  async function reauthEmailForDeletion(request: Request, user: User, password: unknown, clientIp?: string, info?: RequestInfo): Promise<{ idToken: string; uid: string } | null> {
     if (!user.auth_email_uid) return null
     if (typeof password !== 'string' || !password || password.length > 128) throw new HttpError(409, 'email-reauth-required', '删除邮箱账号前，请再次输入当前密码。')
-    if (!secure(request) && !isLocalHost(request)) throw new HttpError(403, 'email-https', '邮箱密码登录需要 HTTPS 连接。')
+    if (!secure(request) && !isLocalHost(request, info)) throw new HttpError(403, 'email-https', '邮箱密码登录需要 HTTPS 连接。')
     await emailRate('delete', user.auth_email ?? '', clientIp)
     try {
       const result = await firebase.signIn(user.auth_email!, password)
@@ -430,8 +430,8 @@ export function createAuthService(options: { db: Db; config: Config; fetch?: typ
     } catch (error) { emailFailure(error) }
   }
 
-  async function deleteEmailAccount(request: Request, user: User, password: unknown, clientIp?: string) {
-    const reauth = await reauthEmailForDeletion(request, user, password, clientIp)
+  async function deleteEmailAccount(request: Request, user: User, password: unknown, clientIp?: string, info?: RequestInfo) {
+    const reauth = await reauthEmailForDeletion(request, user, password, clientIp, info)
     if (reauth) await deleteEmailIdentity(reauth.idToken)
   }
 

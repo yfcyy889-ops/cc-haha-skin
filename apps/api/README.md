@@ -1,8 +1,8 @@
 # apps/api：社区后端
 
-网站背后的服务器程序：平台登录、投稿检查与审核、发布、点赞与收藏、浏览及下载统计、周期榜单、评论、关注、合集、通知、举报和删除账号。
+网站背后的服务器程序：平台登录、投稿检查与审核、发布、点赞与收藏、浏览及下载统计、周期榜单、评论、关注、合集、通知、举报、个人数据导出和删除账号。
 
-旧站已在 Cloudflare 上线；本分支新增代码尚未发布到生产。GitHub、Google、X 登录须各自配置真实应用并验收后才可用；模拟协议测试不代表真实平台登录成功。截至 2026-11-01，用户已批准采用 Firebase，创建免费 Spark 项目、启用 Email/Password、注册 Web 应用并提供项目配置；邮箱注册、登录、重发验证邮件和重置密码已实现，但尚未把项目配置接入 Cloudflare，也未完成真实发信和登录验收。未配置时仍为 `email=false`，不显示邮箱入口。
+生产环境已正式部署在 Cloudflare Workers + D1 + R2（规范站点：`https://cc-haha-skin.com`），支持邮箱密码（通过 Firebase 认证）、Google、GitHub 与 X 登录；各登录方式按实际服务器配置开启，未配置时对应入口自动隐藏。
 
 同一份代码有两种跑法：
 
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 自己的电脑（`npm run dev`） | SQLite 文件 | 一个文件夹 | 能用，有完整测试和浏览器检查 |
 | 租的服务器（VPS） | SQLite 文件 | 一个文件夹 | 代码就是上面那份；**还没在真实服务器上部署过** |
-| Cloudflare Workers | D1 | R2 | 旧站已部署；本分支新增迁移、登录和社区能力仍需正式发布与线上验收 |
+| Cloudflare Workers | D1 | R2 | 已正式上线于 `https://cc-haha-skin.com`（支持 `npm run deploy:safe` 防漂移部署与 `npm run backup:prod` 全量冷备） |
 
 没有任何依赖，Node.js 22.18 或更高版本就能跑。
 
@@ -69,7 +69,7 @@ Client secret 不进入源码、浏览器或聊天。Node 可使用受保护的�
 
 ### 邮箱密码（Firebase）
 
-已选用 Firebase；2026-11-01 创建的 Spark 项目已启用 Email/Password 并取得 Web 应用配置，还需把同一项目的 Web API key 与 Project ID 接入网站。无需服务账号私钥，也无需自有域名，可沿用 workers.dev 站点和 Firebase 默认验证、重置邮件链接。Firebase 只承接邮箱密码；Google、GitHub、X 在本站分别配置原生 OAuth，不在 Firebase 重复启用。项目创建、代码实现和 `providers.email=true` 均不等于真实邮件已经送达或登录验收通过。
+`https://cc-haha-skin.com` 已接入 Firebase Email/Password 认证；自托管部署只需在自己的 Firebase Spark 项目启用 Email/Password 并配置 Web API key 与 Project ID，无需服务账号私钥。Firebase 只承接邮箱密码；Google、GitHub、X 在本站分别配置原生 OAuth，不在 Firebase 重复启用。
 
 - Node：在本机未提交的 `server.json` 填 `firebaseApiKey`、`firebaseProjectId`，或使用 `FIREBASE_API_KEY`、`FIREBASE_PROJECT_ID` 环境变量。
 - Workers：成对配置 `FIREBASE_API_KEY`、`FIREBASE_PROJECT_ID`（示例在 `apps/api/wrangler.example.toml`），同时设置正式 HTTPS `PUBLIC_ORIGIN`。Web API key 是 Firebase 项目配置，不是服务账号私钥；不要把 Client secret 或服务账号文件当成这个值。
@@ -79,7 +79,7 @@ Client secret 不进入源码、浏览器或聊天。Node 可使用受保护的�
 
 邮箱密码仅为当前请求转交 Firebase；本站服务器不持久保存密码、Firebase ID token 或 refresh token。浏览器仅在当前标签页 `sessionStorage` 临时保存 ID token，最长一小时，不保存密码或 refresh token。本站只存会话 Cookie 哈希及 Firebase UID 绑定，会话不超过 ID token 剩余寿命、最长一小时，不自动续期。每次使用邮箱会话都需要 Cookie 与 `Authorization: Bearer <ID token>`；校验固定 Google JWKS 的签名、项目 audience/issuer、时效及 password 提供商后，再向固定 Firebase `accounts:lookup` 核查禁用、删号、改密及撤销状态。失效时重新登录，Firebase 不可用时不凭 Cookie 放行。
 
-删除邮箱账号还需重新输入当前密码。服务器重新认证后先请求删除 Firebase 身份，再删除本站账号与作品；两项跨服务操作不能原子提交。如果 Firebase 已删而后续本站数据库操作失败，残留本站数据需管理员清理。Firebase 处理邮箱认证与邮件，作品及社区数据仍留在 Cloudflare D1 / R2。
+删除邮箱账号还需重新输入当前密码。服务器重新认证后先记录待删进度并请求删除 Firebase 身份，再删除本站账号与作品；若罕见出现远端删除后本地事务中断，支持在 `/me/#account` 自助重试收尾，并由每日定时任务（`account_deletion_jobs`）自动补偿清理。Firebase 处理邮箱认证与邮件，作品及社区数据仍留在 Cloudflare D1 / R2。
 
 ---
 
@@ -135,7 +135,7 @@ Client secret 不进入源码、浏览器或聊天。Node 可使用受保护的�
 
 ## 四、部署到 Cloudflare
 
-> 旧站已上线；本分支没有重跑真实部署或真实登录验收。下面保留部署方式，执行前先核对目标账户、站点和数据备份。部署不会替你完成三个平台的应用审批或邮箱接入。
+> 主站 `https://cc-haha-skin.com` 已正式部署运行于 Cloudflare Workers + D1 + R2。维护者日常发布请优先使用 `npm run deploy:safe`（`scripts/deploy-guard.mjs`，自动完成锁定绑定检查、增量迁移审计、D1+R2 冷备、强制 `esbuild` 压缩构建及上线非回退核验）；首次将项目部署到你自己的 Cloudflare 账号时，使用下方引导脚本或手动步骤。
 
 ### 用脚本（推荐）
 
@@ -296,6 +296,7 @@ Windows 上双击仓库根目录的 **`deploy-cloudflare.cmd`**；macOS / Linux 
 | PUT | `/api/me/notifications/:id/read` | 标为已读 |
 | POST | `/api/submissions` | 投稿（表单：`pack` 文件和说明字段） |
 | GET | `/api/me/submissions`、`/api/me/favorites` | 我的投稿、我的收藏 |
+| GET | `/api/me/export` | 自助导出当前登录用户的全部非机密个人数据（JSON 附件，`Cache-Control: no-store`，每日限 10 次，`HEAD` 不计额） |
 | POST | `/api/me/versions/:id/withdraw` | 撤回审核中的版本 |
 | DELETE | `/api/me` | `{confirm: 用户名}` 删除账号和全部投稿；邮箱账号还须 `{password: 当前密码}`，先删除 Firebase 身份 |
 | GET | `/api/admin/queue`、`/api/admin/reports`、`/api/admin/audit` | 审核员：待审、举报、操作记录 |

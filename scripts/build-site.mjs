@@ -219,7 +219,7 @@ writeFileSync(join(out, '_headers'), headersFile()) // security headers on Cloud
 mkdirSync(join(out, 'api'))
 writeFileSync(join(out, 'api', 'health'), JSON.stringify({ ok: true, api: 0, note: 'static site, no backend' }))
 if (process.env.CC_HAHA_NO_MINIFY !== '1') {
-  const min = minifySiteDir(out, { repoRoot: root })
+  const min = minifySiteDir(out, { repoRoot: root, allowFallback: process.env.CC_HAHA_REQUIRE_ESBUILD !== '1' })
   console.log(`minified → ${min.jsFiles} JS, ${min.cssFiles} CSS (${min.bytesBefore} → ${min.bytesAfter} B, -${min.savedPct}%, ${min.removedMaps} .map stripped, mode=${min.mode})`)
 }
 if (process.env.CC_HAHA_SKIP_DOWNLOADS !== '1') {

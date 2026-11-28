@@ -203,7 +203,7 @@ async function main() {
     try {
       execFileSync(process.execPath, [join(root, 'scripts/build-site.mjs')], {
         cwd: root,
-        env: { ...process.env, ...(savedDl ? { CC_HAHA_SKIP_DOWNLOADS: '1' } : {}) },
+        env: { ...process.env, CC_HAHA_REQUIRE_ESBUILD: '1', ...(savedDl ? { CC_HAHA_SKIP_DOWNLOADS: '1' } : {}) },
         stdio: 'inherit',
       })
       if (savedDl) {

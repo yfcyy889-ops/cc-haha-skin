@@ -7,7 +7,7 @@ import { migrateAiGenerate } from './ai-generate.ts'
 import { migrateUserAdmin } from './user-admin.ts'
 import { migrateReviewSettings } from './review-settings.ts'
 
-export const SCHEMA_VERSION = 20261128
+export const SCHEMA_VERSION = 2026112802
 export const STRICT_MEDIA_KEY = /^media\/[0-9a-f]{64}\.(?:webp|png|jpg)$/
 
 /** Convert a.b.c version string to a monotonic integer rank (major*100000000 + minor*10000 + patch). */
@@ -151,7 +151,7 @@ export const SCHEMA: readonly string[] = [
     INSERT OR IGNORE INTO version_media(version_id, media_key)
       SELECT NEW.id, json_extract(s.value, '$.key')
       FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.stickers') = 'array' THEN json_extract(NEW.summary, '$.stickers') ELSE '[]' END) s
-      WHERE ${VALID_MEDIA_SQL("json_extract(s.value, '$.key')")};
+      WHERE s.type = 'object' AND ${VALID_MEDIA_SQL("json_extract(s.value, '$.key')")};
     INSERT OR IGNORE INTO version_media(version_id, media_key)
       SELECT NEW.id, json_extract(NEW.summary, '$.pet.key')
       WHERE json_valid(NEW.summary) AND ${VALID_MEDIA_SQL("json_extract(NEW.summary, '$.pet.key')")};
@@ -161,11 +161,11 @@ export const SCHEMA: readonly string[] = [
     INSERT OR IGNORE INTO version_media(version_id, media_key)
       SELECT NEW.id, json_extract(p.value, '$.key')
       FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.particleSprites') = 'object' THEN json_extract(NEW.summary, '$.particleSprites') ELSE '{}' END) p
-      WHERE ${VALID_MEDIA_SQL("json_extract(p.value, '$.key')")};
+      WHERE p.type = 'object' AND ${VALID_MEDIA_SQL("json_extract(p.value, '$.key')")};
     INSERT OR IGNORE INTO version_media(version_id, media_key)
-      SELECT NEW.id, CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END
+      SELECT NEW.id, CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END
       FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.media') = 'array' THEN json_extract(NEW.summary, '$.media') ELSE '[]' END) m
-      WHERE ${VALID_MEDIA_SQL("CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END")};
+      WHERE ${VALID_MEDIA_SQL("CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END")};
   END`,
   `DROP TRIGGER IF EXISTS version_media_after_update`,
   `CREATE TRIGGER version_media_after_update AFTER UPDATE OF picture_key, summary ON versions BEGIN
@@ -175,7 +175,7 @@ export const SCHEMA: readonly string[] = [
     INSERT OR IGNORE INTO version_media(version_id, media_key)
       SELECT NEW.id, json_extract(s.value, '$.key')
       FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.stickers') = 'array' THEN json_extract(NEW.summary, '$.stickers') ELSE '[]' END) s
-      WHERE ${VALID_MEDIA_SQL("json_extract(s.value, '$.key')")};
+      WHERE s.type = 'object' AND ${VALID_MEDIA_SQL("json_extract(s.value, '$.key')")};
     INSERT OR IGNORE INTO version_media(version_id, media_key)
       SELECT NEW.id, json_extract(NEW.summary, '$.pet.key')
       WHERE json_valid(NEW.summary) AND ${VALID_MEDIA_SQL("json_extract(NEW.summary, '$.pet.key')")};
@@ -185,11 +185,11 @@ export const SCHEMA: readonly string[] = [
     INSERT OR IGNORE INTO version_media(version_id, media_key)
       SELECT NEW.id, json_extract(p.value, '$.key')
       FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.particleSprites') = 'object' THEN json_extract(NEW.summary, '$.particleSprites') ELSE '{}' END) p
-      WHERE ${VALID_MEDIA_SQL("json_extract(p.value, '$.key')")};
+      WHERE p.type = 'object' AND ${VALID_MEDIA_SQL("json_extract(p.value, '$.key')")};
     INSERT OR IGNORE INTO version_media(version_id, media_key)
-      SELECT NEW.id, CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END
+      SELECT NEW.id, CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END
       FROM json_each(CASE WHEN json_valid(NEW.summary) AND json_type(NEW.summary, '$.media') = 'array' THEN json_extract(NEW.summary, '$.media') ELSE '[]' END) m
-      WHERE ${VALID_MEDIA_SQL("CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END")};
+      WHERE ${VALID_MEDIA_SQL("CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END")};
   END`,
   `CREATE TABLE IF NOT EXISTS favorites (
     user_id INTEGER NOT NULL,
@@ -335,6 +335,7 @@ export async function migrate(db: Db): Promise<void> {
         SELECT v.id, json_extract(s.value, '$.key')
         FROM versions v, json_each(v.summary, '$.stickers') s
         WHERE json_valid(v.summary) AND json_type(v.summary, '$.stickers') = 'array'
+          AND s.type = 'object'
           AND ${VALID_MEDIA_SQL("json_extract(s.value, '$.key')")}`,
       params: [],
     },
@@ -357,15 +358,16 @@ export async function migrate(db: Db): Promise<void> {
         SELECT v.id, json_extract(p.value, '$.key')
         FROM versions v, json_each(v.summary, '$.particleSprites') p
         WHERE json_valid(v.summary) AND json_type(v.summary, '$.particleSprites') = 'object'
+          AND p.type = 'object'
           AND ${VALID_MEDIA_SQL("json_extract(p.value, '$.key')")}`,
       params: [],
     },
     {
       sql: `INSERT OR IGNORE INTO version_media (version_id, media_key)
-        SELECT v.id, CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END
+        SELECT v.id, CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END
         FROM versions v, json_each(v.summary, '$.media') m
         WHERE json_valid(v.summary) AND json_type(v.summary, '$.media') = 'array'
-          AND ${VALID_MEDIA_SQL("CASE WHEN typeof(m.value) = 'text' THEN m.value ELSE json_extract(m.value, '$.key') END")}`,
+          AND ${VALID_MEDIA_SQL("CASE WHEN m.type = 'text' THEN m.value WHEN m.type = 'object' THEN json_extract(m.value, '$.key') END")}`,
       params: [],
     },
   )

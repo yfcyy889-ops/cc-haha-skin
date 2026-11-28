@@ -226,6 +226,13 @@ Q_LAUNCHER="$(printf '%q' "$LAUNCHER")"
   printf '%s\n' 'set -euo pipefail'
   printf '%s\n' 'unset NODE_OPTIONS'
   printf '%s\n' 'export ELECTRON_RUN_AS_NODE=1'
+  printf '%s\n' 'if [ "$#" -eq 1 ]; then'
+  printf '%s\n' '  case "$1" in'
+  printf '%s\n' '    [Cc][Cc]-[Hh][Aa][Hh][Aa]-[Ss][Kk][Ii][Nn]:*)'
+  printf '      exec %s %s --app %s -- --protocol-uri "$1"\n' "$Q_APP" "$Q_RUN" "$Q_APP"
+  printf '%s\n' '      ;;'
+  printf '%s\n' '  esac'
+  printf '%s\n' 'fi'
   printf 'exec %s %s --app %s -- "$@"\n' "$Q_APP" "$Q_RUN" "$Q_APP"
 } > "$LAUNCHER"
 chmod +x "$LAUNCHER"
@@ -264,7 +271,7 @@ else
     printf '%s\n' 'Name=cc-haha (Themes)'
     printf '%s\n' 'Name[zh_CN]=cc-haha（主题版）'
     printf '%s\n' 'Comment=Launch unmodified cc-haha with cc-haha-skin themes'
-    printf 'Exec=%s --protocol-uri %%u\n' "$EXEC_LAUNCHER"
+    printf 'Exec=%s %%u\n' "$EXEC_LAUNCHER"
     printf 'Icon=%s\n' "$ICON_ESCAPED"
     printf '%s\n' 'Terminal=false'
     printf '%s\n' 'Categories=Development;Utility;'

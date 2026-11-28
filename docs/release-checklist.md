@@ -46,5 +46,5 @@ node scripts/sync-downloads.mjs --require-exe
 3. **运行全量验证**：
    - `npm test`（含 `scripts/test/site-downloads.test.mjs` 核验图标一致性、文件字节数与 SHA-256、`apps/manager/test/windows.test.ts` 核验 BOM 与安装脚本）
    - `npm run check:site`（核验首页/帮助页/详情页无报错、双语完整、1440/1024/390 零横向溢出）
-4. **同步部署网页（Cloudflare Workers）**：执行 `npm run deploy:cloudflare` 或 `npx wrangler deploy`（将含最新 `/downloads/` 的 `dist/site/` 推至线上，使网页直连下载立即可用最新安装包）。
+4. **同步部署网页（Cloudflare Workers）**：执行 `npm run deploy:safe`（即 `scripts/deploy-guard.mjs`，会自动核验锁定的 D1/R2/Origin/Cron 绑定、审计增量迁移、执行生产 D1+R2 冷备、强制 `esbuild` 压缩且零 `.map` 构建，并在部署后核验线上非回退；如本次发布了新版桌面安装包，请传 `--rebuild-downloads`，即 `node scripts/deploy-guard.mjs --rebuild-downloads`，使线上 `/downloads/` 立即可用最新安装包；首次初始化新 Cloudflare 账号时再使用 `npm run deploy:cloudflare`）。
 5. **同步更新 GitHub Releases 镜像**：生成并上传 `dist/windows/`、`dist/unix/`、`dist/release/v<ver>/` 至对应 Tag 的 Release，保持「网页直连包」与「GitHub Releases 镜像」同版本、同 SHA-256。

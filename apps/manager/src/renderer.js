@@ -341,6 +341,10 @@
     for (const s of state.stickers) if (s?.sha256) pinned.add(s.sha256)
     if (state.effects?.particles?.spriteSha256) pinned.add(state.effects.particles.spriteSha256)
     if (state.effects?.second?.spriteSha256) pinned.add(state.effects.second.spriteSha256)
+    for (const img of ui?.panel?.querySelectorAll?.('img[data-sha]') || []) {
+      const sha = img?.dataset?.sha
+      if (sha) pinned.add(sha)
+    }
     return pinned
   }
 
@@ -1950,6 +1954,11 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     }
     clearTimeout(hoverTimer); clearTimeout(tweakTimer)
     host?.remove(); host = null; ui = null
+    for (const url of state.pictures.values()) revokePictureUrl(url)
+    state.pictures.clear()
+    state.focusCache.clear()
+    fxSprites.clear()
+    fxSpriteLoading.clear()
   }
 
   function isOwnNode(node) {

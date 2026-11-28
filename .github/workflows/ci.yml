@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check i18n keys
+        run: node scripts/i18n-keys.mjs
+      - name: Test engine, API and MCP
+        run: node --test packages/engine/test/*.test.ts apps/api/test/*.test.ts apps/mcp/test/*.test.ts
+      - name: Test manager (non-E2E)
+        shell: bash
+        run: |
+          shopt -s extglob
+          node --test apps/manager/test/!(e2e).test.ts
+      - name: Test scripts (cross-platform)
+        shell: bash
+        run: |
+          shopt -s extglob
+          node --test scripts/test/!(try-cc-haha|windows-install).test.mjs
