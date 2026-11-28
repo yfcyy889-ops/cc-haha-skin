@@ -43,13 +43,15 @@ const inGamut = (lin: Rgb): boolean => lin.every(c => c >= -1e-4 && c <= 1 + 1e-
 
 /** OKLCH → sRGB, giving up chroma (never lightness or hue) until the colour fits. */
 export function lch(L: number, C: number, h: number): Rgb {
-  const lightness = clamp(L, 0, 1)
-  const hr = (h * Math.PI) / 180
+  const lightness = Number.isFinite(L) ? clamp(L, 0, 1) : 0.5
+  const chroma = Number.isFinite(C) ? Math.max(0, C) : 0
+  const hue = Number.isFinite(h) ? (() => { const r = h % 360; return r < 0 ? r + 360 : r === 0 ? 0 : r })() : 0
+  const hr = (hue * Math.PI) / 180
   const at = (c: number) => oklabToLinear([lightness, c * Math.cos(hr), c * Math.sin(hr)])
-  let lin = at(C)
+  let lin = at(chroma)
   if (!inGamut(lin)) {
     let lo = 0
-    let hi = C
+    let hi = chroma
     for (let i = 0; i < 18; i++) {
       const mid = (lo + hi) / 2
       if (inGamut(at(mid))) lo = mid

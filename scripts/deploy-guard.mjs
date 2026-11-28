@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runProdBackup } from './backup-prod.mjs'
-import { PRODUCTION_LOCK, auditMigrationsDir, resolveWranglerBin, verifyWranglerConfig } from './lib/deploy-safety.mjs'
+import { PRODUCTION_LOCK, auditMigrationsDir, auditRuntimeSchemas, resolveWranglerBin, verifyWranglerConfig } from './lib/deploy-safety.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const args = new Set(process.argv.slice(2))
@@ -37,9 +37,17 @@ function findSourceMaps(dir, found = []) {
   return found
 }
 
+async function fetchLivePublishedCount() {
+  const origin = PRODUCTION_LOCK.publicOrigin
+  const res = await fetch(origin + '/api/themes', { signal: AbortSignal.timeout(15_000) })
+  if (res.status !== 200) throw new Error(`Pre-deploy GET /api/themes failed: HTTP ${res.status}`)
+  const data = await res.json()
+  return Number(data.total ?? data.themes?.length ?? 0)
+}
+
 async function verifyLiveProduction(baselinePublished) {
   const origin = PRODUCTION_LOCK.publicOrigin
-  const homeRes = await fetch(origin + '/')
+  const homeRes = await fetch(origin + '/', { signal: AbortSignal.timeout(15_000) })
   const homeHtml = await homeRes.text()
   const csp = homeRes.headers.get('content-security-policy') || ''
   const xfo = homeRes.headers.get('x-frame-options') || ''
@@ -48,11 +56,11 @@ async function verifyLiveProduction(baselinePublished) {
   if (xfo.toUpperCase() !== 'DENY') throw new Error(`Expected X-Frame-Options: DENY, got: ${xfo}`)
   if (!homeHtml.includes(`rel="canonical" href="${origin}/"`)) throw new Error('Missing canonical link on homepage HTML')
 
-  const healthRes = await fetch(origin + '/api/health')
+  const healthRes = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15_000) })
   const health = await healthRes.json()
   if (healthRes.status !== 200 || !health.ok) throw new Error(`/api/health failed: ${healthRes.status} ${JSON.stringify(health)}`)
 
-  const themesRes = await fetch(origin + '/api/themes')
+  const themesRes = await fetch(origin + '/api/themes', { signal: AbortSignal.timeout(15_000) })
   const themes = await themesRes.json()
   if (themesRes.status !== 200) throw new Error(`/api/themes failed: ${themesRes.status}`)
   const liveCount = Number(themes.total ?? themes.themes?.length ?? 0)
@@ -60,7 +68,7 @@ async function verifyLiveProduction(baselinePublished) {
     throw new Error(`DATA REGRESSION ALERT: live /api/themes (${liveCount}) < pre-deploy baseline (${baselinePublished})!`)
   }
 
-  const catRes = await fetch(origin + '/data/catalog.json')
+  const catRes = await fetch(origin + '/data/catalog.json', { signal: AbortSignal.timeout(15_000) })
   const cat = await catRes.json()
   const officialCount = (cat.themes || []).filter(t => t.kind === 'official').length
   if (officialCount < 23) throw new Error(`Expected >= 23 official themes in catalog.json, got ${officialCount}`)
@@ -110,10 +118,12 @@ function runWranglerDeploy(wranglerBin) {
       else process.stdout.write(text)
       const m = /Current Version ID:\s*([0-9a-f-]{36})/i.exec(combined)
       if (m && !graceTimer) {
+        // Prefer natural exit; only terminate after a 5000ms grace period if keep-alive sockets linger.
         graceTimer = setTimeout(() => {
+          if (settled) return
           try { child.kill() } catch { /* ignore */ }
           finish(m[1])
-        }, 1500)
+        }, 5000)
       }
     }
 
@@ -146,12 +156,14 @@ async function main() {
   if (!tomlCheck.ok) throw new Error(`wrangler.toml guard failed: ${tomlCheck.errors.join('; ')}`)
   console.log('PASS [1/6] wrangler.toml locked production bindings verified')
 
-  // 2. Additive-only SQL migrations guard
+  // 2. Additive-only SQL migrations + runtime TS schema DDL guard
   const migCheck = auditMigrationsDir(join(root, 'apps/api/migrations'))
   if (!migCheck.ok) throw new Error(`Migration safety guard failed:\n${migCheck.violations.join('\n')}`)
-  console.log(`PASS [2/6] SQL migrations additive-only check (${migCheck.checked} files checked)`)
+  const runtimeCheck = await auditRuntimeSchemas(join(root, 'apps/api/src'))
+  if (!runtimeCheck.ok) throw new Error(`Runtime schema safety guard failed:\n${runtimeCheck.violations.join('\n')}`)
+  console.log(`PASS [2/6] Additive-only DDL check (${migCheck.checked} migration files + ${runtimeCheck.checked} runtime schema statements checked)`)
 
-  // 3. Cold-backup remote D1 BEFORE deploy
+  // 3. Cold-backup remote D1 BEFORE deploy (or fetch live baseline count when --skip-backup is passed)
   let baselinePublished = null
   let backupInfo = null
   if (!skipBackup) {
@@ -162,13 +174,27 @@ async function main() {
       : ', r2=skipped'
     console.log(`PASS [3/6] Production D1+R2 cold backup saved: ${backupInfo.sqlFile} (${backupInfo.bytes} B, sha256=${backupInfo.sha256.slice(0, 12)}..., listedThemes=${baselinePublished}${r2Msg})`)
   } else {
-    console.log('SKIP [3/6] --skip-backup passed')
+    if (!dryRun) {
+      baselinePublished = await fetchLivePublishedCount()
+      console.log(`SKIP [3/6] --skip-backup passed (captured live pre-deploy baseline listedThemes=${baselinePublished})`)
+    } else {
+      console.log('SKIP [3/6] --skip-backup passed (--dry-run)')
+    }
   }
 
-  // 4. Production site build + zero source-map check (preserve canonical published downloads unless --rebuild-downloads)
+  // 4. Production site build + zero source-map check (preserve canonical published downloads only if version matches apps/manager/version.json)
   if (!skipBuild) {
     const dlDir = join(root, 'dist', 'site', 'downloads')
-    const canPreserve = !rebuildDownloads && existsSync(join(dlDir, 'manifest.json'))
+    let canPreserve = false
+    if (!rebuildDownloads && existsSync(join(dlDir, 'manifest.json'))) {
+      try {
+        const dlManifest = JSON.parse(readFileSync(join(dlDir, 'manifest.json'), 'utf8'))
+        const mgrVersion = JSON.parse(readFileSync(join(root, 'apps', 'manager', 'version.json'), 'utf8')).version
+        canPreserve = Boolean(dlManifest.version && dlManifest.version === mgrVersion)
+      } catch {
+        canPreserve = false
+      }
+    }
     let savedDl = null
     if (canPreserve) {
       savedDl = mkdtempSync(join(tmpdir(), 'cc-haha-dl-preserve-'))

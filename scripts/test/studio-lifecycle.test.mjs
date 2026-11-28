@@ -9,6 +9,8 @@ import {
   stableResourceKey,
   usedAssetsOf,
 } from '../../apps/studio/src/resource-lifecycle.js'
+import { UI_PROFILES } from '../../packages/engine/src/profiles.ts'
+import { ATMOSPHERE_PRESETS } from '../../packages/engine/src/decor.ts'
 
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..')
 
@@ -190,4 +192,89 @@ test('Item 15: apps/studio/src/main.js wires stable content keys, fallback URL c
   assert.match(src, /if \(trimmed \|\| shifted\) pruneUnusedResources\(\)/)
   assert.match(src, /if \(evictedAi\) pruneUnusedResources\(\)/)
   assert.doesNotMatch(src, /'user:' \+ Date\.now\(\)\.toString\(36\)/)
+})
+
+test('Studio presets: every profile ID and atmosphere ID in craft-ui.js and studio/src/main.js exists in UI_PROFILES and ATMOSPHERE_PRESETS', () => {
+  const validProfiles = new Set(UI_PROFILES)
+  const validAtmospheres = new Set(ATMOSPHERE_PRESETS.map(p => p.id))
+
+  const craftSrc = readFileSync(join(ROOT, 'apps/studio/src/craft-ui.js'), 'utf8')
+  const mainSrc = readFileSync(join(ROOT, 'apps/studio/src/main.js'), 'utf8')
+
+  const extractStringLiterals = expr => [...expr.matchAll(/'([^']+)'/g)].map(m => m[1])
+
+  // 1. Static inspection of recommendAiRecipe in apps/studio/src/craft-ui.js
+  const recipeFnMatch = craftSrc.match(/export function recommendAiRecipe\([\s\S]*?\n\}/)
+  assert.ok(recipeFnMatch, 'recommendAiRecipe function should exist in craft-ui.js')
+  const recipeBody = recipeFnMatch[0]
+  const craftProfiles = [...recipeBody.matchAll(/\bprofile\s*:\s*([^,\n}]+)/g)].flatMap(m => extractStringLiterals(m[1]))
+  const craftAtmos = [...recipeBody.matchAll(/\batmosId\s*:\s*([^,\n}]+)/g)].flatMap(m => extractStringLiterals(m[1]))
+  assert.ok(craftProfiles.length >= 10, `expected >= 10 profile references in craft-ui.js, got ${craftProfiles.length}`)
+  assert.ok(craftAtmos.length >= 8, `expected >= 8 atmosphere references in craft-ui.js, got ${craftAtmos.length}`)
+  for (const id of craftProfiles) {
+    assert.ok(validProfiles.has(id), `invalid profile ID in craft-ui.js: "${id}"`)
+  }
+  for (const id of craftAtmos) {
+    assert.ok(validAtmospheres.has(id), `invalid atmosphere ID in craft-ui.js: "${id}"`)
+  }
+
+  // 2. Runtime execution of recommendAiRecipe across all styles, moods and keyword branches
+  const recommendAiRecipe = new Function(`${recipeBody.replace(/^export\s+/, '')}\nreturn recommendAiRecipe;`)()
+  const styles = ['minimal', 'pixel', 'ink', 'watercolor', 'photo', 'anime']
+  const moods = ['light', 'dark']
+  const subjects = ['', 'lantern', 'rain', 'snow', 'sakura', 'cyber', 'forest']
+  for (const style of styles) {
+    for (const mood of moods) {
+      for (const subject of subjects) {
+        const recipe = recommendAiRecipe({ style, mood, subject })
+        assert.ok(validProfiles.has(recipe.profile), `recommendAiRecipe({ style: "${style}", mood: "${mood}", subject: "${subject}" }) returned invalid profile "${recipe.profile}"`)
+        if (recipe.atmosId !== null) {
+          assert.ok(validAtmospheres.has(recipe.atmosId), `recommendAiRecipe({ style: "${style}", mood: "${mood}", subject: "${subject}" }) returned invalid atmosId "${recipe.atmosId}"`)
+        }
+      }
+    }
+  }
+
+  // 3. Static inspection of GACHA_ARCHETYPES in apps/studio/src/main.js
+  const gachaMatch = mainSrc.match(/const GACHA_ARCHETYPES\s*=\s*\[[\s\S]*?\n\s*\];/)
+  assert.ok(gachaMatch, 'GACHA_ARCHETYPES should exist in apps/studio/src/main.js')
+  const gachaSrc = gachaMatch[0]
+  const gachaProfiles = [...gachaSrc.matchAll(/\bprofile\s*:\s*'([^']+)'/g)].map(m => m[1])
+  const gachaAtmos = [...gachaSrc.matchAll(/\batmos\s*:\s*'([^']+)'/g)].map(m => m[1])
+  assert.ok(gachaProfiles.length >= 8, `expected >= 8 gacha archetypes, got ${gachaProfiles.length}`)
+  assert.equal(gachaProfiles.length, gachaAtmos.length, 'each gacha archetype should pair profile and atmos')
+  for (const id of gachaProfiles) {
+    assert.ok(validProfiles.has(id), `invalid profile ID in studio/src/main.js GACHA_ARCHETYPES: "${id}"`)
+  }
+  for (const id of gachaAtmos) {
+    assert.ok(validAtmospheres.has(id), `invalid atmosphere ID in studio/src/main.js GACHA_ARCHETYPES: "${id}"`)
+  }
+})
+
+test('Studio reliability guards: deep links, draft restore particles, AI draft isolation, atomic undo and dual-variant submit check', () => {
+  const mainSrc = readFileSync(join(ROOT, 'apps/studio/src/main.js'), 'utf8')
+  // ensureTemplatePic revokes blob URL on catch
+  assert.match(mainSrc, /if \(url\) URL\.revokeObjectURL\(url\);/)
+  // stateFromRecord scans effects.particles.asset and effects.second.asset
+  assert.match(mainSrc, /collectTplDecor\(st\.effects\?\.particles\?\.asset\)/)
+  assert.match(mainSrc, /collectTplDecor\(st\.effects\?\.second\?\.asset\)/)
+  // generateInSite snapshots targetDraftId and checks draftSwitched
+  assert.match(mainSrc, /const targetDraftId = draft\.id;/)
+  assert.match(mainSrc, /const draftSwitched = \(\) => draft\.id !== targetDraftId;/)
+  // startProfile supports { commit: doCommit = true } and is used with commit: false in atomic flows
+  assert.match(mainSrc, /function startProfile\(profile, \{ commit: doCommit = true \} = \{\}\)/)
+  assert.match(mainSrc, /startProfile\(recipe\.profile, \{ commit: false \}\)/)
+  assert.match(mainSrc, /startProfile\(arch\.profile, \{ commit: false \}\)/)
+  // #componentCss input renders presentation without flooding commit()
+  assert.match(mainSrc, /componentCssEl\.addEventListener\('input', e => \{ S\.cssDraft = e\.target\.value; renderPresentation\(\);/)
+  assert.match(mainSrc, /componentCssEl\.addEventListener\('change', \(\) => commit\(\)\)/)
+  assert.match(mainSrc, /componentCssEl\.addEventListener\('blur', \(\) => commit\(\)\)/)
+  // #toSubmit checks both light and dark tokens
+  assert.match(mainSrc, /\['light', 'dark'\]\.reduce\(\(n, v\) => n \+ HS\.check\(all\[v\]\)\.filter\(c => !c\.pass\)\.length, 0\)/)
+  // Empty sanitized name fallback
+  assert.match(mainSrc, /\|\| 'theme'\) \+ '\.zip'/)
+  assert.match(mainSrc, /\|\| 'theme'\) \+ '-poster\.png'/)
+  // Independent ?profile= and bare ?pattern= create a new draft without overwriting existing draft
+  assert.match(mainSrc, /else if \(requestedProfile\)/)
+  assert.match(mainSrc, /else if \(validPattern\)/)
 })

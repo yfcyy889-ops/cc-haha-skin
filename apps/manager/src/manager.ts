@@ -97,7 +97,72 @@ export function versionFromUserAgent(ua: string): string | null {
 export function rendererSource(initial: { id: string; css: string; hero?: string; picture: { sha256: string; mimeType: string } | null; presentation?: Presentation | null } | null): string {
   // JSON is valid JavaScript; </script> cannot matter here (not HTML), but U+2028/9 are escaped for older engines.
   const json = JSON.stringify(initial).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-  return RENDERER.replace('/*INITIAL*/ null', json).replace('/*AMBIENT*/ null', AMBIENT).replace('/*FOCUS*/ null', FOCUS).replace('/*PROFILES*/ []', JSON.stringify(UI_PROFILE_GROUPS))
+  const replacements: Record<string, string> = {
+    '/*INITIAL*/ null': json,
+    '/*AMBIENT*/ null': AMBIENT,
+    '/*FOCUS*/ null': FOCUS,
+    '/*PROFILES*/ []': JSON.stringify(UI_PROFILE_GROUPS),
+  }
+  return RENDERER.replace(
+    /\/\*INITIAL\*\/ null|\/\*AMBIENT\*\/ null|\/\*FOCUS\*\/ null|\/\*PROFILES\*\/ \[\]/g,
+    m => replacements[m],
+  )
+}
+
+/** Delete an environment variable name, matching case-insensitively on Windows. */
+export function deleteEnvVar(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform = process.platform): void {
+  if (platform !== 'win32') {
+    delete env[name]
+    return
+  }
+  const target = name.toLowerCase()
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === target) delete env[key]
+  }
+}
+
+/** Read an environment variable, matching case-insensitively on Windows. */
+export function getEnvVar(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform = process.platform): string | undefined {
+  if (platform !== 'win32') return env[name]
+  if (Object.hasOwn(env, name)) return env[name]
+  const target = name.toLowerCase()
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === target) return env[key]
+  }
+  return undefined
+}
+
+/** Strip runtime-mode, Node option, and launcher-injected proxy env vars before spawning GUI cc-haha. */
+export function cleanChildEnv(sourceEnv: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...sourceEnv }
+  deleteEnvVar(env, 'ELECTRON_RUN_AS_NODE', platform)
+  deleteEnvVar(env, 'NODE_OPTIONS', platform)
+  const injectedProxy = getEnvVar(env, 'CC_HAHA_SKIN_PROXY_ENV', platform)
+  if (typeof injectedProxy === 'string' && injectedProxy.trim()) {
+    const allowed = new Set(['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY'])
+    for (const rawKey of injectedProxy.split(',')) {
+      const key = rawKey.trim().toUpperCase()
+      if (allowed.has(key)) deleteEnvVar(env, key, platform)
+    }
+  }
+  deleteEnvVar(env, 'CC_HAHA_SKIN_PROXY_ENV', platform)
+  deleteEnvVar(env, 'CC_HAHA_SKIN_LAUNCHER_CAP', platform)
+  return env
+}
+
+/** Build spawn arguments for cc-haha, keeping internal flags before `--` and positional arguments strictly after `--`. */
+export function buildCcHahaArgs(extraArgs?: string[]): string[] {
+  const extra = extraArgs ?? []
+  if (!extra.length) return ['--remote-debugging-pipe']
+  if (extra.includes('--')) return ['--remote-debugging-pipe', ...extra]
+  const firstPositional = extra.findIndex(a => !a.startsWith('-'))
+  if (firstPositional === -1) return ['--remote-debugging-pipe', ...extra]
+  return [
+    '--remote-debugging-pipe',
+    ...extra.slice(0, firstPositional),
+    '--',
+    ...extra.slice(firstPositional),
+  ]
 }
 
 /* ── Messages from the page ───────────────────────────────────────── */
@@ -213,7 +278,13 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
 
 /* ── The manager ──────────────────────────────────────────────────── */
 
-type Page = { sessionId: string; scriptId: string | null; contextId: number | null }
+type Page = {
+  sessionId: string
+  scriptId: string | null
+  contextId: number | null
+  mainFrameId: string | null
+  contextFrames: Map<number, string>
+}
 
 export class Manager {
   #o: ManagerOptions
@@ -247,23 +318,9 @@ export class Manager {
   /** Run cc-haha until it quits. */
   async run(): Promise<ManagerResult> {
     const o = this.#o
-    const env = { ...(o.env ?? process.env) }
-    // This process may itself be running on cc-haha's runtime; cc-haha must start as the app.
-    delete env.ELECTRON_RUN_AS_NODE
-    delete env.NODE_OPTIONS
-    // Strip proxy env vars that launcher.cs injected solely for Node's fetch(),
-    // so GUI cc-haha continues tracking live Windows proxy toggles dynamically.
-    const injectedProxy = env.CC_HAHA_SKIN_PROXY_ENV
-    if (typeof injectedProxy === 'string' && injectedProxy.trim()) {
-      const allowed = new Set(['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY'])
-      for (const rawKey of injectedProxy.split(',')) {
-        const key = rawKey.trim()
-        if (allowed.has(key)) delete env[key]
-      }
-    }
-    delete env.CC_HAHA_SKIN_PROXY_ENV
-    delete env.CC_HAHA_SKIN_LAUNCHER_CAP
-    const child = (o.spawnImpl ?? spawn)(o.app, ['--remote-debugging-pipe', ...(o.args ?? [])], {
+    // Strip ELECTRON_RUN_AS_NODE, NODE_OPTIONS, and launcher-injected proxy vars (case-insensitively on Windows).
+    const env = cleanChildEnv(o.env ?? process.env)
+    const child = (o.spawnImpl ?? spawn)(o.app, buildCcHahaArgs(o.args), {
       env,
       stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
       windowsHide: false,
@@ -467,11 +524,33 @@ export class Manager {
         else if (p.waitingForDebugger) await cdp.send('Runtime.runIfWaitingForDebugger', {}, p.sessionId).catch(() => {})
       } else if (e.method === 'Target.detachedFromTarget') {
         this.#pages.delete(String((e.params as { sessionId: string }).sessionId))
+      } else if (e.method === 'Runtime.executionContextCreated' && e.sessionId) {
+        const page = this.#pages.get(e.sessionId)
+        const ctx = (e.params as { context?: { id?: number; auxData?: { frameId?: string } } })?.context
+        if (page && ctx && typeof ctx.id === 'number' && typeof ctx.auxData?.frameId === 'string') {
+          page.contextFrames.set(ctx.id, ctx.auxData.frameId)
+        }
+      } else if (e.method === 'Runtime.executionContextDestroyed' && e.sessionId) {
+        const page = this.#pages.get(e.sessionId)
+        const id = (e.params as { executionContextId?: number })?.executionContextId
+        if (page && typeof id === 'number') {
+          page.contextFrames.delete(id)
+          if (page.contextId === id) page.contextId = null
+        }
+      } else if (e.method === 'Page.frameNavigated' && e.sessionId) {
+        const page = this.#pages.get(e.sessionId)
+        const frame = (e.params as { frame?: { id?: string; parentId?: string } })?.frame
+        if (page && frame?.id && !frame.parentId) page.mainFrameId = frame.id
       } else if (e.method === 'Runtime.bindingCalled' && e.sessionId) {
         const p = e.params as { name: string; payload: string; executionContextId: number }
         if (p.name !== BINDING) return
         const page = this.#pages.get(e.sessionId)
         if (!page) return
+        const frameId = page.contextFrames.get(p.executionContextId)
+        if (page.mainFrameId && frameId && frameId !== page.mainFrameId) {
+          this.#o.log(`ignored binding call from subframe ${frameId}`)
+          return
+        }
         page.contextId = p.executionContextId
         const msg = parsePageMessage(p.payload)
         if (msg) await this.#handle(page, msg)
@@ -484,7 +563,10 @@ export class Manager {
         }
       } else if (e.method === 'Runtime.executionContextsCleared' && e.sessionId) {
         const page = this.#pages.get(e.sessionId)
-        if (page) page.contextId = null
+        if (page) {
+          page.contextFrames.clear()
+          page.contextId = null
+        }
       }
     } catch (error) {
       this.#o.log(`event ${e.method} failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -499,13 +581,16 @@ export class Manager {
    */
   async #setupPage(sessionId: string, waiting: boolean) {
     const cdp = this.#cdp!
-    const page: Page = { sessionId, scriptId: null, contextId: null }
+    const page: Page = { sessionId, scriptId: null, contextId: null, mainFrameId: null, contextFrames: new Map() }
     this.#pages.set(sessionId, page)
     const initial = await this.#initial()
     const steps: Array<Promise<unknown>> = [
       cdp.send('Runtime.addBinding', { name: BINDING, executionContextName: WORLD }, sessionId),
       cdp.send('Runtime.enable', {}, sessionId),
       cdp.send('Page.enable', {}, sessionId),
+      cdp.send<{ frameTree?: { frame?: { id?: string } } }>('Page.getFrameTree', {}, sessionId)
+        .then(r => { if (r?.frameTree?.frame?.id) page.mainFrameId = r.frameTree.frame.id })
+        .catch(() => {}),
       this.#register(page, initial).then(id => { page.scriptId = id }),
     ]
     if (waiting) steps.push(cdp.send('Runtime.runIfWaitingForDebugger', {}, sessionId))
@@ -708,6 +793,7 @@ export class Manager {
       case 'picture': {
         const a = await lib.asset(msg.sha256)
         if (a) await this.#reply(page, { t: 'picture', sha256: msg.sha256, mimeType: a.mimeType, data: Buffer.from(a.data).toString('base64') })
+        else await this.#reply(page, { t: 'picture', sha256: msg.sha256, missing: true })
         return
       }
       case 'import': {

@@ -8,15 +8,17 @@
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   PRODUCTION_LOCK,
+  STRICT_R2_KEY_PATTERN,
   assertExportedSqlHealthy,
   expectedHashFromR2Key,
-  extractR2KeysFromSql,
+  extractAuthoritativeR2KeysFromSqlite,
   resolveWranglerBin,
+  verifySqlDumpWithSqlite,
   verifyWranglerConfig,
 } from './lib/deploy-safety.mjs'
 
@@ -242,15 +244,44 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     aiImageJobsColumns = (extractWranglerJson(colOut)?.[0]?.results ?? []).map(r => r.name)
   }
 
-  // 3. Incremental R2 object cold backup for all content-addressed packs & media referenced in D1
+  // Validate the exported SQL dump in `:memory:` SQLite against live table list & row counts!
+  const dumpCheck = verifySqlDumpWithSqlite(sqlText, counts, tables)
+  if (!dumpCheck.ok) {
+    throw new Error(`Exported D1 SQL failed SQLite integrity/count verification: ${dumpCheck.errors.join('; ')}`)
+  }
+
+  // 3. Authoritative active R2 keys directly from D1 SQL (never regex-scanning raw SQL comments/bios/audit logs!)
+  let r2Keys = []
+  if (tables.includes('version_media')) {
+    const unions = [
+      'SELECT pack_key AS k FROM versions WHERE pack_key IS NOT NULL',
+      'SELECT picture_key AS k FROM versions WHERE picture_key IS NOT NULL',
+      'SELECT media_key AS k FROM version_media WHERE media_key IS NOT NULL',
+    ]
+    if (tables.includes('ai_image_jobs')) {
+      unions.push('SELECT image_key AS k FROM ai_image_jobs WHERE image_key IS NOT NULL')
+    }
+    const r2Out = runWrangler(wranglerBin, [
+      'd1', 'execute', PRODUCTION_LOCK.databaseName, '--remote',
+      '--command', `${unions.join(' UNION ')};`,
+      '--json',
+    ])
+    const rows = extractWranglerJson(r2Out)?.[0]?.results ?? []
+    r2Keys = [...new Set(rows.map(r => r.k).filter(k => typeof k === 'string' && STRICT_R2_KEY_PATTERN.test(k)))].sort()
+  } else {
+    // Graceful pre-migration fallback: read ONLY `versions` structured fields & `ai_image_jobs` from the verified SQLite dump.
+    r2Keys = extractAuthoritativeR2KeysFromSqlite(sqlText)
+  }
+
+  // 4. Incremental R2 object cold backup with atomic `.tmp` write -> SHA-256 verify -> rename
   const r2Dir = join(outDir, 'r2')
-  const r2Keys = extractR2KeysFromSql(sqlText)
+  const r2Root = resolve(r2Dir)
   const r2Summary = { enabled: includeR2, dir: r2Dir, totalKeys: r2Keys.length, downloaded: 0, reused: 0, verifiedHashes: 0, totalBytes: 0, failed: [] }
   if (includeR2 && r2Keys.length > 0) {
     mkdirSync(r2Dir, { recursive: true })
     for (const key of r2Keys) {
       const dest = resolve(r2Dir, key)
-      if (!dest.startsWith(resolve(r2Dir))) {
+      if (!dest.startsWith(r2Root + sep)) {
         r2Summary.failed.push({ key, reason: 'unsafe-path' })
         continue
       }
@@ -267,18 +298,22 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
         }
       }
       if (needDownload) {
+        const tmpDest = `${dest}.${process.pid}.${Date.now()}.tmp`
         try {
-          await runR2Get(wranglerBin, PRODUCTION_LOCK.bucketName, key, dest)
-          const buf = readFileSync(dest)
+          await runR2Get(wranglerBin, PRODUCTION_LOCK.bucketName, key, tmpDest)
+          const buf = readFileSync(tmpDest)
           const gotHash = createHash('sha256').update(buf).digest('hex')
           if (expected && gotHash !== expected) {
+            try { unlinkSync(tmpDest) } catch { /* ignore */ }
             r2Summary.failed.push({ key, reason: `sha256-mismatch:${gotHash}` })
           } else {
+            renameSync(tmpDest, dest)
             r2Summary.downloaded++
             if (expected) r2Summary.verifiedHashes++
             r2Summary.totalBytes += buf.length
           }
         } catch (err) {
+          try { if (existsSync(tmpDest)) unlinkSync(tmpDest) } catch { /* ignore */ }
           r2Summary.failed.push({ key, reason: err instanceof Error ? err.message : String(err) })
         }
       }

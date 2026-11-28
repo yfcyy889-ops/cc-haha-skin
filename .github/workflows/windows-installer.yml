@@ -31,6 +31,10 @@ jobs:
           INPUT: ${{ github.event.inputs.version }}
         run: |
           v="${INPUT:-${TAG#v}}"
+          if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9]+)?)?$ ]]; then
+            echo "Invalid semantic version: $v" >&2
+            exit 1
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Check existing release assets before cross-OS rebuild
         id: remote_check

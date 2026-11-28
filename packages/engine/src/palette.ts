@@ -19,7 +19,7 @@ function seeded(seed: number): () => number {
 export function extractPalette(data: ArrayLike<number>, k = 6): Cluster[] {
   const pts: Array<[number, number, number]> = []
   const step = Math.max(1, Math.floor(data.length / 4 / 3500))
-  for (let i = 0; i < data.length; i += 4 * step) {
+  for (let i = 0; i + 3 < data.length; i += 4 * step) {
     if (data[i + 3] < 128) continue
     pts.push(rgbToOklab([data[i] / 255, data[i + 1] / 255, data[i + 2] / 255]))
   }

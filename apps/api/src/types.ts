@@ -62,6 +62,8 @@ export type Config = {
   secret: string
   /** The site's public origin. OAuth requires an HTTPS origin outside localhost. */
   publicOrigin?: string
+  /** Optional explicit legacy origins allowed for same-origin requests on their own host. */
+  legacyOrigins?: string[]
   /** Optional server-side AI background generation config. Absent = disabled (default OFF). */
   aiImage?: AiImageConfig
   /** Allow loopback HTTP for openai-compat gateways in local Node dev/test only (always false on Workers). */
@@ -80,6 +82,8 @@ export type Env = {
 export type RequestInfo = {
   /** The client address as the host saw it; only ever stored hashed, salted per day. */
   clientIp?: string
+  /** True only when the host confirmed the peer connection is loopback (prevents Host-header spoofing for devLogin). */
+  localPeer?: boolean
 }
 
 export type User = {

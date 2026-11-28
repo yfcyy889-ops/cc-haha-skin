@@ -55,13 +55,14 @@ export function parseRegQuery(output: string): string[] {
 
 function fromRegistry(): string[] {
   const out: string[] = []
+  const regExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe')
   for (const hive of ['HKCU', 'HKLM']) {
     try {
-      const text = execFileSync('reg', ['query', `${hive}\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall`, '/s', '/f', 'Claude Code Haha', '/d'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+      const text = execFileSync(regExe, ['query', `${hive}\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall`, '/s', '/f', 'Claude Code Haha', '/d'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
       // The search lists matching keys; ask each one for its values.
       for (const key of text.split(/\r?\n/).filter(l => /^HKEY_/i.test(l))) {
         try {
-          const values = execFileSync('reg', ['query', key], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+          const values = execFileSync(regExe, ['query', key], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
           out.push(...parseRegQuery(`${key}\n${values}`).map(dir => join(dir, EXE_NAMES.win32)))
         } catch { /* key vanished */ }
       }
@@ -70,12 +71,21 @@ function fromRegistry(): string[] {
   return out
 }
 
+function hasEnvFlag(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform): boolean {
+  if (platform !== 'win32') return Boolean(env[name])
+  const target = name.toLowerCase()
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === target && env[key]) return true
+  }
+  return false
+}
+
 export function locateCcHaha(opts: { explicit?: string | null; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; execPath?: string } = {}): string | null {
   const env = opts.env ?? process.env
   const platform = opts.platform ?? process.platform
   if (opts.explicit) return existsSync(opts.explicit) ? opts.explicit : null
   const execPath = opts.execPath ?? process.execPath
-  if (env.ELECTRON_RUN_AS_NODE && isCcHahaExecutable(execPath, platform)) return execPath
+  if (hasEnvFlag(env, 'ELECTRON_RUN_AS_NODE', platform) && isCcHahaExecutable(execPath, platform)) return execPath
   const list = [...candidatePaths(env, platform), ...(platform === 'win32' ? fromRegistry() : [])]
   return list.find(p => existsSync(p)) ?? null
 }

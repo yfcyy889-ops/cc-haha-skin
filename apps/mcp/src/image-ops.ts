@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import {
   FRAME_IMAGE_LIMITS,
   PACK_LIMITS,
@@ -69,12 +69,80 @@ export function detectPillowPython(): string | null {
   return null
 }
 
+const WINDOWS_UNC_OR_DEVICE = /^[\\/]{2}|^\\\\[?.]\\|^\/\/[?.]\//
+const WINDOWS_RESERVED_SEGMENT = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+const MACOS_ROOT_SYMLINKS = new Set(['/tmp', '/var', '/etc'])
+
+function assertSafePathSegments(pathStr: string): void {
+  for (const rawSeg of pathStr.split(/[\\/]+/)) {
+    if (!rawSeg) continue
+    const seg = rawSeg.replace(/[. ]+$/, '')
+    if (WINDOWS_RESERVED_SEGMENT.test(seg)) {
+      throw new Error(`Refusing Windows reserved device name in path: ${rawSeg}`)
+    }
+  }
+}
+
+/**
+ * Validate a local filesystem path before reading or writing:
+ * rejects NUL bytes, Windows UNC/extended/device paths, Windows reserved device names,
+ * and symbolic links at the target or any existing ancestor directory.
+ */
+export function assertSafeLocalPath(rawPath: string, lstat: typeof lstatSync = lstatSync): string {
+  if (!rawPath || typeof rawPath !== 'string') {
+    throw new Error('File path must be a non-empty string.')
+  }
+  if (rawPath.includes('\0')) {
+    throw new Error('File path must not contain NUL bytes.')
+  }
+  if (WINDOWS_UNC_OR_DEVICE.test(rawPath)) {
+    throw new Error(`Refusing UNC or Windows device path: ${rawPath}`)
+  }
+  assertSafePathSegments(rawPath)
+  const absPath = resolve(rawPath)
+  if (WINDOWS_UNC_OR_DEVICE.test(absPath)) {
+    throw new Error(`Refusing UNC or Windows device path: ${absPath}`)
+  }
+  assertSafePathSegments(absPath)
+
+  let isTarget = true
+  let cur = absPath
+  for (;;) {
+    let st: ReturnType<typeof lstatSync> | null = null
+    try {
+      st = lstat(cur)
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err
+    }
+    if (st) {
+      if (st.isSymbolicLink()) {
+        if (isTarget || !(process.platform === 'darwin' && MACOS_ROOT_SYMLINKS.has(cur))) {
+          throw new Error(`Refusing symbolic link in path: ${cur}`)
+        }
+      } else if (!isTarget && !st.isDirectory()) {
+        throw new Error(`Path ancestor is not a directory: ${cur}`)
+      }
+    }
+    isTarget = false
+    const parent = dirname(cur)
+    if (parent === cur) break
+    cur = parent
+  }
+
+  return absPath
+}
+
 /** Validate and read a regular, non-symlink local file within size bounds. */
 export function readSafeLocalFile(inputPath: string, maxBytes = MAX_RAW_INPUT_BYTES): { absPath: string; bytes: Uint8Array } {
-  if (!inputPath || typeof inputPath !== 'string') throw new Error('File path must be a non-empty string.')
-  const absPath = resolve(inputPath)
-  if (!existsSync(absPath)) throw new Error(`File not found: ${absPath}`)
-  const st = lstatSync(absPath)
+  const absPath = assertSafeLocalPath(inputPath)
+  let st: ReturnType<typeof lstatSync>
+  try {
+    st = lstatSync(absPath)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') throw new Error(`File not found: ${absPath}`)
+    throw err
+  }
   if (st.isSymbolicLink()) throw new Error(`Refusing symbolic link: ${absPath}`)
   if (!st.isFile()) throw new Error(`Not a regular file: ${absPath}`)
   if (st.size <= 0) throw new Error(`File is empty: ${absPath}`)
@@ -85,6 +153,8 @@ export function readSafeLocalFile(inputPath: string, maxBytes = MAX_RAW_INPUT_BY
 const PY_PREPARE_BG = `
 import base64, json, sys
 from PIL import Image, ImageOps
+
+Image.MAX_IMAGE_PIXELS = 33_554_432
 
 src, dst, focus, crop_ratio_s, quality_s = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 quality = max(60, min(96, int(quality_s)))
@@ -121,8 +191,10 @@ print(json.dumps({
 `
 
 const PY_PREPARE_DECOR = `
-import collections, json, sys
+import collections, json, os, sys
 from PIL import Image, ImageOps
+
+Image.MAX_IMAGE_PIXELS = 16_777_216
 
 src, dst, kind, auto_cut_s, max_side_s, max_bytes_s = sys.argv[1:7]
 auto_cut = auto_cut_s == "1"
@@ -130,6 +202,10 @@ max_side = int(max_side_s)
 max_bytes = int(max_bytes_s)
 
 im = ImageOps.exif_transpose(Image.open(src)).convert("RGBA")
+pre_limit = max(64, max_side * 2)
+if max(im.width, im.height) > pre_limit:
+    pre_scale = pre_limit / max(im.width, im.height)
+    im = im.resize((max(32, round(im.width * pre_scale)), max(32, round(im.height * pre_scale))), Image.Resampling.LANCZOS)
 w, h = im.size
 px = im.load()
 
@@ -233,14 +309,15 @@ if scale < 1.0:
     im = im.resize((max(32, round(im.width * scale)), max(32, round(im.height * scale))), Image.Resampling.LANCZOS)
 
 im.save(dst, "PNG", optimize=True)
-import os
 if os.path.getsize(dst) > max_bytes:
     # Shrink slightly if PNG still exceeds pack byte cap
+    base_im = im
     for factor in (0.85, 0.72, 0.6):
-        nw, nh = max(32, round(im.width * factor)), max(32, round(im.height * factor))
-        im.resize((nw, nh), Image.Resampling.LANCZOS).save(dst, "PNG", optimize=True)
+        nw, nh = max(32, round(base_im.width * factor)), max(32, round(base_im.height * factor))
+        resized = base_im.resize((nw, nh), Image.Resampling.LANCZOS)
+        resized.save(dst, "PNG", optimize=True)
+        im = resized
         if os.path.getsize(dst) <= max_bytes:
-            im = im.resize((nw, nh), Image.Resampling.LANCZOS)
             break
 
 print(json.dumps({"w": im.width, "h": im.height, "didCutout": did_cut}))
@@ -252,10 +329,10 @@ print(json.dumps({"w": im.width, "h": im.height, "didCutout": did_cut}))
  */
 export function prepareBackgroundImage(
   filePath: string,
-  opts: { focus?: 'left' | 'center' | 'right'; cropTopRatio?: number; quality?: number } = {},
+  opts: { focus?: 'left' | 'center' | 'right'; cropTopRatio?: number; quality?: number; usePillow?: boolean } = {},
 ): PreparedBackground {
   const { absPath, bytes } = readSafeLocalFile(filePath, MAX_RAW_INPUT_BYTES)
-  const py = detectPillowPython()
+  const py = opts.usePillow === false ? null : detectPillowPython()
   if (py) {
     const tmp = mkdtempSync(join(tmpdir(), 'cc-haha-mcp-bg-'))
     const dst = join(tmp, 'background.webp')
@@ -272,6 +349,13 @@ export function prepareBackgroundImage(
       }).trim()
       const meta = JSON.parse(rawOut) as { w: number; h: number; sw: number; sh: number; rgba_b64: string }
       const outBytes = new Uint8Array(readFileSync(dst))
+      if (outBytes.length > PACK_LIMITS.maxEntryBytes) {
+        throw new Error(`Processed background exceeds size limit (${outBytes.length} > ${PACK_LIMITS.maxEntryBytes} bytes).`)
+      }
+      const outScan = scanPicture(outBytes)
+      if (outScan.kind !== 'webp' || outScan.animated || outScan.w < 200 || outScan.h < 120 || outScan.w > 8192 || outScan.h > 8192) {
+        throw new Error('Processed background image failed validation.')
+      }
       return {
         ext: 'webp',
         data: outBytes,
@@ -288,9 +372,15 @@ export function prepareBackgroundImage(
   }
 
   // Pure-Node fallback: accept already compliant webp/png/jpg files without EXIF/XMP or animation.
+  if (bytes.length > PACK_LIMITS.maxEntryBytes) {
+    throw new Error(`Background exceeds pack entry limit (${bytes.length} > ${PACK_LIMITS.maxEntryBytes} bytes): ${absPath}`)
+  }
   const scan = scanPicture(bytes)
   if (!scan.kind || scan.w <= 0 || scan.h <= 0) {
     throw new Error(`Unsupported or unreadable image format: ${absPath} (install Python Pillow for automatic conversion).`)
+  }
+  if (scan.w < 200 || scan.h < 120 || scan.w > 8192 || scan.h > 8192) {
+    throw new Error(`Background dimensions (${scan.w}x${scan.h}) must be within 200x120 to 8192x8192: ${absPath}`)
   }
   if (scan.animated) throw new Error(`Animated backgrounds are not supported: ${absPath}`)
   if (scan.metadata.length > 0) {
@@ -315,11 +405,11 @@ export function prepareBackgroundImage(
 export function prepareDecorImage(
   filePath: string,
   kind: DecorAssetKind,
-  opts: { autoCutout?: boolean } = {},
+  opts: { autoCutout?: boolean; usePillow?: boolean } = {},
 ): PreparedDecor {
   const { absPath, bytes } = readSafeLocalFile(filePath, MAX_RAW_INPUT_BYTES)
   const limits = DECOR_LIMITS[kind]
-  const py = detectPillowPython()
+  const py = opts.usePillow === false ? null : detectPillowPython()
   if (py) {
     const tmp = mkdtempSync(join(tmpdir(), 'cc-haha-mcp-decor-'))
     const dst = join(tmp, `${kind}.png`)

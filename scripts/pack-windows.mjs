@@ -16,7 +16,7 @@
 //   node scripts/pack-windows.mjs --icon   re-render installer/icon.ico from icon.svg (needs Playwright)
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PACK_LIMITS, readZip, writeZip } from '../packages/engine/src/pack.ts'
@@ -75,13 +75,13 @@ function copyNormalized(from, to, relPosix) {
 }
 
 /** Copy the payload into `dir`, keeping the repository layout. Returns the relative paths copied. */
-export function stagePayload(dir, repo = ROOT, extras = [], version, communityPacks = []) {
+export function stagePayload(dir, repo = ROOT, extras = [], version, communityPacks = [], lstat = lstatSync) {
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   const copied = []
   const visit = rel => {
     if (SKIP.some(s => rel === s || rel.startsWith(s + sep))) return
-    const from = join(repo, rel), s = statSync(from)
+    const from = join(repo, rel), s = lstat(from)
     if (s.isSymbolicLink()) throw new Error(`links are not shipped: ${rel}`)
     if (s.isDirectory()) { for (const child of readdirSync(from).sort()) visit(join(rel, child)); return }
     const posix = rel.split(sep).join('/')

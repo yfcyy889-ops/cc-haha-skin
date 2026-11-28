@@ -136,8 +136,10 @@ export function normalizeCustomThemeTokens(raw: unknown): { tokens: CustomThemeT
   return { tokens, rejected }
 }
 
+const RESERVED_THEME_IDS = new Set(['constructor', 'prototype', '__proto__'])
+
 export function isCustomThemeId(value: unknown): value is string {
-  return typeof value === 'string' && ID_PATTERN.test(value)
+  return typeof value === 'string' && ID_PATTERN.test(value) && !RESERVED_THEME_IDS.has(value)
 }
 
 export function sanitizeCustomThemeText(value: unknown, maxLength: number): string | null {

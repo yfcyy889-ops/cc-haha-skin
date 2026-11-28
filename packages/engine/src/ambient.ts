@@ -93,7 +93,7 @@ export type Ambient = {
 
 type RGB = [number, number, number]
 type P = {
-  x: number; y: number; vx: number; vy: number; r: number; a: number
+  x: number; y: number; vx: number; vy: number; bx: number; by: number; r: number; a: number
   phase: number; spin: number; rot: number; life: number; age: number
   /** A per-particle tone, 0.75–1. */
   tone: number
@@ -263,16 +263,20 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     const front = dir < 0 ? x + t * 70 : x - t * 70
     return (tide * 16 + noise2(front / 520, y / 380 + t * 0.05) * 30) * scale + dir * 40
   }
-  /** Gentle swirling push from a moving pointer, strictly bounded so particles dance without scattering violently. */
+  /** Gentle swirling push from a moving pointer, stored as a decaying offset so base velocity is never lost. */
   const swirl = (p: P, dt: number, scale = 1) => {
+    const decay = Math.exp(-dt * 2.4)
+    p.bx *= decay
+    p.by *= decay
     if (breeze.active <= 0.02) return
     const dx = p.x - breeze.x, dy = p.y - breeze.y
     const d2 = dx * dx + dy * dy
     const rad = 148
     if (d2 >= rad * rad || d2 < 1) return
-    const f = Math.pow(1 - Math.sqrt(d2) / rad, 1.6) * breeze.active * scale * (0.45 + 0.55 * p.z)
-    p.vx += Math.max(-28, Math.min(28, breeze.vx * 0.35 + (dx / Math.sqrt(d2)) * 18)) * f * dt * 5
-    p.vy += Math.max(-22, Math.min(22, breeze.vy * 0.25 + (dy / Math.sqrt(d2)) * 12)) * f * dt * 4
+    const d = Math.sqrt(d2)
+    const f = Math.pow(1 - d / rad, 1.6) * breeze.active * scale * (0.45 + 0.55 * p.z)
+    p.bx = Math.max(-90, Math.min(90, p.bx + Math.max(-28, Math.min(28, breeze.vx * 0.35 + (dx / d) * 18)) * f * dt * 5))
+    p.by = Math.max(-70, Math.min(70, p.by + Math.max(-22, Math.min(22, breeze.vy * 0.25 + (dy / d) * 12)) * f * dt * 4))
   }
   /** A place in the window, likelier where this session's density field is high: loose drifts, not an even sprinkle. */
   function scatter(): [number, number] {
@@ -551,7 +555,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
     const z = Math.pow(Math.random(), 1.6) // most far away, a few close
     const near = 0.45 + 0.75 * z
     const p: P = {
-      x: rnd(0, w), y: anywhere ? rnd(0, h) : -12, vx: 0, vy: 0, r: 1, a: 1, phase: rnd(0, TAU), spin: rnd(-1, 1), rot: rnd(0, TAU), life: 0, age: 0,
+      x: rnd(0, w), y: anywhere ? rnd(0, h) : -12, vx: 0, vy: 0, bx: 0, by: 0, r: 1, a: 1, phase: rnd(0, TAU), spin: rnd(-1, 1), rot: rnd(0, TAU), life: 0, age: 0,
       tone: rnd(0.75, 1), z, k: Math.floor(Math.random() * 3), seed: rnd(0, 997), f: 1, amp: 0, u: 0, turn: rnd(0, TAU), lit: -1, next: 0, wait: 0,
     }
     switch (k) {
@@ -785,7 +789,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
       const n = 2 + Math.round(s.density * 2)
       for (let i = 0; i < n; i++) {
         particles.push({
-          x: 0, y: h * (0.3 + 0.09 * i + rnd(-0.03, 0.03)), vx: rnd(0.7, 1.2), vy: 0, r: h * (0.2 + 0.2 * s.size) * rnd(0.8, 1.15) / (1 + i * 0.22), a: rnd(0.6, 1) / (1 + i * 0.3),
+          x: 0, y: h * (0.3 + 0.09 * i + rnd(-0.03, 0.03)), vx: rnd(0.7, 1.2), vy: 0, bx: 0, by: 0, r: h * (0.2 + 0.2 * s.size) * rnd(0.8, 1.15) / (1 + i * 0.22), a: rnd(0.6, 1) / (1 + i * 0.3),
           phase: 0, spin: rnd(0.7, 1.3), rot: 0, life: 0, age: rnd(0, 40), tone: [0, 14, -12, 22][i % 4], z: 1 - i / n, k: i,
           seed: rnd(0, 997), f: rnd(0.8, 1.25), amp: 0, u: Math.random() < 0.5 ? -1 : 1, turn: 0, lit: -1, next: 0, wait: 0,
         })
@@ -801,7 +805,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
       for (let i = 0; i < n; i++) {
         const at = toward + ((i + rnd(0.2, 0.8)) / n - 0.5) * 0.5
         particles.push({
-          x: 0, y: 0, vx: 0, vy: 0, r: rnd(0.012, 0.03) * (0.7 + 0.6 * s.size), a: rnd(0.45, 1),
+          x: 0, y: 0, vx: 0, vy: 0, bx: 0, by: 0, r: rnd(0.012, 0.03) * (0.7 + 0.6 * s.size), a: rnd(0.45, 1),
           phase: 0, spin: rnd(0.5, 1.2), rot: at, life: 0, age: rnd(0, 40), tone: rnd(0.75, 1), z: rnd(0, 1), k: i,
           seed: rnd(0, 997), f: 1, amp: 0, u: 0, turn: 0, lit: -1, next: 0, wait: 0,
         })
@@ -889,9 +893,9 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           const air = wind(p.x, p.y) * (0.5 + 0.8 * p.z) + noise(t * p.f + p.seed) * p.amp + noise(t * p.f * 2.7 + p.seed * 1.7) * p.amp * 0.4
           p.vx += (air - p.vx) * ease(1.8)
           swirl(p, dt, 1.1)
-          p.x += p.vx * dt
-          p.y += p.vy * (1 + 0.22 * noise(t * 0.3 + p.seed * 3.3)) * dt
-          out = p.y > h + 24 || p.x < -w * 0.2 || p.x > w * 1.2
+          p.x += (p.vx + p.bx) * dt
+          p.y += (p.vy * (1 + 0.22 * noise(t * 0.3 + p.seed * 3.3)) + p.by) * dt
+          out = p.y > h + 24 || p.y < -48 || p.x < -w * 0.2 || p.x > w * 1.2
           break
         }
         case 'fireflies': {
@@ -927,15 +931,15 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           if (p.life === 1) {
             // Tumbling: over and over, sliding off downwind and falling faster.
             p.turn += p.spin * dt; p.rot += p.spin * 0.35 * dt
-            p.x += (p.vx * 1.3 + Math.sin(p.turn) * 10) * dt
-            p.y += p.vy * 1.25 * held * dt
+            p.x += (p.vx * 1.3 + p.bx + Math.sin(p.turn) * 10) * dt
+            p.y += (p.vy * 1.25 * held + p.by) * dt
           } else {
             // Rocking: side to side on its own uneven period — slowest at each end of the swing, swooping through the middle.
             p.phase += p.f * (0.75 + 0.5 * (0.5 + 0.5 * noise(t * 0.23 + p.seed))) * dt
-            p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt
-            p.y += p.vy * (1 - 0.8 * Math.sin(2 * p.phase)) * held * dt
+            p.x += (p.vx + p.bx + p.amp * p.f * Math.cos(p.phase)) * dt
+            p.y += (p.vy * (1 - 0.8 * Math.sin(2 * p.phase)) * held + p.by) * dt
           }
-          out = p.y > h + 24 || p.x > w + 80 || p.x < -90
+          out = p.y > h + 24 || p.y < -48 || p.x > w + 80 || p.x < -90
           break
         }
         case 'rain':
@@ -956,13 +960,13 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           p.phase += p.f * (0.8 + 0.4 * noise(t * 0.4 + p.seed)) * dt
           p.vx += (wind(p.x, p.y) * 0.3 - p.vx) * ease(1.2)
           swirl(p, dt, 0.9)
-          p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt; p.y += p.vy * dt
+          p.x += (p.vx + p.bx + p.amp * p.f * Math.cos(p.phase)) * dt; p.y += (p.vy + p.by) * dt
           if (p.age > p.life && p.y > 0 && p.y < h) {
             // It bursts: a ring that opens and is gone.
             out = true
             if (extra.length < 14) extra.push({ x: p.x, y: p.y, vx: 0, vy: 0, r: p.r, a: 1, age: 0, life: 0.28, rot: 0, z: p.z, k: 0, seed: 0 })
           }
-          if (p.y < -40) out = true
+          if (p.y < -40 || p.y > h + 40) out = true
           break
         case 'embers': {
           // Thrown up fast, then slowed by the air and carried in its eddies.
@@ -970,8 +974,8 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           const uy = -(30 + 40 * p.z) * sp + noise2(p.x / 150 - 7.1, p.y / 170 - t * 0.3) * 22
           p.vx += (ux - p.vx) * ease(1.4); p.vy += (uy - p.vy) * ease(1.1)
           swirl(p, dt, 1.15)
-          p.x += p.vx * dt; p.y += p.vy * dt
-          out = p.age > p.life || p.y < -30
+          p.x += (p.vx + p.bx) * dt; p.y += (p.vy + p.by) * dt
+          out = p.age > p.life || p.y < -30 || p.y > h + 48
           break
         }
         case 'sparkles':
@@ -1030,8 +1034,8 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           // Updrafts lift the tuft gently; calm air lets it drift slowly down.
           const lift = noise2(p.x / 220 + p.seed * 0.1, p.y / 220 + t * 0.24) * 18 - Math.abs(air) * 0.14
           p.vy += ((4 + 6 * p.z) * sp + lift - p.vy) * ease(1.3)
-          p.x += p.vx * dt
-          p.y += p.vy * dt
+          p.x += (p.vx + p.bx) * dt
+          p.y += (p.vy + p.by) * dt
           p.rot += (Math.max(-0.55, Math.min(0.55, p.vx * 0.008)) - p.rot) * ease(2.4)
           out = p.y > h + 36 || p.y < -48 || p.x > w + 70 || p.x < -70
           break
@@ -1048,14 +1052,14 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
           const buoy = 1 - 0.55 * Math.max(0, Math.min(1.15, Math.abs(air) / 34))
           if (p.life === 1) {
             p.turn += p.spin * dt; p.rot += p.spin * 0.25 * dt
-            p.x += (p.vx * 1.2 + Math.sin(p.turn) * 14) * dt
-            p.y += p.vy * buoy * dt
+            p.x += (p.vx * 1.2 + p.bx + Math.sin(p.turn) * 14) * dt
+            p.y += (p.vy * buoy + p.by) * dt
           } else {
             p.phase += p.f * (0.7 + 0.6 * (0.5 + 0.5 * noise(t * 0.2 + p.seed))) * dt
-            p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt
-            p.y += p.vy * (0.9 - 0.72 * Math.sin(2 * p.phase)) * buoy * dt
+            p.x += (p.vx + p.bx + p.amp * p.f * Math.cos(p.phase)) * dt
+            p.y += (p.vy * (0.9 - 0.72 * Math.sin(2 * p.phase)) * buoy + p.by) * dt
           }
-          out = p.y > h + 36 || p.x > w + 100 || p.x < -100
+          out = p.y > h + 36 || p.y < -48 || p.x > w + 100 || p.x < -100
           break
         }
         case 'clouds': {
@@ -1112,7 +1116,7 @@ export function startAmbient(canvas: HTMLCanvasElement, spec: AmbientSpec, opts:
               p.x += (p.vx + p.amp * p.f * Math.cos(p.phase)) * dt
               p.y += p.vy * (1 - 0.8 * Math.sin(2 * p.phase)) * held * dt
             }
-            out = p.y > h + 32 || p.x > w + 90 || p.x < -90
+            out = p.y > h + 32 || p.y < -48 || p.x > w + 90 || p.x < -90
           }
           break
         }

@@ -323,9 +323,13 @@ function v090Declarations(tokens: CustomThemeTokens, v: Variant): string {
   ].join('\n')
 }
 
-/** A CSS string literal for words a pack supplies (already free of control characters). */
+/** A CSS string literal for words a pack supplies (control characters stripped and `<` escaped). */
 export function cssString(text: string): string {
-  return '"' + text.replace(/[\\"]/g, c => '\\' + c).replace(/[\u2028\u2029]/g, ' ') + '"'
+  return '"' + text
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .replace(/[\\"]/g, c => '\\' + c)
+    .replace(/</g, '\\3c ')
+    .replace(/[\u2028\u2029]/g, ' ') + '"'
 }
 
 const f3 = (x: number) => String(Math.round(x * 1000) / 1000)

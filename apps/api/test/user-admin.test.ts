@@ -189,6 +189,8 @@ test('migration removes orphaned email bindings while preserving a live session 
   const s = await setup()
   try {
     await s.raw.run("INSERT INTO email_auth_sessions VALUES('ORPHAN',2,'PRIVATE-ORPHAN-UID')")
+    // Simulate upgrading from a pre-versioned schema so full migration runs.
+    await s.raw.run('DELETE FROM schema_meta')
     await migrate(s.db)
     assert.deepEqual((await s.raw.all('SELECT token_hash FROM email_auth_sessions')).map((row: { token_hash: string }) => row.token_hash), ['PRIVATE-LIVE-HASH'])
   } finally { s.close() }

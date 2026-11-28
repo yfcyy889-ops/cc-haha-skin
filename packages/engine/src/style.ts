@@ -206,30 +206,39 @@ const f3 = (x: number) => String(Math.round(x * 1000) / 1000)
 export function buildStyleCss(style: SkinStyle, targets: StyleTargets, root: string, ground: (v: Variant) => string): string {
   const out: string[] = []
   const vars: string[] = []
-  if (style.profile) vars.push(`  --skin-radius: ${f3(style.radius)};`)
-  if (Math.abs(style.radius - 1) > 0.001) {
-    for (const [k, px] of Object.entries(CC_HAHA_RADII)) vars.push(`  --radius-${k}: ${Math.round(px * style.radius * 10) / 10}px;`)
+  const safeHex = (v: unknown): string | null => (typeof v === 'string' && HEX.test(v) ? v.toUpperCase() : null)
+  const radius = num(style.radius, STYLE_LIMITS.radiusMin, STYLE_LIMITS.radiusMax, 1)
+  const glow = num(style.glow, 0, 1, 0)
+  if (parseUiProfile(style.profile)) vars.push(`  --skin-radius: ${f3(radius)};`)
+  if (Math.abs(radius - 1) > 0.001) {
+    for (const [k, px] of Object.entries(CC_HAHA_RADII)) vars.push(`  --radius-${k}: ${Math.round(px * radius * 10) / 10}px;`)
   }
   if (style.accentActive) vars.push('  --color-sidebar-item-active: var(--cc-ac-soft);', '  --color-sidebar-item-active-border: var(--cc-ac-border);')
   if (style.details) vars.push('  --color-selection-bg: rgba(var(--cc-ac-rgb), 0.3);', '  --color-selection-fg: var(--cc-t1);')
   const bubbleFill: Record<BubbleStyle, string | null> = {
     plain: null, tint: 'var(--cc-ac-soft)', accent: 'var(--cc-ac2)', glass: 'rgba(var(--cc-bg-rgb), 0.55)', outline: 'transparent',
   }
-  if (bubbleFill[style.bubble]) vars.push(`  --color-surface-user-msg: ${bubbleFill[style.bubble]};`)
+  if (Object.hasOwn(bubbleFill, style.bubble) && bubbleFill[style.bubble]) vars.push(`  --color-surface-user-msg: ${bubbleFill[style.bubble]};`)
   if (vars.length) out.push(`${root} {\n${vars.join('\n')}\n}`)
 
   for (const v of ['light', 'dark'] as const) {
     const lines: string[] = []
     const s = style.syntax?.[v]
     if (s) {
-      for (const k of SYNTAX_KEYS) lines.push(`  --color-code-${k}: ${s[k]};`, `  --color-diff-syntax-${k}: ${s[k]};`)
-      lines.push(`  --color-diff-syntax-regexp: ${s.string};`)
+      for (const k of SYNTAX_KEYS) {
+        const val = safeHex(s[k])
+        if (val) lines.push(`  --color-code-${k}: ${val};`, `  --color-diff-syntax-${k}: ${val};`)
+      }
+      const strVal = safeHex(s.string)
+      if (strVal) lines.push(`  --color-diff-syntax-regexp: ${strVal};`)
     }
     const t = style.terminal?.[v]
     if (t) {
       for (const k of TERMINAL_KEYS) {
-        if (k === 'fg' || k === 'cursor' || k === 'selection') lines.push(`  --color-terminal-${k}: ${t[k]};`)
-        else lines.push(`  --color-terminal-ansi-${k}: ${t[k]};`)
+        const val = safeHex(t[k])
+        if (!val) continue
+        if (k === 'fg' || k === 'cursor' || k === 'selection') lines.push(`  --color-terminal-${k}: ${val};`)
+        else lines.push(`  --color-terminal-ansi-${k}: ${val};`)
       }
     }
     if (lines.length) out.push(`${root}${ground(v)} {\n${lines.join('\n')}\n}`)
@@ -241,8 +250,8 @@ export function buildStyleCss(style: SkinStyle, targets: StyleTargets, root: str
   if (style.bubble === 'accent') out.push(`${bubble},\n${bubble} * {\n  color: var(--cc-on-ac);\n}\n${bubble} a {\n  text-decoration: underline;\n}`)
   if (style.bubble === 'glass') out.push(`${bubble} {\n  box-shadow: inset 0 0 0 1px rgba(var(--cc-t1-rgb), 0.12);\n  backdrop-filter: blur(14px) saturate(1.2);\n  -webkit-backdrop-filter: blur(14px) saturate(1.2);\n}`)
 
-  if (style.glow > 0) {
-    const g = style.glow
+  if (glow > 0) {
+    const g = glow
     out.push(`${root} :is(${targets.composer}, ${targets.homeComposer}):focus-within {
   border-color: rgba(var(--cc-ac-rgb), ${f3(0.35 + 0.35 * g)});
   box-shadow: 0 0 0 1px rgba(var(--cc-ac-rgb), ${f3(0.18 + 0.3 * g)}), 0 0 ${Math.round(10 + 26 * g)}px rgba(var(--cc-ac-rgb), ${f3(0.16 + 0.34 * g)}), var(--shadow-composer);

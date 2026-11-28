@@ -318,25 +318,46 @@ function allowedDownloadHosts(config: AiImageConfig): string[] {
   return hosts
 }
 
-async function readBoundedBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
+const MAX_SYNC_JSON_BYTES = 28 * 1024 * 1024
+const MAX_CONTROL_JSON_BYTES = 256 * 1024
+
+async function readBoundedBytes(
+  response: Response,
+  maxBytes: number,
+  code = 'provider-image-too-large',
+  message = '生图服务返回的图片超过 16 MB 上限。',
+): Promise<Uint8Array> {
   const lenHeader = response.headers.get('content-length')
-  if (lenHeader && Number(lenHeader) > maxBytes) {
-    throw new HttpError(502, 'provider-image-too-large', '生图服务返回的图片超过 16 MB 上限。')
+  if (lenHeader !== null) {
+    const declared = Number(lenHeader)
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new HttpError(502, code, message)
+    }
   }
-  if (!response.body) return new Uint8Array(await response.arrayBuffer())
+  if (!response.body) {
+    const buf = new Uint8Array(await response.arrayBuffer())
+    if (buf.byteLength > maxBytes) {
+      throw new HttpError(502, code, message)
+    }
+    return buf
+  }
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (!value) continue
-    total += value.byteLength
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => {})
-      throw new HttpError(502, 'provider-image-too-large', '生图服务返回的图片超过 16 MB 上限。')
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw new HttpError(502, code, message)
+      }
+      chunks.push(value)
     }
-    chunks.push(value)
+  } finally {
+    reader.releaseLock()
   }
   const out = new Uint8Array(total)
   let offset = 0
@@ -354,8 +375,8 @@ async function fetchSafeUpstreamImage(
   try { parsed = new URL(imageUrl) } catch { throw new HttpError(502, 'provider-bad-url', '生图服务返回的图片地址无效。') }
   if (parsed.username || parsed.password) throw new HttpError(502, 'provider-bad-url', '生图服务返回的图片地址包含非法凭据。')
   const local = isLoopbackHost(parsed.hostname)
-  const gatewayHost = config.baseUrl ? new URL(config.baseUrl).hostname.toLowerCase() : null
-  const isAllowedLocal = allowLocalHttp && local && gatewayHost === parsed.hostname.toLowerCase()
+  const gatewayUrl = config.baseUrl ? new URL(config.baseUrl) : null
+  const isAllowedLocal = allowLocalHttp && local && gatewayUrl !== null && parsed.origin === gatewayUrl.origin
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isAllowedLocal)) {
     throw new HttpError(502, 'provider-unsafe-url', '生图服务返回的图片地址不是受信任的 HTTPS 链接。')
   }
@@ -406,7 +427,12 @@ function openaiCompatEndpoint(baseUrl: string): string {
   return `${clean}/v1/images/generations`
 }
 
-async function fetchJsonWithTimeout(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<{ status: number; body: Record<string, unknown> | null }> {
+async function fetchJsonWithTimeout(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  maxJsonBytes = MAX_CONTROL_JSON_BYTES,
+): Promise<{ status: number; body: Record<string, unknown> | null }> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
@@ -414,9 +440,10 @@ async function fetchJsonWithTimeout(fetchImpl: typeof fetch, url: string, init: 
     if (res.status >= 300 && res.status < 400) {
       throw new HttpError(502, 'provider-redirect-blocked', '生图接口不允许重定向。')
     }
+    const rawBytes = await readBoundedBytes(res, maxJsonBytes, 'provider-response-too-large', '生图服务返回数据超过安全上限。')
     let body: Record<string, unknown> | null = null
     try {
-      const parsed = await res.json()
+      const parsed = JSON.parse(new TextDecoder('utf-8').decode(rawBytes))
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>
     } catch { body = null }
     return { status: res.status, body }
@@ -462,6 +489,7 @@ export function createAiGenerateService({
   fetchImpl = globalThis.fetch,
   now = () => new Date(),
   allowLocalHttp = false,
+  secret = 'ai-quota-default-secret',
 }: {
   db: Db
   blobs: Blobs
@@ -469,7 +497,26 @@ export function createAiGenerateService({
   fetchImpl?: typeof fetch
   now?: () => Date
   allowLocalHttp?: boolean
+  secret?: string
 }) {
+  let hmacKeyPromise: Promise<CryptoKey> | undefined
+  async function hmacHex(value: string): Promise<string> {
+    hmacKeyPromise ??= crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const sig = await crypto.subtle.sign('HMAC', await hmacKeyPromise, new TextEncoder().encode(value))
+    return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('')
+  }
+
+  /** Persistent per-identity daily quota key (HMAC of provider:subject:day) that survives account deletion. */
+  async function identityQuotaKey(owner: Pick<User, 'id' | 'login'>, today: string): Promise<string> {
+    const ident = await db.get<{ provider: string; subject: string }>(
+      'SELECT provider, subject FROM auth_identities WHERE user_id = ? ORDER BY created_at ASC LIMIT 1',
+      owner.id,
+    )
+    const raw = ident ? `${ident.provider}:${ident.subject}:${today}` : `local:${owner.login}:${today}`
+    return `ai-user:${await hmacHex(raw)}`
+  }
+  const globalQuotaKey = (today: string) => `ai-global:${today}`
+
   function requireConfig(user: User | null, admin: boolean): { cfg: AiImageConfig; user: User } {
     if (!config) throw new HttpError(503, 'ai-disabled', '本站尚未开启站内 AI 生图，请先复制提示词到外部绘图工具。')
     if (!user) throw new HttpError(401, 'login-required', '请先登录再使用站内 AI 生图。')
@@ -488,21 +535,54 @@ export function createAiGenerateService({
       throw new HttpError(502, 'delivery-storage-failed', '保存生成图片到对象存储失败，请稍后重试获取。')
     }
     const at = now().toISOString()
-    await db.run(
+    const res = await db.run(
       `UPDATE ai_image_jobs SET status = 'succeeded', image_key = ?, mime_type = ?, width = ?, height = ?, error_code = NULL, error_message = NULL, delivery_url = NULL, quota_charged = 1, updated_at = ?
        WHERE id = ? AND user_id = ?`,
       key, info.mimeType, info.width, info.height, at, job.id, job.user_id,
     )
+    if (res.changes !== 1) {
+      await blobs.delete(key).catch(() => {})
+      throw new HttpError(404, 'not-found', '找不到这个生图任务。')
+    }
     return { ...job, status: 'succeeded', provider: cfg.provider, image_key: key, mime_type: info.mimeType, width: info.width, height: info.height, error_code: null, error_message: null, delivery_url: null, quota_charged: 1, updated_at: at }
   }
 
-  async function markFailed(job: AiJobRow, code: string, message: string, { releaseQuota = false }: { releaseQuota?: boolean } = {}): Promise<AiJobRow> {
+  async function markFailed(
+    job: AiJobRow,
+    code: string,
+    message: string,
+    { releaseQuota = false, userRateKey }: { releaseQuota?: boolean; userRateKey?: string } = {},
+  ): Promise<AiJobRow> {
     const at = now().toISOString()
     const charged = releaseQuota ? 0 : 1
-    await db.run(
-      `UPDATE ai_image_jobs SET status = 'failed', quota_charged = ?, delivery_url = NULL, error_code = ?, error_message = ?, updated_at = ? WHERE id = ?`,
-      charged, code, message, at, job.id,
-    )
+    if (releaseQuota) {
+      const res = await db.run(
+        `UPDATE ai_image_jobs SET status = 'failed', quota_charged = 0, delivery_url = NULL, error_code = ?, error_message = ?, updated_at = ? WHERE id = ? AND quota_charged = 1`,
+        code, message, at, job.id,
+      )
+      if (res.changes === 1) {
+        let uKey = userRateKey
+        if (!uKey) {
+          const u = await db.get<Pick<User, 'id' | 'login'>>('SELECT id, login FROM users WHERE id = ?', job.user_id)
+          if (u) uKey = await identityQuotaKey(u, job.day)
+        }
+        const decs = [
+          { sql: 'UPDATE rate SET count = MAX(0, count - 1) WHERE key = ? AND day = ?', params: [globalQuotaKey(job.day), job.day] as SqlValue[] },
+        ]
+        if (uKey) decs.push({ sql: 'UPDATE rate SET count = MAX(0, count - 1) WHERE key = ? AND day = ?', params: [uKey, job.day] })
+        await db.batch(decs)
+      } else {
+        await db.run(
+          `UPDATE ai_image_jobs SET status = 'failed', quota_charged = 0, delivery_url = NULL, error_code = ?, error_message = ?, updated_at = ? WHERE id = ?`,
+          code, message, at, job.id,
+        )
+      }
+    } else {
+      await db.run(
+        `UPDATE ai_image_jobs SET status = 'failed', quota_charged = 1, delivery_url = NULL, error_code = ?, error_message = ?, updated_at = ? WHERE id = ?`,
+        code, message, at, job.id,
+      )
+    }
     return { ...job, status: 'failed', quota_charged: charged, delivery_url: null, error_code: code, error_message: message, updated_at: at }
   }
 
@@ -553,20 +633,40 @@ export function createAiGenerateService({
     const id = `ai_${randomToken(12)}`
     const userLimit = cfg.dailyLimitPerUser ?? 5
     const globalLimit = cfg.dailyLimitGlobal ?? 50
+    const userRateKey = await identityQuotaKey(owner, today)
+    const gRateKey = globalQuotaKey(today)
+
     const insertParams: SqlValue[] = [
       id, owner.id, input.idempotencyKey, today, 'queued', cfg.provider, model, promptHash, 1, input.assetType, at, at,
-      owner.id, today, userLimit, today, globalLimit,
+      userRateKey, today, userLimit,
+      gRateKey, today, globalLimit,
+      owner.id, today, userLimit,
+      today, globalLimit,
     ]
-    let inserted = 0
     try {
-      const res = await db.run(
-        `INSERT INTO ai_image_jobs (id, user_id, idempotency_key, day, status, provider, model, prompt_hash, quota_charged, asset_type, created_at, updated_at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-         WHERE (SELECT COUNT(*) FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1) < ?
-           AND (SELECT COUNT(*) FROM ai_image_jobs WHERE day = ? AND quota_charged = 1) < ?`,
-        ...insertParams,
-      )
-      inserted = res.changes
+      await db.batch([
+        {
+          sql: `INSERT INTO ai_image_jobs (id, user_id, idempotency_key, day, status, provider, model, prompt_hash, quota_charged, asset_type, created_at, updated_at)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           WHERE COALESCE((SELECT count FROM rate WHERE key = ? AND day = ?), 0) < ?
+             AND COALESCE((SELECT count FROM rate WHERE key = ? AND day = ?), 0) < ?
+             AND (SELECT COUNT(*) FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1) < ?
+             AND (SELECT COUNT(*) FROM ai_image_jobs WHERE day = ? AND quota_charged = 1) < ?`,
+          params: insertParams,
+        },
+        {
+          sql: `INSERT INTO rate (key, day, count)
+           SELECT ?, ?, 1 WHERE EXISTS (SELECT 1 FROM ai_image_jobs WHERE id = ?)
+           ON CONFLICT(key, day) DO UPDATE SET count = count + 1`,
+          params: [userRateKey, today, id],
+        },
+        {
+          sql: `INSERT INTO rate (key, day, count)
+           SELECT ?, ?, 1 WHERE EXISTS (SELECT 1 FROM ai_image_jobs WHERE id = ?)
+           ON CONFLICT(key, day) DO UPDATE SET count = count + 1`,
+          params: [gRateKey, today, id],
+        },
+      ])
     } catch {
       if (input.idempotencyKey) {
         const raced = await db.get<AiJobRow>(
@@ -578,9 +678,11 @@ export function createAiGenerateService({
       throw new HttpError(409, 'ai-job-conflict', '请勿重复提交相同的生图请求。')
     }
 
-    if (inserted === 0) {
+    const inserted = await db.get<{ id: string }>('SELECT id FROM ai_image_jobs WHERE id = ?', id)
+    if (!inserted) {
+      const userRate = (await db.get<{ count: number }>('SELECT count FROM rate WHERE key = ? AND day = ?', userRateKey, today))?.count ?? 0
       const userCount = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1', owner.id, today))?.n ?? 0
-      if (userCount >= userLimit) {
+      if (Math.max(Number(userRate), Number(userCount)) >= userLimit) {
         throw new HttpError(429, 'ai-user-quota', '今天已达到单人站内生图次数上限，明天再试，或复制提示词到外部绘图工具。')
       }
       throw new HttpError(429, 'ai-global-quota', '今天全站生图预算已用完，请明天再试，或复制提示词到外部绘图工具。')
@@ -610,22 +712,22 @@ export function createAiGenerateService({
             input: { prompt },
             parameters: { size, n: 1, prompt_extend: false, watermark: false },
           }),
-        })
+        }, MAX_CONTROL_JSON_BYTES)
       } catch (e) {
-        if (e instanceof HttpError) { await markFailed(job, e.code, e.message, { releaseQuota: true }); throw e }
+        if (e instanceof HttpError) { await markFailed(job, e.code, e.message, { releaseQuota: true, userRateKey }); throw e }
         await markUnknown(job, 'upstream-timeout', '提交生图请求时超时，为避免重复扣费未自动重试，请稍后查询状态。')
         throw new HttpError(502, 'upstream-timeout', '提交生图请求时超时，为避免重复扣费未自动重试。')
       }
       if (resp.status < 200 || resp.status >= 300) {
         const mapped = mapUpstreamStatus(resp.status)
-        await markFailed(job, mapped.code, mapped.message, { releaseQuota: true })
+        await markFailed(job, mapped.code, mapped.message, { releaseQuota: true, userRateKey })
         throw new HttpError(mapped.httpStatus, mapped.code, mapped.message)
       }
       const output = resp.body?.output && typeof resp.body.output === 'object' ? (resp.body.output as Record<string, unknown>) : null
       const taskId = typeof output?.task_id === 'string' && /^[A-Za-z0-9._-]{4,120}$/.test(output.task_id) ? output.task_id : null
       if (!taskId) {
         // Upstream returned 2xx; keep quota charged to prevent unbounded retries on unexpected payload.
-        await markFailed(job, 'provider-bad-response', '生图服务没有返回有效的任务编号。', { releaseQuota: false })
+        await markFailed(job, 'provider-bad-response', '生图服务没有返回有效的任务编号。', { releaseQuota: false, userRateKey })
         throw new HttpError(502, 'provider-bad-response', '生图服务没有返回有效的任务编号。')
       }
       const updatedAt = now().toISOString()
@@ -652,15 +754,15 @@ export function createAiGenerateService({
         method: 'POST',
         headers: { authorization: `Bearer ${cfg.apiKey}`, 'content-type': 'application/json' },
         body: JSON.stringify(payload),
-      })
+      }, MAX_SYNC_JSON_BYTES)
     } catch (e) {
-      if (e instanceof HttpError) { await markFailed(job, e.code, e.message, { releaseQuota: true }); throw e }
+      if (e instanceof HttpError) { await markFailed(job, e.code, e.message, { releaseQuota: true, userRateKey }); throw e }
       await markUnknown(job, 'upstream-timeout', '等待生图结果时超时，为避免重复扣费未自动重试。')
       throw new HttpError(502, 'upstream-timeout', '等待生图结果时超时，为避免重复扣费未自动重试。')
     }
     if (resp.status < 200 || resp.status >= 300) {
       const mapped = mapUpstreamStatus(resp.status)
-      await markFailed(job, mapped.code, mapped.message, { releaseQuota: true })
+      await markFailed(job, mapped.code, mapped.message, { releaseQuota: true, userRateKey })
       throw new HttpError(mapped.httpStatus, mapped.code, mapped.message)
     }
 
@@ -671,7 +773,7 @@ export function createAiGenerateService({
     } catch (e) {
       const code = e instanceof HttpError ? e.code : 'provider-bad-response'
       const msg = e instanceof HttpError ? e.message : '生图服务返回的结果无法解析。'
-      await markFailed(job, code, msg, { releaseQuota: false })
+      await markFailed(job, code, msg, { releaseQuota: false, userRateKey })
       throw e instanceof HttpError ? e : new HttpError(502, code, msg)
     }
 
@@ -689,7 +791,7 @@ export function createAiGenerateService({
         }
         const code = e instanceof HttpError ? e.code : 'provider-image-error'
         const msg = e instanceof HttpError ? e.message : '处理生成图片失败。'
-        await markFailed(job, code, msg, { releaseQuota: false })
+        await markFailed(job, code, msg, { releaseQuota: false, userRateKey })
         throw e instanceof HttpError ? e : new HttpError(502, code, msg)
       }
     }
@@ -701,7 +803,7 @@ export function createAiGenerateService({
     } catch (e) {
       const code = e instanceof HttpError ? e.code : 'provider-image-error'
       const msg = e instanceof HttpError ? e.message : '处理生成图片失败。'
-      await markFailed(job, code, msg, { releaseQuota: false })
+      await markFailed(job, code, msg, { releaseQuota: false, userRateKey })
       throw e instanceof HttpError ? e : new HttpError(502, code, msg)
     }
   }
@@ -739,7 +841,7 @@ export function createAiGenerateService({
         poll = await fetchJsonWithTimeout(fetchImpl, `${BAILIAN_TASK_PREFIX}${encodeURIComponent(job.provider_task_id)}`, {
           method: 'GET',
           headers: { authorization: `Bearer ${config.apiKey}` },
-        })
+        }, MAX_CONTROL_JSON_BYTES)
       } catch {
         // Keep status `running` so the client can safely re-poll without re-submitting a paid job.
         return toView(job)
@@ -791,7 +893,10 @@ export function createAiGenerateService({
     const { cfg, user: owner } = requireConfig(user, admin)
     const today = now().toISOString().slice(0, 10)
     const limit = cfg.dailyLimitPerUser ?? 5
-    const used = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1', owner.id, today))?.n ?? 0
+    const userRateKey = await identityQuotaKey(owner, today)
+    const rateUsed = (await db.get<{ count: number }>('SELECT count FROM rate WHERE key = ? AND day = ?', userRateKey, today))?.count ?? 0
+    const jobUsed = (await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM ai_image_jobs WHERE user_id = ? AND day = ? AND quota_charged = 1', owner.id, today))?.n ?? 0
+    const used = Math.max(Number(rateUsed), Number(jobUsed))
     return { used, limit, remaining: Math.max(0, limit - used) }
   }
 

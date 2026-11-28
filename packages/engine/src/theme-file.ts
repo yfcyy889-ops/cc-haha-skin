@@ -5,7 +5,8 @@ import {
   PARTICLE_SPRITE_LIMITS, PET_PICTURE_LIMITS, STICKER_PICTURE_LIMITS, decorPictureProblem, effectsJson, parseEffects, parsePet, parseStickers, stickerFileName, stickersJson,
   type SkinEffects, type Sticker,
 } from './decor.ts'
-import { describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
+import { IMAGE_MIME, scanPicture } from './image.ts'
+import { PACK_LIMITS, describeFiles, sha256Hex, verifyManifestFiles, type PackFile } from './pack.ts'
 import { SKIN_MAX_SCRIM, heroScrim } from './skin.ts'
 import { BUBBLE_STYLES, parseSkinStyle, syntaxColors, terminalColors, type BubbleStyle } from './style.ts'
 import { parseUiProfile } from './profiles.ts'
@@ -449,6 +450,20 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
   let picture: ReadPack['picture'] = null
   const bg = isRecord(t.background) ? t.background : null
   if (parsed.background && bg && files.has(parsed.background.file)) {
+    const picBytes = files.get(parsed.background.file)!
+    if (picBytes.length > PACK_LIMITS.maxEntryBytes) {
+      throw new ThemeFileError('bad-picture', '{file} 太大了。', { file: parsed.background.file })
+    }
+    const scan = scanPicture(picBytes)
+    if (!scan.kind || IMAGE_MIME[scan.kind] !== parsed.background.mimeType) {
+      throw new ThemeFileError('bad-picture', '{file} 的内容和扩展名对不上，背景图只能是 PNG、WebP 或 JPG。', { file: parsed.background.file })
+    }
+    if (scan.animated) {
+      throw new ThemeFileError('bad-picture', '{file} 是动图，背景图暂时只支持静态图。', { file: parsed.background.file })
+    }
+    if (scan.w < 1 || scan.h < 1 || scan.w > 8192 || scan.h > 8192 || scan.w * scan.h > 67_108_864) {
+      throw new ThemeFileError('bad-picture', '{file} 的尺寸不合适。', { file: parsed.background.file })
+    }
     const rs = bg.readingSurface
     const read = typeof rs === 'number'
       ? { light: num(rs, 0.5, 1, 0.86), dark: num(rs, 0.5, 1, 0.86) }
@@ -468,7 +483,7 @@ export async function readThemePack(files: Map<string, Uint8Array>): Promise<Rea
       if (Object.keys(l).length) lift[v] = l
     }
     if (Object.keys(lift).length) background.lift = lift
-    picture = { file: parsed.background.file, data: files.get(parsed.background.file)!, mimeType: parsed.background.mimeType }
+    picture = { file: parsed.background.file, data: picBytes, mimeType: parsed.background.mimeType }
   }
 
   // Sections added after the first version of the format.

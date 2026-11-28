@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { createHash, randomBytes } from 'node:crypto'
+import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   ATMOSPHERE_PRESETS,
   BUBBLE_STYLES,
@@ -10,6 +10,7 @@ import {
   FRAMES,
   FRAME_SLICE_LIMITS,
   LICENSES,
+  PACK_LIMITS,
   PARTICLE_DEFAULTS,
   PARTICLE_HABITS,
   PARTICLE_KINDS,
@@ -26,8 +27,8 @@ import {
   check,
   checkSyntax,
   clamp,
+  designTokens,
   extractPalette,
-  generate,
   isCustomThemeId,
   licenseId,
   parseCustomThemeVersion,
@@ -62,7 +63,7 @@ import {
   type Variant,
 } from '../../../packages/engine/src/index.ts'
 import { Library } from '../../manager/src/library.ts'
-import { detectPillowPython, prepareBackgroundImage, prepareDecorImage, readSafeLocalFile } from './image-ops.ts'
+import { assertSafeLocalPath, detectPillowPython, prepareBackgroundImage, prepareDecorImage, readSafeLocalFile } from './image-ops.ts'
 import { THEME_PRESETS, THEME_PRESET_IDS, isThemePresetId } from './presets.ts'
 
 export type McpToolAnnotations = {
@@ -140,12 +141,79 @@ function slugifyId(name: string): string {
   return `mcp-${h}`
 }
 
-function atomicWrite(filePath: string, data: Uint8Array): void {
-  const abs = resolve(filePath)
+const UNSAFE_PACK_ENTRY = /[\u0000-\u001f\u007f\\:*?"<>|]/
+
+function resolveSafeOutputZipPath(
+  rawOutput: string | undefined,
+  defaultFileName: string,
+  buildsDir: string,
+  overwrite: boolean,
+): string {
+  const safeBuildsDir = assertSafeLocalPath(buildsDir)
+  let candidate: string
+  if (rawOutput === undefined) {
+    candidate = join(safeBuildsDir, defaultFileName)
+  } else {
+    if (rawOutput.includes('\0')) throw new Error('File path must not contain NUL bytes.')
+    if (/^[\\/]{2}|^\\\\[?.]\\|^\/\/[?.]\//.test(rawOutput)) {
+      throw new Error(`Refusing UNC or Windows device path: ${rawOutput}`)
+    }
+    if (!isAbsolute(rawOutput)) {
+      candidate = resolve(safeBuildsDir, rawOutput)
+      const rel = relative(safeBuildsDir, candidate)
+      if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+        throw new Error(`Relative outputPath must stay within ${safeBuildsDir}: ${rawOutput}`)
+      }
+    } else {
+      candidate = resolve(rawOutput)
+    }
+  }
+  const abs = assertSafeLocalPath(candidate)
+  if (!abs.toLowerCase().endsWith('.zip') || basename(abs).length <= 4) {
+    throw new Error(`outputPath must end with .zip: ${abs}`)
+  }
+  let existing: ReturnType<typeof lstatSync> | null = null
+  try {
+    existing = lstatSync(abs)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err
+  }
+  if (existing) {
+    if (existing.isSymbolicLink()) throw new Error(`Refusing to overwrite symbolic link: ${abs}`)
+    if (!existing.isFile()) throw new Error(`Refusing to overwrite non-file path: ${abs}`)
+    if (!overwrite) {
+      throw new Error(`Output file already exists: ${abs}. Pass overwrite=true to replace it.`)
+    }
+  }
+  return abs
+}
+
+function atomicWriteZip(filePath: string, data: Uint8Array, overwrite: boolean): void {
+  const abs = assertSafeLocalPath(filePath)
+  if (!abs.toLowerCase().endsWith('.zip') || basename(abs).length <= 4) {
+    throw new Error(`outputPath must end with .zip: ${abs}`)
+  }
+  let existing: ReturnType<typeof lstatSync> | null = null
+  try {
+    existing = lstatSync(abs)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err
+  }
+  if (existing) {
+    if (existing.isSymbolicLink()) throw new Error(`Refusing to overwrite symbolic link: ${abs}`)
+    if (!existing.isFile()) throw new Error(`Refusing to overwrite non-file path: ${abs}`)
+    if (!overwrite) throw new Error(`Output file already exists: ${abs}. Pass overwrite=true to replace it.`)
+  }
   mkdirSync(dirname(abs), { recursive: true })
-  const tmp = `${abs}.${process.pid}.${Date.now()}.tmp`
-  writeFileSync(tmp, data)
-  renameSync(tmp, abs)
+  assertSafeLocalPath(abs)
+  const tmp = `${abs}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
+  try {
+    writeFileSync(tmp, data, { flag: 'wx' })
+    renameSync(tmp, abs)
+  } catch (err) {
+    try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
+    throw err
+  }
 }
 
 function createLibrary(ctx: McpContext): Library {
@@ -158,8 +226,9 @@ function createLibrary(ctx: McpContext): Library {
 }
 
 function auditTokens(design: ThemeDesign) {
+  const allTokens = designTokens(design)
   const runVariant = (variant: Variant) => {
-    const tokens = generate({ mode: design.mode, nh: design.nh, nc: design.nc, ah: design.ah, acc: design.acc }, variant, design.overrides[variant])
+    const tokens = allTokens[variant]
     const baseRules = check(tokens)
     const syntax = design.style?.syntax ? syntaxColors(tokens, variant) : null
     const syntaxRules = syntax ? checkSyntax(syntax, tokens) : []
@@ -190,16 +259,42 @@ function auditTokens(design: ThemeDesign) {
 }
 
 async function readPackOrFolder(inputPath: string): Promise<{ files: Map<string, Uint8Array>; absPath: string; sourceType: 'zip' | 'folder' }> {
-  const absPath = resolve(inputPath)
-  if (!existsSync(absPath)) throw new Error(`Path not found: ${absPath}`)
-  const st = statSync(absPath)
+  const absPath = assertSafeLocalPath(inputPath)
+  let st: ReturnType<typeof lstatSync>
+  try {
+    st = lstatSync(absPath)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') throw new Error(`Path not found: ${absPath}`)
+    throw err
+  }
+  if (st.isSymbolicLink()) throw new Error(`Refusing symbolic link: ${absPath}`)
   if (st.isDirectory()) {
     const files = new Map<string, Uint8Array>()
+    const seenLower = new Set<string>()
+    let totalBytes = 0
     for (const name of readdirSync(absPath)) {
-      const p = join(absPath, name)
-      if (statSync(p).isFile() && name !== 'README.txt') {
-        files.set(name, new Uint8Array(readFileSync(p)))
+      if (!name || name.length > 200 || name === '.' || name === '..' || name.includes('/') || UNSAFE_PACK_ENTRY.test(name)) {
+        throw new Error(`Unsafe file name in pack folder: ${name}`)
       }
+      const p = join(absPath, name)
+      const entryStat = lstatSync(p)
+      if (entryStat.isSymbolicLink()) throw new Error(`Refusing symbolic link in pack folder: ${p}`)
+      if (!entryStat.isFile()) continue
+      if (name === 'README.txt') continue
+      const lower = name.toLowerCase()
+      if (seenLower.has(lower)) throw new Error(`Case-insensitive duplicate file name in pack folder: ${name}`)
+      seenLower.add(lower)
+      if (files.size + 1 > PACK_LIMITS.maxEntries) {
+        throw new Error(`Pack folder exceeds maximum file count (${PACK_LIMITS.maxEntries}).`)
+      }
+      if (entryStat.size > PACK_LIMITS.maxEntryBytes) {
+        throw new Error(`File in pack folder exceeds size limit (${entryStat.size} > ${PACK_LIMITS.maxEntryBytes} bytes): ${name}`)
+      }
+      totalBytes += entryStat.size
+      if (totalBytes > PACK_LIMITS.maxTotalBytes) {
+        throw new Error(`Pack folder exceeds total size limit (${PACK_LIMITS.maxTotalBytes} bytes).`)
+      }
+      files.set(name, new Uint8Array(readFileSync(p)))
     }
     return { files, absPath, sourceType: 'folder' }
   }
@@ -385,7 +480,8 @@ export function createMcpRegistry(ctx: McpContext): {
           nc: { type: 'number', minimum: 0, maximum: 0.04, description: 'Optional manual neutral chroma (0-0.04).' },
           ah: { type: 'number', minimum: 0, maximum: 360, description: 'Optional manual accent hue (0-360).' },
           acc: { type: 'number', minimum: 0.02, maximum: 0.2, description: 'Optional manual accent chroma (0.02-0.2).' },
-          outputPath: { type: 'string', description: 'Optional target .zip file path. Defaults to <dataDir>/mcp-builds/<id>.zip.' },
+          outputPath: { type: 'string', description: 'Optional target .zip file path. Omitted or relative paths are confined to <dataDir>/mcp-builds/.' },
+          overwrite: { type: 'boolean', description: 'Allow replacing an existing .zip file at outputPath (default: false).' },
           lang: { type: 'string', enum: ['zh', 'en'], description: 'Pack README/license label language (default: zh).' },
         },
         required: ['name'],
@@ -492,7 +588,7 @@ export function createMcpRegistry(ctx: McpContext): {
         if (preparedPet) cutoutReport.pet = preparedPet.didCutout
         const designPet: DesignPet | null = preparedPet
           ? {
-              name: sanitizeCustomThemeText(args.petName, 40) ?? name,
+              name: sanitizeCustomThemeText(args.petName, 40) ?? (name.slice(0, 40).trim() || 'pet'),
               description: null,
               ext: preparedPet.ext,
             }
@@ -641,8 +737,9 @@ export function createMcpRegistry(ctx: McpContext): {
         const verifiedFiles = await readZip(zipBytes)
         const readBack = await readThemePack(verifiedFiles)
 
-        const outPath = resolve(asString(args.outputPath) ?? join(ctx.dataDir, 'mcp-builds', `${id}.zip`))
-        atomicWrite(outPath, zipBytes)
+        const overwrite = args.overwrite === true
+        const outPath = resolveSafeOutputZipPath(asString(args.outputPath), `${id}.zip`, join(ctx.dataDir, 'mcp-builds'), overwrite)
+        atomicWriteZip(outPath, zipBytes, overwrite)
 
         return {
           ok: true,
@@ -741,7 +838,8 @@ export function createMcpRegistry(ctx: McpContext): {
         type: 'object',
         properties: {
           packPath: { type: 'string', description: 'Local path to the source .zip theme pack.' },
-          outputPath: { type: 'string', description: 'Optional output .zip path (defaults to <dir>/<name>-repaired.zip).' },
+          outputPath: { type: 'string', description: 'Optional output .zip path (omitted or relative paths are confined to <dataDir>/mcp-builds/).' },
+          overwrite: { type: 'boolean', description: 'Allow replacing an existing .zip file at outputPath (default: false).' },
           allowPersonalEdit: { type: 'boolean', description: 'Must be true if you are the owner repairing your own personal/reserved pack (default: false).' },
           bumpVersion: { type: 'boolean', description: 'Increment patch version automatically (default: true).' },
         },
@@ -810,9 +908,11 @@ export function createMcpRegistry(ctx: McpContext): {
         const zipBytes = writeZip(rebuilt)
         await readThemePack(await readZip(zipBytes))
 
-        const defaultOut = absPath.endsWith('.zip') ? absPath.slice(0, -4) + '-repaired.zip' : `${absPath}-repaired.zip`
-        const outPath = resolve(asString(args.outputPath) ?? defaultOut)
-        atomicWrite(outPath, zipBytes)
+        const rawBase = basename(absPath).replace(/\.zip$/i, '') || 'pack'
+        const safeBase = rawBase.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'pack'
+        const overwrite = args.overwrite === true
+        const outPath = resolveSafeOutputZipPath(asString(args.outputPath), `${safeBase}-repaired.zip`, join(ctx.dataDir, 'mcp-builds'), overwrite)
+        atomicWriteZip(outPath, zipBytes, overwrite)
 
         return {
           ok: afterAudit.allPassed,

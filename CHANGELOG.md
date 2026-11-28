@@ -2,6 +2,31 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.11] - 2026-11-28
+
+### 安全加固（全栈 5 路独立审计清零）
+
+- **桌面端协议处理器、自动更新与安装器安全加固**：
+  - 修复 `cc-haha-skin://` 协议处理器参数透传风险：Windows 注册表启用专用 `--protocol-uri "%1"` 标志，`launcher.cs` 严格校验单参数协议 URI、`main.ts` 在协议模式下清空透传并全面拦截所有 `-`/`--` 开关，防止 Electron/Chromium 命令行标志走私；Unix `install.sh` 补齐 `-- "$@"` 与 `--protocol-uri %u`。
+  - 修复 `apps/manager/src/manager.ts` `rendererSource()` 链式 `.replace(str, str)` 注入，改为单遍正则回调替换。
+  - 修复端内自动更新静默删除本地 MCP Server（`apps/mcp`）的问题：`pack-manager.mjs` 与 `update-package.ts` 正式纳入 `apps/mcp/src/*.ts` 与 `README.md`，并在更新旧包时自动保留已有 `apps/mcp/`。
+  - 升级 `update-install.ts` `install.lock` 为带随机 Token、年轻文件宽限与进程身份校验的原子锁，`bootstrap.ts` 仅对启动初期真实退出码 `1` 回滚；`update-source.ts` 改为 `redirect: 'manual'` 并限定 HTTPS + GitHub 白名单域名；Unix `install.sh` / `uninstall.sh` 增加关键目录/符号链接/归属哨兵防误删与 `printf '%q'` 安全转义；Windows `install.ps1` / `uninstall.ps1` 新增防 NTFS Junction 穿透删除与运行态拦截。
+- **主题引擎、自研 ZIP / 图片解析器与本地 MCP 加固**：
+  - `packages/engine/src/image.ts` 封堵 WebP RIFF 长度越界与尾部伪造 `VP8X` 绕过动图/尺寸检查、修复 JPEG 合法 `0xFF` 填充字节绕过 EXIF 检查，并补齐 PNG 8 字节魔数/`IHDR`/块界限校验。
+  - `packages/engine/src/pack.ts` 封堵 ZIP 解析器差分（精确 EOCD 闭合、封杀 macOS `madeBy=19` 符号链接与 NTFS 重解析点、目录名先验安全再跳过、LFH/CD 一致性与 CRC-32 校验）并强化 `verifyManifestFiles` 严格数组/哈希/全包覆盖校验；`theme-file.ts` 在 `readThemePack` 中补齐背景图魔数与非动图校验。
+  - 本地 MCP（`apps/mcp/src/{tools,image-ops,server}.ts`）拒收 Windows UNC/设备路径与祖先符号链接、要求 `.zip` 后缀与显式 `overwrite` 防误覆写、限制文件夹读取大小与条目上限、限制 stdio JSON-RPC 帧缓冲上限并修复 `auditTokens` 背景提亮偏差。
+- **后端 API、D1 / R2 架构、灾备与合规加固**：
+  - 新增结构化索引表 `version_media` 与增量迁移 `2026-11-28-version-media-and-rank.sql`，彻底替代 `instr(v.summary)` 扫描，封堵利用 `pet.description` 伪造媒体引用绕过下架/未公开访问控制与锁死 R2 GC 的漏洞，同时消除 `/api/media/:key` 全表扫描。
+  - `drainPendingAccountDeletions()` 与 `pendingDeletionSessionUser()` 严格限定 `status = 'remote-deleted'`，`deleteLocalAccount()` 无条件清理作品与后置重读资产；`sweepDeferredBlobs()` 改用原子条件 `DELETE ... NOT EXISTS (...)` 消除与并发投稿的 R2 GC 竞态，并把 `blobs.put` 纳入异常回滚。
+  - 修复 `scripts/backup-prod.mjs` 与 `deploy-safety.mjs`：改用 D1 SQL 权威查询活对象键（修复 `ai/` 与 `ai-jobs/` 错配并杜绝用户评论注入假 key 打爆备份/部署）、引入 `node:sqlite` 内存回放校验整库备份完整性、R2 下载改为 `.tmp` 校验后原子落盘；`pack-windows.mjs` / `pack-unix.mjs` 将失效的 `statSync` 符号链接守卫修复为 `lstatSync`；`minify.mjs` 修复模板字符串正则词法状态翻转并在生产缺失 `esbuild` 时 Fail-Closed。
+  - 补齐 `readJson()`、`submit()` (`formData`)、`ai-generate.ts` (`fetchJsonWithTimeout`) 与 OAuth/Firebase 流式字节上限；`ai-generate.ts` 将日配额移出可随删号清空的 `ai_image_jobs`；新增 `version_rank` 防止免审直发并发版本倒退；优化 `worker.scheduled()` 稳居 Cloudflare D1 Free 50 查询预算内并定时清理 `rate`/过期会话；补齐 `object-src 'none'`、HSTS、Node 部署协议相对 URL 源投毒与最右 `X-Forwarded-For` 修复、`REPORT_REASONS` 原型查表修复及封禁账号登录前拦截。
+  - **新增个人数据导出（`GET /api/me/export`）**：登录用户可在 `/me/#account` 一键下载本人完整档案与作品记录 JSON，并同步对齐 `/help/` 隐私说明与 `docs/privacy.md`。
+
+### 修复与体验优化
+
+- **桌面新画廊与渲染端修复**：修正 `thumbFor` 色板索引 `g[2]/g[3]` 互换（纯配色主题卡片与插画色板芯片恢复准确强调色）、删除确认条置顶防滚出视口、`Library.asset()` 内存索引消除开面板 $O(N^2)$ 重复解压、Blob URL 限额 LRU 回收与 `thumbObserver`/`MutationObserver` 完整释放、`"constructor"` 主题 ID 防崩与 Windows 大小写无关环境变量清理。
+- **Web 前端与在线主题工坊修复**：消除 `site.js` 永久负缓存导致的弱网一次 502 误判登出（支持可重试提示）；修正工坊扭蛋机与 AI 配方中 9 个无效风格/氛围 ID、修复 `?profile=` 深链与裸 `?pattern=` 覆写草稿、补齐换背景后官方自定义粒子精灵恢复、隔离 90s AI 生图跨草稿竞态与优化组件 CSS 撤销栈；`preview.js` 改用 `ResizeObserver` 消除隐藏页签 60fps 空转；修复 `ambient.ts` 鼠标扰动永久流失粒子与 `share-code.ts` 畸形码崩溃。
+
 ## [0.1.10] - 2026-11-28
 
 ### 适配与升级

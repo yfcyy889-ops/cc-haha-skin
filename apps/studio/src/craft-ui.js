@@ -90,31 +90,31 @@ export function recommendAiRecipe({ style = 'anime', mood = 'dark', subject = ''
   const dark = mood === 'dark'
   if (style === 'minimal') {
     return {
-      profile: dark ? 'minimal' : 'paper',
+      profile: dark ? 'quiet' : 'paper',
       frame: 'print', ornamentFinish: 'flat', atmosId: null,
       summaryZh: dark ? '纯粹极简 · 印刷细线 · 零干扰' : '纸张印刷 · 素雅细线 · 专注阅读',
-      summaryEn: dark ? 'Minimal · Flat print line · Distraction-free' : 'Paper & print · Fine rule · Calm reading',
+      summaryEn: dark ? 'Essential · Flat print line · Distraction-free' : 'Paper & print · Fine rule · Calm reading',
     }
   }
   if (style === 'pixel') {
     return {
       profile: 'terminal',
-      frame: 'pixel', ornamentFinish: 'glow', atmosId: dark ? 'polar-starlight' : null,
+      frame: 'pixel', ornamentFinish: 'glow', atmosId: dark ? 'polar-aurora' : null,
       summaryZh: dark ? '终端工坊 · 星辉像素边 · 极夜星河' : '终端工坊 · 像素边 · 利落清晰',
-      summaryEn: dark ? 'Terminal · Glowing pixel border · Polar starlight' : 'Terminal · Crisp pixel border',
+      summaryEn: dark ? 'Terminal · Glowing pixel border · Polar aurora' : 'Terminal · Crisp pixel border',
     }
   }
   if (style === 'ink') {
     if (dark || /灯|夜|港|lantern/.test(s)) {
       return {
-        profile: 'ornate', frame: 'cloud', ornamentFinish: 'metallic', atmosId: 'lantern-night',
+        profile: 'retro', frame: 'cloud', ornamentFinish: 'metallic', atmosId: 'lantern-night',
         summaryZh: '经典装饰 · 鎏金祥云 · 花灯夜市',
         summaryEn: 'Classic ornament · Gilt ruyi clouds · Lantern night',
       }
     }
     if (/雨|雾|rain|mist/.test(s)) {
       return {
-        profile: 'paper', frame: 'icecrack', ornamentFinish: 'flat', atmosId: 'jiangnan-rain',
+        profile: 'paper', frame: 'icecrack', ornamentFinish: 'flat', atmosId: 'misty-drizzle',
         summaryZh: '纸张印刷 · 冰裂窗棂 · 江南烟雨',
         summaryEn: 'Paper & print · Ice crack · Misty drizzle',
       }
@@ -135,42 +135,42 @@ export function recommendAiRecipe({ style = 'anime', mood = 'dark', subject = ''
     }
     if (!dark || /樱|花|春|sakura/.test(s)) {
       return {
-        profile: 'illustrated', frame: 'botanical', ornamentFinish: 'flat', atmosId: 'sakura-breeze',
+        profile: 'vivid', frame: 'botanical', ornamentFinish: 'flat', atmosId: 'sakura-flurry',
         summaryZh: '叙事插画 · 植物枝叶 · 樱吹雪',
-        summaryEn: 'Illustrative · Botanical · Sakura breeze',
+        summaryEn: 'Illustrative · Botanical · Sakura flurry',
       }
     }
     return {
-      profile: 'organic', frame: 'vine', ornamentFinish: 'metallic', atmosId: 'summer-fireflies',
+      profile: 'natural', frame: 'vine', ornamentFinish: 'metallic', atmosId: 'summer-fireflies',
       summaryZh: '自然有机 · 鎏金藤蔓 · 夏夜萤火',
-      summaryEn: 'Organic · Gilt vine · Summer fireflies',
+      summaryEn: 'Natural · Gilt vine · Summer fireflies',
     }
   }
   if (style === 'photo') {
     return {
-      profile: 'glass', frame: 'deco', ornamentFinish: dark ? 'metallic' : 'flat', atmosId: dark ? 'summer-fireflies' : 'butterfly-glade',
+      profile: 'glass', frame: 'deco', ornamentFinish: dark ? 'metallic' : 'flat', atmosId: dark ? 'summer-fireflies' : 'meadow-breeze',
       summaryZh: dark ? '玻璃质感 · 几何饰线 · 夏夜萤火' : '玻璃质感 · 素雅几何 · 秘境蝶林',
-      summaryEn: dark ? 'Frosted glass · Deco frame · Summer fireflies' : 'Frosted glass · Subtle deco · Butterfly glade',
+      summaryEn: dark ? 'Frosted glass · Deco frame · Summer fireflies' : 'Frosted glass · Subtle deco · Meadow breeze',
     }
   }
   // anime default
   if (/赛博|霓虹|cyber|neon/.test(s)) {
     return {
-      profile: 'neon', frame: 'circuit', ornamentFinish: 'glow', atmosId: 'jiangnan-rain',
+      profile: 'neon', frame: 'circuit', ornamentFinish: 'glow', atmosId: 'misty-drizzle',
       summaryZh: '霓虹界面 · 星辉电路 · 霓虹细雨',
       summaryEn: 'Neon · Glowing circuit · Neon drizzle',
     }
   }
   return dark
     ? {
-        profile: 'ornate', frame: 'celestial', ornamentFinish: 'glow', atmosId: 'polar-starlight',
+        profile: 'retro', frame: 'celestial', ornamentFinish: 'glow', atmosId: 'polar-aurora',
         summaryZh: '经典装饰 · 星辉星图 · 极夜星河',
-        summaryEn: 'Classic ornament · Glowing star chart · Polar starlight',
+        summaryEn: 'Classic ornament · Glowing star chart · Polar aurora',
       }
     : {
-        profile: 'illustrated', frame: 'nouveau', ornamentFinish: 'metallic', atmosId: 'sakura-breeze',
+        profile: 'vivid', frame: 'nouveau', ornamentFinish: 'metallic', atmosId: 'sakura-flurry',
         summaryZh: '叙事插画 · 鎏金新艺术 · 樱吹雪',
-        summaryEn: 'Illustrative · Gilt Art Nouveau · Sakura breeze',
+        summaryEn: 'Illustrative · Gilt Art Nouveau · Sakura flurry',
       }
 }
 

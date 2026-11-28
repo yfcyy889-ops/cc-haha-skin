@@ -292,4 +292,53 @@ describe('ambient effects', () => {
       fx.destroy()
     }
   })
+
+  it('pointer swirl never permanently drains falling or rising particles off-screen', () => {
+    const g = globalThis as Record<string, unknown>
+    const prevWindow = g.window
+    const listeners = new Map<string, Set<(e: PointerEvent) => void>>()
+    g.window = {
+      innerWidth: 1280,
+      innerHeight: 720,
+      addEventListener(type: string, fn: (e: PointerEvent) => void) {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type)!.add(fn)
+      },
+      removeEventListener(type: string, fn: (e: PointerEvent) => void) {
+        listeners.get(type)?.delete(fn)
+      },
+    }
+    try {
+      for (const kind of ['snow', 'petals', 'bubbles', 'feathers'] as const) {
+        const calls: Call[] = []
+        const canvas = Object.assign(fakeCanvas(calls, 1280, 720), {
+          getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
+        }) as unknown as HTMLCanvasElement
+        const fx = startAmbient(canvas, spec(kind, { density: 0.7 }), { interactive: true })
+        try {
+          const emitMove = (x: number, y: number) => {
+            for (const fn of listeners.get('pointermove') ?? []) fn({ clientX: x, clientY: y } as PointerEvent)
+          }
+          // Sweep pointer vigorously upward (for falling kinds) and downward (for bubbles) across the canvas.
+          for (let step = 0; step < 60; step++) {
+            const x = ((step * 97) % 1200) + 40
+            const y = kind === 'bubbles' ? (step * 18) % 700 : 700 - ((step * 18) % 700)
+            emitMove(x, y)
+            run(0.1)
+          }
+          // Let breeze settle and run another 15 seconds; particles must stay active and finite.
+          run(10)
+          calls.length = 0
+          run(5)
+          const bad = calls.find(c => c.args.some(a => typeof a === 'number' && !Number.isFinite(a)))
+          assert.equal(bad, undefined, `${kind}: non-finite after pointer swirl`)
+          const painted = calls.filter(c => PAINTS.has(c.name)).length
+          assert.ok(painted >= 140, `${kind}: expected >= 140 paints after pointer swirl, got ${painted}`)
+        } finally { fx.destroy() }
+      }
+    } finally {
+      if (prevWindow === undefined) delete g.window
+      else g.window = prevWindow
+    }
+  })
 })

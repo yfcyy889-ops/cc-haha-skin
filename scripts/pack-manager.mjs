@@ -21,7 +21,7 @@ const LICENSE_PATH = /^themes\/([a-z0-9][a-z0-9-]*)\/LICENSE\.txt$/
  * - `'direct'` (`--direct-licenses`, for v0.1.8+ once clients run v0.1.7's allowlist): includes
  *   `themes/<id>/LICENSE.txt` directly in the ZIP.
  */
-export function makeManagerPackage({ version, out, licenseMode = 'compat' }, repo = ROOT) {
+export function makeManagerPackage({ version, out, licenseMode = 'compat', includeMcp = true }, repo = ROOT) {
   compareVersions(version, version)
   if (licenseMode !== 'compat' && licenseMode !== 'direct') {
     throw new Error('licenseMode must be "compat" or "direct"')
@@ -45,7 +45,9 @@ export function makeManagerPackage({ version, out, licenseMode = 'compat' }, rep
       files.push({ path: name, data })
     }
   }
-  for (const name of ['apps/manager/src', 'packages/engine/src', 'themes', 'apps/web/data/official.json']) visit(name)
+  const roots = ['apps/manager/src', 'packages/engine/src', 'themes', 'apps/web/data/official.json']
+  if (includeMcp) roots.splice(1, 0, 'apps/mcp/src', 'apps/mcp/README.md')
+  for (const name of roots) visit(name)
   if (licenseMode === 'compat' && Object.keys(licenses).length > 0) {
     const ordered = Object.fromEntries(Object.keys(licenses).sort().map(k => [k, licenses[k]]))
     const js = `// Auto-generated transition license bundle for v0.1.6 reader compatibility.\nexport const BUNDLED_THEME_LICENSES = ${JSON.stringify(ordered, null, 2)}\n`
@@ -69,15 +71,16 @@ export function makeManagerPackage({ version, out, licenseMode = 'compat' }, rep
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    let version, out = join(ROOT, 'dist/updates'), licenseMode = 'compat'
+    let version, out = join(ROOT, 'dist/updates'), licenseMode = 'compat', includeMcp = true
     for (let i = 2; i < process.argv.length; i++) {
       if (process.argv[i] === '--version') version = process.argv[++i]
       else if (process.argv[i] === '--out') out = resolve(process.argv[++i])
       else if (process.argv[i] === '--direct-licenses') licenseMode = 'direct'
       else if (process.argv[i] === '--compat-licenses') licenseMode = 'compat'
-      else throw new Error('Use --version <version> [--out <folder>] [--direct-licenses|--compat-licenses]')
+      else if (process.argv[i] === '--no-mcp') includeMcp = false
+      else throw new Error('Use --version <version> [--out <folder>] [--direct-licenses|--compat-licenses] [--no-mcp]')
     }
-    const result = makeManagerPackage({ version, out, licenseMode })
+    const result = makeManagerPackage({ version, out, licenseMode, includeMcp })
     console.log(`manager update package → ${result.file} (${result.licenseMode})\nSHA-256 ${result.sha256}`)
   } catch (e) { console.error(e.message); process.exitCode = 1 }
 }

@@ -1,5 +1,32 @@
 import { execFile } from 'node:child_process'
+import { isIP } from 'node:net'
 import { compareVersions, UPDATE_LIMITS, UPDATE_REPO } from './update-package.ts'
+
+const MAX_UPDATE_REDIRECTS = 5
+const GITHUB_USERCONTENT_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.githubusercontent\.com$/
+
+/**
+ * Strictly validate any URL (initial or redirect target) before fetching update metadata or assets.
+ * Requires HTTPS, rejects credentials and IP literals, and allowlists GitHub release hosts only.
+ */
+export function isAllowedUpdateUrl(raw: string, base?: string): URL | null {
+  let u: URL
+  try {
+    u = base ? new URL(raw, base) : new URL(raw)
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'https:') return null
+  if (u.username || u.password) return null
+  const host = u.hostname.toLowerCase()
+  if (!host || host.endsWith('.')) return null
+  const bareHost = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
+  if (isIP(bareHost) !== 0) return null
+  if (host === 'api.github.com' || host === 'github.com' || GITHUB_USERCONTENT_HOST.test(host)) {
+    return u
+  }
+  return null
+}
 
 export type UpdateRelease = { version: string; notes: string; assetId: number; size: number; sha256: string; url: string }
 export type UpdateSource = { latest(): Promise<UpdateRelease | null>; download(release: UpdateRelease, progress?: (bytes: number) => void): Promise<Uint8Array> }
@@ -54,7 +81,29 @@ export class GithubUpdateSource implements UpdateSource {
   }
 
   async #public(url: string, max: number, binary: boolean, progress?: (bytes: number) => void) {
-    const response = await this.#fetch(url, { headers: { Accept: binary ? 'application/octet-stream' : 'application/vnd.github+json', 'User-Agent': 'cc-haha-skin-updater' }, signal: AbortSignal.timeout(15_000), redirect: 'follow' })
+    let current = isAllowedUpdateUrl(url)
+    if (!current) throw new UpdateSourceError('invalid-source-URL')
+    let response: Response | null = null
+    for (let hop = 0; ; hop++) {
+      const res = await this.#fetch(current.href, {
+        headers: { Accept: binary ? 'application/octet-stream' : 'application/vnd.github+json', 'User-Agent': 'cc-haha-skin-updater' },
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'manual',
+        credentials: 'omit',
+      })
+      if (res.status >= 300 && res.status < 400) {
+        await res.body?.cancel().catch(() => {})
+        if (hop >= MAX_UPDATE_REDIRECTS) throw new UpdateSourceError('too-many-redirects')
+        const loc = res.headers.get('location')
+        if (!loc) throw new UpdateSourceError('invalid-source-URL')
+        const next = isAllowedUpdateUrl(loc, current.href)
+        if (!next) throw new UpdateSourceError('invalid-source-URL')
+        current = next
+        continue
+      }
+      response = res
+      break
+    }
     if (!response.ok) throw new UpdateSourceError(response.status === 404 ? 'not-found' : 'network')
     if (!response.body || Number(response.headers.get('content-length')) > max) throw new UpdateSourceError('update-too-large')
     const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let total = 0
@@ -97,7 +146,7 @@ export class GithubUpdateSource implements UpdateSource {
     let bytes: Uint8Array
     try { bytes = await this.#public(release.url, UPDATE_LIMITS.maxArchiveBytes, true, progress) }
     catch (error) {
-      if (error instanceof UpdateSourceError && error.code === 'update-too-large') throw error
+      if (error instanceof UpdateSourceError && (error.code === 'update-too-large' || error.code === 'invalid-source-URL' || error.code === 'too-many-redirects')) throw error
       bytes = await this.#private(`repos/${UPDATE_REPO}/releases/assets/${release.assetId}`, true)
       progress?.(bytes.length)
     }

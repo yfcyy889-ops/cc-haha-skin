@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
 
 /**
  * Locked production Cloudflare bindings for cc-haha-skin.com.
@@ -58,11 +60,16 @@ export function stripSqlComments(sql) {
   return out
 }
 
+const IDENT = '[`"\\[]?[A-Za-z0-9_]+[`"\\]]?'
+const TABLE_REF = `(?:${IDENT}\\s*\\.\\s*)?${IDENT}`
+
 const DESTRUCTIVE_PATTERNS = [
   { re: /\bDROP\s+TABLE\b/i, reason: 'DROP TABLE is forbidden in production migrations (additive-only policy).' },
   { re: /\bTRUNCATE\s+TABLE\b/i, reason: 'TRUNCATE TABLE is forbidden in production migrations.' },
-  { re: /\bALTER\s+TABLE\b[\s\S]*?\bDROP\s+COLUMN\b/i, reason: 'ALTER TABLE ... DROP COLUMN is forbidden in production migrations.' },
-  { re: /\bDELETE\s+FROM\s+[`"\[]?[A-Za-z0-9_]+[`"\]]?\s*(?:;|$)/i, reason: 'Unguarded DELETE FROM without WHERE is forbidden in production migrations.' },
+  { re: /\bALTER\s+TABLE\b[^;]*?\bDROP\s+COLUMN\b/i, reason: 'ALTER TABLE ... DROP COLUMN is forbidden in production migrations.' },
+  { re: /\bALTER\s+TABLE\b[^;]*?\bRENAME\s+TO\b/i, reason: 'ALTER TABLE ... RENAME TO is forbidden in production migrations.' },
+  { re: new RegExp(`\\bDELETE\\s+FROM\\s+${TABLE_REF}\\s*(?:;|$)`, 'i'), reason: 'Unguarded DELETE FROM without WHERE is forbidden in production migrations.' },
+  { re: new RegExp(`\\bDELETE\\s+FROM\\s+${TABLE_REF}\\s+WHERE\\s+\\(?\\s*(?:1\\s*=\\s*1|true)\\s*\\)?\\s*(?:;|$)`, 'i'), reason: 'Tautological DELETE FROM ... WHERE 1=1/TRUE is forbidden in production migrations.' },
 ]
 
 /** Assert that a migration SQL script is strictly additive and non-destructive. */
@@ -88,6 +95,37 @@ export function auditMigrationsDir(migrationsDir) {
   return { ok: violations.length === 0, checked: files.length, violations }
 }
 
+const RUNTIME_SCHEMA_MODULES = [
+  ['schema.ts', ['SCHEMA', 'VERSION_RANK_TRIGGERS']],
+  ['community-content.ts', ['CONTENT_SCHEMA']],
+  ['community-metrics.ts', ['METRICS_SCHEMA']],
+  ['ai-review.ts', ['AI_REVIEW_SCHEMA']],
+  ['ai-generate.ts', ['AI_GENERATE_SCHEMA']],
+  ['user-admin.ts', ['USER_ADMIN_SCHEMA']],
+]
+
+/** Audit runtime TypeScript SCHEMA DDL arrays in apps/api/src/ under the same additive-only policy. */
+export async function auditRuntimeSchemas(apiSrcDir) {
+  if (!existsSync(apiSrcDir)) return { ok: true, checked: 0, violations: [] }
+  const violations = []
+  let checked = 0
+  for (const [file, exportNames] of RUNTIME_SCHEMA_MODULES) {
+    const full = join(apiSrcDir, file)
+    if (!existsSync(full)) continue
+    const mod = await import(pathToFileURL(full).href)
+    for (const exportName of exportNames) {
+      const list = mod[exportName]
+      if (!Array.isArray(list)) continue
+      for (let i = 0; i < list.length; i++) {
+        checked++
+        const res = assertAdditiveSql(list[i], `${file}:${exportName}[${i}]`)
+        if (!res.ok) violations.push(...res.violations)
+      }
+    }
+  }
+  return { ok: violations.length === 0, checked, violations }
+}
+
 /** Verify wrangler.toml matches locked production D1 / R2 / origin / cron bindings. */
 export function verifyWranglerConfig(tomlText, lock = PRODUCTION_LOCK) {
   const text = String(tomlText ?? '')
@@ -96,24 +134,82 @@ export function verifyWranglerConfig(tomlText, lock = PRODUCTION_LOCK) {
     if (!re.test(text)) errors.push(`wrangler.toml missing or mismatched ${label}`)
   }
   mustMatch(new RegExp(`^\\s*name\\s*=\\s*"${lock.worker}"`, 'm'), `name="${lock.worker}"`)
+  mustMatch(/^\s*binding\s*=\s*"DB"\s*$/m, 'D1 binding="DB"')
   mustMatch(new RegExp(`^\\s*database_name\\s*=\\s*"${lock.databaseName}"`, 'm'), `database_name="${lock.databaseName}"`)
   mustMatch(new RegExp(`^\\s*database_id\\s*=\\s*"${lock.databaseId}"`, 'm'), `database_id="${lock.databaseId}"`)
+  mustMatch(/^\s*binding\s*=\s*"PACKS"\s*$/m, 'R2 binding="PACKS"')
   mustMatch(new RegExp(`^\\s*bucket_name\\s*=\\s*"${lock.bucketName}"`, 'm'), `bucket_name="${lock.bucketName}"`)
   mustMatch(new RegExp(`^\\s*PUBLIC_ORIGIN\\s*=\\s*"${lock.publicOrigin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'm'), `PUBLIC_ORIGIN="${lock.publicOrigin}"`)
-  mustMatch(new RegExp(`crons\\s*=\\s*\\[[^\\]]*"${lock.cron.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'm'), `cron "${lock.cron}"`)
+  mustMatch(new RegExp(`^\\s*crons\\s*=\\s*\\[[^\\]]*"${lock.cron.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'm'), `cron "${lock.cron}"`)
   return { ok: errors.length === 0, errors }
 }
 
-/** Verify a D1 SQL export file is non-empty and contains expected core tables. */
-export function assertExportedSqlHealthy(sqlText) {
+/**
+ * Load an exported D1 SQL dump into an isolated `:memory:` SQLite database and verify
+ * that it parses cleanly, creates every expected table, and matches expected row counts.
+ */
+export function verifySqlDumpWithSqlite(
+  sqlText,
+  expectedCounts = null,
+  expectedTables = ['users', 'themes', 'versions'],
+) {
+  const errors = []
+  const text = String(sqlText ?? '')
+  if (!text.trim()) return { ok: false, errors: ['Exported SQL is empty.'], tables: [], counts: {} }
+  const db = new DatabaseSync(':memory:')
+  try {
+    try {
+      db.exec(text)
+    } catch (err) {
+      errors.push(`SQLite dump failed to execute cleanly: ${err instanceof Error ? err.message : String(err)}`)
+      return { ok: false, errors, tables: [], counts: {} }
+    }
+    const tables = db
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name")
+      .all()
+      .map(r => String(r.name))
+    const tableSet = new Set(tables)
+    for (const tbl of expectedTables ?? []) {
+      if (!tableSet.has(tbl)) errors.push(`Restored SQLite dump missing expected table "${tbl}".`)
+    }
+    const counts = {}
+    if (expectedCounts && typeof expectedCounts === 'object') {
+      for (const [tbl, expected] of Object.entries(expectedCounts)) {
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tbl)) {
+          errors.push(`Invalid table name in expectedCounts: "${tbl}".`)
+          continue
+        }
+        if (!tableSet.has(tbl)) {
+          errors.push(`Restored SQLite dump missing counted table "${tbl}".`)
+          continue
+        }
+        const got = Number(db.prepare(`SELECT COUNT(*) AS n FROM "${tbl}"`).get()?.n ?? 0)
+        counts[tbl] = got
+        if (got !== Number(expected)) {
+          errors.push(`Restored table "${tbl}" row count mismatch: dump=${got}, live=${expected}.`)
+        }
+      }
+    }
+    return { ok: errors.length === 0, errors, tables, counts }
+  } finally {
+    db.close()
+  }
+}
+
+/** Verify a D1 SQL export file is non-empty, contains expected core tables, and loads cleanly into SQLite. */
+export function assertExportedSqlHealthy(sqlText, expectedTables = ['users', 'themes', 'versions']) {
   const text = String(sqlText ?? '')
   const errors = []
   if (text.trim().length < 256) errors.push('Exported SQL is suspiciously small (< 256 bytes).')
   if (!/CREATE\s+TABLE/i.test(text)) errors.push('Exported SQL contains no CREATE TABLE statements.')
-  for (const tbl of ['users', 'themes', 'versions']) {
+  for (const tbl of expectedTables) {
     if (!new RegExp(`CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?["'\`]?${tbl}["'\`]?\\b`, 'i').test(text)) {
       errors.push(`Exported SQL missing core table "${tbl}".`)
     }
+  }
+  if (errors.length === 0) {
+    const sqliteRes = verifySqlDumpWithSqlite(text, null, expectedTables)
+    if (!sqliteRes.ok) errors.push(...sqliteRes.errors)
   }
   return { ok: errors.length === 0, errors }
 }
@@ -132,15 +228,76 @@ export function resolveWranglerBin(repoRoot) {
   return null
 }
 
-const R2_KEY_PATTERN = /\b(?:packs\/[0-9a-f]{64}\.zip|media\/[0-9a-f]{64}\.(?:webp|png|jpg)|ai\/[A-Za-z0-9_-]{8,120}\.(?:webp|png|jpg))\b/g
+const R2_KEY_PATTERN = /\b(?:packs\/[0-9a-f]{64}\.zip|media\/[0-9a-f]{64}\.(?:webp|png|jpg)|ai-jobs\/[A-Za-z0-9_-]{4,96}\.(?:webp|png|jpg))\b/g
+export const STRICT_R2_KEY_PATTERN = /^(?:packs\/[0-9a-f]{64}\.zip|media\/[0-9a-f]{64}\.(?:webp|png|jpg)|ai-jobs\/[A-Za-z0-9_-]{4,96}\.(?:webp|png|jpg))$/
+const STRICT_MEDIA_KEY = /^media\/[0-9a-f]{64}\.(?:webp|png|jpg)$/
 
-/** Extract every unique content-addressed R2 object key referenced in a D1 SQL export. */
+/** Extract every unique content-addressed R2 object key matching the strict key pattern from SQL text. */
 export function extractR2KeysFromSql(sqlText) {
   const keys = new Set()
   for (const m of String(sqlText ?? '').matchAll(R2_KEY_PATTERN)) {
     keys.add(m[0])
   }
   return [...keys].sort()
+}
+
+/**
+ * Extract authoritative R2 object keys by loading the SQL dump into `:memory:` SQLite and reading ONLY
+ * `versions` (`pack_key`, `picture_key`, structured `summary` media fields), `version_media` (if present),
+ * and `ai_image_jobs.image_key` (if present). User comments, bios, audit logs, reports, and `pet.description`
+ * are completely ignored so untrusted text can never DoS backups.
+ */
+export function extractAuthoritativeR2KeysFromSqlite(sqlText) {
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec(String(sqlText ?? ''))
+    const tables = new Set(
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => String(r.name)),
+    )
+    const keys = new Set()
+    const add = val => {
+      if (typeof val === 'string' && STRICT_R2_KEY_PATTERN.test(val)) keys.add(val)
+    }
+    const addMedia = val => {
+      if (typeof val === 'string' && STRICT_MEDIA_KEY.test(val)) keys.add(val)
+    }
+    if (tables.has('versions')) {
+      for (const row of db.prepare('SELECT pack_key, picture_key, summary FROM versions').all()) {
+        add(row.pack_key)
+        add(row.picture_key)
+        if (!tables.has('version_media') && typeof row.summary === 'string') {
+          let s
+          try { s = JSON.parse(row.summary) } catch { s = null }
+          if (s && typeof s === 'object' && !Array.isArray(s)) {
+            if (Array.isArray(s.media)) {
+              for (const item of s.media) addMedia(typeof item === 'string' ? item : item?.key)
+            }
+            if (Array.isArray(s.stickers)) {
+              for (const st of s.stickers) addMedia(st?.key)
+            }
+            if (s.pet && typeof s.pet === 'object') addMedia(s.pet.key)
+            if (s.frameImage && typeof s.frameImage === 'object') addMedia(s.frameImage.key)
+            if (s.particleSprites && typeof s.particleSprites === 'object') {
+              for (const sp of Object.values(s.particleSprites)) addMedia(sp?.key)
+            }
+          }
+        }
+      }
+    }
+    if (tables.has('version_media')) {
+      for (const row of db.prepare('SELECT media_key FROM version_media WHERE media_key IS NOT NULL').all()) {
+        add(row.media_key)
+      }
+    }
+    if (tables.has('ai_image_jobs')) {
+      for (const row of db.prepare('SELECT image_key FROM ai_image_jobs WHERE image_key IS NOT NULL').all()) {
+        add(row.image_key)
+      }
+    }
+    return [...keys].sort()
+  } finally {
+    db.close()
+  }
 }
 
 /** Return the embedded SHA-256 hex digest when an R2 key is content-addressed (packs/<sha>.zip or media/<sha>.<ext>). */

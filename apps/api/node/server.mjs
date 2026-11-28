@@ -36,6 +36,23 @@ const TYPES = {
   '.exe': 'application/vnd.microsoft.portable-executable', '.ico': 'image/x-icon', '.sha256': 'text/plain; charset=utf-8',
 }
 
+export function isLoopbackAddress(addr) {
+  const ip = String(addr ?? '').trim().toLowerCase()
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
+}
+
+/**
+ * Extract the real client IP: only trust X-Forwarded-For when `trustProxy` is enabled
+ * AND the immediate TCP peer is loopback/trusted, reading the rightmost hop appended by the proxy.
+ */
+export function extractClientIp(remoteAddress, forwardedFor, trustProxy) {
+  if (trustProxy && isLoopbackAddress(remoteAddress)) {
+    const hops = String(forwardedFor ?? '').split(',').map(s => s.trim()).filter(Boolean)
+    if (hops.length) return hops[hops.length - 1]
+  }
+  return remoteAddress
+}
+
 export function readSettings(argv = process.argv.slice(2), env = process.env) {
   const flag = name => argv.includes(name)
   const value = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined }
@@ -69,7 +86,7 @@ export function readSettings(argv = process.argv.slice(2), env = process.env) {
       dailyLimitGlobal: pick('aiImageDailyGlobalLimit', 'AI_IMAGE_DAILY_GLOBAL_LIMIT', undefined),
       adminOnly: pick('aiImageAdminOnly', 'AI_IMAGE_ADMIN_ONLY', undefined),
       imageHostAllowlist: pick('aiImageAllowedHosts', 'AI_IMAGE_ALLOWED_HOSTS', undefined),
-    }, { allowLocalHttp: true }),
+    }, { allowLocalHttp: dev }),
   }
   if (Array.isArray(file.adminLogins)) s.adminLogins = file.adminLogins
   return s
@@ -85,6 +102,9 @@ export async function start(settings) {
     if (!existsSync(secretFile)) writeFileSync(secretFile, randomBytes(32).toString('hex'), { mode: 0o600 })
     secret = readFileSync(secretFile, 'utf8').trim()
   }
+  if (!settings.dev && (typeof secret !== 'string' || secret.trim().length < 32)) {
+    throw new Error('SECRET must be at least 32 characters in non-dev mode.')
+  }
   const db = openSqlite(join(settings.dataDir, 'site.db'))
   const app = createApp({
     db,
@@ -95,30 +115,44 @@ export async function start(settings) {
       xClientId: settings.xClientId, xClientSecret: settings.xClientSecret,
       firebaseApiKey: settings.firebaseApiKey, firebaseProjectId: settings.firebaseProjectId,
       adminLogins: settings.adminLogins, devLogin: !!settings.dev, secret, publicOrigin: settings.publicOrigin,
-      aiImage: settings.aiImage, allowLocalAiHttp: true,
+      aiImage: settings.aiImage, allowLocalAiHttp: !!settings.dev,
     },
   })
   const siteRoot = settings.siteDir
 
   const server = createServer(async (req, res) => {
     try {
-      const proto = settings.trustProxy && req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'
+      const rawUrl = req.url ?? '/'
+      if (!rawUrl.startsWith('/') || rawUrl.startsWith('//')) {
+        res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS }).end('Bad request')
+        return
+      }
+      const peerAddr = req.socket.remoteAddress
+      const peerIsLoopback = isLoopbackAddress(peerAddr)
+      const proto = settings.trustProxy && peerIsLoopback && req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'
       const host = req.headers.host ?? `${settings.host}:${settings.port}`
-      const url = new URL(req.url ?? '/', `${proto}://${host}`)
+      const url = new URL(rawUrl, `${proto}://${host}`)
       if (url.pathname.startsWith('/api/')) {
-        const chunks = []
-        let size = 0
-        const bodyLimit = url.pathname.startsWith('/api/auth/email/') ? 4096 : MAX_UPLOAD_BYTES + 1024 * 1024
-        for await (const c of req) {
-          size += c.length
-          if (size > bodyLimit) { res.writeHead(413, { 'content-type': 'application/json' }).end('{"error":"too-large","message":"请求太大。"}'); return }
-          chunks.push(c)
+        let body
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          const chunks = []
+          let size = 0
+          const bodyLimit = url.pathname.startsWith('/api/auth/email/') ? 4096 : MAX_UPLOAD_BYTES + 1024 * 1024
+          for await (const c of req) {
+            size += c.length
+            if (size > bodyLimit) {
+              res.writeHead(413, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS }).end('{"error":"too-large","message":"请求太大。"}')
+              return
+            }
+            chunks.push(c)
+          }
+          body = Buffer.concat(chunks)
         }
         const headers = new Headers()
         for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v)
-        const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks)
-        const clientIp = settings.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress : req.socket.remoteAddress
-        const response = await app.fetch(new Request(url, { method: req.method, headers, body }), { clientIp })
+        const clientIp = extractClientIp(peerAddr, req.headers['x-forwarded-for'], settings.trustProxy)
+        const localPeer = peerIsLoopback && (!settings.trustProxy || isLoopbackAddress(clientIp))
+        const response = await app.fetch(new Request(url, { method: req.method, headers, body }), { clientIp, localPeer })
         const out = {}
         response.headers.forEach((v, k) => { if (k !== 'set-cookie') out[k] = v })
         const cookies = response.headers.getSetCookie()
@@ -134,7 +168,10 @@ export async function start(settings) {
         return
       }
       let file = normalize(join(siteRoot, decodedPath))
-      if (file !== siteRoot && !file.startsWith(siteRoot + sep)) { res.writeHead(403).end(); return }
+      if (file !== siteRoot && !file.startsWith(siteRoot + sep)) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS }).end('Forbidden')
+        return
+      }
       try {
         if ((await stat(file)).isDirectory()) file = join(file, 'index.html')
         const body = await readFile(file)
@@ -144,7 +181,7 @@ export async function start(settings) {
       }
     } catch (e) {
       console.error(e)
-      if (!res.headersSent) res.writeHead(500).end()
+      if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS }).end('Internal server error')
     }
   })
   await new Promise(r => server.listen(settings.port, settings.host, r))

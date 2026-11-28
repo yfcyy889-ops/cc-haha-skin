@@ -10,6 +10,7 @@ export const SECURITY_HEADERS = {
     "font-src 'self' data:",
     "img-src 'self' data: blob: https://avatars.githubusercontent.com https://googleusercontent.com https://*.googleusercontent.com https://pbs.twimg.com",
     "connect-src 'self' data: blob:",
+    "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -19,7 +20,12 @@ export const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
 }
 
-/** The same headers in Cloudflare's _headers file format. */
+export const HSTS_HEADER = 'max-age=31536000; includeSubDomains'
+
+/** The same headers in Cloudflare's _headers file format (served over HTTPS). */
 export function headersFile() {
-  return '/*\n' + Object.entries(SECURITY_HEADERS).map(([k, v]) => `  ${k}: ${v}`).join('\n') + '\n'
+  return '/*\n' + Object.entries({
+    ...SECURITY_HEADERS,
+    'strict-transport-security': HSTS_HEADER,
+  }).map(([k, v]) => `  ${k}: ${v}`).join('\n') + '\n'
 }

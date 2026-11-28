@@ -2,7 +2,7 @@ import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, paintPreview, setScene } from '../shared/preview.js'
 import { renderThemePoster } from '../shared/poster.js'
 import { loadDownloadsManifest, primaryDownloadFor } from '../shared/downloads.js'
-import { IS_LOCAL, LANG, REPO, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
+import { IS_LOCAL, LANG, REPO, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, getMeTransientError, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 import { mountSocial } from './community.js'
@@ -168,7 +168,7 @@ function show(entry, catalog, extra = null) {
     if (origWrap) { origWrap.hidden = !view.comparing; splitHandle.hidden = !view.comparing; splitLabels.hidden = !view.comparing }
     const T = entry.tokens[view.variant]
     const copyHint = c('点击复制色值', 'Click to copy')
-    $('#pal').innerHTML = KEY_COLORS.map(([k, label]) => `<button type="button" class="pal-chip" data-hex="${esc(T[k])}" title="${esc(copyHint)}"><i style="background:${T[k]}"></i><span>${label}</span><code>${esc(T[k])}</code></button>`).join('')
+    $('#pal').innerHTML = KEY_COLORS.map(([k, label]) => `<button type="button" class="pal-chip" data-hex="${esc(T[k])}" title="${esc(copyHint)}"><i style="background:${esc(T[k])}"></i><span>${esc(label)}</span><code>${esc(T[k])}</code></button>`).join('')
     $('#palNote').textContent = t(view.variant === 'dark' ? '当前是深色版。每个主题都带浅色、深色两版，cc-haha 跟随系统时自动切换。' : '当前是浅色版。每个主题都带浅色、深色两版，cc-haha 跟随系统时自动切换。')
     $('#allTokensVariant').textContent = view.variant === 'dark' ? c('深色版', 'Dark') : c('浅色版', 'Light')
     $('#allTokensGrid').innerHTML = order.map(k => {
@@ -393,13 +393,13 @@ function frameFact(entry) {
 function decorFact(entry) {
   const parts = []
   const s = entry.style
-  if (s?.bubble && s.bubble !== 'plain') parts.push(t('消息气泡：{kind}', { kind: t(BUBBLE_WORDS[s.bubble] || s.bubble) }))
-  if (s?.glow) parts.push(t('输入框发光'))
-  if (entry.syntax) parts.push(t('代码高亮跟着配色'))
+  if (s?.bubble && s.bubble !== 'plain') parts.push(esc(t('消息气泡：{kind}', { kind: t(BUBBLE_WORDS[s.bubble] || s.bubble) })))
+  if (s?.glow) parts.push(esc(t('输入框发光')))
+  if (entry.syntax) parts.push(esc(t('代码高亮跟着配色')))
   const fx = extrasOf(entry)
   if (effectFact(entry)) fx.shift() // shown on its own row, with its drawing
-  parts.push(...fx.filter(w => w !== t('桌宠')))
-  if (entry.pet) parts.push(`${t('桌宠「{name}」', { name: esc(entry.pet.name) })}<img class="pet-thumb" src="${BASE + entry.pet.url}" alt="" width="40" height="40">`)
+  parts.push(...fx.filter(w => w !== t('桌宠')).map(esc))
+  if (entry.pet) parts.push(`${t('桌宠「{name}」', { name: esc(entry.pet.name) })}<img class="pet-thumb" src="${esc(BASE + entry.pet.url)}" alt="" width="40" height="40">`)
   if (!parts.length) return null
   return [t('装饰'), `${parts.join(' · ')}<br><small style="color:var(--ink-3)">${t('动效、挂件和桌宠由 cc-haha-skin 换肤器加上去；系统设置了“减少动态效果”时，动效会停下。')}</small>`]
 }
@@ -409,7 +409,11 @@ const REPORT_REASONS = [['copyright', '侵犯版权（用了别人的图或作�
 
 function community(entry, extra) {
   $('#reportBtn').onclick = async () => {
-    if (!(await getMe(BASE))) { openLogin(BASE, t('举报需要登录，这样审核员有问题时可以找到你。')); return }
+    if (!(await getMe(BASE))) {
+      const transient = getMeTransientError()
+      if (transient) { toast(transient.message || c('网络或登录服务暂时不可用，请稍后重试。', 'Network or sign-in service is temporarily unavailable. Please try again.')); return }
+      openLogin(BASE, t('举报需要登录，这样审核员有问题时可以找到你。')); return
+    }
     reportDialog(entry)
   }
   if (extra.mine) {
@@ -422,7 +426,7 @@ function community(entry, extra) {
   $('#stats').textContent = stats
   const list = extra.versions || []
   $('#versionsBox').hidden = !list.length
-  $('#versions').innerHTML = list.map((v, i) => `<li><b>${esc(v.version)}</b><span>${fmtDate(v.publishedAt)} · ${fmtBytes(v.bytes)}${i === 0 ? ' · ' + t('当前版本') : ''}</span><a href="${BASE}${v.url}" download>${t('下载')}</a></li>`).join('')
+  $('#versions').innerHTML = list.map((v, i) => `<li><b>${esc(v.version)}</b><span>${esc(fmtDate(v.publishedAt))} · ${esc(fmtBytes(v.bytes))}${i === 0 ? ' · ' + esc(t('当前版本')) : ''}</span><a href="${esc(BASE + v.url)}" download>${esc(t('下载'))}</a></li>`).join('')
 }
 
 /** Community work moderation uses the same remove/audit API as report resolution. */
@@ -484,11 +488,29 @@ function reportDialog(entry) {
     <p class="err" id="reportErr" hidden></p>
     <div class="row"><button class="btn ghost" value="cancel">${t('取消')}</button><button class="btn primary" type="button" id="reportGo">${t('提交举报')}</button></div>
   </form>`
-  dlg.querySelector('#reportGo').onclick = async () => {
+  let busy = false
+  const submitBtn = dlg.querySelector('#reportGo')
+  const cancelBtn = dlg.querySelector('button[value="cancel"]')
+  const detailEl = dlg.querySelector('#reportDetail')
+  const errEl = dlg.querySelector('#reportErr')
+  dlg.oncancel = ev => { if (busy) ev.preventDefault() }
+  submitBtn.onclick = async () => {
+    if (busy) return
+    busy = true
+    submitBtn.disabled = true
+    if (cancelBtn) cancelBtn.disabled = true
+    if (detailEl) detailEl.disabled = true
+    errEl.hidden = true
     try {
-      const r = await api(BASE, `api/themes/${entry.id}/reports`, { method: 'POST', json: { reason: dlg.querySelector('input[name="reason"]:checked').value, detail: dlg.querySelector('#reportDetail').value } })
+      const r = await api(BASE, `api/themes/${encodeURIComponent(entry.id)}/reports`, { method: 'POST', json: { reason: dlg.querySelector('input[name="reason"]:checked').value, detail: detailEl.value } })
       dlg.close(); toast(t(r.message))
-    } catch (e) { const er = dlg.querySelector('#reportErr'); er.textContent = e.message; er.hidden = false }
+    } catch (e) { errEl.textContent = e.message; errEl.hidden = false }
+    finally {
+      busy = false
+      submitBtn.disabled = false
+      if (cancelBtn) cancelBtn.disabled = false
+      if (detailEl) detailEl.disabled = false
+    }
   }
   dlg.showModal()
 }
@@ -514,11 +536,17 @@ if (code) {
       show(d.theme, c, d)
     } catch (e) {
       if (e.status === 410) {
-        missing(t('「{name}」已被下架。原因：{reason}。已经下载的副本不受影响。', { name: e.body.name, reason: e.body.removed.reason || t('未说明') }), t('这个主题已下架'))
+        missing(t('「{name}」已被下架。原因：{reason}。已经下载的副本不受影响。', { name: e.body?.name || id, reason: e.body?.removed?.reason || t('未说明') }), t('这个主题已下架'))
         const me = await getMe(BASE)
         if (me?.admin) {
           $('#missing').insertAdjacentHTML('beforeend', `<p style="margin-top:12px"><button class="btn" type="button" id="restore">${t('恢复这个主题（审核员）')}</button></p>`)
-          $('#restore').onclick = async () => { try { await api(BASE, `api/admin/themes/${encodeURIComponent(id)}/restore`, { method: 'POST' }); location.reload() } catch (err) { toast(err.message) } }
+          const restoreBtn = $('#restore')
+          restoreBtn.onclick = async () => {
+            if (restoreBtn.disabled) return
+            restoreBtn.disabled = true
+            try { await api(BASE, `api/admin/themes/${encodeURIComponent(id)}/restore`, { method: 'POST' }); location.reload() }
+            catch (err) { toast(err.message); restoreBtn.disabled = false }
+          }
         }
       }
       else missing(e.status === 404 ? null : t('读取失败：') + e.message)

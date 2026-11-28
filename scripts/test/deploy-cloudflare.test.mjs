@@ -386,7 +386,7 @@ describe('deploy-cloudflare', () => {
     const w = world({
       loggedIn: true, buckets: [NAMES.r2], dbs: [{ uuid: 'existing-db', name: NAMES.d1 }],
       worker: { origin: WORKERS_DEV, custom: null },
-      secrets: { SECRET: 'existing-site-key', GITHUB_CLIENT_ID: APP.id, GITHUB_CLIENT_SECRET: APP.secret },
+      secrets: { SECRET: 'existing-site-key-0123456789abcdef', GITHUB_CLIENT_ID: APP.id, GITHUB_CLIENT_SECRET: APP.secret },
     })
     fs.mkdirSync(path.join(fx.repo, '.deploy'), { recursive: true })
     const noAutoChanges = { secrets: true, account: true }

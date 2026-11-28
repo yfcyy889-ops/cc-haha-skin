@@ -11,7 +11,8 @@ import { FEATURED_OFFICIAL_SLUGS, Library, ccHahaPetsRoot, defaultDataDir, perio
 import { png } from '../../../packages/engine/test/fixtures/png.ts'
 import { candidatePaths, isCcHahaExecutable, locateCcHaha, parseRegQuery } from '../src/locate.ts'
 import { parseArgs } from '../src/main.ts'
-import { ambientSource, parsePageMessage, rendererSource, versionFromUserAgent } from '../src/manager.ts'
+import { ambientSource, buildCcHahaArgs, cleanChildEnv, parsePageMessage, rendererSource, versionFromUserAgent } from '../src/manager.ts'
+import { runInNewContext } from 'node:vm'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 
@@ -93,11 +94,14 @@ describe('messages from the page', () => {
     assert.equal(versionFromUserAgent('Mozilla/5.0 Chrome/148'), null)
   })
 
-  it('puts the current theme into the page script as JSON', () => {
-    const src = rendererSource({ id: 'official-dawn', css: ':root{--a:"\u2028"}', picture: null })
-    assert.ok(!src.includes('/*INITIAL*/'))
+  it('puts the current theme into the page script as JSON without chained-replace injection', () => {
+    const hostileCss = ':root{--a:"\u2028";--b:"/*AMBIENT*/ null /*FOCUS*/ null /*PROFILES*/ [] $& $$ $\'"}'
+    const src = rendererSource({ id: 'official-dawn', css: hostileCss, picture: null })
+    assert.ok(!src.includes('const INITIAL = /*INITIAL*/'))
     assert.ok(src.includes('"id":"official-dawn"'))
     assert.ok(!src.includes('\u2028'), 'line separators are escaped')
+    assert.ok(src.includes('/*AMBIENT*/ null /*FOCUS*/ null /*PROFILES*/ [] $& $$ $\''), 'sentinel-like tokens and $ patterns in CSS remain literal inside JSON')
+    assert.doesNotThrow(() => new Function(src), 'generated renderer script remains valid JS')
     assert.ok(rendererSource(null).includes('const INITIAL = null'))
   })
 
@@ -337,11 +341,174 @@ describe('finding cc-haha', () => {
     assert.equal(locateCcHaha({ explicit: '/definitely/not/here' }), null)
   })
 
-  it('reads its options and passes the rest to cc-haha', () => {
-    assert.deepEqual(parseArgs(['--app', '/a', '--data-dir', '/d', '--trace', '--', '--lang=zh-CN']), { app: '/a', dataDir: '/d', official: null, trace: true, passthrough: ['--lang=zh-CN'], protocolUris: [] })
+  it('reads its options, strips untrusted flags, and drops passthrough in protocol mode', () => {
+    assert.deepEqual(
+      parseArgs(['--app', '/a', '--data-dir', '/d', '--trace', '--', '--gpu-launcher=calc', '--remote-debugging-port=9222', '--lang=zh-CN', 'C:\\project']),
+      { app: '/a', dataDir: '/d', official: null, trace: true, passthrough: ['C:\\project'], protocolUris: [] },
+    )
     assert.deepEqual(parseArgs(['C:\\project']).passthrough, ['C:\\project'])
-    const withUri = parseArgs(['--', 'cc-haha-skin://install?id=official-dawn&v=1.7.0', '--lang=en'])
-    assert.deepEqual(withUri.passthrough, ['--lang=en'])
+    assert.deepEqual(parseArgs(['--no-sandbox', '--inspect', '-v', 'D:\\repo']).passthrough, ['D:\\repo'])
+
+    // Protocol URIs (explicit --protocol-uri or scheme-prefixed, even without //) drop ALL passthrough args.
+    const withUri = parseArgs(['--', 'cc-haha-skin://install?id=official-dawn&v=1.7.0', '--lang=en', 'C:\\project'])
+    assert.deepEqual(withUri.passthrough, [])
     assert.deepEqual(withUri.protocolUris, ['cc-haha-skin://install?id=official-dawn&v=1.7.0'])
+
+    const explicitProto = parseArgs(['--app', '/a', '--', '--protocol-uri', 'CC-HAHA-SKIN://install?id=official-dawn', '--gpu-launcher=evil', 'C:\\project'])
+    assert.deepEqual(explicitProto.passthrough, [])
+    assert.deepEqual(explicitProto.protocolUris, ['CC-HAHA-SKIN://install?id=official-dawn'])
+
+    const bareScheme = parseArgs(['CC-HAHA-SKIN:install?id=official-dawn', '--utility-cmd-prefix=evil'])
+    assert.deepEqual(bareScheme.passthrough, [])
+    assert.deepEqual(bareScheme.protocolUris, ['CC-HAHA-SKIN:install?id=official-dawn'])
+
+    const missingUri = parseArgs(['--protocol-uri'])
+    assert.deepEqual(missingUri.passthrough, [])
+    assert.deepEqual(missingUri.protocolUris, [''])
+  })
+
+  it('builds cc-haha spawn arguments keeping internal flags before -- and positional args after --', () => {
+    assert.deepEqual(buildCcHahaArgs(), ['--remote-debugging-pipe'])
+    assert.deepEqual(buildCcHahaArgs(['C:\\project']), ['--remote-debugging-pipe', '--', 'C:\\project'])
+    assert.deepEqual(buildCcHahaArgs(['--', 'C:\\project']), ['--remote-debugging-pipe', '--', 'C:\\project'])
+    assert.deepEqual(buildCcHahaArgs(['--user-data-dir=/tmp/u', '--no-sandbox']), ['--remote-debugging-pipe', '--user-data-dir=/tmp/u', '--no-sandbox'])
+    assert.deepEqual(buildCcHahaArgs(['--no-sandbox', 'C:\\project']), ['--remote-debugging-pipe', '--no-sandbox', '--', 'C:\\project'])
+  })
+
+  it('strips runtime and launcher proxy env vars case-insensitively on Windows', () => {
+    const cleaned = cleanChildEnv({
+      electron_run_as_node: '1',
+      Node_Options: '--require=evil.js',
+      https_proxy: 'http://127.0.0.1:7890',
+      HTTP_PROXY: 'http://user:8080',
+      no_proxy: 'localhost',
+      node_use_env_proxy: '1',
+      cc_haha_skin_proxy_env: 'HTTPS_PROXY,NO_PROXY,NODE_USE_ENV_PROXY',
+      Cc_Haha_Skin_Launcher_Cap: 'proxy-v2',
+    }, 'win32')
+    assert.equal(cleaned.electron_run_as_node, undefined)
+    assert.equal(cleaned.Node_Options, undefined)
+    assert.equal(cleaned.https_proxy, undefined)
+    assert.equal(cleaned.no_proxy, undefined)
+    assert.equal(cleaned.node_use_env_proxy, undefined)
+    assert.equal(cleaned.cc_haha_skin_proxy_env, undefined)
+    assert.equal(cleaned.Cc_Haha_Skin_Launcher_Cap, undefined)
+    assert.equal(cleaned.HTTP_PROXY, 'http://user:8080')
+  })
+})
+
+describe('library cache, prototype safety, and renderer hardening', () => {
+  it('serves cached assets in O(1) without rescanning and handles Object.prototype theme IDs safely', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'skin-lib-proto-'))
+    const lib = new Library({ dataDir, officialDir: join(ROOT, 'themes'), officialNames: { 'official-dawn': 'Dawn Hills' } })
+    await lib.list()
+    const dawn = (await lib.get('official-dawn'))!
+    const origList = lib.list.bind(lib)
+    let listCalls = 0
+    lib.list = async () => { listCalls++; return origList() }
+    const hit = await lib.asset(dawn.picture!.sha256)
+    assert.ok(hit && hit.sha256 === dawn.picture!.sha256)
+    assert.equal(listCalls, 0, 'cached asset lookup must not rescan library')
+
+    // Valid or reserved Object.prototype property names must never crash settings/pet/tweak/officialNames helpers.
+    for (const id of ['constructor', 'prototype', 'toString', '__proto__']) {
+      assert.equal(lib.petInstalled(id), false)
+      assert.doesNotThrow(() => lib.removePet(id))
+      assert.equal(lib.tweaks(id).surface, 0)
+      assert.equal(lib.settings().pets[id], undefined)
+      assert.equal(lib.settings().tweaks[id], undefined)
+      assert.equal(Object.getPrototypeOf(lib.settings().pets), null)
+      assert.equal(Object.getPrototypeOf(lib.settings().tweaks), null)
+    }
+    // Even if a ZIP on disk is named "constructor.zip" (fallback ID "constructor"), listing never crashes or leaks Object.prototype.
+    const zipBytes = await pack({ name: 'Fallback Constructor Theme' })
+    const files = await readZip(zipBytes)
+    const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')!))
+    delete manifest.id
+    files.set('manifest.json', new TextEncoder().encode(JSON.stringify(manifest)))
+    writeFileSync(join(lib.themesDir, 'constructor.zip'), writeZip([...files].map(([path, data]) => ({ path, data }))))
+    const listed = await lib.list()
+    const entry = listed.find(e => e.id === 'constructor')
+    if (entry) assert.equal(entry.nameEn, null, 'Object.prototype.constructor must never leak into nameEn')
+  })
+
+  it('guards subframes, handles missing pictures, bounds LRU picture cache, and protects style elements', async () => {
+    // 1. Top-frame guard: refuses to initialize inside an iframe.
+    const iframeCtx: Record<string, unknown> = {
+      window: { top: {} },
+      document: { documentElement: null, addEventListener: () => {} },
+      location: { href: 'https://iframe.invalid/' },
+      navigator: { language: 'en' },
+      MutationObserver: class { observe() {} disconnect() {} },
+      __ccHahaSkinSend: () => {},
+    }
+    runInNewContext(rendererSource(null), iframeCtx)
+    assert.equal(iframeCtx.__ccHahaSkin, undefined, 'renderer must not initialize in subframes')
+
+    // 2. LRU eviction with active-theme pinning, missing picture resolution, and HTMLStyleElement check.
+    const revoked: string[] = []
+    const sent: unknown[] = []
+    let blobSeq = 0
+    class FakeStyle { id = ''; textContent = ''; isConnected = true }
+    const rogueDiv = { id: 'cc-haha-skin-style', textContent: 'untouched', tagName: 'DIV' }
+    const createdStyles: FakeStyle[] = []
+    const root = {
+      dataset: { theme: 'white' }, lang: 'en',
+      style: { setProperty: () => {}, removeProperty: () => {} },
+      setAttribute: () => {}, removeAttribute: () => {}, hasAttribute: () => false,
+    }
+    const winObj: Record<string, unknown> = {}
+    winObj.top = winObj
+    const ctx: Record<string, unknown> = {
+      window: winObj,
+      HTMLStyleElement: FakeStyle,
+      document: {
+        documentElement: root, body: null,
+        head: { appendChild: (el: FakeStyle) => createdStyles.push(el) },
+        getElementById: (id: string) => id === 'cc-haha-skin-style' ? rogueDiv : null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener: () => {},
+        createElement: (tag: string) => tag === 'style' ? new FakeStyle() : { id: '', style: {} },
+      },
+      location: { href: 'https://main.invalid/' },
+      navigator: { language: 'en' },
+      MutationObserver: class { observe() {} disconnect() {} },
+      __ccHahaSkinSend: (raw: string) => sent.push(JSON.parse(raw)),
+      URL: {
+        createObjectURL: () => `blob:item-${++blobSeq}`,
+        revokeObjectURL: (u: string) => revoked.push(u),
+      },
+      Blob, atob,
+    }
+    runInNewContext(rendererSource(null), ctx)
+    const api = ctx.__ccHahaSkin as { receive: (m: unknown) => void }
+    const activeSha = 'a'.repeat(64)
+    api.receive({ t: 'theme', id: 'official-dawn', css: ':root{--x:1}', picture: { sha256: activeSha, mimeType: 'image/png' } })
+    assert.equal(rogueDiv.textContent, 'untouched', 'non-HTMLStyleElement with STYLE_ID must not be clobbered')
+    assert.equal(createdStyles.length, 1)
+    assert.equal(createdStyles[0].textContent, ':root{--x:1}')
+
+    // Missing picture reply cleanly clears waiting state instead of leaking.
+    const missingSha = 'f'.repeat(64)
+    api.receive({ t: 'theme', id: 'official-dawn', css: ':root{--x:1}', picture: { sha256: missingSha, mimeType: 'image/png' } })
+    api.receive({ t: 'picture', sha256: missingSha, missing: true })
+
+    // Re-pin activeSha and pump 30 distinct pictures through receivePicture -> oldest non-pinned blobs revoked, activeSha never revoked.
+    api.receive({ t: 'theme', id: 'official-dawn', css: ':root{--x:1}', picture: { sha256: activeSha, mimeType: 'image/png' } })
+    api.receive({ t: 'picture', sha256: activeSha, mimeType: 'image/png', data: 'AA==' })
+    const pinnedBlob = 'blob:item-1'
+    for (let i = 0; i < 30; i++) {
+      const sha = i.toString(16).padStart(64, '0')
+      api.receive({ t: 'picture', sha256: sha, mimeType: 'image/png', data: 'AA==' })
+    }
+    assert.ok(revoked.length >= 6, 'LRU cache must evict and revoke object URLs beyond cap')
+    assert.equal(revoked.includes(pinnedBlob), false, 'active theme picture blob must never be evicted')
+
+    // Verify thumbFor swatch mapping in renderer source uses g[2] for accent and g[3] for text.
+    const rawRenderer = readFileSync(join(ROOT, 'apps', 'manager', 'src', 'renderer.js'), 'utf8')
+    assert.match(rawRenderer, /--p-bd:\$\{g\[3\]\}33;--p-t1:\$\{g\[3\]\};--p-t2:\$\{g\[3\]\};--p-ac:\$\{g\[2\]\}/)
+    assert.match(rawRenderer, /linear-gradient\(135deg, \$\{g\[0\]\} 0%, \$\{g\[1\]\} 65%, \$\{g\[2\]\}38 100%\)/)
+    assert.match(rawRenderer, /for \(const c of \[g\[0\], g\[1\], g\[2\]\]\)/)
   })
 })

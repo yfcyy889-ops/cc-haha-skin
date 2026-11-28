@@ -10,8 +10,11 @@ import {
   assertAdditiveSql,
   assertExportedSqlHealthy,
   auditMigrationsDir,
+  auditRuntimeSchemas,
   expectedHashFromR2Key,
+  extractAuthoritativeR2KeysFromSqlite,
   extractR2KeysFromSql,
+  verifySqlDumpWithSqlite,
   verifyWranglerConfig,
 } from '../lib/deploy-safety.mjs'
 import { lexicalMinifyCss, lexicalMinifyJs, minifyCss, minifyJs, minifySiteDir } from '../lib/minify.mjs'
@@ -32,19 +35,28 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
     assert.equal(assertAdditiveSql('TRUNCATE TABLE themes;', 'bad2.sql').ok, false)
     assert.equal(assertAdditiveSql('ALTER TABLE themes DROP COLUMN author_id;', 'bad3.sql').ok, false)
     assert.equal(assertAdditiveSql('DELETE FROM users;', 'bad4.sql').ok, false)
+    assert.equal(assertAdditiveSql('DELETE FROM main.users;', 'bad5.sql').ok, false)
+    assert.equal(assertAdditiveSql('DELETE FROM "main"."themes" WHERE 1=1;', 'bad6.sql').ok, false)
+    assert.equal(assertAdditiveSql('DELETE FROM users WHERE TRUE;', 'bad7.sql').ok, false)
+    assert.equal(assertAdditiveSql('ALTER TABLE themes RENAME TO themes_old;', 'bad8.sql').ok, false)
   })
 
-  it('passes audit on all real repository SQL migrations', () => {
+  it('passes audit on all real repository SQL migrations and runtime TS schemas', async () => {
     const res = auditMigrationsDir(join(root, 'apps/api/migrations'))
     assert.equal(res.ok, true, res.violations.join('\n'))
-    assert.ok(res.checked >= 1)
+    assert.ok(res.checked >= 2)
+    const runtimeRes = await auditRuntimeSchemas(join(root, 'apps/api/src'))
+    assert.equal(runtimeRes.ok, true, runtimeRes.violations.join('\n'))
+    assert.ok(runtimeRes.checked >= 30)
   })
 
   it('verifies wrangler.toml locked D1 / R2 / Origin / Cron bindings', () => {
     const valid = [
       `name = "${PRODUCTION_LOCK.worker}"`,
+      'binding = "DB"',
       `database_name = "${PRODUCTION_LOCK.databaseName}"`,
       `database_id = "${PRODUCTION_LOCK.databaseId}"`,
+      'binding = "PACKS"',
       `bucket_name = "${PRODUCTION_LOCK.bucketName}"`,
       `PUBLIC_ORIGIN = "${PRODUCTION_LOCK.publicOrigin}"`,
       `crons = ["${PRODUCTION_LOCK.cron}"]`,
@@ -58,9 +70,15 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
 
     const noCron = valid.replace(`crons = ["${PRODUCTION_LOCK.cron}"]`, '')
     assert.equal(verifyWranglerConfig(noCron).ok, false)
+
+    // Commented-out crons and missing DB/PACKS bindings must fail closed.
+    const commentedCron = valid.replace(`crons = ["${PRODUCTION_LOCK.cron}"]`, `# crons = ["${PRODUCTION_LOCK.cron}"]`)
+    assert.equal(verifyWranglerConfig(commentedCron).ok, false)
+    assert.equal(verifyWranglerConfig(valid.replace('binding = "DB"', 'binding = "OTHER"')).ok, false)
+    assert.equal(verifyWranglerConfig(valid.replace('binding = "PACKS"', 'binding = "OTHER"')).ok, false)
   })
 
-  it('validates exported D1 SQL backups before accepting them', () => {
+  it('validates exported D1 SQL backups in SQLite before accepting them', () => {
     assert.equal(assertExportedSqlHealthy('').ok, false)
     assert.equal(assertExportedSqlHealthy('CREATE TABLE foo (id INT);').ok, false)
     const healthy = [
@@ -68,28 +86,56 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
       'CREATE TABLE users (id TEXT PRIMARY KEY, login TEXT NOT NULL, created_at TEXT NOT NULL);',
       'CREATE TABLE themes (id TEXT PRIMARY KEY, status TEXT NOT NULL, author_id TEXT NOT NULL);',
       'CREATE TABLE versions (id TEXT PRIMARY KEY, theme_id TEXT NOT NULL, version TEXT NOT NULL);',
-      'INSERT INTO themes VALUES ("t-demo", "published", "u-1");',
+      "INSERT INTO themes VALUES ('t-demo', 'published', 'u-1');",
     ].join('\n')
     assert.equal(assertExportedSqlHealthy(healthy).ok, true)
+
+    // Truncated / broken SQL fails closed even if >= 256 bytes and CREATE TABLE headers exist.
+    const truncated = healthy + '\nINSERT INTO themes VALUES (' + "'unclosed".repeat(20)
+    assert.equal(assertExportedSqlHealthy(truncated).ok, false)
+
+    // Row count verification detects missing rows against live D1 counts.
+    assert.equal(verifySqlDumpWithSqlite(healthy, { users: 0, themes: 1, versions: 0 }).ok, true)
+    const mismatch = verifySqlDumpWithSqlite(healthy, { users: 0, themes: 2, versions: 0 })
+    assert.equal(mismatch.ok, false)
+    assert.ok(mismatch.errors.some(e => e.includes('row count mismatch')))
   })
 
-  it('extracts content-addressed R2 keys cleanly from D1 SQL exports', () => {
+  it('extracts content-addressed and ai-jobs R2 keys cleanly and ignores untrusted comments/bios/pet descriptions', () => {
     const shaA = 'a'.repeat(64)
     const shaB = 'b'.repeat(64)
+    const shaC = 'c'.repeat(64)
+    const shaPoison = 'f'.repeat(64)
     const sql = `
-      INSERT INTO "versions" VALUES (1,'t-1','packs/${shaA}.zip','media/${shaB}.webp','{"stickers":[{"url":"media/${shaB}.webp"}]}');
-      INSERT INTO "ai_image_jobs" VALUES ('j1','ai/job_12345678.png');
+      CREATE TABLE versions (id INTEGER PRIMARY KEY, theme_id TEXT, pack_key TEXT, picture_key TEXT, summary TEXT);
+      CREATE TABLE version_media (version_id INTEGER NOT NULL, media_key TEXT NOT NULL, PRIMARY KEY (version_id, media_key));
+      CREATE TABLE ai_image_jobs (id TEXT PRIMARY KEY, image_key TEXT);
+      CREATE TABLE content_comments (id TEXT PRIMARY KEY, body TEXT);
+      INSERT INTO "versions" VALUES (1,'t-1','packs/${shaA}.zip','media/${shaB}.webp','{"pet":{"key":"media/${shaC}.png","description":"media/${shaPoison}.webp"}}');
+      INSERT INTO "version_media" VALUES (1,'media/${shaB}.webp'),(1,'media/${shaC}.png');
+      INSERT INTO "ai_image_jobs" VALUES ('j1','ai-jobs/job_12345678.png');
+      INSERT INTO "content_comments" VALUES ('c1','DoS attempt packs/${shaPoison}.zip ai/legacy_12345678.png ai-jobs/fake_poison99.png');
     `
-    const keys = extractR2KeysFromSql(sql)
-    assert.deepEqual(keys, ['ai/job_12345678.png', `media/${shaB}.webp`, `packs/${shaA}.zip`])
+    // Regex helper matches ai-jobs/* and never legacy ai/*
+    const regexKeys = extractR2KeysFromSql(`packs/${shaA}.zip ai-jobs/job_12345678.png ai/legacy_12345678.png`)
+    assert.deepEqual(regexKeys, ['ai-jobs/job_12345678.png', `packs/${shaA}.zip`])
     assert.equal(expectedHashFromR2Key(`packs/${shaA}.zip`), shaA)
     assert.equal(expectedHashFromR2Key(`media/${shaB}.webp`), shaB)
-    assert.equal(expectedHashFromR2Key('ai/job_12345678.png'), null)
+    assert.equal(expectedHashFromR2Key('ai-jobs/job_12345678.png'), null)
+
+    // Authoritative SQLite extractor ignores comment/pet.description poison completely!
+    const authKeys = extractAuthoritativeR2KeysFromSqlite(sql)
+    assert.deepEqual(authKeys, [
+      'ai-jobs/job_12345678.png',
+      `media/${shaB}.webp`,
+      `media/${shaC}.png`,
+      `packs/${shaA}.zip`,
+    ])
   })
 })
 
 describe('production frontend minifier & zero-sourcemap guard (scripts/lib/minify.mjs)', () => {
-  it('strips comments cleanly in lexical fallback without corrupting URLs, regexes or templates', () => {
+  it('strips comments cleanly in lexical fallback without corrupting URLs, regexes, ${...} regexes, or multiline templates', () => {
     const src = `
       // leading comment
       export const URL_RE = /^https:\\/\\/cc-haha-skin\\.com\\/[a-z]+$/i;
@@ -98,7 +144,12 @@ describe('production frontend minifier & zero-sourcemap guard (scripts/lib/minif
       export function greet(name) {
         const link = "https://cc-haha-skin.com/studio/"; // trailing comment
         const half = 10 / 2;
-        return \`hello \${name /* inline */} @ \${link} (\${half})\`;
+        const cleaned = \`hello \${name.replace(/}/g, '') /* inline */} @ \${link} (\${half})\`;
+        const block = \`line1
+
+  indented line2
+    deeper line3\`;
+        return cleaned + block;
       }
     `
     const out = lexicalMinifyJs(src)
@@ -106,7 +157,8 @@ describe('production frontend minifier & zero-sourcemap guard (scripts/lib/minif
     assert.ok(!out.includes('multi-line'))
     assert.ok(!out.includes('trailing comment'))
     assert.ok(out.includes('https://cc-haha-skin.com/studio/'))
-    assert.ok(out.includes('export function greet'))
+    assert.ok(out.includes('name.replace(/}/g, \'\')'))
+    assert.ok(out.includes('line1\n\n  indented line2\n    deeper line3'), 'multiline template whitespace and blank lines must be preserved verbatim')
 
     const tmp = mkdtempSync(join(tmpdir(), 'cc-haha-min-js-'))
     try {
@@ -132,13 +184,24 @@ describe('production frontend minifier & zero-sourcemap guard (scripts/lib/minif
     assert.ok(!prod.code.includes('ornament comment'))
   })
 
-  it('minifies a site directory and removes any .map files', () => {
+  it('minifies a site directory, removes .map files, and fails closed when esbuild is missing unless allowFallback is true', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'cc-haha-min-dir-'))
+    const noEsbRoot = mkdtempSync(join(tmpdir(), 'cc-haha-no-esb-'))
     try {
       writeFileSync(join(tmp, 'app.js'), '// secret comment\nexport function calc(longVariableName) { return longVariableName + 1; }\n', 'utf8')
       writeFileSync(join(tmp, 'app.js.map'), '{"version":3,"sources":["app.js"]}', 'utf8')
       writeFileSync(join(tmp, 'site.css'), '/* banner */\nbody { margin: 0; padding: 0; }\n', 'utf8')
 
+      // Missing esbuild must fail closed by default.
+      assert.throws(() => minifySiteDir(tmp, { repoRoot: noEsbRoot }), /esbuild is required/)
+      // Explicitly allowing fallback succeeds in lexical mode.
+      const fallbackStats = minifySiteDir(tmp, { repoRoot: noEsbRoot, allowFallback: true })
+      assert.equal(fallbackStats.mode, 'lexical')
+      assert.equal(fallbackStats.removedMaps, 1)
+
+      // Re-seed files and run against real repoRoot (with esbuild present).
+      writeFileSync(join(tmp, 'app.js'), '// secret comment\nexport function calc(longVariableName) { return longVariableName + 1; }\n', 'utf8')
+      writeFileSync(join(tmp, 'app.js.map'), '{"version":3,"sources":["app.js"]}', 'utf8')
       const stats = minifySiteDir(tmp, { repoRoot: root })
       assert.equal(stats.jsFiles, 1)
       assert.equal(stats.cssFiles, 1)
@@ -153,6 +216,7 @@ describe('production frontend minifier & zero-sourcemap guard (scripts/lib/minif
       assert.ok(prodJs.mode === 'esbuild' || prodJs.mode === 'lexical')
     } finally {
       rmSync(tmp, { recursive: true, force: true })
+      rmSync(noEsbRoot, { recursive: true, force: true })
     }
   })
 })

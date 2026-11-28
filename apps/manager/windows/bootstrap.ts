@@ -29,13 +29,20 @@ try {
   if (busy) throw new Error('An update is being installed; try starting again shortly.')
   // A fresh process must load the new app. Importing main here would reuse the
   // old installer's cached update-package/engine modules after app was moved.
-  const code = await new Promise<number>((resolve, reject) => {
+  const startedAt = Date.now()
+  const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
     const child = spawn(process.execPath, [join(app, 'apps/manager/src/run.ts'), ...process.argv.slice(2)], { stdio: 'inherit', windowsHide: true })
     child.once('error', reject)
-    child.once('exit', code => resolve(code ?? 1))
+    child.once('exit', (exitCode, exitSignal) => resolve({ code: exitCode, signal: exitSignal }))
   })
-  if (code === 1 && applied) { installer!.restorePreviousUpdate(home); log('update rolled back after startup failure; start again to use the previous version') }
-  process.exitCode = code
+  const elapsedMs = Date.now() - startedAt
+  // Only roll back on an actual startup failure (numeric exit code 1 without signal within the startup grace window),
+  // never on OS shutdown, Task Manager/signal termination (code === null), or long-running sessions.
+  if (installer!.shouldRollbackAfterExit({ applied, code, signal, elapsedMs })) {
+    installer!.restorePreviousUpdate(home)
+    log(`update rolled back after startup failure (exit ${code} after ${elapsedMs}ms); start again to use the previous version`)
+  }
+  process.exitCode = code ?? (signal ? 1 : 0)
 } catch (error) {
   if (applied) { try { installer?.restorePreviousUpdate(home); log('update rolled back; start again to use the previous version') } catch { log('update recovery failed; run setup again') } }
   log(`startup failed: ${error instanceof Error ? error.message : 'unknown error'}`)

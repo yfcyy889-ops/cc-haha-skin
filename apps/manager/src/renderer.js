@@ -13,7 +13,8 @@
 // registering this script, so colours are there on the first paint, and
 // AMBIENT with the engine's effects (packages/engine/src/ambient.ts).
 ;(() => {
-  // The blank page a window shows before cc-haha's own page loads: nothing to dress.
+  // Never run inside embedded subframes, or on the blank page before cc-haha loads.
+  if (typeof window !== 'undefined' && window.top && window !== window.top) return
   if (globalThis.__ccHahaSkin || location.href === 'about:blank') return
   const INITIAL = /*INITIAL*/ null
   const Ambient = /*AMBIENT*/ null
@@ -268,14 +269,28 @@
     return lum < 0.45 ? 'dark' : 'light'
   }
 
+  const MAX_PICTURES = 24
+  let ownStyle = null
+
+  function isStyleElement(node) {
+    if (!node) return false
+    if (typeof HTMLStyleElement === 'function') return node instanceof HTMLStyleElement
+    return !node.tagName || String(node.tagName).toUpperCase() === 'STYLE'
+  }
+
   function styleElement() {
+    if (ownStyle && isStyleElement(ownStyle) && ownStyle.isConnected !== false) return ownStyle
     let s = document.getElementById(STYLE_ID)
-    if (!s && html()) {
+    if (s && !isStyleElement(s)) {
+      s = typeof document.querySelector === 'function' ? document.querySelector(`style#${STYLE_ID}`) : null
+    }
+    if (!isStyleElement(s) && html()) {
       s = document.createElement('style')
       s.id = STYLE_ID
       ;(document.head || html()).appendChild(s)
     }
-    return s
+    ownStyle = isStyleElement(s) ? s : null
+    return ownStyle
   }
 
   function render() {
@@ -293,8 +308,8 @@
       h.style.removeProperty('--skin-wall')
       h.style.removeProperty('--skin-frame-image')
       renderBackgroundFocus(null)
-      const s = document.getElementById(STYLE_ID)
-      if (s) s.textContent = ''
+      const s = isStyleElement(ownStyle) ? ownStyle : document.getElementById(STYLE_ID)
+      if (isStyleElement(s)) s.textContent = ''
       renderFx()
       renderStickers()
       return
@@ -319,8 +334,43 @@
     renderStickers()
   }
 
+  function activePictureShas() {
+    const pinned = new Set()
+    if (state.picture?.sha256) pinned.add(state.picture.sha256)
+    if (state.frameImage?.sha256) pinned.add(state.frameImage.sha256)
+    for (const s of state.stickers) if (s?.sha256) pinned.add(s.sha256)
+    if (state.effects?.particles?.spriteSha256) pinned.add(state.effects.particles.spriteSha256)
+    if (state.effects?.second?.spriteSha256) pinned.add(state.effects.second.spriteSha256)
+    return pinned
+  }
+
+  function revokePictureUrl(url) {
+    if (typeof url === 'string' && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(url) } catch { /* ignore */ }
+    }
+  }
+
+  function evictPictures() {
+    if (state.pictures.size <= MAX_PICTURES) return
+    const pinned = activePictureShas()
+    for (const [sha, url] of state.pictures) {
+      if (state.pictures.size <= MAX_PICTURES) break
+      if (pinned.has(sha)) continue
+      state.pictures.delete(sha)
+      state.focusCache.delete(sha)
+      fxSprites.delete(sha)
+      fxSpriteLoading.delete(sha)
+      revokePictureUrl(url)
+    }
+  }
+
   function pictureUrl(sha256) {
-    if (state.pictures.has(sha256)) return Promise.resolve(state.pictures.get(sha256))
+    if (state.pictures.has(sha256)) {
+      const url = state.pictures.get(sha256)
+      state.pictures.delete(sha256)
+      state.pictures.set(sha256, url)
+      return Promise.resolve(url)
+    }
     return new Promise(resolve => {
       const list = state.waiting.get(sha256)
       if (list) { list.push(resolve); return }
@@ -330,9 +380,19 @@
   }
 
   function receivePicture(msg) {
+    if (!msg || typeof msg.sha256 !== 'string') return
+    if (msg.missing || typeof msg.data !== 'string') {
+      for (const resolve of state.waiting.get(msg.sha256) || []) resolve(null)
+      state.waiting.delete(msg.sha256)
+      return
+    }
     const bytes = Uint8Array.from(atob(msg.data), c => c.charCodeAt(0))
     const url = URL.createObjectURL(new Blob([bytes], { type: msg.mimeType }))
+    const prev = state.pictures.get(msg.sha256)
+    if (prev && prev !== url) revokePictureUrl(prev)
+    state.pictures.delete(msg.sha256)
     state.pictures.set(msg.sha256, url)
+    evictPictures()
     for (const resolve of state.waiting.get(msg.sha256) || []) resolve(url)
     state.waiting.delete(msg.sha256)
   }
@@ -411,8 +471,9 @@
     state.previewing = Boolean(msg.preview)
     render()
     placeHero()
-    if (state.picture) pictureUrl(state.picture.sha256).then(render)
-    if (state.frameImage) pictureUrl(state.frameImage.sha256).then(render)
+    evictPictures()
+    if (state.picture) pictureUrl(state.picture.sha256).then(url => { if (url) render() })
+    if (state.frameImage) pictureUrl(state.frameImage.sha256).then(url => { if (url) render() })
     if (state.library && !msg.preview) { state.library.current = state.id; drawPanel() }
   }
 
@@ -430,6 +491,7 @@
     if (!fxSpriteLoading.has(sha) && typeof Image === 'function') {
       fxSpriteLoading.add(sha)
       pictureUrl(sha).then(url => {
+        if (!url) { fxSpriteLoading.delete(sha); return }
         const img = new Image()
         img.onload = () => { fxSprites.set(sha, img); fxSpriteLoading.delete(sha); renderFx() }
         img.onerror = () => { fxSpriteLoading.delete(sha) }
@@ -587,7 +649,7 @@
         img.draggable = false
         img.style.cssText = `position:absolute;left:0;top:0;width:${Math.round(s.size)}px;height:auto;opacity:0;transition:opacity .4s ease;${s.flip ? 'transform:scaleX(-1);' : ''}`
         img.onload = () => placeStickers()
-        pictureUrl(s.sha256).then(url => { img.src = url })
+        pictureUrl(s.sha256).then(url => { if (url) img.src = url })
         ;(s.layer === 'back' ? deco.back : deco.front).appendChild(img)
         return { s, img }
       })
@@ -965,7 +1027,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
 .toast { position: fixed; z-index: 2147483002; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 520px; padding: 10px 14px; border-radius: 10px;
   background: var(--cc-t1, #222); color: var(--cc-bg, #fff); box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 13px; }
 .toast.err { background: var(--cc-er, #c33); color: #fff; }
-.confirm { margin: 0 16px 12px; padding: 11px 13px; border: 1px solid var(--cc-bd, #e5e5e5); border-radius: 13px; background: var(--cc-s0, #f7f7f7); display: grid; gap: 8px; }
+.confirm { margin: 12px 16px 4px; padding: 11px 13px; border: 1px solid var(--cc-bd, #e5e5e5); border-radius: 13px; background: var(--cc-s0, #f7f7f7); display: grid; gap: 8px; }
 .confirm .actions { display: flex; gap: 8px; justify-content: flex-end; }
 .confirm .act { padding: 0 12px; }
 .confirm .danger { background: var(--cc-er, #c33); color: #fff; border-color: transparent; }
@@ -1106,6 +1168,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       state.searchComposing = false
       state.searchDrawPending = false
       endHover()
+      if (thumbObserver) { thumbObserver.disconnect(); thumbObserver = null }
       ui.panel?.remove()
       ui.panel = null
       ui.confirm = null
@@ -1127,6 +1190,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     if (!sha || img.dataset.loading) return
     img.dataset.loading = '1'
     pictureUrl(sha).then(url => {
+      if (!url) return
       img.onload = () => img.classList.add('loaded')
       img.src = url
       if (img.complete && img.naturalWidth > 0) img.classList.add('loaded')
@@ -1134,11 +1198,12 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
   }
 
   function thumbFor(t, cls = 'thumb', { active = false, badges = [], eager = false } = {}) {
+    // library.ts emits [bg, s0 ?? s1, ac, t1] -> g[2] is accent, g[3] is text.
     const g = (t.defaultVariant === 'dark' ? t.swatches.dark : t.swatches.light)
     if (!t.hasPicture) {
       const box = el('span', {
         class: `${cls} thumb-plain`, 'aria-hidden': 'true',
-        style: `--p-bg:${g[0]};--p-s0:${g[1]};--p-s1:${g[1]};--p-bd:${g[2]}33;--p-t1:${g[2]};--p-t2:${g[2]};--p-ac:${g[3]}`,
+        style: `--p-bg:${g[0]};--p-s0:${g[1]};--p-s1:${g[1]};--p-bd:${g[3]}33;--p-t1:${g[3]};--p-t2:${g[3]};--p-ac:${g[2]}`,
       }, [
         el('span', { class: 'pside' }, [el('i'), el('i'), el('i')]),
         el('span', { class: 'pmain' }, [
@@ -1150,7 +1215,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       return box
     }
     const box = el('span', { class: cls, 'aria-hidden': 'true' })
-    box.style.background = `linear-gradient(135deg, ${g[0]} 0%, ${g[1]} 65%, ${g[3]}38 100%)`
+    box.style.background = `linear-gradient(135deg, ${g[0]} 0%, ${g[1]} 65%, ${g[2]}38 100%)`
     if (t.pictureSha) {
       const img = el('img', { class: cls === 'thumb' ? 'thumb-img' : '', alt: '', draggable: 'false' })
       img.dataset.sha = t.pictureSha
@@ -1162,7 +1227,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     if (cls === 'thumb') {
       box.append(el('span', { class: 'thumb-scrim' }))
       const sw = el('span', { class: 'sw' })
-      for (const c of [g[0], g[1], g[3]]) { const i = el('i'); i.style.background = c; sw.append(i) }
+      for (const c of [g[0], g[1], g[2]]) { const i = el('i'); i.style.background = c; sw.append(i) }
       box.append(sw)
       if (active) box.append(el('span', { class: 'active-pill', text: `✓ ${w('using')}` }))
       if (badges.length) box.append(el('span', { class: 'cover-badges' }, badges.map(b => el('span', { class: 'cover-badge', text: b }))))
@@ -1507,7 +1572,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     const panel = el('div', { class: 'panel', 'data-tab': state.tab, role: 'dialog', 'aria-label': w('title') })
     const managerVerRaw = state.update?.version || lib?.managerVersion || null
     const managerVer = managerVerRaw ? `v${managerVerRaw}` : null
-    const setTab = tab => { endHover(); state.tab = tab; drawPanel() }
+    const setTab = tab => { endHover(); if (ui) ui.confirm = null; state.tab = tab; drawPanel() }
     const tabs = ['themes', 'appearance', 'settings']
     const tabBar = el('div', { class: 'tabs', role: 'tablist', 'aria-label': w('title') }, tabs.map((tab, i) => el('button', {
       class: 'tab', type: 'button', role: 'tab', id: `skin-tab-${tab}`, 'data-control': `tab-${tab}`,
@@ -1555,6 +1620,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       }, { root: body, rootMargin: '220px 0px' })
     }
     if (state.installPrompt) body.append(installPromptCard(state.installPrompt))
+    if (state.tab === 'themes' && ui.confirm) body.append(ui.confirm)
     if (lib && !lib.verified && lib.version) body.append(el('div', { class: 'note', text: w('unverified', { version: lib.version }) }))
     const current = lib ? lib.current : state.id
     const chosen = (lib?.themes || []).find(t => t.id === current)
@@ -1653,7 +1719,6 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       const rightCol = el('div', { class: 'studio-col' }, [aboutLinksSection()])
       body.append(el('div', { class: 'studio-cols' }, [leftCol, rightCol]))
     }
-    if (ui.confirm) body.append(ui.confirm)
     const file = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => { importFile(file.files && file.files[0]); file.value = '' } })
     const imp = el('button', { class: 'act primary', type: 'button', disabled: state.busy, onclick: () => file.click() }, [el('span', { html: UPLOAD_IC, 'aria-hidden': 'true' }), el('span', { text: state.busy ? w('importing') : w('import') })])
     const folder = el('button', { class: 'act', type: 'button', onclick: () => send({ t: 'open', what: 'folder' }) }, [el('span', { html: FOLDER_IC, 'aria-hidden': 'true' }), el('span', { text: w('folder') })])
@@ -1741,11 +1806,13 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     ui.confirm = el('div', { class: 'confirm', role: 'alertdialog' }, [
       el('div', { text: w('confirmRemove', { name: themeName(t) }) }),
       el('div', { class: 'actions' }, [
-        el('button', { class: 'act', type: 'button', text: w('cancel'), onclick: () => { ui.confirm = null; drawPanel() } }),
-        el('button', { class: 'act danger', type: 'button', text: w('remove'), onclick: () => { ui.confirm = null; send({ t: 'remove', id: t.id }) } }),
+        el('button', { class: 'act', type: 'button', 'data-control': 'confirm-cancel', text: w('cancel'), onclick: () => { ui.confirm = null; drawPanel() } }),
+        el('button', { class: 'act danger', type: 'button', 'data-control': 'confirm-remove', text: w('remove'), onclick: () => { ui.confirm = null; send({ t: 'remove', id: t.id }) } }),
       ]),
     ])
+    state.scrollReset = true
     drawPanel()
+    ui.panel?.querySelector('[data-control="confirm-cancel"]')?.focus()
   }
 
   function toast(text, error = false) {
@@ -1870,43 +1937,86 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     return html()?.dataset.windowKind === 'pet' || /[#?&/]pet\b/.test(location.href)
   }
 
+  let htmlObserver = null
+  let bodyObserver = null
+  const cleanupListeners = []
+
+  function teardown() {
+    htmlObserver?.disconnect(); htmlObserver = null
+    bodyObserver?.disconnect(); bodyObserver = null
+    thumbObserver?.disconnect(); thumbObserver = null
+    for (const off of cleanupListeners.splice(0)) {
+      try { off() } catch { /* ignore */ }
+    }
+    clearTimeout(hoverTimer); clearTimeout(tweakTimer)
+    host?.remove(); host = null; ui = null
+  }
+
+  function isOwnNode(node) {
+    let cur = node && node.nodeType === 1 ? node : node?.parentElement
+    while (cur) {
+      if (typeof cur.id === 'string' && cur.id.startsWith('cc-haha-skin-')) return true
+      cur = cur.parentElement
+    }
+    return false
+  }
+
+  function isOwnMutation(record) {
+    if (isOwnNode(record.target)) return true
+    if (record.type === 'childList') {
+      const nodes = [...(record.addedNodes || []), ...(record.removedNodes || [])]
+      if (nodes.length > 0 && nodes.every(isOwnNode)) return true
+    }
+    return false
+  }
+
   function start() {
-    if (isPet()) { state.off = true; render(); return }
+    if (isPet()) { state.off = true; teardown(); render(); return }
     render()
-    if (state.picture) pictureUrl(state.picture.sha256).then(render)
-    if (state.frameImage) pictureUrl(state.frameImage.sha256).then(render)
-    new MutationObserver(() => {
-      if (isPet()) { state.off = true; host?.remove(); ui = null; render(); return }
+    if (state.picture) pictureUrl(state.picture.sha256).then(url => { if (url) render() })
+    if (state.frameImage) pictureUrl(state.frameImage.sha256).then(url => { if (url) render() })
+    htmlObserver = new MutationObserver(() => {
+      if (isPet()) { state.off = true; teardown(); render(); return }
       render()
       if (ui) {
         const label = ui.btn.querySelector('span')
         if (label && label.textContent !== w('button')) label.textContent = w('button')
       }
-    }).observe(html(), { attributes: true, attributeFilter: ['data-theme', 'data-window-kind', 'lang'] })
+    })
+    htmlObserver.observe(html(), { attributes: true, attributeFilter: ['data-theme', 'data-window-kind', 'lang'] })
+    const listen = (target, type, fn, opts) => {
+      target.addEventListener(type, fn, opts)
+      cleanupListeners.push(() => target.removeEventListener(type, fn, opts))
+    }
     const boot = () => {
       if (state.off) return
       ensureUi()
       render()
       send({ t: 'hello', lang: lang() })
       let queued = false
-      const reflow = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; placeButton() }) }
-      window.addEventListener('resize', () => { fx?.ambient.resize(); fx2?.ambient.resize(); reflow() })
-      new MutationObserver(reflow).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'class', 'style', 'inert', 'hidden'] })
-      for (const ev of ['focus', 'blur']) window.addEventListener(ev, () => fxActivity())
-      document.addEventListener('visibilitychange', () => fxActivity())
+      const reflow = () => { if (queued || state.off) return; queued = true; requestAnimationFrame(() => { queued = false; if (!state.off) placeButton() }) }
+      listen(window, 'resize', () => { fx?.ambient.resize(); fx2?.ambient.resize(); reflow() })
+      bodyObserver = new MutationObserver(records => {
+        if (records.every(isOwnMutation)) return
+        reflow()
+      })
+      bodyObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'class', 'style', 'inert', 'hidden'] })
+      const letGo = () => { if (!holding) return; holding = false; if (behind) { behind = false; setTimeout(drawPanel, 180) } }
+      listen(window, 'focus', () => fxActivity())
+      listen(window, 'blur', () => { letGo(); fxActivity() })
+      listen(document, 'visibilitychange', () => fxActivity())
       // On window, in the capture phase, so cc-haha's own handlers cannot swallow the key first.
-      window.addEventListener('keydown', e => {
+      listen(window, 'keydown', e => {
         if (e.key === 'Escape' && state.panelOpen) { togglePanel(false); e.stopPropagation() }
         else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing && (e.code === 'KeyT' || e.key === 'T' || e.key === 't')) {
           e.preventDefault(); e.stopPropagation(); togglePanel()
         }
       }, true)
-      window.addEventListener('pointerdown', e => {
+      listen(window, 'pointerdown', e => {
         if (state.panelOpen && host && !e.composedPath().includes(host)) togglePanel(false)
       }, true)
-      const letGo = () => { if (!holding) return; holding = false; if (behind) { behind = false; setTimeout(drawPanel, 180) } }
-      window.addEventListener('pointerup', letGo, true)
-      window.addEventListener('pointercancel', letGo, true)
+      listen(window, 'pointerup', letGo, true)
+      listen(window, 'pointercancel', letGo, true)
     }
     if (document.body) boot()
     else document.addEventListener('DOMContentLoaded', boot, { once: true })

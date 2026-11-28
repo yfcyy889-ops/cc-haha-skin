@@ -23,8 +23,11 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
   let r: Run
   const html = (attr: string) => r.evaluate<boolean>(`document.documentElement.hasAttribute(${JSON.stringify(attr)})`)
   const openPanel = async () => {
-    if ((await r.find('panel')).length) return
     const [btn] = await r.find('btn')
+    if ((await r.find('panel')).length || btn?.attrs['aria-expanded'] === 'true') {
+      for (let i = 0; i < 20 && !(await r.find('panel')).length; i++) await r.sleep(50)
+      return
+    }
     await r.click(btn.x, btn.y)
     // The list is complete once the library has arrived: the original look and every theme.
     for (let i = 0; i < 40 && (await r.find('row')).length < 8; i++) await r.sleep(100)

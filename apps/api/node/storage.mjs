@@ -1,6 +1,7 @@
 // Storage for running the API on Node: a SQLite file (node:sqlite, built into
 // Node 22.5+) and a folder of files. Both implement the interfaces in
 // apps/api/src/types.ts.
+import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { dirname, join } from 'node:path'
@@ -48,7 +49,7 @@ export function fileBlobs(root) {
     async put(key, data) {
       const file = pathOf(key)
       await mkdir(dirname(file), { recursive: true })
-      const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+      const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}.tmp`
       await writeFile(tmp, data)
       await rename(tmp, file) // content-addressed, so replacing is harmless; rename keeps readers from seeing half a file
     },

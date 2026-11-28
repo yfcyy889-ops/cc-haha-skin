@@ -68,7 +68,9 @@ export function applyUiProfile(theme: SkinTheme, requested: UiProfile | null = t
 
 /** Decorative treatment only on ordinary surfaces, never risk/approval dialogs. */
 export function profileCss(profile: UiProfile | undefined, root: string, targets: { composer: string; homeComposer: string; userBubble: string; sidebar?: string; tabBar?: string; starters?: string }): string {
-  if (!profile) return ''
+  const valid = parseUiProfile(profile)
+  if (!valid) return ''
+  profile = valid
   const comp = `${root} :is(${targets.composer}, ${targets.homeComposer})`
   const bubble = `${root} ${targets.userBubble}`
   const side = targets.sidebar ? `${root} ${targets.sidebar}` : null

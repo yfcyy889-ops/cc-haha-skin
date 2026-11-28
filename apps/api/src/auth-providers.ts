@@ -1,3 +1,5 @@
+import { readBoundedResponseText } from './http.ts'
+
 /** OAuth protocol boundary. Callers own fixed callbacks and one-time state/PKCE transactions. */
 export type OAuthProvider = 'github' | 'google' | 'x'
 
@@ -155,7 +157,7 @@ async function requestJson(url: string, init: RequestInit, runtime: OAuthRuntime
       const fetcher = runtime.fetch
       const response = await fetcher(url, { ...init, signal: controller.signal, redirect: 'manual' })
       if (!response.ok) throw new OAuthProviderError('oauth-request-failed', { httpStatus: response.status })
-      const raw = await response.text()
+      const raw = await readBoundedResponseText(response, 128 * 1024, () => responseError())
       let data: Record<string, unknown>
       try { data = object(JSON.parse(raw)) } catch { throw responseError() }
       return { data: preserveGithubId ? githubIntegerSubject(raw, data) : data, headers: response.headers }

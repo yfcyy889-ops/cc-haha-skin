@@ -83,4 +83,27 @@ describe('manager update packages', () => {
     const parsed = await feature.readManagerUpdate(zip)
     assert.deepEqual(parsed.files.get('themes/claudette/LICENSE.txt'), text('Personal use only.'))
   })
+
+  it('allows apps/mcp/src/*.ts and apps/mcp/README.md while rejecting unsafe MCP paths', async () => {
+    assert.ok(feature)
+    assert.equal(feature.isUpdatePath('apps/mcp/src/cli.ts'), true)
+    assert.equal(feature.isUpdatePath('apps/mcp/src/image-ops.ts'), true)
+    assert.equal(feature.isUpdatePath('apps/mcp/README.md'), true)
+    for (const bad of [
+      'apps/mcp/src/CON.ts',
+      'apps/mcp/src/bad.js',
+      'apps/mcp/test/mcp.test.ts',
+      'apps/mcp/OTHER.md',
+      'apps/mcp/src/../cli.ts',
+    ]) {
+      assert.equal(feature.isUpdatePath(bad), false, `must reject: ${bad}`)
+    }
+    const zip = feature.createManagerUpdate(
+      [...files(), { path: 'apps/mcp/src/cli.ts', data: text('export const ok = true\n') }, { path: 'apps/mcp/README.md', data: text('# MCP\n') }],
+      { version: '1.0.3' },
+    )
+    const parsed = await feature.readManagerUpdate(zip)
+    assert.deepEqual(parsed.files.get('apps/mcp/src/cli.ts'), text('export const ok = true\n'))
+    assert.deepEqual(parsed.files.get('apps/mcp/README.md'), text('# MCP\n'))
+  })
 })

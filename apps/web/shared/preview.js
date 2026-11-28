@@ -420,9 +420,11 @@ export function destroyPreview(cc) {
   if (state) { state.cancelFocus?.(); state.sheet.remove(); previews.delete(cc) }
   cc._fx?.ambient?.destroy()
   cc._fx?.ambient2?.destroy()
+  cc._fx?.blobSprites?.clear()
   cc.querySelector('.cc-fx-2')?.remove()
   if (cc._fx) { cc._fx.spec = null; cc._fx.spec2 = null; cc._fx = null }
   if (cc._lean) { cc.removeEventListener('pointermove', cc._lean); cc._lean = null }
+  if (cc._stickerRo) { cc._stickerRo.disconnect(); cc._stickerRo = null }
   for (const { img } of cc._stickers || []) img.onload = null
   cc._stickers = null; cc._stickersKey = null
   cc.querySelector('.cc-stk-back')?.replaceChildren(); cc.querySelector('.cc-stk-front')?.replaceChildren()
@@ -453,28 +455,46 @@ let ambientModule = null
 const loadAmbient = () => (ambientModule ||= import(new URL('../engine/ambient.js', import.meta.url).href).catch(() => null))
 
 const previewSpriteCache = new Map()
-function resolvePreviewSprite(url, onReady) {
+function resolvePreviewSprite(url, onReady, blobStore = null) {
   if (!url) return null
-  const hit = previewSpriteCache.get(url)
-  if (hit) return hit.complete && hit.naturalWidth ? hit : null
+  const isBlob = typeof url === 'string' && url.startsWith('blob:')
+  const store = isBlob ? blobStore : previewSpriteCache
+  if (!store) return null
+  const hit = store.get(url)
+  if (hit) {
+    if (hit.img.complete && hit.img.naturalWidth) return hit.img
+    if (typeof onReady === 'function') hit.listeners.add(onReady)
+    return null
+  }
   if (typeof Image !== 'function') return null
   const img = new Image()
-  previewSpriteCache.set(url, img)
-  img.onload = () => onReady()
+  const entry = { img, listeners: new Set(typeof onReady === 'function' ? [onReady] : []) }
+  store.set(url, entry)
+  img.onload = () => {
+    const callbacks = [...entry.listeners]
+    entry.listeners.clear()
+    for (const fn of callbacks) fn()
+  }
+  img.onerror = () => {
+    entry.listeners.clear()
+    if (store.get(url) === entry) store.delete(url)
+  }
   img.src = url
   return null
 }
 
-function buildPreviewParticles(p, onReady) {
+function buildPreviewParticles(p, onReady, blobStore) {
   if (!p) return null
   if (p.kind !== 'custom') return { kind: p.kind, density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: p.color || null }
-  return { kind: 'custom', density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: null, habit: p.habit || 'fall', sprite: resolvePreviewSprite(p.spriteUrl, onReady) }
+  return { kind: 'custom', density: p.density, speed: p.speed, size: p.size, opacity: p.opacity, color: null, habit: p.habit || 'fall', sprite: resolvePreviewSprite(p.spriteUrl, onReady, blobStore) }
 }
 
 function setEffects(cc, effects) {
-  const fx = (cc._fx ||= { ambient: null, ambient2: null, spec: null, spec2: null, where: 'home', where2: 'home', pending: false })
+  const fx = (cc._fx ||= { ambient: null, ambient2: null, spec: null, spec2: null, where: 'home', where2: 'home', pending: false, blobSprites: new Map() })
   const p = effects?.particles || null
   const s2 = p && effects?.second && (effects.second.kind !== p.kind || (p.kind === 'custom' && effects.second.sprite !== p.sprite)) ? effects.second : null
+  const activeBlobUrls = new Set([p?.spriteUrl, s2?.spriteUrl].filter(u => typeof u === 'string' && u.startsWith('blob:')))
+  for (const key of fx.blobSprites.keys()) if (!activeBlobUrls.has(key)) fx.blobSprites.delete(key)
   const wind = effects?.wind || null
   const motion = effects?.motion || null
   fx.where = p?.where || 'home'
@@ -504,8 +524,8 @@ function setEffects(cc, effects) {
   }
   const refreshCustom = () => { if (cc.isConnected && cc._fx === fx) setEffects(cc, effects) }
   const tone = cc.dataset.skinGround === 'light' ? 'light' : 'dark'
-  const spec = { particles: buildPreviewParticles(p, refreshCustom), wind, parallax: 0, tone }
-  const spec2 = s2 ? { particles: buildPreviewParticles(s2, refreshCustom), wind, parallax: 0, tone } : null
+  const spec = { particles: buildPreviewParticles(p, refreshCustom, fx.blobSprites), wind, parallax: 0, tone }
+  const spec2 = s2 ? { particles: buildPreviewParticles(s2, refreshCustom, fx.blobSprites), wind, parallax: 0, tone } : null
   fx.spec = spec
   fx.spec2 = spec2
   const canvas = cc.querySelector('.cc-fx')
@@ -608,8 +628,26 @@ function boxIn(cc, el) {
 }
 
 function placeStickers(cc) {
-  if (!cc._stickers?.length) return
-  if (!cc.getBoundingClientRect().width) { requestAnimationFrame(() => cc.isConnected && placeStickers(cc)); return }
+  if (!cc._stickers?.length) {
+    if (cc._stickerRo) { cc._stickerRo.disconnect(); cc._stickerRo = null }
+    return
+  }
+  if (!cc.getBoundingClientRect().width) {
+    if (!cc._stickerRo && typeof cc.ownerDocument?.defaultView?.ResizeObserver === 'function') {
+      const ro = new cc.ownerDocument.defaultView.ResizeObserver(() => {
+        if (!cc.isConnected) { ro.disconnect(); if (cc._stickerRo === ro) cc._stickerRo = null; return }
+        if (cc.getBoundingClientRect().width > 0) {
+          ro.disconnect()
+          if (cc._stickerRo === ro) cc._stickerRo = null
+          placeStickers(cc)
+        }
+      })
+      cc._stickerRo = ro
+      ro.observe(cc)
+    }
+    return
+  }
+  if (cc._stickerRo) { cc._stickerRo.disconnect(); cc._stickerRo = null }
   const scene = cc.dataset.scene
   const sceneEl = cc.querySelector(`.cc-scene[data-scene="${scene}"]`)
   const comp = boxIn(cc, sceneEl?.querySelector('.cc-comp'))

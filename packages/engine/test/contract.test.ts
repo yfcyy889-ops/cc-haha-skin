@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
-import { CUSTOM_THEME_TOKENS, buildCustomThemeCss, normalizeCustomThemeValue, parseCustomThemeJson, type CustomThemeTokens } from '../src/index.ts'
+import { CUSTOM_THEME_TOKENS, buildCustomThemeCss, isCustomThemeId, normalizeCustomThemeValue, parseCustomThemeJson, type CustomThemeTokens } from '../src/index.ts'
 
 const builtins = JSON.parse(readFileSync(new URL('./fixtures/cc-haha-builtin-palettes.json', import.meta.url), 'utf8')).palettes
 const tokens = (extra: CustomThemeTokens = {}): CustomThemeTokens => ({ ...builtins.white, ...extra })
@@ -47,5 +47,12 @@ describe('theme contract (shared with cc-haha)', () => {
     assert.match(css, /:root\[data-custom-theme\]:is\([^)]*\[data-theme="neutral-dark"\]/)
     assert.doesNotMatch(css, /display:none/)
     assert.doesNotMatch(css, /--cc-custom-wall/)
+  })
+
+  it('rejects reserved prototype keys in isCustomThemeId', () => {
+    assert.equal(isCustomThemeId('hs-valid-theme'), true)
+    assert.equal(isCustomThemeId('constructor'), false)
+    assert.equal(isCustomThemeId('prototype'), false)
+    assert.equal(isCustomThemeId('__proto__'), false)
   })
 })

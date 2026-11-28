@@ -1,3 +1,5 @@
+import { readBoundedResponseText } from './http.ts'
+
 /** Firebase email/password boundary. No passwords, ID tokens or refresh tokens are persisted here. */
 export class FirebaseAuthError extends Error {
   readonly code: string
@@ -19,6 +21,7 @@ type FirebaseConfig = { apiKey?: string; projectId?: string; fetch?: typeof fetc
 type JsonObject = Record<string, unknown>
 const JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
 const API = 'https://identitytoolkit.googleapis.com/v1/'
+const MAX_RESPONSE_BYTES = 128 * 1024
 const invalid = () => new FirebaseAuthError('invalid-token')
 const object = (value: unknown): JsonObject => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid()
@@ -30,13 +33,28 @@ function decode(segment: string): Uint8Array<ArrayBuffer> {
   try { return Uint8Array.from(atob(segment.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0)) } catch { throw invalid() }
 }
 
+// Module-scoped JWKS cache keyed by fetch implementation so Worker isolates share warm keys across requests
+// while unit tests using distinct mock fetch functions remain isolated.
+type FirebaseJwksState = {
+  keyCache?: { keys: (JsonWebKey & { kid?: string })[]; expires: number }
+  keyRefresh?: Promise<void>
+  lastKeyAttempt: number
+}
+const jwksStates = new WeakMap<typeof fetch, FirebaseJwksState>()
+function getJwksState(fetcher: typeof fetch): FirebaseJwksState {
+  let state = jwksStates.get(fetcher)
+  if (!state) {
+    state = { lastKeyAttempt: Number.NEGATIVE_INFINITY }
+    jwksStates.set(fetcher, state)
+  }
+  return state
+}
+
 export function createFirebaseAuth(config: FirebaseConfig) {
   const enabled = typeof config.apiKey === 'string' && !!config.apiKey.trim() && typeof config.projectId === 'string' && /^[a-z][a-z0-9-]{4,62}$/.test(config.projectId)
   const now = () => config.now?.() ?? Date.now()
   const fetcher = config.fetch ?? fetch
-  let keyCache: { keys: (JsonWebKey & { kid?: string })[]; expires: number } | undefined
-  let keyRefresh: Promise<void> | undefined
-  let lastKeyAttempt = Number.NEGATIVE_INFINITY
+  const keyState = getJwksState(fetcher)
 
   async function request(url: string, payload?: JsonObject) {
     if (!enabled) throw new FirebaseAuthError('not-configured')
@@ -49,15 +67,18 @@ export function createFirebaseAuth(config: FirebaseConfig) {
         // Workers supports manual redirects; response.ok below rejects 3xx without following them.
         const response = await fetcher(url, { method: payload ? 'POST' : 'GET', headers: payload ? { 'content-type': 'application/json' } : {}, body: payload ? JSON.stringify(payload) : undefined, redirect: 'manual', signal: controller.signal })
         if (!response.ok) {
-          // Parse only the narrow documented error label; never retain or propagate raw upstream text.
+          // Parse only the narrow documented error label with a strict streaming cap; never retain raw upstream text.
           let code = ''
-          try { const body = object(await response.json()); code = String(object(body.error).message).split(' : ')[0] } catch { /* sanitized below */ }
+          try {
+            const rawErr = await readBoundedResponseText(response, MAX_RESPONSE_BYTES, () => new FirebaseAuthError())
+            const body = object(JSON.parse(rawErr))
+            code = String(object(body.error).message).split(' : ')[0]
+          } catch { /* sanitized below */ }
           if (code === 'EMAIL_EXISTS') throw new FirebaseAuthError('email-exists')
           if (['INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD', 'EMAIL_NOT_FOUND', 'USER_DISABLED', 'INVALID_ID_TOKEN', 'TOKEN_EXPIRED', 'USER_NOT_FOUND'].includes(code)) throw new FirebaseAuthError('invalid-credentials')
           throw new FirebaseAuthError(response.status >= 500 || response.status === 429 ? 'unavailable' : 'firebase-failed')
         }
-        const raw = await response.text()
-        if (raw.length > 128 * 1024) throw new FirebaseAuthError()
+        const raw = await readBoundedResponseText(response, MAX_RESPONSE_BYTES, () => new FirebaseAuthError())
         return { data: object(JSON.parse(raw)), headers: response.headers }
       })()
       const deadline = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new FirebaseAuthError('unavailable')) }, timeoutMs) })
@@ -70,28 +91,28 @@ export function createFirebaseAuth(config: FirebaseConfig) {
   const post = async (method: string, body: JsonObject) => (await request(`${API}${method}?key=${encodeURIComponent(config.apiKey ?? '')}`, body)).data
 
   async function refreshKeys() {
-    if (keyRefresh) return keyRefresh
-    lastKeyAttempt = now()
+    if (keyState.keyRefresh) return keyState.keyRefresh
+    keyState.lastKeyAttempt = now()
     const pending = (async () => {
       const { data, headers } = await request(JWKS)
       if (!Array.isArray(data.keys) || data.keys.length > 20) throw invalid()
       const maxAge = Number(/(?:^|,)\s*max-age=(\d+)/i.exec(headers.get('cache-control') ?? '')?.[1] ?? 0)
-      keyCache = { keys: data.keys as (JsonWebKey & { kid?: string })[], expires: now() + Math.min(maxAge, 3600) * 1000 }
+      keyState.keyCache = { keys: data.keys as (JsonWebKey & { kid?: string })[], expires: now() + Math.min(maxAge, 3600) * 1000 }
     })()
-    keyRefresh = pending
-    try { await pending } finally { keyRefresh = undefined }
+    keyState.keyRefresh = pending
+    try { await pending } finally { keyState.keyRefresh = undefined }
   }
 
   async function publicKey(kid: string) {
-    const known = keyCache?.keys.some(key => key.kid === kid)
+    const known = keyState.keyCache?.keys.some(key => key.kid === kid)
     // Unknown kids share one refresh and a cooldown, including failed refresh attempts.
-    if (keyCache && !known && now() - lastKeyAttempt < 60_000) {
-      if (keyRefresh) await keyRefresh
+    if (keyState.keyCache && !known && now() - keyState.lastKeyAttempt < 60_000) {
+      if (keyState.keyRefresh) await keyState.keyRefresh
       else throw invalid()
-    } else if (!keyCache || keyCache.expires <= now() || !known) {
+    } else if (!keyState.keyCache || keyState.keyCache.expires <= now() || !known) {
       await refreshKeys()
     }
-    const jwk = keyCache?.keys.find(key => key.kid === kid && key.kty === 'RSA' && key.alg === 'RS256' && key.use === 'sig')
+    const jwk = keyState.keyCache?.keys.find(key => key.kid === kid && key.kty === 'RSA' && key.alg === 'RS256' && key.use === 'sig')
     if (!jwk) throw invalid()
     try { return await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']) } catch { throw invalid() }
   }

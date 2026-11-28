@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, it } from 'node:test'
@@ -87,8 +88,8 @@ describe('updates at the next manager start', () => {
     const personalThemes = ['claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats']
     const outDir = mkdtempSync(join(tmpdir(), 'mgr-pack-v017-')); temps.push(outDir)
 
-    // 1. Build transition compat update package (default for v0.1.7) and verify v0.1.6 legacy allowlist accepts every file!
-    const compatPkg = makeManagerPackage({ version: '0.1.7', out: outDir, licenseMode: 'compat' }, repoRoot)
+    // 1. Build transition compat update package (with includeMcp: false for v0.1.6 reader simulation) and verify v0.1.6 legacy allowlist accepts every file!
+    const compatPkg = makeManagerPackage({ version: '0.1.7', out: outDir, licenseMode: 'compat', includeMcp: false }, repoRoot)
     const compatBytes = new Uint8Array(readFileSync(compatPkg.file))
     const compatEntries = await readZip(compatBytes, { maxArchiveBytes: 32 * 1024 * 1024, maxEntries: 512, maxEntryBytes: 16 * 1024 * 1024, maxTotalBytes: 48 * 1024 * 1024 })
     const legacyV016Allow = (p: string) =>
@@ -156,5 +157,135 @@ describe('updates at the next manager start', () => {
     for (const slug of personalThemes) {
       assert.equal(readFileSync(join(appDir, 'themes', slug, 'LICENSE.txt'), 'utf8'), readFileSync(join(repoRoot, 'themes', slug, 'LICENSE.txt'), 'utf8'))
     }
+    assert.equal(existsSync(join(appDir, 'apps', 'mcp', 'src', 'cli.ts')), true, 'direct package updates apps/mcp/src/cli.ts')
+    assert.equal(existsSync(join(appDir, 'apps', 'mcp', 'README.md')), true, 'direct package updates apps/mcp/README.md')
+  })
+
+  it('M3: preserves existing apps/mcp when applying an older MCP-less package, and updates apps/mcp when bundled', async () => {
+    assert.ok(feature)
+    const { home, app } = fixture()
+    mkdirSync(join(app, 'apps', 'mcp', 'src'), { recursive: true })
+    writeFileSync(join(app, 'apps', 'mcp', 'src', 'cli.ts'), '// existing local mcp v1\n')
+    writeFileSync(join(app, 'apps', 'mcp', 'README.md'), '# Existing MCP\n')
+
+    // 1. Apply an older package without apps/mcp -> existing apps/mcp must be preserved!
+    await feature.stageUpdate(home, pack('1.0.1'), '1.0.0')
+    assert.equal(await feature.applyPendingUpdate(home), 'applied')
+    assert.equal(readFileSync(join(app, 'apps', 'mcp', 'src', 'cli.ts'), 'utf8'), '// existing local mcp v1\n')
+    assert.equal(readFileSync(join(app, 'apps', 'mcp', 'README.md'), 'utf8'), '# Existing MCP\n')
+
+    // 2. Apply a newer package WITH apps/mcp -> apps/mcp must be updated!
+    const names = ['apps/manager/src/main.ts', 'apps/manager/src/run.ts', 'apps/manager/src/updates.ts', 'apps/manager/src/update-install.ts', 'apps/manager/src/update-package.ts', 'packages/engine/src/index.ts', 'apps/web/data/official.json', 'themes/ink/theme.json']
+    const withMcp = createManagerUpdate([
+      ...names.map(path => ({ path, data: text('{}') })),
+      { path: 'apps/mcp/src/cli.ts', data: text('// updated local mcp v2\n') },
+      { path: 'apps/mcp/README.md', data: text('# Updated MCP\n') },
+    ], { version: '1.0.2' })
+    await feature.stageUpdate(home, withMcp, '1.0.1')
+    assert.equal(await feature.applyPendingUpdate(home), 'applied')
+    assert.equal(readFileSync(join(app, 'apps', 'mcp', 'src', 'cli.ts'), 'utf8'), '// updated local mcp v2\n')
+    assert.equal(readFileSync(join(app, 'apps', 'mcp', 'README.md'), 'utf8'), '# Updated MCP\n')
+  })
+
+  it('M4: uses atomic JSON install.lock with young-file grace window, PID-reuse detection, and rollback locking', async () => {
+    assert.ok(feature)
+    const { home } = fixture()
+    const updates = join(home, 'updates')
+    mkdirSync(updates, { recursive: true })
+
+    // 1. Young 0-byte mid-write lock must NOT be unlinked!
+    writeFileSync(join(updates, 'install.lock'), '')
+    const blocked = feature.acquireInstallLock(updates, { pid: 1001, now: () => Date.now() })
+    assert.equal(blocked.ours, false, 'young 0-byte lock must not be unlinked mid-write')
+    assert.equal(existsSync(join(updates, 'install.lock')), true)
+    assert.equal(feature.isInstallLockActive(updates), true)
+
+    // Once past grace window, stale 0-byte lock is reclaimed cleanly.
+    const reclaimed = feature.acquireInstallLock(updates, {
+      pid: 1001, execPath: '/bin/cc-haha', argv1: '/home/start.ts',
+      now: () => Date.now() + 5_000, processStartTimeMs: Date.now(),
+      inspectProcess: () => ({ alive: true, execPath: '/bin/cc-haha', commandLine: '/bin/cc-haha /home/start.ts', startTimeMs: Date.now() }),
+    })
+    assert.equal(reclaimed.ours, true)
+
+    // 2. Active lock prevents restorePreviousUpdate() from racing.
+    assert.throws(() => feature.restorePreviousUpdate(home, {
+      lock: {
+        pid: 2002, now: () => Date.now() + 6_000,
+        inspectProcess: () => ({ alive: true, execPath: '/bin/cc-haha', commandLine: '/bin/cc-haha /home/start.ts', startTimeMs: Date.now() }),
+      },
+    }), /being installed/i)
+
+    // 3. PID reuse: alive PID with unrelated executable/startTime is reclaimed as stale.
+    const afterReuse = feature.acquireInstallLock(updates, {
+      pid: 3003, execPath: '/bin/cc-haha', argv1: '/home/start.ts',
+      now: () => Date.now() + 60_000, processStartTimeMs: Date.now() + 60_000,
+      inspectProcess: () => ({ alive: true, execPath: '/usr/bin/notepad', commandLine: 'notepad.exe', startTimeMs: Date.now() + 50_000 }),
+    })
+    assert.equal(afterReuse.ours, true, 'reused PID must be reclaimed as stale')
+    // Old owner release must not delete new owner lock.
+    reclaimed.release()
+    assert.equal(existsSync(join(updates, 'install.lock')), true)
+    afterReuse.release()
+    assert.equal(existsSync(join(updates, 'install.lock')), false)
+  })
+
+  it('M4: bootstrap rolls back only on real startup failure (exit 1 within grace window), never on signal or long-running sessions', async () => {
+    assert.ok(feature)
+    // Unit-check all rollback policy boundaries.
+    assert.equal(feature.shouldRollbackAfterExit({ applied: true, code: 1, signal: null, elapsedMs: 500 }), true)
+    assert.equal(feature.shouldRollbackAfterExit({ applied: true, code: 1, signal: null, elapsedMs: 15_000 }), false, 'long-running session must not roll back')
+    assert.equal(feature.shouldRollbackAfterExit({ applied: true, code: null, signal: 'SIGTERM', elapsedMs: 100 }), false, 'signal termination must not roll back')
+    assert.equal(feature.shouldRollbackAfterExit({ applied: true, code: null, signal: null, elapsedMs: 100 }), false, 'null exit code must not roll back')
+    assert.equal(feature.shouldRollbackAfterExit({ applied: true, code: 0, signal: null, elapsedMs: 100 }), false)
+    assert.equal(feature.shouldRollbackAfterExit({ applied: true, code: 3, signal: null, elapsedMs: 100 }), false)
+    assert.equal(feature.shouldRollbackAfterExit({ applied: false, code: 1, signal: null, elapsedMs: 100 }), false)
+
+    const repoRoot = resolve(import.meta.dirname, '..', '..', '..')
+    const makeBootstrapHome = (runScript: string) => {
+      const home = mkdtempSync(join(tmpdir(), 'boot-test-')); temps.push(home)
+      const appDir = join(home, 'app')
+      mkdirSync(join(appDir, 'apps/manager/src'), { recursive: true })
+      mkdirSync(join(appDir, 'packages/engine/src'), { recursive: true })
+      mkdirSync(join(appDir, 'apps/web/data'), { recursive: true })
+      mkdirSync(join(appDir, 'themes/ink'), { recursive: true })
+      cpSync(join(repoRoot, 'apps/manager/windows/bootstrap.ts'), join(home, 'start.ts'))
+      for (const f of ['update-install.ts', 'update-package.ts', 'bundled-licenses.ts']) {
+        cpSync(join(repoRoot, 'apps/manager/src', f), join(appDir, 'apps/manager/src', f))
+      }
+      cpSync(join(repoRoot, 'packages/engine/src/pack.ts'), join(appDir, 'packages/engine/src/pack.ts'))
+      writeFileSync(join(appDir, 'apps/manager/version.json'), JSON.stringify({ version: '1.0.0', updateProtocol: 1 }))
+      writeFileSync(join(appDir, 'old-marker.txt'), 'v1.0.0')
+
+      const names = ['apps/manager/src/main.ts', 'apps/manager/src/updates.ts', 'apps/manager/src/update-install.ts', 'apps/manager/src/update-package.ts', 'packages/engine/src/index.ts', 'apps/web/data/official.json', 'themes/ink/theme.json']
+      const bytes = createManagerUpdate([
+        ...names.map(p => ({ path: p, data: text('{}') })),
+        { path: 'apps/manager/src/run.ts', data: text(runScript) },
+      ], { version: '1.0.1' })
+      return { home, appDir, bytes }
+    }
+
+    // 1. Immediate exit(1) startup failure -> must roll back to 1.0.0.
+    const crash = makeBootstrapHome('process.exit(1)\n')
+    await feature.stageUpdate(crash.home, crash.bytes, '1.0.0')
+    const crashCode = await new Promise<number | null>(res => {
+      const c = spawn(process.execPath, [join(crash.home, 'start.ts')], { stdio: 'ignore', windowsHide: true })
+      c.once('exit', code => res(code))
+    })
+    assert.equal(crashCode, 1)
+    assert.equal(JSON.parse(readFileSync(join(crash.appDir, 'apps/manager/version.json'), 'utf8')).version, '1.0.0')
+    assert.equal(readFileSync(join(crash.appDir, 'old-marker.txt'), 'utf8'), 'v1.0.0')
+    assert.equal(JSON.parse(readFileSync(join(crash.home, 'updates/result.json'), 'utf8')).status, 'rolled-back')
+
+    // 2. Clean exit(0) or already-running exit(3) -> must NOT roll back.
+    const okRun = makeBootstrapHome('process.exit(3)\n')
+    await feature.stageUpdate(okRun.home, okRun.bytes, '1.0.0')
+    const okCode = await new Promise<number | null>(res => {
+      const c = spawn(process.execPath, [join(okRun.home, 'start.ts')], { stdio: 'ignore', windowsHide: true })
+      c.once('exit', code => res(code))
+    })
+    assert.equal(okCode, 3)
+    assert.equal(JSON.parse(readFileSync(join(okRun.appDir, 'apps/manager/version.json'), 'utf8')).version, '1.0.1')
+    assert.equal(JSON.parse(readFileSync(join(okRun.home, 'updates/result.json'), 'utf8')).status, 'installed')
   })
 })

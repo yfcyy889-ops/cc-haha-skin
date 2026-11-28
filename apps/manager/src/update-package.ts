@@ -48,7 +48,9 @@ export function isUpdatePath(path: string): boolean {
   if (typeof path !== 'string' || path.length > 180 || /[\\:\s\u0000-\u001f]/.test(path)) return false
   if (path.split('/').some(s => !s || s === '.' || s === '..' || /[. ]$/.test(s) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s))) return false
   return path === VERSION_PATH || path === 'apps/web/data/official.json'
+    || path === 'apps/mcp/README.md'
     || /^(apps\/manager|packages\/engine)\/src\/[a-z0-9][a-z0-9-]*\.(ts|js)$/.test(path)
+    || /^apps\/mcp\/src\/[a-z0-9][a-z0-9-]*\.ts$/.test(path)
     || /^themes\/[a-z0-9][a-z0-9-]*\/(?:[a-z0-9][a-z0-9._-]*\.(json|webp|png|jpg|jpeg)|LICENSE\.txt)$/.test(path)
 }
 

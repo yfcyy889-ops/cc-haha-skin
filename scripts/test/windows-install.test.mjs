@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -22,9 +22,9 @@ function isolatedScript(path) {
     assert.match(source, /HKCU:\\Software\\Classes\\cc-haha-skin/)
     assert.match(source, /'URL Protocol'/)
     assert.match(source, /shell\\open\\command/)
-    assert.match(source, /"\{0\}" "%1"/)
+    assert.match(source, /"\{0\}" --protocol-uri "%1"/)
     source = source.replace(registerFn, `function Register-Protocol([string]$launcherPath) {
-  Set-Content -LiteralPath $env:FixtureProtocol -Encoding UTF8 -Value ('"{0}" "%1"' -f $launcherPath)
+  Set-Content -LiteralPath $env:FixtureProtocol -Encoding UTF8 -Value ('"{0}" --protocol-uri "%1"' -f $launcherPath)
 }`)
   }
   const unregisterFn = /function Unregister-Protocol \{[\s\S]*?\r?\n\}/
@@ -107,8 +107,9 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     assert.ok(existsSync(launcher))
     assert.ok(existsSync(mcpCmd))
     assert.ok(existsSync(join(manager, 'app/apps/mcp/src/cli.ts')))
+    assert.match(readFileSync(mcpCmd, 'utf8'), /set "NODE_OPTIONS="/)
     assert.match(readFileSync(mcpCmd, 'utf8'), /ELECTRON_RUN_AS_NODE=1/)
-    assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" "%1"`)
+    assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" --protocol-uri "%1"`)
     const readShortcut = (folder, target) => {
       env.FixtureLinkFolder = folder
       env.FixtureTarget = target
@@ -128,19 +129,55 @@ test('install, running-app refusal, reinstall and both uninstall choices in isol
     writeFileSync(saved, 'retained theme')
     const settings = join(manager, 'settings.json')
     writeFileSync(settings, '{"lang":"zh"}')
+    writeFileSync(join(manager, 'manager.lock'), '{"v":1,"pid":999999,"token":"abc","startedAt":1}\n')
+    writeFileSync(join(manager, 'manager.lock.reclaim'), '999999:abc\n')
     writeFileSync(join(manager, 'manager.pid'), String(process.pid))
     assert.throws(install, { status: 1 })
     assert.ok(existsSync(launcher))
     rmSync(join(manager, 'manager.pid'))
+
+    // Reparse-point safety: when the host allows creating an NTFS junction inside app/ pointing outside,
+    // verify Remove-TreeSafe unlinks only the junction without deleting target contents.
+    const externalDir = join(fixture, 'external-sentinel')
+    mkdirSync(externalDir, { recursive: true })
+    const externalFile = join(externalDir, 'keep.txt')
+    writeFileSync(externalFile, 'must survive')
+    const junctionInsideApp = join(manager, 'app', 'linked-external')
+    let junctionCreated = false
+    try {
+      symlinkSync(externalDir, junctionInsideApp, 'junction')
+      junctionCreated = true
+    } catch (err) {
+      if (!err || (err.code !== 'EPERM' && err.code !== 'EACCES')) throw err
+    }
+
+    // Uninstall must refuse while Claude Code Haha.exe is running.
+    const hostProcess2 = spawn(host, [], { windowsHide: true, stdio: 'ignore' })
+    const exited2 = once(hostProcess2, 'exit')
+    try {
+      await once(hostProcess2, 'spawn')
+      assert.throws(uninstall, { status: 1 })
+      assert.ok(existsSync(launcher), 'uninstall must not remove files while cc-haha is running')
+    } finally {
+      hostProcess2.kill()
+      await exited2
+    }
+
     uninstall()
     assert.equal(existsSync(menu), false)
     assert.equal(existsSync(launcher), false)
     assert.equal(existsSync(mcpCmd), false)
     assert.equal(existsSync(env.FixtureProtocol), false)
+    assert.equal(existsSync(join(manager, 'manager.lock')), false, 'uninstall must clean manager.lock')
+    assert.equal(existsSync(join(manager, 'manager.lock.reclaim')), false, 'uninstall must clean manager.lock.reclaim')
+    if (junctionCreated) {
+      assert.equal(existsSync(junctionInsideApp), false, 'junction inside app/ must be unlinked')
+      assert.equal(readFileSync(externalFile, 'utf8'), 'must survive', 'NTFS junction target must never be deleted')
+    }
     assert.equal(readFileSync(saved, 'utf8'), 'retained theme')
     assert.equal(readFileSync(settings, 'utf8'), '{"lang":"zh"}')
     install()
-    assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" "%1"`)
+    assert.equal(readFileSync(env.FixtureProtocol, 'utf8').trim(), `"${launcher}" --protocol-uri "%1"`)
     env.FixtureKeep = 'No'
     uninstall()
     assert.equal(existsSync(env.FixtureProtocol), false)
