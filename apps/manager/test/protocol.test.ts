@@ -818,7 +818,7 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
           const lock = acquireManagerLock(dataDir);
           appendFileSync(outLog, JSON.stringify({ pid: process.pid, ours: lock.ours, uri }) + '\\n');
           if (lock.ours) {
-            await new Promise(r => setTimeout(r, 350));
+            await new Promise(r => setTimeout(r, 900));
             lock.release();
           }
         `)

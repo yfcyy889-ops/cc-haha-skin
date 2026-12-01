@@ -246,7 +246,10 @@ describe('D1 Free invocation budgets on real SQLite', () => {
     t.mock.method(console, 'error', (...values: unknown[]) => { errors.push(values) })
     const response = await app.fetch(s.request({ authorization: 'Bearer ' + idToken }))
     assert.equal(response.status, 500)
-    assert.ok(errors.some(values => values.some(v => v instanceof Error && v.message === 'file-read-unavailable')))
+    assert.ok(errors.some(values => values.some(v =>
+      typeof v === 'object' && v !== null && !(v instanceof Error) && !('stack' in v)
+      && (v as { message?: string }).message === 'file-read-unavailable',
+    )))
     assert.equal(deleted, false, 'Firebase deletion must wait for local file-read preflight')
     assert.ok(await s.raw.get('SELECT id FROM users WHERE id=1'))
     assert.ok(await s.raw.get("SELECT id FROM themes WHERE id='owned-1'"))

@@ -278,3 +278,59 @@ test('Studio reliability guards: deep links, draft restore particles, AI draft i
   assert.match(mainSrc, /else if \(requestedProfile\)/)
   assert.match(mainSrc, /else if \(validPattern\)/)
 })
+
+test('Studio v2 hardening: formatCssError EN splitting, draftOpenSeq reentrancy, autosave, sheet exclusivity & DOM draft list', async () => {
+  const mainSrc = readFileSync(join(ROOT, 'apps/studio/src/main.js'), 'utf8')
+  const { parseComponentCss } = await import('../../packages/engine/src/component-css.ts')
+
+  // 1. Shared formatCssError used in BOTH renderPresentation and #applyComponentCss (no raw bilingual toast)
+  const fmtMatch = mainSrc.match(/function formatCssError\(reason\)\s*\{[\s\S]*?\n\s*\}/)
+  assert.ok(fmtMatch, 'formatCssError helper must exist in apps/studio/src/main.js')
+  assert.match(mainSrc, /status\.textContent = !checked\.ok \? formatCssError\(checked\.reason\)/)
+  assert.match(mainSrc, /if \(!checked\.ok\) \{ renderPresentation\(\); toast\(formatCssError\(checked\.reason\)\); return; \}/)
+  assert.doesNotMatch(mainSrc, /toast\(checked\.reason\)/)
+
+  const runFormat = (lang, reason) => {
+    const pick = (zh, en) => (lang === 'en' && en != null && en !== '' ? en : zh)
+    const fn = new Function('pick', `${fmtMatch[0]}\nreturn formatCssError;`)(pick)
+    return fn(reason)
+  }
+  const badSamples = ['body { color: red; }', 'composer { bogus-prop: 1px; }', 'composer { border: 1px solid red; /* hi */ }']
+  for (const css of badSamples) {
+    const parsed = parseComponentCss(css)
+    assert.equal(parsed.ok, false)
+    const enMsg = runFormat('en', parsed.reason)
+    const zhMsg = runFormat('zh', parsed.reason)
+    assert.ok(enMsg.length > 0 && !/[㐀-鿿]/.test(enMsg), `EN CSS error leaked Chinese: ${enMsg}`)
+    assert.ok(zhMsg.length > 0 && /[㐀-鿿]/.test(zhMsg), `ZH CSS error missing Chinese: ${zhMsg}`)
+  }
+
+  // 2. Async openDraft(id) monotonic draftOpenSeq reentrancy guard (after saveDraft, getDraft, stateFromRecord)
+  const openDraftMatch = mainSrc.match(/async function openDraft\(id\)\s*\{[\s\S]*?\n  \}/)
+  assert.ok(openDraftMatch, 'openDraft function should exist')
+  const openDraftBody = openDraftMatch[0]
+  assert.match(openDraftBody, /const seq = \+\+draftOpenSeq;/)
+  assert.ok((openDraftBody.match(/if \(seq !== draftOpenSeq\)/g) || []).length >= 3, 'openDraft must check draftOpenSeq after saveDraft, getDraft, and stateFromRecord')
+  assert.match(mainSrc, /draftOpenSeq\+\+;[\s\S]{0,120}hist\.stack\.push\(snap\)/)
+
+  // 3. Unsaved input autosave + undo sync on #cssVarChips, #tName, #tAuthor, #petName, #petDesc
+  assert.match(mainSrc, /#tName'\)\.oninput = e => \{ S\.name = e\.target\.value; S\.nameEdited = !!e\.target\.value\.trim\(\); scheduleSave\(\); \};/)
+  assert.match(mainSrc, /#tAuthor'\)\.oninput = e => \{ S\.author = e\.target\.value; scheduleSave\(\); \};/)
+  assert.match(mainSrc, /#petName'\)\.oninput = e => \{ S\.pet\.name = e\.target\.value; scheduleSave\(\); \};/)
+  assert.match(mainSrc, /#petDesc'\)\.oninput = e => \{ S\.pet\.description = e\.target\.value; scheduleSave\(\); \};/)
+  const varChipMatch = mainSrc.match(/varsBox\.onclick = e => \{[\s\S]*?\n        \};/)
+  assert.ok(varChipMatch, 'varsBox.onclick should exist')
+  assert.match(varChipMatch[0], /S\.cssDraft = ed\.value;\s*commit\(\);/)
+
+  // 4. Floating sheets never overlap (openDrafts & openSheet close promptSheet & shortcutsSheet)
+  assert.match(mainSrc, /function openDrafts\(open\) \{[\s\S]*?openSheet\(false\); openPrompt\(false\); openShortcuts\(false\);/)
+  assert.match(mainSrc, /const openSheet = open => \{[\s\S]*?openDrafts\(false\); openPrompt\(false\); openShortcuts\(false\);/)
+
+  // 5. Draft list renders thumbnails and swatches via DOM APIs + .style, never innerHTML interpolation
+  const draftListMatch = mainSrc.match(/async function renderDraftList\(\) \{[\s\S]*?\n  \}/)
+  assert.ok(draftListMatch, 'renderDraftList should exist')
+  assert.doesNotMatch(draftListMatch[0], /background-image:url\(\$\{d\.thumb\}\)/)
+  assert.doesNotMatch(draftListMatch[0], /style="background:\$\{c\}"/)
+  assert.match(draftListMatch[0], /th\.style\.backgroundImage = `url\("\$\{d\.thumb\}"\)`/)
+  assert.match(draftListMatch[0], /sw\.style\.background = c/)
+})

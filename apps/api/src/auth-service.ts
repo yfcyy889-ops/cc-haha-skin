@@ -9,29 +9,33 @@ const SESSION_SECONDS = 30 * 86400
 const stmt = (sql: string, ...params: SqlValue[]): Statement => ({ sql, params })
 const validToken = (value: string | undefined): value is string => !!value && /^[A-Za-z0-9_-]{43}$/.test(value)
 
+export const AUTH_SCHEMA: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS auth_identities (
+    provider TEXT NOT NULL, subject TEXT NOT NULL, user_id INTEGER NOT NULL,
+    provider_login TEXT NOT NULL, created_at TEXT NOT NULL, last_login_at TEXT NOT NULL,
+    PRIMARY KEY(provider, subject), UNIQUE(user_id, provider)
+  )`,
+  'CREATE INDEX IF NOT EXISTS auth_identities_user ON auth_identities(user_id)',
+  `CREATE TABLE IF NOT EXISTS email_auth_sessions (
+    token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, firebase_uid TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS oauth_transactions (
+    state_hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, provider TEXT NOT NULL,
+    code_verifier TEXT NOT NULL, nonce TEXT NOT NULL, return_path TEXT NOT NULL,
+    callback_url TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS oauth_transactions_expires ON oauth_transactions(expires_at)',
+  `INSERT INTO auth_identities(provider,subject,user_id,provider_login,created_at,last_login_at)
+    SELECT 'github',CAST(github_id AS TEXT),id,login,created_at,created_at FROM users
+    WHERE github_id IS NOT NULL AND dev = 0
+    ON CONFLICT DO NOTHING`,
+]
+
 /** Run after the base schema. Existing GitHub accounts keep their users.id and all ownership. */
 export async function migrateAuth(db: Db): Promise<void> {
   await db.batch([
     ...userIdMigrationStatements(),
-    stmt(`CREATE TABLE IF NOT EXISTS auth_identities (
-      provider TEXT NOT NULL, subject TEXT NOT NULL, user_id INTEGER NOT NULL,
-      provider_login TEXT NOT NULL, created_at TEXT NOT NULL, last_login_at TEXT NOT NULL,
-      PRIMARY KEY(provider, subject), UNIQUE(user_id, provider)
-    )`),
-    stmt('CREATE INDEX IF NOT EXISTS auth_identities_user ON auth_identities(user_id)'),
-    stmt(`CREATE TABLE IF NOT EXISTS email_auth_sessions (
-      token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, firebase_uid TEXT NOT NULL
-    )`),
-    stmt(`CREATE TABLE IF NOT EXISTS oauth_transactions (
-      state_hash TEXT PRIMARY KEY, browser_hash TEXT NOT NULL, provider TEXT NOT NULL,
-      code_verifier TEXT NOT NULL, nonce TEXT NOT NULL, return_path TEXT NOT NULL,
-      callback_url TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL
-    )`),
-    stmt('CREATE INDEX IF NOT EXISTS oauth_transactions_expires ON oauth_transactions(expires_at)'),
-    stmt(`INSERT INTO auth_identities(provider,subject,user_id,provider_login,created_at,last_login_at)
-      SELECT 'github',CAST(github_id AS TEXT),id,login,created_at,created_at FROM users
-      WHERE github_id IS NOT NULL AND dev = 0
-      ON CONFLICT DO NOTHING`),
+    ...AUTH_SCHEMA.map(sql => stmt(sql)),
   ])
 }
 

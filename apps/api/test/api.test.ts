@@ -197,7 +197,8 @@ for (const backend of BACKENDS) {
       assert.equal(e.license.id, 'remix'); assert.equal(e.license.remix, true)
       const pub = await anon.call('GET', '/' + e.picture.url)
       assert.equal(pub.status, 200)
-      assert.match(pub.headers.get('cache-control') ?? '', /immutable/)
+      assert.equal(pub.headers.get('cache-control'), 'public, max-age=3600, must-revalidate')
+      assert.ok(pub.headers.get('etag'), 'public media includes ETag for conditional revalidation')
 
       // downloads: once per address and day, and the address itself is not stored
       for (const ip of ['10.0.0.1', '10.0.0.1', '10.0.0.2']) assert.equal((await anon.call('GET', `/${e.pack.url}`, { ip })).status, 200)

@@ -70,12 +70,20 @@ export function detectPillowPython(): string | null {
 }
 
 const WINDOWS_UNC_OR_DEVICE = /^[\\/]{2}|^\\\\[?.]\\|^\/\/[?.]\//
-const WINDOWS_RESERVED_SEGMENT = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+const WINDOWS_RESERVED_SEGMENT = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])([ .]*(\..*)?)?$/i
 const MACOS_ROOT_SYMLINKS = new Set(['/tmp', '/var', '/etc'])
+
+function assertNoAlternateDataStream(pathStr: string): void {
+  const rest = /^[A-Za-z]:[\\/]/.test(pathStr) ? pathStr.slice(2) : pathStr
+  if (rest.includes(':')) {
+    throw new Error(`Refusing path with colon / NTFS Alternate Data Stream: ${pathStr}`)
+  }
+}
 
 function assertSafePathSegments(pathStr: string): void {
   for (const rawSeg of pathStr.split(/[\\/]+/)) {
     if (!rawSeg) continue
+    if (/^[A-Za-z]:$/.test(rawSeg)) continue
     const seg = rawSeg.replace(/[. ]+$/, '')
     if (WINDOWS_RESERVED_SEGMENT.test(seg)) {
       throw new Error(`Refusing Windows reserved device name in path: ${rawSeg}`)
@@ -85,8 +93,8 @@ function assertSafePathSegments(pathStr: string): void {
 
 /**
  * Validate a local filesystem path before reading or writing:
- * rejects NUL bytes, Windows UNC/extended/device paths, Windows reserved device names,
- * and symbolic links at the target or any existing ancestor directory.
+ * rejects NUL bytes, Windows UNC/extended/device paths, NTFS Alternate Data Streams,
+ * Windows reserved device names, and symbolic links at the target or any existing ancestor directory.
  */
 export function assertSafeLocalPath(rawPath: string, lstat: typeof lstatSync = lstatSync): string {
   if (!rawPath || typeof rawPath !== 'string') {
@@ -98,11 +106,13 @@ export function assertSafeLocalPath(rawPath: string, lstat: typeof lstatSync = l
   if (WINDOWS_UNC_OR_DEVICE.test(rawPath)) {
     throw new Error(`Refusing UNC or Windows device path: ${rawPath}`)
   }
+  assertNoAlternateDataStream(rawPath)
   assertSafePathSegments(rawPath)
   const absPath = resolve(rawPath)
   if (WINDOWS_UNC_OR_DEVICE.test(absPath)) {
     throw new Error(`Refusing UNC or Windows device path: ${absPath}`)
   }
+  assertNoAlternateDataStream(absPath)
   assertSafePathSegments(absPath)
 
   let isTarget = true

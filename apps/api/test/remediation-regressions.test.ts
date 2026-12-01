@@ -7,9 +7,10 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, it } from 'node:test'
 import { buildThemePack, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
-import { createApp, MAX_UPLOAD_BYTES } from '../src/app.ts'
+import { createApp, MAX_UPLOAD_BYTES, sanitizeErrorForLog } from '../src/app.ts'
 import {
   DEFAULT_BLOB_GC_GRACE_MS,
+  SWEEP_LEASE_MS,
   deleteLocalAccount,
   drainPendingAccountDeletions,
   recordAccountDeletionProgress,
@@ -18,8 +19,9 @@ import {
   sweepDeferredBlobs,
 } from '../src/account-deletion.ts'
 import { assertSameOrigin, isLocalHost, randomToken, readJson, sha256Text } from '../src/http.ts'
-import { migrate, versionRank } from '../src/schema.ts'
-import { createAuthService } from '../src/auth-service.ts'
+import { migrate, SCHEMA_VERSION, versionRank } from '../src/schema.ts'
+import { AUTH_SCHEMA, createAuthService } from '../src/auth-service.ts'
+import { REVIEW_SETTINGS_SCHEMA } from '../src/review-settings.ts'
 import { createFirebaseAuth } from '../src/firebase-auth.ts'
 import { exchangeAuthorizationCode } from '../src/auth-providers.ts'
 import worker, { d1, r2, type D1Database, type R2Bucket, type WorkerEnv } from '../worker/worker.ts'
@@ -221,7 +223,7 @@ describe('B1-B6 Backend Remediation Regressions', () => {
     const racingDb: Db = {
       ...raw,
       run: async (sql, ...params) => {
-        if (!racedOnce && sql.includes('DELETE FROM blob_gc_deferred') && sql.includes('NOT EXISTS')) {
+        if (!racedOnce && sql.includes('UPDATE blob_gc_deferred') && sql.includes('NOT EXISTS')) {
           racedOnce = true
           await raw.run('UPDATE blob_gc_deferred SET not_before = ? WHERE blob_key = ?', future, key)
         }
@@ -758,7 +760,7 @@ describe('B1-B6 Backend Remediation Regressions', () => {
     await migrate(raw)
     const afterBackfill = (await raw.all<{ media_key: string }>('SELECT media_key FROM version_media WHERE version_id = 1 ORDER BY media_key')).map(r => r.media_key)
     assert.deepEqual(afterBackfill, expectedMixed)
-    assert.equal((await raw.get<{ version: number }>('SELECT version FROM schema_meta WHERE id = 1'))?.version, 2026112802)
+    assert.equal((await raw.get<{ version: number }>('SELECT version FROM schema_meta WHERE id = 1'))?.version, SCHEMA_VERSION)
 
     // 2. Standalone migration SQL file (2026-11-28-version-media-and-rank.sql) backfills & triggers cleanly on both shapes
     const leg = new DatabaseSync(':memory:')
@@ -783,8 +785,8 @@ describe('B1-B6 Backend Remediation Regressions', () => {
       leg.exec(migSql)
       const migRows = leg.prepare('SELECT version_id, media_key FROM version_media ORDER BY version_id, media_key').all() as Array<{ version_id: number; media_key: string }>
       assert.deepEqual(migRows.map(r => r.media_key), expectedMixed)
-      const metaRow = leg.prepare('SELECT version FROM schema_meta WHERE id = 1').get() as { version: number }
-      assert.equal(metaRow.version, 2026112802)
+      const metaRow = leg.prepare('SELECT version FROM schema_meta WHERE id = 1').get() as { version: number } | undefined
+      assert.equal(metaRow, undefined, 'manual migration SQL must not stamp schema_meta.version and short-circuit runtime migrate()')
     } finally {
       leg.close()
     }
@@ -969,5 +971,568 @@ describe('B1-B6 Backend Remediation Regressions', () => {
     }
     assert.equal(expAfterThemeDismiss.reports.themes[0].status, 'dismissed')
     assert.equal(expAfterThemeDismiss.reports.themes[0].resolution, null)
+  })
+
+  it('P1-1: two-phase sweeping_until lease blocks concurrent submit() during R2 delete, protects leased blobs, and resets sweeping_until on R2 failure', async () => {
+    const raw: Db & { close(): void } = openSqlite(':memory:')
+    openDbs.push(raw)
+    await migrate(raw)
+    const { blobs, map } = makeMemoryBlobs()
+    const config: Config = { adminLogins: [], devLogin: false, secret: 's'.repeat(32), publicOrigin: ORIGIN }
+    await raw.run('INSERT INTO users(id,login,name,role,created_at) VALUES (1,?,?,?,?)', 'author1', 'Author1', 'user', AT)
+    const tok = randomToken()
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)', await sha256Text(tok), 1, AT, '2027-01-01T00:00:00.000Z')
+
+    // Pre-compute the exact media key for SAMPLE_WEBP by doing one dry upload on a separate DB or computing sha256.
+    const pack = await makePack({ name: 'LeaseTest' })
+    const webpSha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', SAMPLE_WEBP))].map(b => b.toString(16).padStart(2, '0')).join('')
+    const mediaKey = `media/${webpSha}.webp`
+    map.set(mediaKey, { data: SAMPLE_WEBP, contentType: 'image/webp' })
+    const past = '2026-11-25T00:00:00.000Z'
+    await raw.run("INSERT INTO blob_gc_deferred(blob_key,reason,deferred_at,not_before) VALUES (?,'account-delete',?,?)", mediaKey, past, past)
+
+    // 1. Hook blobs.delete during sweepDeferredBlobs: while R2 delete is in-flight (`sweeping_until > now`),
+    //    a concurrent submit() targeting the same mediaKey MUST reject with 409 without calling blobs.put or leaking leases!
+    let putCalledDuringSweep = false
+    let submitStatusDuringSweep = 0
+    let submitErrorCode = ''
+    let seenSweepingUntil: string | null = null
+    const app = createApp({
+      db: raw,
+      blobs: {
+        ...blobs,
+        put: async (k, d, c) => {
+          putCalledDuringSweep = true
+          return blobs.put(k, d, c)
+        },
+      },
+      config,
+      now: () => new Date(AT),
+    })
+    const hookedSweepBlobs: Blobs = {
+      ...blobs,
+      delete: async key => {
+        const row = await raw.get<{ sweeping_until: string | null }>('SELECT sweeping_until FROM blob_gc_deferred WHERE blob_key = ?', key)
+        seenSweepingUntil = row?.sweeping_until ?? null
+        const res = await app.fetch(new Request(ORIGIN + '/api/submissions', {
+          method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + tok }, body: makeForm(pack),
+        }))
+        submitStatusDuringSweep = res.status
+        submitErrorCode = ((await res.json()) as { error?: string }).error ?? ''
+        await blobs.delete(key)
+      },
+    }
+    const sweep1 = await sweepDeferredBlobs({ db: raw, blobs: hookedSweepBlobs, config }, AT)
+    assert.equal(sweep1.deleted, 1)
+    assert.equal(seenSweepingUntil, new Date(Date.parse(AT) + SWEEP_LEASE_MS).toISOString())
+    assert.equal(submitStatusDuringSweep, 409, 'concurrent submit() must be rejected while R2 sweep lease is active')
+    assert.equal(submitErrorCode, 'blob-gc-in-progress')
+    assert.equal(putCalledDuringSweep, false, 'submit() must not write to R2 when blocked by active sweep lease')
+    assert.equal((await raw.get<{ n: number }>('SELECT COUNT(*) AS n FROM blob_upload_leases'))!.n, 0, 'no partial leases left after 409')
+    assert.equal(await raw.get('SELECT blob_key FROM blob_gc_deferred WHERE blob_key = ?', mediaKey), null)
+
+    // 2. Conversely, if submit() acquires blob_upload_leases BEFORE sweepDeferredBlobs runs,
+    //    sweepDeferredBlobs MUST NOT delete the leased blob (even during blobs.put)!
+    map.set(mediaKey, { data: SAMPLE_WEBP, contentType: 'image/webp' })
+    await raw.run("INSERT INTO blob_gc_deferred(blob_key,reason,deferred_at,not_before) VALUES (?,'account-delete',?,?)", mediaKey, past, past)
+    let sweepDuringPutResult: { deleted: number; retained: number } | null = null
+    const appWithMidSweep = createApp({
+      db: raw,
+      blobs: {
+        ...blobs,
+        put: async (k, d, c) => {
+          await blobs.put(k, d, c)
+          if (k === mediaKey && !sweepDuringPutResult) {
+            sweepDuringPutResult = await sweepDeferredBlobs({ db: raw, blobs, config }, AT)
+          }
+        },
+      },
+      config,
+      now: () => new Date(AT),
+    })
+    const subOk = await appWithMidSweep.fetch(new Request(ORIGIN + '/api/submissions', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + tok }, body: makeForm(pack),
+    }))
+    assert.equal(subOk.status, 201)
+    assert.equal(sweepDuringPutResult!.deleted, 0)
+    assert.equal(sweepDuringPutResult!.retained, 1)
+    assert.equal(map.has(mediaKey), true, 'actively leased blob must survive concurrent sweep')
+
+    // 3. When R2 delete throws transiently, sweepDeferredBlobs resets sweeping_until = NULL so a later cron retries cleanly.
+    const orphanKey = `media/${'f'.repeat(64)}.png`
+    map.set(orphanKey, { data: SAMPLE_PNG, contentType: 'image/png' })
+    await raw.run("INSERT INTO blob_gc_deferred(blob_key,reason,deferred_at,not_before) VALUES (?,'account-delete',?,?)", orphanKey, past, past)
+    let failDelete = true
+    const flakyBlobs: Blobs = {
+      ...blobs,
+      delete: async key => {
+        if (failDelete) throw new Error('simulated transient R2 delete failure')
+        await blobs.delete(key)
+      },
+    }
+    const failedSweep = await sweepDeferredBlobs({ db: raw, blobs: flakyBlobs, config }, AT)
+    assert.equal(failedSweep.deleted, 0)
+    const afterFailRow = await raw.get<{ blob_key: string; sweeping_until: string | null }>('SELECT blob_key, sweeping_until FROM blob_gc_deferred WHERE blob_key = ?', orphanKey)
+    assert.ok(afterFailRow, 'failed R2 delete must keep row in blob_gc_deferred')
+    assert.equal(afterFailRow.sweeping_until, null, 'failed R2 delete must reset sweeping_until to NULL')
+    assert.equal(map.has(orphanKey), true)
+
+    failDelete = false
+    const retrySweep = await sweepDeferredBlobs({ db: raw, blobs: flakyBlobs, config }, AT)
+    assert.equal(retrySweep.deleted, 1)
+    assert.equal(map.has(orphanKey), false)
+    assert.equal(await raw.get('SELECT blob_key FROM blob_gc_deferred WHERE blob_key = ?', orphanKey), null)
+  })
+
+  it('P1-3: deleteMe retries remote-deleted progress, deleteLocalAccount atomically enqueues all R2 keys (including mid-flight & AI jobs) without throwing 500 on R2 error, and sweepDeferredBlobs respects ai_image_jobs', async () => {
+    const raw: Db & { close(): void } = openSqlite(':memory:')
+    openDbs.push(raw)
+    await migrate(raw)
+    const { blobs, map } = makeMemoryBlobs()
+
+    const seconds = Math.floor(Date.parse(AT) / 1000)
+    const uid = 'fb-uid-retry-1', email = 'retry@example.com'
+    const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])
+    const jwk = { ...await crypto.subtle.exportKey('jwk', keys.publicKey), kid: 'rk1', alg: 'RS256', use: 'sig' }
+    const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
+    const payload = `${enc({ alg: 'RS256', kid: 'rk1' })}.${enc({ aud: 'proj-r', iss: 'https://securetoken.google.com/proj-r', sub: uid, iat: seconds, auth_time: seconds, exp: seconds + 3600, email, email_verified: true, firebase: { sign_in_provider: 'password' } })}`
+    const idToken = `${payload}.${Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', keys.privateKey, new TextEncoder().encode(payload))).toString('base64url')}`
+
+    let remoteDeleted = false
+    const fetcher: typeof fetch = async input => {
+      const u = String(input)
+      if (u.includes('/jwk/')) return Response.json({ keys: [jwk] }, { headers: { 'cache-control': 'max-age=300' } })
+      if (u.includes('accounts:lookup')) return Response.json({ users: remoteDeleted ? [] : [{ localId: uid, email, emailVerified: true, disabled: false, validSince: String(seconds), passwordUpdatedAt: seconds * 1000 }] })
+      if (u.includes('signInWithPassword')) return Response.json({ localId: uid, idToken, refreshToken: 'r', expiresIn: '3600' })
+      if (u.includes('accounts:delete')) { remoteDeleted = true; return Response.json({}) }
+      throw new Error('Unexpected fetch: ' + u)
+    }
+
+    // 1. Simulate ALL 3 post-remote-delete progress attempts failing AND deleteLocalAccount batch failing,
+    //    then D1 recovering for the catch-block retry -> status MUST become 'remote-deleted' (never stranded in 'confirmed')!
+    let remoteDeletedRunCalls = 0
+    let failLocalBatch = true
+    const flakyDb: Db = {
+      get: (s, ...p) => raw.get(s, ...p),
+      all: (s, ...p) => raw.all(s, ...p),
+      run: async (sql, ...p) => {
+        if (sql.includes('INSERT INTO account_deletion_jobs') && p.includes('remote-deleted')) {
+          remoteDeletedRunCalls++
+          if (remoteDeletedRunCalls <= 3) throw new Error('simulated transient D1 blip recording remote-deleted')
+        }
+        return raw.run(sql, ...p)
+      },
+      batch: async stmts => {
+        if (failLocalBatch && stmts.some(s => s.sql.includes('DELETE FROM users WHERE id = ?'))) {
+          throw new Error('simulated D1 batch failure')
+        }
+        return raw.batch(stmts)
+      },
+    }
+    const config: Config = { adminLogins: [], devLogin: false, secret: 's'.repeat(32), publicOrigin: ORIGIN, firebaseApiKey: 'fb-k', firebaseProjectId: 'proj-r' }
+    const app = createApp({ db: flakyDb, blobs, config, fetch: fetcher, now: () => new Date(AT) })
+
+    await raw.run("INSERT INTO users(id,login,name,role,created_at) VALUES (101,'zombie-guard','ZG','user',?)", AT)
+    await raw.run("INSERT INTO auth_identities(provider,subject,user_id,provider_login,created_at,last_login_at) VALUES ('firebase',?,101,'email',?,?)", uid, AT, AT)
+    const tok101 = randomToken(), tokHash101 = await sha256Text(tok101)
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,101,?,?)', tokHash101, AT, '2027-01-01T00:00:00.000Z')
+    await raw.run('INSERT INTO email_auth_sessions(token_hash,user_id,firebase_uid) VALUES (?,101,?)', tokHash101, uid)
+
+    const delFail = await app.fetch(new Request(ORIGIN + '/api/me', {
+      method: 'DELETE',
+      headers: { origin: ORIGIN, cookie: 'hs_session=' + tok101, authorization: 'Bearer ' + idToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ confirm: 'zombie-guard', password: 'password123' }),
+    }), { clientIp: '203.0.113.11' })
+    assert.equal(delFail.status, 500)
+    assert.equal(remoteDeleted, true)
+    assert.equal(remoteDeletedRunCalls, 4, 'must retry 3x after Firebase delete AND retry in catch block on deleteLocalAccount failure')
+    const jobRow = await raw.get<{ status: string }>('SELECT status FROM account_deletion_jobs WHERE user_id = 101')
+    assert.equal(jobRow?.status, 'remote-deleted', 'Firebase-deleted user must never remain stranded in confirmed state')
+
+    // Passwordless recovery now succeeds!
+    failLocalBatch = false
+    const delRecover = await app.fetch(new Request(ORIGIN + '/api/me', {
+      method: 'DELETE',
+      headers: { origin: ORIGIN, cookie: 'hs_session=' + tok101, 'content-type': 'application/json' },
+      body: JSON.stringify({ confirm: 'zombie-guard' }),
+    }), { clientIp: '203.0.113.11' })
+    assert.equal(delRecover.status, 200)
+    assert.equal(await raw.get('SELECT id FROM users WHERE id = 101'), null)
+
+    // 2. deleteLocalAccount atomically enqueues versions (pack_key, picture_key), version_media, AND ai_image_jobs
+    //    even if passed empty preflight assets (simulating mid-flight upload/AI job), AND R2 delete failure on
+    //    post-delete AI cleanup NEVER throws 500 or omits Set-Cookie logout headers!
+    await raw.run("INSERT INTO users(id,login,name,role,created_at) VALUES (102,'r2-resilient','R2','user',?)", AT)
+    const tok102 = randomToken()
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,102,?,?)', await sha256Text(tok102), AT, '2027-01-01T00:00:00.000Z')
+    const midPack = `packs/${'1'.repeat(64)}.zip`
+    const midPic = `media/${'2'.repeat(64)}.webp`
+    const midSticker = `media/${'3'.repeat(64)}.png`
+    await raw.run("INSERT INTO themes(id,owner_id,status,created_at) VALUES ('t-mid-r2',102,'listed',?)", AT)
+    await raw.run(
+      `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at)
+       VALUES (1020,'t-mid-r2','1.0.0','approved','Mid','cc0','s',?,'h1',10,?,?,'[]',?)`,
+      midPack, midPic, JSON.stringify({ stickers: [{ key: midSticker }] }), AT,
+    )
+    const aiKeys = Array.from({ length: 7 }, (_, i) => `ai-jobs/job-${i}.webp`)
+    for (let i = 0; i < aiKeys.length; i++) {
+      await raw.run(
+        `INSERT INTO ai_image_jobs(id,user_id,day,status,provider,model,prompt_hash,image_key,created_at,updated_at)
+         VALUES (?,102,'2026-11-28','succeeded','openai','gpt-image-1','ph',?,?,?)`,
+        `job-${i}`, aiKeys[i], AT, AT,
+      )
+      map.set(aiKeys[i], { data: SAMPLE_WEBP, contentType: 'image/webp' })
+    }
+    for (const k of [midPack, midPic, midSticker]) map.set(k, { data: SAMPLE_WEBP, contentType: 'application/octet-stream' })
+
+    // Also add an active AI image belonging to another user (103) and verify sweepDeferredBlobs skips it!
+    await raw.run("INSERT INTO users(id,login,name,role,created_at) VALUES (103,'active-ai','ActiveAI','user',?)", AT)
+    const activeAiKey = 'ai-jobs/active-103.webp'
+    await raw.run(
+      `INSERT INTO ai_image_jobs(id,user_id,day,status,provider,model,prompt_hash,image_key,created_at,updated_at)
+       VALUES ('job-active-103',103,'2026-11-28','succeeded','openai','gpt-image-1','ph',?,?,?)`,
+      activeAiKey, AT, AT,
+    )
+    map.set(activeAiKey, { data: SAMPLE_WEBP, contentType: 'image/webp' })
+    await raw.run("INSERT INTO blob_gc_deferred(blob_key,reason,deferred_at,not_before) VALUES (?,'stale-check',?,?)", activeAiKey, AT, AT)
+
+    let immediateDeleteAttempts = 0
+    const throwingDeleteBlobs: Blobs = {
+      ...blobs,
+      delete: async key => {
+        immediateDeleteAttempts++
+        if (key === aiKeys[0]) throw new Error('simulated transient R2 delete failure on AI image')
+        await blobs.delete(key)
+      },
+    }
+    const appR2Resilient = createApp({ db: raw, blobs: throwingDeleteBlobs, config, now: () => new Date(AT) })
+    const del102 = await appR2Resilient.fetch(new Request(ORIGIN + '/api/me', {
+      method: 'DELETE',
+      headers: { origin: ORIGIN, cookie: 'hs_session=' + tok102, 'content-type': 'application/json' },
+      body: JSON.stringify({ confirm: 'r2-resilient' }),
+    }))
+    assert.equal(del102.status, 200, 'transient R2 failure during AI image cleanup must not return 500 after D1 commit')
+    const setCookies = del102.headers.getSetCookie()
+    assert.ok(setCookies.some(c => c.startsWith('hs_session=;') && c.includes('Max-Age=0')), 'logout Set-Cookie header must still be emitted')
+    assert.equal(immediateDeleteAttempts, 5, 'best-effort immediate AI image cleanup must be capped at 5 per request')
+    assert.equal(await raw.get('SELECT id FROM users WHERE id = 102'), null)
+    // Shared theme keys were atomically enqueued into blob_gc_deferred with 24h cooling-off;
+    // failed aiKeys[0] and excess aiKeys[5..6] remain in blob_gc_deferred with not_before = AT.
+    for (const k of [midPack, midPic, midSticker]) {
+      const r = await raw.get<{ not_before: string }>('SELECT not_before FROM blob_gc_deferred WHERE blob_key = ?', k)
+      assert.ok(r && r.not_before > AT, `shared key ${k} must be deferred with grace period`)
+    }
+    for (const k of [aiKeys[0], aiKeys[5], aiKeys[6]]) {
+      const r = await raw.get<{ not_before: string }>('SELECT not_before FROM blob_gc_deferred WHERE blob_key = ?', k)
+      assert.equal(r?.not_before, AT, `uncleaned private AI key ${k} must remain immediately sweepable`)
+    }
+    // Sweep at AT: reaps orphaned aiKeys[0], aiKeys[5], aiKeys[6], while preserving activeAiKey (still in ai_image_jobs)!
+    const aiSweep = await sweepDeferredBlobs({ db: raw, blobs, config }, AT, { limit: 20 })
+    assert.equal(aiSweep.deleted, 3)
+    assert.equal(aiSweep.retained, 1)
+    assert.equal(map.has(activeAiKey), true, 'sweepDeferredBlobs must never delete an ai_image_jobs-referenced blob')
+    for (const k of aiKeys) assert.equal(map.has(k), false, `orphaned AI image ${k} must be reaped`)
+
+    // Also test direct deleteLocalAccount with empty assets (simulating mid-flight theme & AI job created after readAccountAssets)
+    await raw.run("INSERT INTO users(id,login,name,role,created_at) VALUES (104,'midflight-r2','MR2','user',?)", AT)
+    const mfPack = `packs/${'4'.repeat(64)}.zip`
+    const mfAi = 'ai-jobs/midflight-104.webp'
+    await raw.run("INSERT INTO themes(id,owner_id,status,created_at) VALUES ('t-mf-104',104,'listed',?)", AT)
+    await raw.run(
+      `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at)
+       VALUES (1040,'t-mf-104','1.0.0','approved','MF','cc0','s',?,'h4',10,NULL,'{}','[]',?)`,
+      mfPack, AT,
+    )
+    await raw.run(
+      `INSERT INTO ai_image_jobs(id,user_id,day,status,provider,model,prompt_hash,image_key,created_at,updated_at)
+       VALUES ('job-mf-104',104,'2026-11-28','succeeded','openai','gpt-image-1','ph',?,?,?)`,
+      mfAi, AT, AT,
+    )
+    await deleteLocalAccount({ db: raw, blobs, config }, 104, AT, { themes: 0, files: [], aiImageKeys: [] })
+    assert.ok(await raw.get('SELECT blob_key FROM blob_gc_deferred WHERE blob_key = ?', mfPack), 'mid-flight pack_key captured via SQL')
+    assert.ok(await raw.get('SELECT blob_key FROM blob_gc_deferred WHERE blob_key = ?', mfAi), 'mid-flight ai image_key captured via SQL')
+  })
+
+  it('P2-1/P2-2/P2-3/P2-4/P3-1/Obs: export hides internal mod notes, media cache revokes on takedown with ETag/304 & zero-buffer HEAD, migrations upgrade cleanly, error logs redact secrets, and cron respects 2/8 limits', async t => {
+    const raw: Db & { close(): void } = openSqlite(':memory:')
+    openDbs.push(raw)
+    await migrate(raw)
+    const { blobs, map, getCalls, resetGetCalls } = makeMemoryBlobs()
+    let headCalls = 0
+    const blobsWithHead: Blobs & { head(key: string): Promise<{ contentType: string; size?: number } | null> } = {
+      ...blobs,
+      head: async key => {
+        headCalls++
+        const found = map.get(key)
+        return found ? { contentType: found.contentType, size: found.data.length } : null
+      },
+    }
+    const config: Config = { adminLogins: ['mod'], devLogin: false, secret: 's'.repeat(32), publicOrigin: ORIGIN }
+    const app = createApp({ db: raw, blobs: blobsWithHead, config, now: () => new Date(AT) })
+
+    await raw.run('INSERT INTO users(id,login,name,role,created_at) VALUES (1,?,?,?,?)', 'reporter', 'Rep', 'user', AT)
+    await raw.run('INSERT INTO users(id,login,name,role,created_at) VALUES (2,?,?,?,?)', 'mod', 'Mod', 'admin', AT)
+    const repTok = randomToken(), modTok = randomToken()
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)', await sha256Text(repTok), 1, AT, '2027-01-01T00:00:00.000Z')
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)', await sha256Text(modTok), 2, AT, '2027-01-01T00:00:00.000Z')
+    const mediaSlug = `${'e'.repeat(64)}.webp`
+    const mediaKey = `media/${mediaSlug}`
+    await blobs.put(mediaKey, SAMPLE_WEBP, 'image/webp')
+    await raw.run("INSERT INTO themes(id,owner_id,status,current_version_id,created_at) VALUES ('t-priv',2,'listed',1,?)", AT)
+    await raw.run(
+      `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at,reviewed_at)
+       VALUES (1,'t-priv','1.0.0','approved','PrivTheme','cc0','s','packs/p.zip','hp',10,?,'{}','[]',?,?)`,
+      mediaKey, AT, AT,
+    )
+
+    // 1. P2-1: GET /api/me/export NEVER leaks internal moderator notes on hidden comment reports or dismissed/restored theme reports
+    const cRes = await app.fetch(new Request(ORIGIN + '/api/themes/t-priv/comments', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ body: 'hello' }),
+    }))
+    const commentId = (await cRes.json() as { comment: { id: string } }).comment.id
+    const crRes = await app.fetch(new Request(ORIGIN + `/api/comments/${commentId}/reports`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + repTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'spam', detail: 'bad' }),
+    }))
+    const crId = (await crRes.json() as { report: { id: string } }).report.id
+    assert.equal((await app.fetch(new Request(ORIGIN + `/api/admin/comment-reports/${crId}/resolve`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'hide', detail: 'INTERNAL_HIDDEN_COMMENT_NOTE' }),
+    }))).status, 200)
+
+    assert.equal((await app.fetch(new Request(ORIGIN + '/api/themes/t-priv/reports', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + repTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'copyright', detail: 'stolen' }),
+    }))).status, 201)
+    const trId = (await raw.get<{ id: number }>("SELECT id FROM reports WHERE theme_id = 't-priv' ORDER BY id DESC LIMIT 1"))!.id
+    assert.equal((await app.fetch(new Request(ORIGIN + `/api/admin/reports/${trId}/resolve`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'remove', note: 'PUBLIC_REMOVAL_REASON' }),
+    }))).status, 200)
+    // Inject a distinct private internal note in reports.resolution to verify export reads only public themes.removed_reason
+    await raw.run("UPDATE reports SET resolution = 'PRIVATE_MOD_REPORT_NOTE' WHERE id = ?", trId)
+
+    const expWhileRemovedText = await (await app.fetch(new Request(ORIGIN + '/api/me/export', { headers: { cookie: 'hs_session=' + repTok } }))).text()
+    assert.equal(expWhileRemovedText.includes('INTERNAL_HIDDEN_COMMENT_NOTE'), false, 'hidden comment report internal note must never leak')
+    assert.equal(expWhileRemovedText.includes('PRIVATE_MOD_REPORT_NOTE'), false, 'private reports.resolution must never leak')
+    const expWhileRemoved = JSON.parse(expWhileRemovedText) as {
+      reports: { themes: Array<{ status: string; resolution: string | null }>; comments: Array<{ status: string; resolution: string | null }> }
+    }
+    assert.equal(expWhileRemoved.reports.comments[0].status, 'hidden')
+    assert.equal(expWhileRemoved.reports.comments[0].resolution, null)
+    assert.equal(expWhileRemoved.reports.themes[0].status, 'resolved')
+    assert.equal(expWhileRemoved.reports.themes[0].resolution, 'PUBLIC_REMOVAL_REASON')
+
+    // Restore the theme -> even the prior removal reason must no longer appear on the theme report export!
+    assert.equal((await app.fetch(new Request(ORIGIN + '/api/admin/themes/t-priv/restore', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'restored after review' }),
+    }))).status, 200)
+    const expAfterRestoreText = await (await app.fetch(new Request(ORIGIN + '/api/me/export', { headers: { cookie: 'hs_session=' + repTok } }))).text()
+    assert.equal(expAfterRestoreText.includes('PUBLIC_REMOVAL_REASON'), false)
+    assert.equal(expAfterRestoreText.includes('PRIVATE_MOD_REPORT_NOTE'), false)
+    const expAfterRestore = JSON.parse(expAfterRestoreText) as { reports: { themes: Array<{ resolution: string | null }> } }
+    assert.equal(expAfterRestore.reports.themes[0].resolution, null)
+
+    // 2. P2-2 & Obs 3: GET /api/media/:key sets bounded revocable cache + ETag, returns 304 on If-None-Match (0 R2 reads),
+    //    returns 404 on If-None-Match after takedown, and HEAD uses zero-buffer blobs.head()!
+    resetGetCalls()
+    headCalls = 0
+    const mediaGet = await app.fetch(new Request(ORIGIN + '/api/media/' + mediaSlug))
+    assert.equal(mediaGet.status, 200)
+    assert.equal(mediaGet.headers.get('cache-control'), 'public, max-age=3600, must-revalidate')
+    assert.equal((mediaGet.headers.get('cache-control') ?? '').includes('immutable'), false)
+    assert.equal(mediaGet.headers.get('etag'), `"${mediaSlug}"`)
+    assert.equal(getCalls(), 1)
+
+    // Conditional GET with matching ETag -> 304 with ZERO R2 reads!
+    resetGetCalls()
+    headCalls = 0
+    const media304 = await app.fetch(new Request(ORIGIN + '/api/media/' + mediaSlug, {
+      headers: { 'if-none-match': `"${mediaSlug}"` },
+    }))
+    assert.equal(media304.status, 304)
+    assert.equal(media304.headers.get('etag'), `"${mediaSlug}"`)
+    assert.equal(media304.headers.get('cache-control'), 'public, max-age=3600, must-revalidate')
+    assert.equal(getCalls(), 0, '304 response must incur zero R2 body reads')
+    assert.equal(headCalls, 0)
+
+    // HEAD /api/media/:key uses blobs.head() without calling blobs.get()!
+    resetGetCalls()
+    headCalls = 0
+    const mediaHead = await app.fetch(new Request(ORIGIN + '/api/media/' + mediaSlug, { method: 'HEAD' }))
+    assert.equal(mediaHead.status, 200)
+    assert.equal(mediaHead.headers.get('content-length'), String(SAMPLE_WEBP.length))
+    assert.equal(mediaHead.headers.get('etag'), `"${mediaSlug}"`)
+    assert.equal(await mediaHead.text(), '')
+    assert.equal(headCalls, 1)
+    assert.equal(getCalls(), 0, 'HEAD /api/media/:key must not buffer R2 body')
+
+    // HEAD /api/ai/jobs/:id/image uses blobs.head() without calling blobs.get()!
+    const aiHeadKey = 'ai-jobs/head-check.webp'
+    await blobs.put(aiHeadKey, SAMPLE_WEBP, 'image/webp')
+    await raw.run(
+      `INSERT INTO ai_image_jobs(id,user_id,day,status,provider,model,prompt_hash,image_key,mime_type,created_at,updated_at)
+       VALUES ('ai_head_1',1,'2026-11-28','succeeded','openai','gpt-image-1','ph',?,'image/webp',?,?)`,
+      aiHeadKey, AT, AT,
+    )
+    resetGetCalls()
+    headCalls = 0
+    const aiHead = await app.fetch(new Request(ORIGIN + '/api/ai/jobs/ai_head_1/image', {
+      method: 'HEAD', headers: { cookie: 'hs_session=' + repTok },
+    }))
+    assert.equal(aiHead.status, 200)
+    assert.equal(aiHead.headers.get('content-length'), String(SAMPLE_WEBP.length))
+    assert.equal(aiHead.headers.get('cache-control'), 'private, no-store')
+    assert.equal(await aiHead.text(), '')
+    assert.equal(headCalls, 1)
+    assert.equal(getCalls(), 0, 'HEAD /api/ai/jobs/:id/image must not buffer R2 body')
+
+    // Takedown the theme -> conditional GET with previously valid If-None-Match MUST return 404 (not 304)!
+    assert.equal((await app.fetch(new Request(ORIGIN + '/api/admin/themes/t-priv/remove', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'taken down' }),
+    }))).status, 200)
+    resetGetCalls()
+    const mediaRevoked = await app.fetch(new Request(ORIGIN + '/api/media/' + mediaSlug, {
+      headers: { 'if-none-match': `"${mediaSlug}"` },
+    }))
+    assert.equal(mediaRevoked.status, 404, 'taken-down media must return 404 on If-None-Match revalidation')
+    assert.equal(getCalls(), 0)
+
+    // 3. P2-3 & P2-4: migrate() idempotently adds sweeping_until on pre-upgrade DB, and manual SQL does NOT skip migrate()
+    const preUpgrade: Db & { close(): void } = openSqlite(':memory:')
+    openDbs.push(preUpgrade)
+    await preUpgrade.batch([
+      { sql: 'CREATE TABLE users (id INTEGER PRIMARY KEY, github_id INTEGER UNIQUE, login TEXT NOT NULL UNIQUE, name TEXT, avatar_url TEXT, role TEXT NOT NULL DEFAULT \'user\', dev INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)', params: [] },
+      { sql: 'CREATE TABLE themes (id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT \'unlisted\', current_version_id INTEGER, removed_reason TEXT, removed_at TEXT, created_at TEXT NOT NULL)', params: [] },
+      { sql: 'CREATE TABLE versions (id INTEGER PRIMARY KEY, theme_id TEXT NOT NULL, version TEXT NOT NULL, status TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT \'\', tags TEXT NOT NULL DEFAULT \'[]\', license TEXT NOT NULL, source_note TEXT NOT NULL, has_people INTEGER NOT NULL DEFAULT 0, people_note TEXT NOT NULL DEFAULT \'\', remix_of TEXT, pack_key TEXT NOT NULL, pack_sha256 TEXT NOT NULL, pack_bytes INTEGER NOT NULL, picture_key TEXT, summary TEXT NOT NULL, checks TEXT NOT NULL, submitted_at TEXT NOT NULL, reviewed_at TEXT, reviewer_id INTEGER, review_reason TEXT, UNIQUE(theme_id, version))', params: [] },
+      { sql: 'CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor_id INTEGER, actor_login TEXT, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL DEFAULT \'\')', params: [] },
+      { sql: 'CREATE TABLE blob_gc_deferred (blob_key TEXT PRIMARY KEY, reason TEXT NOT NULL, deferred_at TEXT NOT NULL, not_before TEXT NOT NULL)', params: [] },
+      { sql: 'CREATE TABLE schema_meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)', params: [] },
+      { sql: 'INSERT INTO schema_meta (id, version) VALUES (1, 2026112802)', params: [] },
+    ])
+    await migrate(preUpgrade)
+    const gcCols = await preUpgrade.all<{ name: string }>('PRAGMA table_info(blob_gc_deferred)')
+    assert.ok(gcCols.some(c => c.name === 'sweeping_until'), 'migrate() must add sweeping_until to pre-upgrade blob_gc_deferred')
+    assert.equal((await preUpgrade.get<{ version: number }>('SELECT version FROM schema_meta WHERE id = 1'))?.version, SCHEMA_VERSION)
+    // Idempotent re-run
+    await migrate(preUpgrade)
+
+    // Applying 2026-11-28-version-media-and-rank.sql on a legacy DB must NOT prevent runtime migrate() from creating all tables!
+    const sqlThenMigrate = new DatabaseSync(':memory:')
+    try {
+      sqlThenMigrate.exec(`
+        CREATE TABLE users (id INTEGER PRIMARY KEY, github_id INTEGER UNIQUE, login TEXT NOT NULL UNIQUE, name TEXT, avatar_url TEXT, role TEXT NOT NULL DEFAULT 'user', dev INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+        CREATE TABLE themes (id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'unlisted', current_version_id INTEGER, removed_reason TEXT, removed_at TEXT, created_at TEXT NOT NULL);
+        CREATE TABLE versions (id INTEGER PRIMARY KEY, theme_id TEXT NOT NULL, version TEXT NOT NULL, status TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', license TEXT NOT NULL, source_note TEXT NOT NULL, has_people INTEGER NOT NULL DEFAULT 0, people_note TEXT NOT NULL DEFAULT '', remix_of TEXT, pack_key TEXT NOT NULL, pack_sha256 TEXT NOT NULL, pack_bytes INTEGER NOT NULL, picture_key TEXT, summary TEXT NOT NULL, checks TEXT NOT NULL, submitted_at TEXT NOT NULL, reviewed_at TEXT, reviewer_id INTEGER, review_reason TEXT, UNIQUE(theme_id, version));
+        CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor_id INTEGER, actor_login TEXT, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
+      `)
+      sqlThenMigrate.exec(readFileSync(new URL('../migrations/2026-11-28-version-media-and-rank.sql', import.meta.url), 'utf8'))
+      const wrappedSqlDb: Db = {
+        get: async <T>(sql: string, ...p: SqlValue[]) => (sqlThenMigrate.prepare(sql).get(...p) as T | undefined) ?? null,
+        all: async <T>(sql: string, ...p: SqlValue[]) => sqlThenMigrate.prepare(sql).all(...p) as T[],
+        run: async (sql: string, ...p: SqlValue[]) => ({ changes: Number(sqlThenMigrate.prepare(sql).run(...p).changes) }),
+        batch: async stmts => {
+          sqlThenMigrate.exec('BEGIN IMMEDIATE')
+          try { for (const s of stmts) sqlThenMigrate.prepare(s.sql).run(...s.params); sqlThenMigrate.exec('COMMIT') }
+          catch (e) { sqlThenMigrate.exec('ROLLBACK'); throw e }
+        },
+      }
+      await migrate(wrappedSqlDb)
+      const tables = new Set((sqlThenMigrate.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>).map(r => r.name))
+      for (const required of ['auth_identities', 'review_settings', 'ai_image_jobs', 'blob_gc_deferred', 'user_bans', 'content_comments']) {
+        assert.ok(tables.has(required), `migrate() after manual SQL must create ${required}`)
+      }
+      const postCols = sqlThenMigrate.prepare('PRAGMA table_info(blob_gc_deferred)').all() as Array<{ name: string }>
+      assert.ok(postCols.some(c => c.name === 'sweeping_until'))
+    } finally {
+      sqlThenMigrate.close()
+    }
+
+    assert.ok(Array.isArray(AUTH_SCHEMA) && AUTH_SCHEMA.length >= 4)
+    assert.ok(Array.isArray(REVIEW_SETTINGS_SCHEMA) && REVIEW_SETTINGS_SCHEMA.length >= 2)
+
+    // 4. P3-1: sanitizeErrorForLog strips Bearer tokens, JWTs, API keys, URL secrets, newlines, truncates >200 chars, and never passes raw Error objects
+    const secretErr = new Error(
+      'Upstream failed with Authorization: Bearer super-secret-tok-12345 at https://user:pass@api.example.com/v1?api_key=sk-1234567890abcdef&token=abc '
+      + 'jwt=eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.sig '
+      + 'x'.repeat(300),
+    )
+    const clean = sanitizeErrorForLog(secretErr)
+    assert.equal(clean instanceof Error, false)
+    assert.deepEqual(Object.keys(clean).sort(), ['message', 'name'])
+    assert.equal(clean.name, 'Error')
+    assert.ok(clean.message.length <= 200)
+    for (const leaked of ['super-secret-tok-12345', 'user:pass', 'sk-1234567890abcdef', 'eyJhbGciOiJSUzI1NiJ9', 'token=abc']) {
+      assert.equal(clean.message.includes(leaked), false, `must redact ${leaked}`)
+    }
+    assert.ok(clean.message.includes('Bearer [REDACTED]'))
+    assert.deepEqual(sanitizeErrorForLog({ secret: 'raw-obj' }), { name: 'Error', message: 'non-error thrown' })
+
+    // Verify worker.fetch config error logging uses sanitized plain object (no raw Error)
+    const logged: unknown[][] = []
+    t.mock.method(console, 'error', (...args: unknown[]) => { logged.push(args) })
+    const badWorker = await worker.fetch(new Request(ORIGIN + '/api/health'), {
+      DB: {} as D1Database, PACKS: {} as R2Bucket, ASSETS: { fetch: async () => new Response('ok') },
+      SECRET: 'short',
+    } as WorkerEnv)
+    assert.equal(badWorker.status, 500)
+    assert.ok(logged.length >= 1)
+    const workerLogObj = logged[0][1] as Record<string, unknown>
+    assert.equal(workerLogObj instanceof Error, false)
+    assert.deepEqual(Object.keys(workerLogObj).sort(), ['message', 'name'])
+
+    // 5. Obs 1 & Obs 3: worker.scheduled() enforces lowered batch limit (blobLimit: 8) and r2() adapter exposes zero-buffer head()
+    const cronDb: Db & { close(): void } = openSqlite(':memory:')
+    openDbs.push(cronDb)
+    await migrate(cronDb)
+    const past = '2026-11-25T00:00:00.000Z'
+    const cronMap = new Map<string, { data: Uint8Array; contentType: string }>()
+    for (let i = 0; i < 12; i++) {
+      const k = `packs/${i.toString(16).padStart(64, '0')}.zip`
+      cronMap.set(k, { data: new Uint8Array([1, 2, 3]), contentType: 'application/zip' })
+      await cronDb.run("INSERT INTO blob_gc_deferred(blob_key,reason,deferred_at,not_before) VALUES (?,'account-delete',?,?)", k, past, past)
+    }
+    const fakeD1: D1Database = {
+      prepare(sql: string) {
+        let bound: SqlValue[] = []
+        const st = {
+          bind(...vals: SqlValue[]) { bound = vals; return st },
+          first: <T>() => cronDb.get<T>(sql, ...bound),
+          all: async <T>() => ({ results: await cronDb.all<T>(sql, ...bound) }),
+          run: async () => ({ meta: { changes: (await cronDb.run(sql, ...bound)).changes } }),
+          _sql: sql,
+          _bound: () => bound,
+        }
+        return st
+      },
+      batch: async (stmts: Array<{ _sql?: string; _bound?: () => SqlValue[] }>) => {
+        await cronDb.batch(stmts.map(s => ({ sql: s._sql ?? '', params: s._bound?.() ?? [] })))
+        return []
+      },
+    }
+    let r2GetCalls = 0
+    let r2HeadCalls = 0
+    const fakeR2: R2Bucket = {
+      put: async (k, v, o) => { cronMap.set(k, { data: new Uint8Array(v), contentType: o?.httpMetadata?.contentType ?? 'application/octet-stream' }) },
+      get: async k => { r2GetCalls++; const x = cronMap.get(k); return x ? { arrayBuffer: async () => x.data.buffer.slice(x.data.byteOffset, x.data.byteOffset + x.data.byteLength), size: x.data.length, httpMetadata: { contentType: x.contentType } } : null },
+      head: async k => { r2HeadCalls++; const x = cronMap.get(k); return x ? { size: x.data.length, httpMetadata: { contentType: x.contentType } } : null },
+      delete: async k => { cronMap.delete(k) },
+    }
+    const r2Adapter = r2(fakeR2)
+    const sampleKey = `packs/${(0).toString(16).padStart(64, '0')}.zip`
+    const headMeta = await r2Adapter.head!(sampleKey)
+    assert.deepEqual(headMeta, { contentType: 'application/zip', size: 3 })
+    assert.equal(r2HeadCalls, 1)
+    assert.equal(r2GetCalls, 0)
+
+    const schedReport = await worker.scheduled(
+      { scheduledTime: Date.parse(AT), cron: '0 3 * * *' },
+      { DB: fakeD1, PACKS: fakeR2, ASSETS: { fetch: async () => new Response('ok') }, SECRET: 's'.repeat(32), PUBLIC_ORIGIN: ORIGIN },
+    )
+    assert.equal(schedReport.sweptBlobs.checked, 8, 'worker.scheduled must cap blob sweep batch at 8 to stay within Workers subrequest budget')
+    assert.equal(schedReport.sweptBlobs.deleted, 8)
   })
 })

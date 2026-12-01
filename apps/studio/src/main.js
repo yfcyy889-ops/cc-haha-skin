@@ -582,9 +582,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
 
   /* ── history ─────────────────────────────────────────── */
+  let draftOpenSeq = 0;
   function commit() {
     const snap = JSON.stringify(S);
     if (hist.stack[hist.i] !== snap) {
+      draftOpenSeq++;
       const trimmed = hist.i < hist.stack.length - 1;
       hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(snap);
       let shifted = false;
@@ -595,8 +597,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
     render();
   }
-  function undo() { if (hist.i > 0) { hist.i--; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast(t('已撤销')); } }
-  function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast(t('已重做')); } }
+  function undo() { if (hist.i > 0) { draftOpenSeq++; hist.i--; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast(t('已撤销')); } }
+  function redo() { if (hist.i < hist.stack.length - 1) { draftOpenSeq++; hist.i++; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast(t('已重做')); } }
 
   /* ── drafts (IndexedDB, this browser only: shared/drafts.js) ── */
   const STATE_NUMBERS = ['nh', 'nc', 'ah', 'acc', 'blur', 'radius', 'fx', 'fy', 'zoom'];
@@ -746,7 +748,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function resetHistory() { hist.stack = [JSON.stringify(S)]; hist.i = 0; tokCache.key = null; sample.key = null; swKey = null; pruneUnusedResources(); }
   /** Make `state` a new draft and switch to it. The draft being edited stays saved. */
   async function startDraft(state) {
+    const seq = ++draftOpenSeq;
     if (draft.id) await saveDraft(); else await saving;
+    if (seq !== draftOpenSeq) return;
     S = state;
     draft = { id: D.newDraftId(), createdAt: new Date().toISOString() };
     resetHistory(); showDraftInUrl(); render();
@@ -754,9 +758,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   async function openDraft(id) {
     if (!dbOk) return false;
+    const seq = ++draftOpenSeq;
     if (draft.id) await saveDraft(); else await saving;
+    if (seq !== draftOpenSeq) return false;
     const rec = await D.getDraft(id);
+    if (seq !== draftOpenSeq) return false;
     const st = rec && await stateFromRecord(rec);
+    if (seq !== draftOpenSeq) { pruneUnusedResources(); return false; }
     if (!st) { pruneUnusedResources(); return false; }
     S = st; draft = { id: rec.id, createdAt: rec.createdAt };
     resetHistory(); showDraftInUrl(); render();
@@ -799,18 +807,47 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     for (const d of list) {
       const li = document.createElement('li');
       if (d.id === draft.id) li.setAttribute('aria-current', 'true');
-      const th = d.thumb ? `<span class="th" style="background-image:url(${d.thumb})"></span>`
-        : `<span class="th">${(d.swatch || []).map(c => `<i style="background:${c}"></i>`).join('')}</span>`;
-      li.innerHTML = `${th}<span class="nm"><b></b><small>${ago(d.updatedAt)}</small></span><span class="acts">${d.id === draft.id ? '' : `<button class="open">${t('打开')}</button>`}<button class="del">${t('删除')}</button></span>`;
-      li.querySelector('b').textContent = d.name || t('未命名');
-      const open = li.querySelector('.open');
-      if (open) open.onclick = async () => { if (await openDraft(d.id)) { openDrafts(false); toast(t('已打开「{name}」。', { name: d.name || t('未命名') })); } else toast(t('这份草稿读不出来了。')); };
-      const del = li.querySelector('.del');
+      const th = document.createElement('span');
+      th.className = 'th';
+      if (typeof d.thumb === 'string' && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(d.thumb)) {
+        th.style.backgroundImage = `url("${d.thumb}")`;
+      } else {
+        for (const c of (Array.isArray(d.swatch) ? d.swatch : [])) {
+          const sw = document.createElement('i');
+          if (typeof c === 'string') sw.style.background = c;
+          th.appendChild(sw);
+        }
+      }
+      const nm = document.createElement('span');
+      nm.className = 'nm';
+      const titleEl = document.createElement('b');
+      titleEl.textContent = d.name || t('未命名');
+      const timeEl = document.createElement('small');
+      timeEl.textContent = ago(d.updatedAt);
+      nm.append(titleEl, timeEl);
+      const acts = document.createElement('span');
+      acts.className = 'acts';
+      if (d.id !== draft.id) {
+        const open = document.createElement('button');
+        open.className = 'open';
+        open.textContent = t('打开');
+        open.onclick = async () => {
+          const p = openDraft(d.id);
+          const seq = draftOpenSeq;
+          if (await p) { openDrafts(false); toast(t('已打开「{name}」。', { name: d.name || t('未命名') })); }
+          else if (seq === draftOpenSeq) toast(t('这份草稿读不出来了。'));
+        };
+        acts.appendChild(open);
+      }
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = t('删除');
       del.onclick = async () => {
         if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = t('确认删除'); setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = t('删除'); } }, 4000); return; }
         if (d.id === draft.id) await saveDraft();
         await D.deleteDraft(d.id);
         if (d.id === draft.id) {
+          draftOpenSeq++;
           draft = { id: null, createdAt: null }; clearTimeout(scheduleSave.t);
           const rest = await D.listDrafts();
           if (!(rest.length && await openDraft(rest[0].id))) await startDraft(stateFromImage(await ensureTemplate('dawn'), 'dawn'));
@@ -818,12 +855,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         toast(t('已删除「{name}」。', { name: d.name || t('未命名') }));
         renderDraftList(); refreshDraftCount();
       };
+      acts.appendChild(del);
+      li.append(th, nm, acts);
       ul.appendChild(li);
     }
   }
   function openDrafts(open) {
     $('#draftsSheet').hidden = !open; $('#draftsBtn').setAttribute('aria-expanded', String(open));
-    if (open) { openSheet(false); renderDraftList(); $('#newDraft').focus(); }
+    if (open) { openSheet(false); openPrompt(false); openShortcuts(false); renderDraftList(); $('#newDraft').focus(); }
   }
 
   /* ── rendering ───────────────────────────────────────── */
@@ -1703,8 +1742,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
           ed.focus();
           ed.setSelectionRange(caret, caret);
           S.cssDraft = ed.value;
-          renderPresentation();
-          scheduleSave();
+          commit();
         };
       }
       varsBox.querySelectorAll('button[data-tok]').forEach(b => {
@@ -1718,9 +1756,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (editor) editor.setAttribute('aria-invalid', String(!checked.ok));
     if (status) {
       status.dataset.state = checked.ok ? pending ? 'pending' : 'ok' : 'bad';
-      const errParts = !checked.ok ? String(checked.reason || '').split(' / ') : [];
-      const errText = errParts.length === 2 ? pick(errParts[0], errParts[1]) : checked.reason;
-      status.textContent = !checked.ok ? errText : pending ? t(PENDING_CSS) : t(p.css ? '部件 CSS 已应用。' : '未添加部件 CSS。');
+      status.textContent = !checked.ok ? formatCssError(checked.reason) : pending ? t(PENDING_CSS) : t(p.css ? '部件 CSS 已应用。' : '未添加部件 CSS。');
     }
     $('#applyComponentCss')?.classList.toggle('primary', pending && checked.ok);
     syncQuickExport(lastCheckFails, pending);
@@ -1736,6 +1772,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     for (const id of ['codeOut', 'linkOut']) { const el = $('#' + id); if (el) { el.disabled = pending; if (pending) el.value = ''; } }
     if (pending && $('#kitOut')) $('#kitOut').textContent = t(PENDING_CSS);
     if (pending && $('#jsonView')) $('#jsonView').textContent = t(PENDING_CSS);
+  }
+  function formatCssError(reason) {
+    const raw = String(reason || '');
+    const idx = raw.indexOf(' / ');
+    return idx >= 0 ? pick(raw.slice(0, idx).trim(), raw.slice(idx + 3).trim()) : raw;
   }
   function startProfile(profile, { commit: doCommit = true } = {}) {
     S.style.profile = profile; delete S.style.customize;
@@ -2208,9 +2249,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
           <div class="field"><label for="petName">${t('名字')}</label><input type="text" id="petName" maxlength="40"></div>
           <div class="field"><label for="petDesc">${t('一句介绍（可不填）')}</label><input type="text" id="petDesc" maxlength="200"></div>
           <div class="row"><button class="btn" id="petPick">${t('换一张图')}</button><button class="btn" id="petCut">${t('去掉纯色底')}</button><button class="btn" id="petDrop">${t('不要桌宠')}</button></div></div></div>`;
-        $('#petName').oninput = e => { S.pet.name = e.target.value; };
+        $('#petName').oninput = e => { S.pet.name = e.target.value; scheduleSave(); };
         $('#petName').onchange = () => commit();
-        $('#petDesc').oninput = e => { S.pet.description = e.target.value; };
+        $('#petDesc').oninput = e => { S.pet.description = e.target.value; scheduleSave(); };
         $('#petDesc').onchange = () => commit();
         $('#petDrop').onclick = () => { S.pet = null; commit(); };
         $('#petCut').onclick = async () => {
@@ -2549,7 +2590,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   $('#applyComponentCss')?.addEventListener('click', () => {
     const checked = E.parseComponentCss(S.cssDraft);
-    if (!checked.ok) { renderPresentation(); toast(checked.reason); return; }
+    if (!checked.ok) { renderPresentation(); toast(formatCssError(checked.reason)); return; }
     S.presentation = E.parsePresentation({ ...(resolvedPresentation() || presentationNow()), css: S.cssDraft });
     commit(); toast(t('部件 CSS 已应用。'));
   });
@@ -2667,7 +2708,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   $('#resetAll').onclick = () => { S.ov[S.mode] = {}; commit(); };
   $('#tokFilter').oninput = () => renderTokens();
 
-  const openSheet = open => { $('#sheet').hidden = !open; $('#readBadge').setAttribute('aria-expanded', String(open)); if (open) { openDrafts(false); renderChecks(); } };
+  const openSheet = open => { $('#sheet').hidden = !open; $('#readBadge').setAttribute('aria-expanded', String(open)); if (open) { openDrafts(false); openPrompt(false); openShortcuts(false); renderChecks(); } };
   $('#readBadge').onclick = () => openSheet($('#sheet').hidden);
   $('#sheetClose').onclick = () => openSheet(false);
 
@@ -3132,8 +3173,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const endDrag = () => { if (drag) { drag = null; const img = currentImg(); if (img) { const g = wallGeom(img, S.fx, S.fy, S.zoom); S.fx = g.fx; S.fy = g.fy; } commit(); } };
   focus.addEventListener('pointerup', endDrag); focus.addEventListener('pointercancel', endDrag);
 
-  $('#tName').oninput = e => { S.name = e.target.value; S.nameEdited = !!e.target.value.trim(); };
+  $('#tName').oninput = e => { S.name = e.target.value; S.nameEdited = !!e.target.value.trim(); scheduleSave(); };
   $('#tName').onchange = () => commit();
+  $('#tAuthor').oninput = e => { S.author = e.target.value; scheduleSave(); };
   $('#tAuthor').onchange = e => { S.author = e.target.value; commit(); };
   $('#tVersion').onchange = e => {
     const v = e.target.value.trim();

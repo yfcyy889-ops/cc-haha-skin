@@ -12,9 +12,10 @@ export const DEFAULT_LIVE_WAIT_MS = 5000
 export const MAX_LIVE_WAIT_MS = 15_000
 export const DEFAULT_LIVE_POLL_MS = 60
 
-const MAX_BRIDGE_JSON_BYTES = 64 * 1024
+export const MAX_BRIDGE_JSON_BYTES = 16 * 1024
 const MAX_PATH_TXT_BYTES = 4096
 const COMMAND_ID_RE = /^[0-9a-f]{16}$/
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const LIVE_ACTIONS = new Set(['apply-theme', 'preview-theme', 'set-tweaks', 'set-schedule', 'install-pet'])
 
 export type LiveCommandAction =
@@ -79,6 +80,7 @@ export type CcHahaEnvironmentSummary = {
   dataDir: string
   liveRunning: boolean
   liveStatus: LiveStatus | null
+  liveStatusSymlinkBlocked: boolean
   launcher: {
     mcpLauncherReady: boolean
     guiLauncherReady: boolean
@@ -202,40 +204,99 @@ export function isPidAlive(pid: number): boolean {
 
 /**
  * Read `live-status.json` from `dataDir` and report whether the cc-haha-skin manager
- * is currently live (`running === true` and either `updatedAt` is fresh or `pid` is alive).
+ * is currently live (`running === true`, `pid` is alive, AND `updatedAt` is within `windowMs`).
+ * Never lets a fresh timestamp override a definitively dead PID, and surfaces symlink rejection
+ * explicitly via `symlinkBlocked: true`.
  */
 export function readLiveStatus(
   dataDir: string,
-  options: { now?: number; windowMs?: number; pidAlive?: (pid: number) => boolean } = {},
-): { liveRunning: boolean; status: LiveStatus | null } {
-  const statusPath = liveStatusFile(dataDir)
-  let rawText: string | null
+  options: { now?: number; windowMs?: number; pidAlive?: (pid: number) => boolean; lstat?: typeof lstatSync } = {},
+): { liveRunning: boolean; status: LiveStatus | null; symlinkBlocked: boolean } {
+  const lstat = options.lstat ?? lstatSync
+  let safeDataDir: string
   try {
-    rawText = readSafeBoundedUtf8(statusPath, MAX_BRIDGE_JSON_BYTES)
-  } catch {
-    return { liveRunning: false, status: null }
+    safeDataDir = assertSafeLocalPath(dataDir, lstat)
+  } catch (err) {
+    if (err instanceof Error && /symbolic link/i.test(err.message)) {
+      return { liveRunning: false, status: null, symlinkBlocked: true }
+    }
+    return { liveRunning: false, status: null, symlinkBlocked: false }
   }
-  if (!rawText) return { liveRunning: false, status: null }
+  const statusPath = join(safeDataDir, 'live-status.json')
+  let st: ReturnType<typeof lstatSync>
+  try {
+    st = lstat(statusPath)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { liveRunning: false, status: null, symlinkBlocked: false }
+    }
+    return { liveRunning: false, status: null, symlinkBlocked: false }
+  }
+  if (st.isSymbolicLink()) {
+    return { liveRunning: false, status: null, symlinkBlocked: true }
+  }
+  if (!st.isFile() || st.size <= 0 || st.size > MAX_BRIDGE_JSON_BYTES) {
+    return { liveRunning: false, status: null, symlinkBlocked: false }
+  }
+
+  let rawText: string
+  try {
+    rawText = readFileSync(statusPath, 'utf8')
+  } catch {
+    return { liveRunning: false, status: null, symlinkBlocked: false }
+  }
+  if (!rawText) return { liveRunning: false, status: null, symlinkBlocked: false }
 
   let parsed: unknown
   try {
     parsed = JSON.parse(rawText)
   } catch {
-    return { liveRunning: false, status: null }
+    return { liveRunning: false, status: null, symlinkBlocked: false }
   }
   const status = parseLiveStatus(parsed)
-  if (!status) return { liveRunning: false, status: null }
+  if (!status) return { liveRunning: false, status: null, symlinkBlocked: false }
 
   if (!status.running) {
-    return { liveRunning: false, status }
+    return { liveRunning: false, status, symlinkBlocked: false }
   }
 
   const now = options.now ?? Date.now()
   const windowMs = options.windowMs ?? LIVE_STATUS_WINDOW_MS
   const checkPid = options.pidAlive ?? isPidAlive
-  const fresh = status.updatedAt > 0 && now - status.updatedAt <= windowMs && status.updatedAt - now <= 60_000
   const alive = checkPid(status.pid)
-  return { liveRunning: fresh || alive, status }
+  if (!alive) {
+    return { liveRunning: false, status, symlinkBlocked: false }
+  }
+  const fresh = status.updatedAt > 0 && now - status.updatedAt <= windowMs && status.updatedAt - now <= 60_000
+  return { liveRunning: alive && fresh, status, symlinkBlocked: false }
+}
+
+function assertValidBridgePlainObject(value: unknown, label: string): void {
+  if (!isPlainRecord(value)) {
+    throw new Error(`${label} payload must be a plain object.`)
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (FORBIDDEN_KEYS.has(key)) {
+      throw new Error(`${label} payload contains forbidden key: ${key}`)
+    }
+  }
+  const entries = Object.entries(value)
+  if (entries.length > 12) {
+    throw new Error(`${label} payload exceeds maximum of 12 keys.`)
+  }
+  for (const [k, x] of entries) {
+    if (k.length === 0 || k.length > 24 || FORBIDDEN_KEYS.has(k)) {
+      throw new Error(`${label} payload key "${k}" is invalid (must be 1-24 safe characters).`)
+    }
+    const validScalar =
+      x === null ||
+      typeof x === 'boolean' ||
+      (typeof x === 'number' && Number.isFinite(x)) ||
+      (typeof x === 'string' && x.length <= 64)
+    if (!validScalar) {
+      throw new Error(`${label} payload value for "${k}" must be null, boolean, finite number, or string <= 64 chars.`)
+    }
+  }
 }
 
 function validateCommandInput(cmd: LiveCommandInput): void {
@@ -253,14 +314,10 @@ function validateCommandInput(cmd: LiveCommandInput): void {
       if (typeof cmd.themeId !== 'string' || !isCustomThemeId(cmd.themeId)) {
         throw new Error(`Invalid themeId for set-tweaks: ${String(cmd.themeId)}`)
       }
-      if (!isPlainRecord(cmd.tweaks)) {
-        throw new Error('tweaks payload must be a plain object.')
-      }
+      assertValidBridgePlainObject(cmd.tweaks, 'tweaks')
       return
     case 'set-schedule':
-      if (!isPlainRecord(cmd.schedule)) {
-        throw new Error('schedule payload must be a plain object.')
-      }
+      assertValidBridgePlainObject(cmd.schedule, 'schedule')
       return
     case 'install-pet':
       if (typeof cmd.themeId !== 'string' || !isCustomThemeId(cmd.themeId)) {
@@ -348,12 +405,26 @@ export async function sendLiveCommand(
   const waitMs = Math.max(0, Math.min(MAX_LIVE_WAIT_MS, Math.round(options.waitMs ?? DEFAULT_LIVE_WAIT_MS)))
   const pollMs = Math.max(10, Math.min(500, Math.round(options.pollMs ?? DEFAULT_LIVE_POLL_MS)))
 
-  const commandsDir = liveCommandsDir(dataDir)
-  const receiptsDir = liveReceiptsDir(dataDir)
-  mkdirSync(commandsDir, { recursive: true })
-  mkdirSync(receiptsDir, { recursive: true })
-  assertSafeLocalPath(commandsDir)
-  assertSafeLocalPath(receiptsDir)
+  const safeDataDir = assertSafeLocalPath(dataDir)
+  try {
+    const dataStat = lstatSync(safeDataDir)
+    if (dataStat.isSymbolicLink() || !dataStat.isDirectory()) {
+      throw new Error(`Refusing unsafe dataDir: ${safeDataDir}`)
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err
+  }
+
+  const commandsDir = assertSafeLocalPath(liveCommandsDir(safeDataDir))
+  const receiptsDir = assertSafeLocalPath(liveReceiptsDir(safeDataDir))
+  mkdirSync(commandsDir, { recursive: true, mode: 0o700 })
+  mkdirSync(receiptsDir, { recursive: true, mode: 0o700 })
+  for (const dirPath of [safeDataDir, commandsDir, receiptsDir]) {
+    const dirStat = lstatSync(dirPath)
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      throw new Error(`Refusing symbolic link or non-directory in bridge path: ${dirPath}`)
+    }
+  }
 
   const createdAt = nowFn()
   const validCount = pruneAndCountCommands(commandsDir, createdAt)
@@ -363,12 +434,16 @@ export async function sendLiveCommand(
 
   const id = randomBytes(8).toString('hex')
   const payload: LiveCommandPayload = { v: 1, id, ...cmd, createdAt }
+  const payloadJson = JSON.stringify(payload) + '\n'
+  if (Buffer.byteLength(payloadJson, 'utf8') > MAX_BRIDGE_JSON_BYTES) {
+    throw new Error(`Live command payload exceeds maximum size (${MAX_BRIDGE_JSON_BYTES} bytes).`)
+  }
   const stem = `${String(createdAt).padStart(14, '0')}-${id}`
   const destPath = assertSafeLocalPath(join(commandsDir, `${stem}.json`))
   const tmpPath = assertSafeLocalPath(join(commandsDir, `${stem}.${process.pid}.tmp`))
 
   try {
-    writeFileSync(tmpPath, JSON.stringify(payload) + '\n', { flag: 'wx', encoding: 'utf8' })
+    writeFileSync(tmpPath, payloadJson, { flag: 'wx', encoding: 'utf8', mode: 0o600 })
     renameSync(tmpPath, destPath)
   } catch (err) {
     try {
@@ -394,6 +469,18 @@ export async function sendLiveCommand(
   const finalReceipt = tryReadReceipt(receiptPath, id)
   if (finalReceipt) {
     return { delivered: true, timedOut: false, commandId: id, receipt: finalReceipt }
+  }
+
+  // Best-effort unlink queued command on timeout to prevent ghost execution later.
+  try {
+    rmSync(destPath, { force: true })
+  } catch {
+    /* ignore concurrent unlink by Manager */
+  }
+  // Check once more right after unlinking so an in-flight completion isn't missed.
+  const postUnlinkReceipt = tryReadReceipt(receiptPath, id)
+  if (postUnlinkReceipt) {
+    return { delivered: true, timedOut: false, commandId: id, receipt: postUnlinkReceipt }
   }
   return { delivered: false, timedOut: true, commandId: id, receipt: null }
 }
@@ -505,6 +592,7 @@ export function inspectCcHahaEnvironment(
     dataDir: safeDataDir,
     liveRunning: live.liveRunning,
     liveStatus: live.status,
+    liveStatusSymlinkBlocked: live.symlinkBlocked,
     launcher: {
       mcpLauncherReady,
       guiLauncherReady,

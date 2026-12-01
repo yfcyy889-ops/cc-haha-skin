@@ -44,9 +44,9 @@
     previewing: false,
     pictures: new Map(), // sha256 → object URL
     waiting: new Map(), // sha256 → [resolve]
-    pictureStatus: { sha256: null, status: 'idle', width: 0, height: 0 },
+    pictureStatus: { sha256: null, status: 'idle', width: 0, height: 0, url: null },
     pictureCheckGen: 0,
-    pictureDecodeCache: new Map(), // sha256 → Promise<{ ok, width, height, image }>
+    pictureDecodeCache: new Map(), // sha256 → Promise<{ ok, width, height }>
     library: null, // { themes, current, version, verified, tweaks, schedule }
     update: null,
     panelOpen: false,
@@ -247,8 +247,14 @@
   const lang = () => (/^zh/i.test(document.documentElement?.lang || navigator.language || '') ? 'zh' : 'en')
   const w = (key, params = {}) => {
     const words = WORDS[lang()]
-    const raw = key.startsWith('errors.') ? (words.errors[key.slice(7)] || words.errors.unreadable) : (words[key] ?? key)
-    return raw.replace(/\{(\w+)\}/g, (m, k) => (params[k] ?? m))
+    let raw
+    if (key.startsWith('errors.')) {
+      const subKey = key.slice(7)
+      raw = Object.prototype.hasOwnProperty.call(words.errors, subKey) ? words.errors[subKey] : words.errors.unreadable
+    } else {
+      raw = Object.prototype.hasOwnProperty.call(words, key) && typeof words[key] === 'string' ? words[key] : key
+    }
+    return raw.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(params, k) && params[k] !== undefined ? params[k] : m))
   }
   const themeName = t => (lang() === 'en' && t.nameEn) || t.name
   const licenseText = lic => (lang() === 'en' && lic === '仅个人使用' ? 'Personal use' : lic)
@@ -376,6 +382,7 @@
       state.pictures.delete(sha)
       state.focusCache.delete(sha)
       state.pictureDecodeCache.delete(sha)
+      inflightDecodeImages.delete(sha)
       fxSprites.delete(sha)
       fxSpriteLoading.delete(sha)
       revokePictureUrl(url)
@@ -408,7 +415,7 @@
     if (!msg || typeof msg.sha256 !== 'string') return
     if (msg.missing || typeof msg.data !== 'string') {
       if (state.picture?.sha256 === msg.sha256) {
-        state.pictureStatus = { sha256: msg.sha256, status: 'failed', width: 0, height: 0 }
+        state.pictureStatus = { sha256: msg.sha256, status: 'failed', width: 0, height: 0, url: null }
         notifyPictureStatus()
       }
       for (const resolve of state.waiting.get(msg.sha256) || []) resolve(null)
@@ -421,7 +428,7 @@
       url = URL.createObjectURL(new Blob([bytes], { type: msg.mimeType }))
     } catch {
       if (state.picture?.sha256 === msg.sha256) {
-        state.pictureStatus = { sha256: msg.sha256, status: 'failed', width: 0, height: 0 }
+        state.pictureStatus = { sha256: msg.sha256, status: 'failed', width: 0, height: 0, url: null }
         notifyPictureStatus()
       }
       for (const resolve of state.waiting.get(msg.sha256) || []) resolve(null)
@@ -433,28 +440,35 @@
     state.pictures.delete(msg.sha256)
     state.pictures.set(msg.sha256, url)
     state.pictureDecodeCache.delete(msg.sha256)
+    inflightDecodeImages.delete(msg.sha256)
     evictPictures()
     for (const resolve of state.waiting.get(msg.sha256) || []) resolve(url)
     state.waiting.delete(msg.sha256)
   }
 
-  function decodePicture(sha256, url) {
-    const cached = state.pictureDecodeCache.get(sha256)
-    if (cached) return cached
+  const DECODE_TIMEOUT_MS = 8000
+  const inflightDecodeImages = new Map() // sha256 → in-flight Promise<{ ok, width, height, image }> (cleared on settle)
+
+  function startImageDecode(sha256, url) {
+    const existing = inflightDecodeImages.get(sha256)
+    if (existing) return existing
     if (typeof Image !== 'function') {
-      const p = Promise.resolve({ ok: true, width: 0, height: 0, image: null })
-      state.pictureDecodeCache.set(sha256, p)
-      return p
+      return Promise.resolve({ ok: true, width: 0, height: 0, image: null })
     }
-    const p = new Promise(resolve => {
+    const raw = new Promise(resolve => {
       let settled = false
+      let timer = null
       const image = new Image()
       const finish = value => {
         if (settled) return
         settled = true
+        if (timer !== null && typeof clearTimeout === 'function') clearTimeout(timer)
         image.onload = null
         image.onerror = null
         resolve(value)
+      }
+      if (typeof setTimeout === 'function') {
+        timer = setTimeout(() => finish({ ok: false, width: 0, height: 0, image: null }), DECODE_TIMEOUT_MS)
       }
       image.onerror = () => finish({ ok: false, width: 0, height: 0, image: null })
       image.onload = () => {
@@ -482,6 +496,29 @@
         finish({ ok: false, width: 0, height: 0, image: null })
       }
     })
+    inflightDecodeImages.set(sha256, raw)
+    raw.finally(() => {
+      if (inflightDecodeImages.get(sha256) === raw) inflightDecodeImages.delete(sha256)
+    })
+    return raw
+  }
+
+  function decodePicture(sha256, url) {
+    const cached = state.pictureDecodeCache.get(sha256)
+    if (cached) return cached
+    if (typeof Image !== 'function') {
+      const p = Promise.resolve({ ok: true, width: 0, height: 0 })
+      state.pictureDecodeCache.set(sha256, p)
+      return p
+    }
+    const p = startImageDecode(sha256, url).then(res => {
+      if (!res || !res.ok) {
+        if (state.pictureDecodeCache.get(sha256) === p) state.pictureDecodeCache.delete(sha256)
+        return { ok: false, width: 0, height: 0 }
+      }
+      // Keep only lightweight metadata; never retain decoded HTMLImageElement objects in cache.
+      return { ok: true, width: res.width, height: res.height }
+    })
     state.pictureDecodeCache.set(sha256, p)
     return p
   }
@@ -490,26 +527,30 @@
     const sha = pic && typeof pic.sha256 === 'string' && pic.sha256 ? pic.sha256 : null
     if (!sha) {
       state.pictureCheckGen++
-      state.pictureStatus = { sha256: null, status: 'idle', width: 0, height: 0 }
+      state.pictureStatus = { sha256: null, status: 'idle', width: 0, height: 0, url: null }
       notifyPictureStatus()
       return
     }
+    const cachedUrl = state.pictures.get(sha) || null
     if (
       state.pictureStatus.sha256 === sha &&
-      state.pictureStatus.status === 'loaded' &&
-      state.pictures.has(sha) &&
-      (typeof Image !== 'function' || state.pictureStatus.width > 0)
+      cachedUrl &&
+      state.pictureStatus.url === cachedUrl &&
+      (
+        (state.pictureStatus.status === 'loaded' && (typeof Image !== 'function' || state.pictureStatus.width > 0)) ||
+        state.pictureStatus.status === 'failed'
+      )
     ) {
       notifyPictureStatus()
       return
     }
     const gen = ++state.pictureCheckGen
-    state.pictureStatus = { sha256: sha, status: 'loading', width: 0, height: 0 }
+    state.pictureStatus = { sha256: sha, status: 'loading', width: 0, height: 0, url: cachedUrl }
     notifyPictureStatus()
     pictureUrl(sha).then(url => {
       if (gen !== state.pictureCheckGen || state.picture?.sha256 !== sha) return
       if (!url) {
-        state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0 }
+        state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0, url: null }
         notifyPictureStatus()
         return
       }
@@ -517,15 +558,15 @@
       decodePicture(sha, url).then(decoded => {
         if (gen !== state.pictureCheckGen || state.picture?.sha256 !== sha) return
         if (decoded && decoded.ok) {
-          state.pictureStatus = { sha256: sha, status: 'loaded', width: decoded.width, height: decoded.height }
+          state.pictureStatus = { sha256: sha, status: 'loaded', width: decoded.width, height: decoded.height, url }
         } else {
-          state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0 }
+          state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0, url }
         }
         notifyPictureStatus()
       })
     }).catch(() => {
       if (gen !== state.pictureCheckGen || state.picture?.sha256 !== sha) return
-      state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0 }
+      state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0, url: null }
       notifyPictureStatus()
     })
   }
@@ -538,7 +579,7 @@
 
   function analyzePictureFocus(hash, url) {
     if (!BackgroundFocus || typeof Image !== 'function') return Promise.resolve(null)
-    return decodePicture(hash, url).then(decoded => {
+    return startImageDecode(hash, url).then(decoded => {
       try {
         if (!decoded || !decoded.ok || !decoded.image) return null
         const { image, width, height } = decoded
@@ -1299,6 +1340,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       ui.panel?.remove()
       ui.panel = null
       ui.confirm = null
+      evictPictures()
       return
     }
     send({ t: 'list' })
@@ -1948,7 +1990,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     const t = el('div', { class: `toast${error ? ' err' : ''}`, role: error ? 'alert' : 'status', text })
     ui.wrap.append(t)
     ui.toast = t
-    setTimeout(() => { if (ui.toast === t) { t.remove(); ui.toast = null } }, error ? 7000 : 3500)
+    setTimeout(() => { if (ui && ui.toast === t) { t.remove(); ui.toast = null } }, error ? 7000 : 3500)
   }
 
   function importFile(f) {
@@ -2057,6 +2099,18 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
   }
 
   function verifyRender(expected) {
+    if (state.off) {
+      return Promise.resolve({
+        ok: true,
+        skipped: 'pet-window',
+        renderedId: null,
+        styleMounted: false,
+        styleBytes: 0,
+        rootMatched: true,
+        pictureOk: true,
+        reason: null,
+      })
+    }
     const exp = expected && typeof expected === 'object' ? expected : { id: null }
     const expectedId = typeof exp.id === 'string' && exp.id.length > 0 ? exp.id : null
     const expectCss = exp.expectCss !== false
@@ -2067,23 +2121,31 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     const snapshot = () => {
       const h = html()
       const rawStyleEl = typeof document.getElementById === 'function' ? document.getElementById(STYLE_ID) : null
-      const styleEl = isStyleElement(rawStyleEl)
-        ? rawStyleEl
-        : (typeof document.querySelector === 'function' ? document.querySelector(`style#${STYLE_ID}`) : null)
+      const styleEl = isStyleElement(ownStyle) && ownStyle.isConnected !== false
+        ? ownStyle
+        : (isStyleElement(rawStyleEl)
+          ? rawStyleEl
+          : (typeof document.querySelector === 'function' ? document.querySelector(`style#${STYLE_ID}`) : null))
       const styleText = styleEl && typeof styleEl.textContent === 'string' ? styleEl.textContent : ''
       const styleBytes = typeof TextEncoder === 'function' ? new TextEncoder().encode(styleText).byteLength : styleText.length
       const styleMounted = Boolean(styleEl && styleEl.isConnected !== false && styleText.trim().length > 0)
       const renderedId = state.off ? null : (state.id || null)
       const rootTheme = h?.dataset ? (h.dataset.skinTheme || '') : (h?.getAttribute?.('data-skin-theme') || '')
-      return { h, rawStyleEl, styleEl, styleText, styleBytes, styleMounted, renderedId, rootTheme }
+      const hasSkinAttr = Boolean(h && typeof h.hasAttribute === 'function' && h.hasAttribute('data-skin'))
+      const hasSkinLookAttr = Boolean(h && typeof h.hasAttribute === 'function' && h.hasAttribute('data-skin-look'))
+      const skinWall = h?.style && typeof h.style.getPropertyValue === 'function'
+        ? String(h.style.getPropertyValue('--skin-wall') || '').trim()
+        : ''
+      return { h, rawStyleEl, styleEl, styleText, styleBytes, styleMounted, renderedId, rootTheme, hasSkinAttr, hasSkinLookAttr, skinWall }
     }
 
     const snap = snapshot()
 
     if (expectedId === null) {
-      const byIdHasText = Boolean(snap.rawStyleEl && isStyleElement(snap.rawStyleEl) && String(snap.rawStyleEl.textContent || '').trim().length > 0)
-      const styleCleared = !byIdHasText && !snap.styleText.trim()
-      const rootMatched = Boolean(snap.h && !snap.rootTheme)
+      const ownHasText = Boolean(isStyleElement(ownStyle) && ownStyle.isConnected !== false && String(ownStyle.textContent || '').trim().length > 0)
+      const byIdHasText = Boolean(snap.rawStyleEl && isStyleElement(snap.rawStyleEl) && snap.rawStyleEl.isConnected !== false && String(snap.rawStyleEl.textContent || '').trim().length > 0)
+      const styleCleared = !ownHasText && !byIdHasText && !snap.styleText.trim()
+      const rootMatched = Boolean(snap.h && !snap.rootTheme && !snap.hasSkinAttr && !snap.hasSkinLookAttr && !snap.skinWall)
       if (snap.renderedId !== null) {
         return Promise.resolve({ ok: false, renderedId: snap.renderedId, styleMounted: snap.styleMounted, styleBytes: snap.styleBytes, rootMatched, pictureOk: true, reason: 'theme-id-mismatch' })
       }
@@ -2096,7 +2158,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       return Promise.resolve({ ok: true, renderedId: null, styleMounted: false, styleBytes: snap.styleBytes, rootMatched: true, pictureOk: true, reason: null })
     }
 
-    const rootMatched = Boolean(snap.h && snap.rootTheme === expectedId)
+    const rootMatched = Boolean(snap.h && snap.rootTheme === expectedId && snap.hasSkinAttr)
     if (snap.renderedId !== expectedId) {
       return Promise.resolve({ ok: false, renderedId: snap.renderedId, styleMounted: snap.styleMounted, styleBytes: snap.styleBytes, rootMatched, pictureOk: !expectedPicSha, reason: 'theme-id-mismatch' })
     }
@@ -2111,7 +2173,8 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     }
 
     const checkPictureState = () => {
-      if (state.off || state.id !== expectedId) return 'mismatch'
+      if (state.off) return 'pet-window'
+      if (state.id !== expectedId) return 'mismatch'
       if (state.picture?.sha256 !== expectedPicSha) return 'failed'
       const st = state.pictureStatus
       if (st && st.sha256 === expectedPicSha) {
@@ -2129,8 +2192,20 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     }
 
     const finishWith = picState => {
+      if (state.off || picState === 'pet-window') {
+        return {
+          ok: true,
+          skipped: 'pet-window',
+          renderedId: null,
+          styleMounted: false,
+          styleBytes: 0,
+          rootMatched: true,
+          pictureOk: true,
+          reason: null,
+        }
+      }
       const s = snapshot()
-      const rm = Boolean(s.h && s.rootTheme === expectedId)
+      const rm = Boolean(s.h && s.rootTheme === expectedId && s.hasSkinAttr)
       if (s.renderedId !== expectedId) {
         return { ok: false, renderedId: s.renderedId, styleMounted: s.styleMounted, styleBytes: s.styleBytes, rootMatched: rm, pictureOk: false, reason: 'theme-id-mismatch' }
       }
@@ -2140,7 +2215,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       if (expectCss && !s.styleMounted) {
         return { ok: false, renderedId: s.renderedId, styleMounted: false, styleBytes: s.styleBytes, rootMatched: true, pictureOk: false, reason: 'style-missing' }
       }
-      if (picState !== 'loaded') {
+      if (picState !== 'loaded' || !s.hasSkinLookAttr || !s.skinWall) {
         return { ok: false, renderedId: s.renderedId, styleMounted: s.styleMounted, styleBytes: s.styleBytes, rootMatched: true, pictureOk: false, reason: 'picture-load-failed' }
       }
       return { ok: true, renderedId: s.renderedId, styleMounted: s.styleMounted, styleBytes: s.styleBytes, rootMatched: true, pictureOk: true, reason: null }
@@ -2203,8 +2278,9 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     state.pictures.clear()
     state.focusCache.clear()
     state.pictureDecodeCache.clear()
+    inflightDecodeImages.clear()
     state.pictureCheckGen++
-    state.pictureStatus = { sha256: null, status: 'idle', width: 0, height: 0 }
+    state.pictureStatus = { sha256: null, status: 'idle', width: 0, height: 0, url: null }
     notifyPictureStatus()
     fxSprites.clear()
     fxSpriteLoading.clear()

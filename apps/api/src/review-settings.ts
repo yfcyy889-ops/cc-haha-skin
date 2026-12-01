@@ -1,14 +1,16 @@
 import { HttpError } from './http.ts'
 import type { Db, Statement, User } from './types.ts'
 
+export const REVIEW_SETTINGS_SCHEMA: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS review_settings (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    review_required INTEGER NOT NULL CHECK(review_required IN (0,1))
+  )`,
+  'INSERT OR IGNORE INTO review_settings(id,review_required) VALUES (1,1)',
+]
+
 export async function migrateReviewSettings(db: Db): Promise<void> {
-  await db.batch([
-    { sql: `CREATE TABLE IF NOT EXISTS review_settings (
-      id INTEGER PRIMARY KEY CHECK(id=1),
-      review_required INTEGER NOT NULL CHECK(review_required IN (0,1))
-    )`, params: [] },
-    { sql: 'INSERT OR IGNORE INTO review_settings(id,review_required) VALUES (1,1)', params: [] },
-  ])
+  await db.batch(REVIEW_SETTINGS_SCHEMA.map(sql => ({ sql, params: [] })))
 }
 
 export async function readReviewRequired(db: Db): Promise<boolean> {

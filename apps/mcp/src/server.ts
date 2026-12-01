@@ -4,6 +4,7 @@ import { createMcpRegistry, type McpContext, type McpPromptDef, type McpResource
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const
 export const DEFAULT_PROTOCOL_VERSION = '2024-11-05'
 export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024
+export const MAX_PENDING_REQUESTS = 64
 const MIME_HEADER_LINE = /^[A-Za-z0-9-]+:\s/
 
 export type JsonRpcRequest = {
@@ -181,7 +182,7 @@ export class McpServer {
           const rawArgs = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
             ? (params.arguments as Record<string, unknown>)
             : {}
-          const strArgs: Record<string, string> = {}
+          const strArgs: Record<string, string> = Object.create(null)
           for (const [k, v] of Object.entries(rawArgs)) if (typeof v === 'string') strArgs[k] = v
           return { jsonrpc: '2.0', id, result: pr.get(strArgs) }
         }
@@ -222,20 +223,54 @@ export function attachStdio(
   let buf: Buffer = Buffer.alloc(0)
   let detectedMode: FramingMode = 'line'
   let discardingLine = false
+  let discardBytesRemaining = 0
+  let pendingRequests = 0
   let chain = Promise.resolve()
 
   const dispatchError = (code: number, message: string, mode: FramingMode) => {
     if (onError) onError(new Error(message))
+    const framed = formatFramed({ jsonrpc: '2.0', id: null, error: { code, message } }, mode)
+    if (pendingRequests >= MAX_PENDING_REQUESTS) {
+      output.write(framed)
+      return
+    }
+    pendingRequests++
     chain = chain
       .then(() => {
-        output.write(formatFramed({ jsonrpc: '2.0', id: null, error: { code, message } }, mode))
+        output.write(framed)
       })
       .catch(err => {
         if (onError) onError(err instanceof Error ? err : new Error(String(err)))
       })
+      .finally(() => {
+        pendingRequests = Math.max(0, pendingRequests - 1)
+      })
   }
 
   const dispatchRaw = (rawJson: string, mode: FramingMode) => {
+    if (pendingRequests >= MAX_PENDING_REQUESTS) {
+      let reqId: string | number | null = null
+      let isNotification = false
+      try {
+        const preview = JSON.parse(rawJson) as Record<string, unknown>
+        if (preview && typeof preview === 'object' && !Array.isArray(preview)) {
+          if (preview.id === undefined || (typeof preview.method === 'string' && preview.method.startsWith('notifications/'))) {
+            isNotification = true
+          } else if (typeof preview.id === 'string' || typeof preview.id === 'number' || preview.id === null) {
+            reqId = preview.id
+          }
+        }
+      } catch {
+        /* keep reqId = null */
+      }
+      const busyMsg = `Server busy: too many pending requests (max ${MAX_PENDING_REQUESTS})`
+      if (onError) onError(new Error(busyMsg))
+      if (!isNotification) {
+        output.write(formatFramed({ jsonrpc: '2.0', id: reqId, error: { code: -32000, message: busyMsg } }, mode))
+      }
+      return
+    }
+    pendingRequests++
     chain = chain
       .then(async () => {
         let parsed: unknown
@@ -251,12 +286,25 @@ export function attachStdio(
       .catch(err => {
         if (onError) onError(err instanceof Error ? err : new Error(String(err)))
       })
+      .finally(() => {
+        pendingRequests = Math.max(0, pendingRequests - 1)
+      })
   }
 
   const sliceRest = (offset: number): Buffer => (offset >= buf.length ? Buffer.alloc(0) : buf.subarray(offset))
 
   const drain = () => {
     for (;;) {
+      if (discardBytesRemaining > 0) {
+        if (buf.length <= discardBytesRemaining) {
+          discardBytesRemaining -= buf.length
+          buf = Buffer.alloc(0)
+          return
+        }
+        buf = sliceRest(discardBytesRemaining)
+        discardBytesRemaining = 0
+      }
+
       if (discardingLine) {
         const nl = buf.indexOf(0x0a)
         if (nl < 0) {
@@ -309,12 +357,18 @@ export function attachStdio(
           continue
         }
         const len = Number(matches[0][1])
-        if (!Number.isSafeInteger(len) || len < 0 || len > MAX_MESSAGE_BYTES) {
+        const bodyStart = headerEnd + sepLen
+        if (!Number.isSafeInteger(len) || len < 0) {
           buf = Buffer.alloc(0)
           dispatchError(-32600, `Content-Length out of range (max ${MAX_MESSAGE_BYTES} bytes)`, 'content-length')
           return
         }
-        const bodyStart = headerEnd + sepLen
+        if (len > MAX_MESSAGE_BYTES) {
+          buf = sliceRest(bodyStart)
+          discardBytesRemaining = len
+          dispatchError(-32600, `Content-Length out of range (max ${MAX_MESSAGE_BYTES} bytes)`, 'content-length')
+          continue
+        }
         if (buf.length < bodyStart + len) return
         const body = buf.subarray(bodyStart, bodyStart + len).toString('utf8')
         buf = sliceRest(bodyStart + len)

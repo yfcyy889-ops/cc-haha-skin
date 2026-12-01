@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, posix, resolve, win32 } from 'node:path'
+import { dirname, join, posix, resolve, win32 } from 'node:path'
 import {
   CC_HAHA_PARTS, DEFAULT_PRESENTATION, DEFAULT_TWEAKS, FRAME_IMAGE_FILE, FRAME_SLICE_LIMITS, FRAMES, LICENSES, PACK_LIMITS, PackError, ThemeFileError, applySkinTweaks, buildSkinCss, isCustomThemeId, isDefaultTweaks, presentationForProfile,
   parseSkinTheme, parseSkinTweaks, parsePresentation, parseComponentCss, petFolderName, petManifest, readThemePack, readZip,
@@ -475,7 +475,8 @@ export class Library {
     return Object.hasOwn(map, id) ? map[id] : { ...DEFAULT_TWEAKS }
   }
 
-  setTweaks(id: string, raw: unknown): SkinTweaks {
+  setTweaks(id: string, raw: unknown): SkinTweaks | null {
+    if (!isCustomThemeId(id)) return null
     const s = this.settings()
     const t = parseSkinTweaks(raw)
     if (isDefaultTweaks(t)) delete s.tweaks[id]
@@ -512,21 +513,103 @@ export class Library {
     const t = await this.get(id)
     if (!t?.pet || !t.theme.pet) return { ok: false, code: 'no-pet' }
     const folder = petFolderName(id)
-    const dir = join(root, folder)
+    const resolvedRoot = resolve(root)
+    const dir = join(resolvedRoot, folder)
     const s = this.settings()
+    const lstatOrNull = (p: string) => {
+      try {
+        return lstatSync(p)
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null
+        throw err
+      }
+    }
+    const nonce = `${process.pid}.${randomBytes(8).toString('hex')}`
+    const tmp = `${dir}.${nonce}.tmp`
+    const bak = `${dir}.${nonce}.bak.tmp`
+    let movedToBak = false
     try {
-      mkdirSync(root, { recursive: true, mode: 0o700 })
-      if (lstatSync(root).isSymbolicLink()) return { ok: false, code: 'pet-folder' }
-      if (existsSync(dir) && (!Object.hasOwn(s.pets, id) || s.pets[id] !== folder)) return { ok: false, code: 'pet-exists' }
-      const tmp = `${dir}.${process.pid}.tmp`
-      rmSync(tmp, { recursive: true, force: true })
-      mkdirSync(tmp, { recursive: true })
+      // Validate root and all existing ancestor directories against symlinks BEFORE creating any directory.
+      const missingSegments: string[] = []
+      let cur = resolvedRoot
+      while (true) {
+        let st: ReturnType<typeof lstatSync> | null
+        try {
+          st = lstatOrNull(cur)
+        } catch {
+          return { ok: false, code: 'pet-folder' }
+        }
+        if (st) {
+          const isOsDarwinLink = process.platform === 'darwin' && (cur === '/var' || cur === '/tmp' || cur === '/etc')
+          if (st.isSymbolicLink()) {
+            if (cur === resolvedRoot || !isOsDarwinLink) {
+              return { ok: false, code: 'pet-folder' }
+            }
+          } else if (!st.isDirectory()) {
+            return { ok: false, code: 'pet-folder' }
+          }
+        } else {
+          missingSegments.push(cur)
+        }
+        const parent = dirname(cur)
+        if (parent === cur) break
+        cur = parent
+      }
+      for (const seg of missingSegments.reverse()) {
+        try {
+          mkdirSync(seg, { mode: 0o700 })
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException)?.code !== 'EEXIST') throw err
+        }
+        const segSt = lstatSync(seg)
+        if (segSt.isSymbolicLink() || !segSt.isDirectory()) return { ok: false, code: 'pet-folder' }
+      }
+      const rootSt = lstatSync(resolvedRoot)
+      if (rootSt.isSymbolicLink() || !rootSt.isDirectory()) return { ok: false, code: 'pet-folder' }
+
+      const dirSt = lstatOrNull(dir)
+      if (dirSt) {
+        if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) return { ok: false, code: 'pet-folder' }
+        if (!Object.hasOwn(s.pets, id) || s.pets[id] !== folder) return { ok: false, code: 'pet-exists' }
+      }
+      if (lstatOrNull(tmp) !== null || lstatOrNull(bak) !== null) {
+        return { ok: false, code: 'pet-folder' }
+      }
+      mkdirSync(tmp, { mode: 0o700 })
+      const tmpSt = lstatSync(tmp)
+      if (tmpSt.isSymbolicLink() || !tmpSt.isDirectory()) return { ok: false, code: 'pet-folder' }
       const image = `pet.${t.pet.ext}`
-      writeFileSync(join(tmp, image), t.pet.data)
-      writeFileSync(join(tmp, 'pet.json'), JSON.stringify(petManifest(t.theme.pet, image), null, 2) + '\n')
-      rmSync(dir, { recursive: true, force: true })
+      writeFileSync(join(tmp, image), t.pet.data, { flag: 'wx', mode: 0o600 })
+      writeFileSync(join(tmp, 'pet.json'), JSON.stringify(petManifest(t.theme.pet, image), null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+
+      // Safe atomic backup swap: dir -> bak, tmp -> dir, then delete bak (restoring bak on failure).
+      const preSwap = lstatOrNull(dir)
+      if (preSwap) {
+        if (preSwap.isSymbolicLink() || !preSwap.isDirectory()) {
+          try { rmSync(tmp, { recursive: true, force: true }) } catch { /* ignore */ }
+          return { ok: false, code: 'pet-folder' }
+        }
+        if (!Object.hasOwn(s.pets, id) || s.pets[id] !== folder) {
+          try { rmSync(tmp, { recursive: true, force: true }) } catch { /* ignore */ }
+          return { ok: false, code: 'pet-exists' }
+        }
+        renameSync(dir, bak)
+        movedToBak = true
+      }
       renameSync(tmp, dir)
+      if (movedToBak) {
+        try { rmSync(bak, { recursive: true, force: true }) } catch { /* ignore */ }
+      }
     } catch (e) {
+      if (movedToBak) {
+        try {
+          if (lstatOrNull(bak) && !lstatOrNull(dir)) renameSync(bak, dir)
+        } catch { /* best-effort restore */ }
+      }
+      try {
+        const tmpCleanup = lstatOrNull(tmp)
+        if (tmpCleanup && !tmpCleanup.isSymbolicLink()) rmSync(tmp, { recursive: true, force: true })
+      } catch { /* ignore */ }
       this.#log(`pet for ${id} not installed: ${e instanceof Error ? e.message : String(e)}`)
       return { ok: false, code: 'pet-write' }
     }
@@ -541,7 +624,16 @@ export class Library {
     const s = this.settings()
     const folder = Object.hasOwn(s.pets, id) ? s.pets[id] : undefined
     if (!folder) return
-    try { rmSync(join(root, folder), { recursive: true, force: true }) } catch { /* already gone */ }
+    try {
+      const rootSt = lstatSync(root)
+      if (!rootSt.isSymbolicLink() && rootSt.isDirectory()) {
+        const target = join(root, folder)
+        const targetSt = lstatSync(target)
+        if (!targetSt.isSymbolicLink() && targetSt.isDirectory()) {
+          rmSync(target, { recursive: true, force: true })
+        }
+      }
+    } catch { /* already gone */ }
     delete s.pets[id]
     this.#save(s)
   }

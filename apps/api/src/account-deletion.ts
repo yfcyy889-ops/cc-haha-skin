@@ -9,6 +9,8 @@ const stmt = (sql: string, ...params: SqlValue[]): Statement => ({ sql, params }
 
 /** Default cooling-off window (24 h) before deferred shared R2 objects become eligible for sweep. */
 export const DEFAULT_BLOB_GC_GRACE_MS = 24 * 60 * 60 * 1000
+/** Two-phase sweep lease duration (5 min) protecting in-flight R2 deletes from concurrent uploads even under cron lag. */
+export const SWEEP_LEASE_MS = 5 * 60 * 1000
 
 type FileRow = { pack_key: string; picture_key: string | null; summary: string | null }
 export type AccountAssets = { themes: number; files: FileRow[]; mediaKeys?: string[]; aiImageKeys: string[] }
@@ -93,8 +95,56 @@ export async function deleteLocalAccount(
   const guard = moderation ? ` AND ${USER_UNCHANGED} AND ${USER_UNCHANGED}` : ''
   const params = moderation ? [...permissionSnapshot(moderation.target), ...permissionSnapshot(moderation.actor)] : []
   const write = (sql: string) => stmt(sql + guard, id, ...params)
-  const sharedKeys = [...new Set([...assets.files.flatMap(blobKeys), ...(assets.mediaKeys ?? [])])]
+  const reason = moderation ? 'admin-user-delete' : 'account-delete'
+  const graceMs = options.blobGcGraceMs ?? DEFAULT_BLOB_GC_GRACE_MS
+  const notBefore = new Date(Date.parse(at) + graceMs).toISOString()
   const writes: Statement[] = [
+    // Atomically enqueue ALL user-owned R2 keys directly from D1 BEFORE any DELETE runs so
+    // mid-flight theme uploads or AI image completions are captured in the same transaction.
+    // Never delete shared content-addressed R2 objects (packs/*, media/*) synchronously inside
+    // the deletion request: another author's concurrent upload shares the same hash key.
+    stmt(
+      `INSERT INTO blob_gc_deferred (blob_key, reason, deferred_at, not_before)
+       SELECT DISTINCT v.pack_key, ?, ?, ?
+       FROM versions v
+       WHERE v.theme_id IN (${OWNED_THEMES}) AND v.pack_key IS NOT NULL AND v.pack_key <> ''${guard}
+       ON CONFLICT(blob_key) DO UPDATE SET
+         deferred_at = excluded.deferred_at,
+         not_before = CASE WHEN excluded.not_before > blob_gc_deferred.not_before THEN excluded.not_before ELSE blob_gc_deferred.not_before END`,
+      reason, at, notBefore, id, ...params,
+    ),
+    stmt(
+      `INSERT INTO blob_gc_deferred (blob_key, reason, deferred_at, not_before)
+       SELECT DISTINCT v.picture_key, ?, ?, ?
+       FROM versions v
+       WHERE v.theme_id IN (${OWNED_THEMES}) AND v.picture_key IS NOT NULL AND v.picture_key <> ''${guard}
+       ON CONFLICT(blob_key) DO UPDATE SET
+         deferred_at = excluded.deferred_at,
+         not_before = CASE WHEN excluded.not_before > blob_gc_deferred.not_before THEN excluded.not_before ELSE blob_gc_deferred.not_before END`,
+      reason, at, notBefore, id, ...params,
+    ),
+    stmt(
+      `INSERT INTO blob_gc_deferred (blob_key, reason, deferred_at, not_before)
+       SELECT DISTINCT vm.media_key, ?, ?, ?
+       FROM version_media vm
+       JOIN versions v ON v.id = vm.version_id
+       WHERE v.theme_id IN (${OWNED_THEMES}) AND vm.media_key IS NOT NULL AND vm.media_key <> ''${guard}
+       ON CONFLICT(blob_key) DO UPDATE SET
+         deferred_at = excluded.deferred_at,
+         not_before = CASE WHEN excluded.not_before > blob_gc_deferred.not_before THEN excluded.not_before ELSE blob_gc_deferred.not_before END`,
+      reason, at, notBefore, id, ...params,
+    ),
+    // Private per-job AI images (`ai-jobs/*`) are never shared across authors -> eligible immediately (not_before = at).
+    stmt(
+      `INSERT INTO blob_gc_deferred (blob_key, reason, deferred_at, not_before)
+       SELECT DISTINCT j.image_key, ?, ?, ?
+       FROM ai_image_jobs j
+       WHERE j.user_id = ? AND j.image_key IS NOT NULL AND j.image_key <> ''${guard}
+       ON CONFLICT(blob_key) DO UPDATE SET
+         deferred_at = excluded.deferred_at,
+         not_before = CASE WHEN excluded.not_before > blob_gc_deferred.not_before THEN excluded.not_before ELSE blob_gc_deferred.not_before END`,
+      reason, at, at, id, ...params,
+    ),
     write('DELETE FROM favorites WHERE user_id = ?'),
     write('DELETE FROM reports WHERE reporter_id = ?'),
     write('DELETE FROM sessions WHERE user_id = ?'),
@@ -122,19 +172,29 @@ export async function deleteLocalAccount(
     writes.push(stmt('DELETE FROM account_deletion_jobs WHERE user_id = ?', id))
     writes.push(stmt('INSERT INTO audit (at, actor_id, action, target, detail) VALUES (?, NULL, ?, ?, ?)', at, 'account-delete', 'user:' + id, assets.themes + ' themes'))
   }
-  // Never delete shared content-addressed R2 objects (packs/*, media/*) synchronously inside
-  // the deletion request: another author's concurrent upload shares the same hash key and D1/R2
-  // cannot share a transaction. Record candidates into blob_gc_deferred for cooled-off GC instead.
-  if (sharedKeys.length && !moderation) {
-    writes.push(...deferSharedBlobStatements(sharedKeys, 'account-delete', at, options.blobGcGraceMs))
-  }
   await db.batch(writes)
   if (moderation && await db.get('SELECT id FROM users WHERE id=?', id)) return false
-  if (moderation && sharedKeys.length) {
-    await db.batch(deferSharedBlobStatements(sharedKeys, 'admin-user-delete', at, options.blobGcGraceMs))
+  // Best-effort immediate delete of up to 5 private AI job images without ever failing HTTP 500
+  // after D1 already committed (or exceeding Workers subrequest caps). Any transient failures,
+  // excess keys, or mid-flight keys stay in blob_gc_deferred for sweepDeferredBlobs to reap.
+  const immediateAiKeys = [...new Set(assets.aiImageKeys)].slice(0, 5)
+  const deletedImmediateAiKeys: string[] = []
+  for (const key of immediateAiKeys) {
+    try {
+      await blobs.delete(key)
+      deletedImmediateAiKeys.push(key)
+    } catch {
+      // Leave key in blob_gc_deferred so scheduled maintenance retries cleanly.
+    }
   }
-  // Private per-job AI images (`ai-jobs/<jobId>.<ext>`) are never content-addressed or shared across authors.
-  for (const key of new Set(assets.aiImageKeys)) await blobs.delete(key)
+  if (deletedImmediateAiKeys.length) {
+    await db.run(
+      `DELETE FROM blob_gc_deferred
+       WHERE (sweeping_until IS NULL OR sweeping_until <= ?)
+         AND blob_key IN (${deletedImmediateAiKeys.map(() => '?').join(', ')})`,
+      at, ...deletedImmediateAiKeys,
+    ).catch(() => {})
+  }
   return true
 }
 
@@ -202,25 +262,28 @@ export async function pruneStaleEphemeralRows(db: Db, at: string): Promise<void>
 }
 
 /**
- * Safely sweep deferred shared R2 objects whose cooling-off window has elapsed (`not_before <= at`).
- * Re-verifies `versions` (pack_key, picture_key), structured `version_media`, and active `blob_upload_leases`
- * using indexed queries + atomic conditional DELETE before deleting any R2 object.
+ * Safely sweep deferred R2 objects whose cooling-off window has elapsed (`not_before <= at`).
+ * Re-verifies `versions`, structured `version_media`, active `blob_upload_leases`, and `ai_image_jobs`
+ * using a two-phase `sweeping_until` lease so concurrent uploads can never race an in-flight R2 delete.
  */
 export async function sweepDeferredBlobs(
   env: Env,
   at: string,
   options: { limit?: number } = {},
 ): Promise<{ checked: number; deleted: number; retained: number }> {
-  const limit = Math.max(1, options.limit ?? 15)
+  const limit = Math.max(1, options.limit ?? 8)
   const due = await env.db.all<{ blob_key: string }>(
-    'SELECT blob_key FROM blob_gc_deferred WHERE not_before <= ? ORDER BY not_before ASC LIMIT ?',
-    at, limit,
+    `SELECT blob_key FROM blob_gc_deferred
+     WHERE not_before <= ? AND (sweeping_until IS NULL OR sweeping_until <= ?)
+     ORDER BY not_before ASC LIMIT ?`,
+    at, at, limit,
   )
   if (!due.length) return { checked: 0, deleted: 0, retained: 0 }
 
   const dueKeys = due.map(r => r.blob_key)
   const packKeys = dueKeys.filter(k => k.startsWith('packs/'))
   const mediaKeys = dueKeys.filter(k => k.startsWith('media/'))
+  const aiJobKeys = dueKeys.filter(k => k.startsWith('ai-jobs/'))
   const referenced = new Set<string>()
 
   // 1. Indexed set pre-checks in bounded chunks (<= 90 bind params per SQL statement, zero full-table scans).
@@ -243,6 +306,14 @@ export async function sweepDeferredBlobs(
     )
     for (const r of rows) referenced.add(r.k)
   }
+  for (let i = 0; i < aiJobKeys.length; i += 50) {
+    const chunk = aiJobKeys.slice(i, i + 50)
+    const rows = await env.db.all<{ image_key: string }>(
+      `SELECT DISTINCT image_key FROM ai_image_jobs WHERE image_key IN (${chunk.map(() => '?').join(', ')})`,
+      ...chunk,
+    )
+    for (const r of rows) referenced.add(r.image_key)
+  }
   for (let i = 0; i < dueKeys.length; i += 50) {
     const chunk = dueKeys.slice(i, i + 50)
     const rows = await env.db.all<{ blob_key: string }>(
@@ -252,44 +323,72 @@ export async function sweepDeferredBlobs(
     for (const r of rows) referenced.add(r.blob_key)
   }
 
+  const sweepingUntil = new Date(Date.parse(at) + SWEEP_LEASE_MS).toISOString()
   let deleted = 0
   let retained = 0
   const retainedKeys: string[] = []
-  for (const row of due) {
-    if (referenced.has(row.blob_key)) {
-      retained++
-      retainedKeys.push(row.blob_key)
-      continue
+  const sweptKeys: string[] = []
+  try {
+    for (const row of due) {
+      if (referenced.has(row.blob_key)) {
+        retained++
+        retainedKeys.push(row.blob_key)
+        continue
+      }
+      // 2. Two-phase atomic sweep lease BEFORE calling R2 delete: keeps the row visible with
+      //    sweeping_until > now so concurrent submit() cannot write to R2 while R2 delete is in flight.
+      const claim = await env.db.run(
+        `UPDATE blob_gc_deferred
+         SET sweeping_until = ?
+         WHERE blob_key = ? AND not_before <= ?
+           AND (sweeping_until IS NULL OR sweeping_until <= ?)
+           AND NOT EXISTS (SELECT 1 FROM versions WHERE pack_key = ? OR picture_key = ?)
+           AND NOT EXISTS (SELECT 1 FROM version_media WHERE media_key = ?)
+           AND NOT EXISTS (SELECT 1 FROM blob_upload_leases WHERE blob_key = ? AND expires_at > ?)
+           AND NOT EXISTS (SELECT 1 FROM ai_image_jobs WHERE image_key = ?)`,
+        sweepingUntil, row.blob_key, at, at, row.blob_key, row.blob_key, row.blob_key, row.blob_key, at, row.blob_key,
+      )
+      if (claim.changes === 1) {
+        let r2Deleted = false
+        try {
+          await env.blobs.delete(row.blob_key)
+          r2Deleted = true
+        } catch {
+          // Clear sweep lease so a subsequent cron invocation retries cleanly.
+          await env.db.run(
+            'UPDATE blob_gc_deferred SET sweeping_until = NULL WHERE blob_key = ? AND sweeping_until = ?',
+            row.blob_key, sweepingUntil,
+          ).catch(() => {})
+        }
+        if (r2Deleted) {
+          sweptKeys.push(row.blob_key)
+          deleted++
+        }
+      } else {
+        retained++
+        retainedKeys.push(row.blob_key)
+      }
     }
-    // 2. Atomic conditional claim BEFORE calling R2 delete: prevents TOCTOU races with concurrent
-    //    uploads, new leases, new version_media refs, or concurrent re-deferrals (not_before > at).
-    const claim = await env.db.run(
-      `DELETE FROM blob_gc_deferred
-       WHERE blob_key = ? AND not_before <= ?
-         AND NOT EXISTS (SELECT 1 FROM versions WHERE pack_key = ? OR picture_key = ?)
-         AND NOT EXISTS (SELECT 1 FROM version_media WHERE media_key = ?)
-         AND NOT EXISTS (SELECT 1 FROM blob_upload_leases WHERE blob_key = ? AND expires_at > ?)`,
-      row.blob_key, at, row.blob_key, row.blob_key, row.blob_key, row.blob_key, at,
-    )
-    if (claim.changes === 1) {
-      await env.blobs.delete(row.blob_key)
-      deleted++
-    } else {
-      retained++
-      retainedKeys.push(row.blob_key)
+  } finally {
+    // 3. Remove completed sweep rows (matched strictly by sweeping_until) and clear non-re-deferred
+    //    retained markers (without touching active sweep leases or concurrent re-deferrals).
+    const deletes: Statement[] = []
+    for (let i = 0; i < sweptKeys.length; i += 80) {
+      const chunk = sweptKeys.slice(i, i + 80)
+      deletes.push(stmt(
+        `DELETE FROM blob_gc_deferred WHERE sweeping_until = ? AND blob_key IN (${chunk.map(() => '?').join(', ')})`,
+        sweepingUntil, ...chunk,
+      ))
     }
+    for (let i = 0; i < retainedKeys.length; i += 80) {
+      const chunk = retainedKeys.slice(i, i + 80)
+      deletes.push(stmt(
+        `DELETE FROM blob_gc_deferred WHERE not_before <= ? AND (sweeping_until IS NULL OR sweeping_until <= ?) AND blob_key IN (${chunk.map(() => '?').join(', ')})`,
+        at, at, ...chunk,
+      ))
+    }
+    if (deletes.length) await env.db.batch(deletes)
   }
-
-  // 3. Clear only non-re-deferred markers (`not_before <= at`) for retained keys so concurrent re-deferrals stay intact.
-  const deletes: Statement[] = []
-  for (let i = 0; i < retainedKeys.length; i += 80) {
-    const chunk = retainedKeys.slice(i, i + 80)
-    deletes.push(stmt(
-      `DELETE FROM blob_gc_deferred WHERE not_before <= ? AND blob_key IN (${chunk.map(() => '?').join(', ')})`,
-      at, ...chunk,
-    ))
-  }
-  if (deletes.length) await env.db.batch(deletes)
   return { checked: due.length, deleted, retained }
 }
 
@@ -303,9 +402,9 @@ export async function runScheduledMaintenance(
   sweptBlobs: { checked: number; deleted: number; retained: number }
   prunedLeases: number
 }> {
-  const drainedDeletions = await drainPendingAccountDeletions(env, at, options.deletionLimit ?? 3)
+  const drainedDeletions = await drainPendingAccountDeletions(env, at, options.deletionLimit ?? 2)
   const prunedLeases = await pruneExpiredUploadLeases(env.db, at)
   await pruneStaleEphemeralRows(env.db, at)
-  const sweptBlobs = await sweepDeferredBlobs(env, at, { limit: options.blobLimit ?? 15 })
+  const sweptBlobs = await sweepDeferredBlobs(env, at, { limit: options.blobLimit ?? 8 })
   return { drainedDeletions, sweptBlobs, prunedLeases }
 }

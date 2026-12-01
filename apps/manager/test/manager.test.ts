@@ -516,7 +516,7 @@ describe('library cache, prototype safety, and renderer hardening', () => {
     const revoked: string[] = []
     const created: string[] = []
     let blobSeq = 0
-    let htmlObserverCb: (() => void) | null = null
+    let htmlObserverCb = null as (() => void) | null
 
     class FakeEl {
       tagName: string
@@ -614,7 +614,7 @@ describe('library cache, prototype safety, and renderer hardening', () => {
     root.dataset.theme = 'white'
     const body = new FakeEl('body')
     const head = new FakeEl('head')
-    let createdBtn: FakeEl | null = null
+    let createdBtn = null as FakeEl | null
     const winObj: Record<string, unknown> = {
       innerWidth: 1280, innerHeight: 800,
       addEventListener: () => {}, removeEventListener: () => {},

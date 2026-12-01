@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { pruneOldBackups } from '../backup-prod.mjs'
 import {
   PRODUCTION_LOCK,
   assertAdditiveSql,
@@ -28,6 +29,13 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
       CREATE TABLE IF NOT EXISTS ai_image_jobs (id TEXT PRIMARY KEY, note TEXT DEFAULT 'DROP TABLE demo');
       ALTER TABLE ai_image_jobs ADD COLUMN asset_type TEXT NOT NULL DEFAULT 'background';
       DELETE FROM oauth_transactions WHERE expires_at < 1000;
+      DELETE FROM sessions WHERE expires_at IS NOT NULL AND expires_at < 1000;
+      UPDATE users SET role = 'user' WHERE id = 1;
+      UPDATE versions
+        SET version_rank = 10000
+        WHERE version_rank = 0;
+      INSERT INTO metric_daily (work_id, day, views, downloads) VALUES ('w1', '2026-12-01', 1, 0)
+        ON CONFLICT(work_id, day) DO UPDATE SET views = views + excluded.views;
     `
     assert.equal(assertAdditiveSql(safe, 'safe.sql').ok, true)
 
@@ -38,7 +46,15 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
     assert.equal(assertAdditiveSql('DELETE FROM main.users;', 'bad5.sql').ok, false)
     assert.equal(assertAdditiveSql('DELETE FROM "main"."themes" WHERE 1=1;', 'bad6.sql').ok, false)
     assert.equal(assertAdditiveSql('DELETE FROM users WHERE TRUE;', 'bad7.sql').ok, false)
+    assert.equal(assertAdditiveSql('DELETE FROM users WHERE (1);', 'bad7b.sql').ok, false)
+    assert.equal(assertAdditiveSql('DELETE FROM users WHERE 1;', 'bad7c.sql').ok, false)
+    assert.equal(assertAdditiveSql('DELETE FROM users WHERE id IS NOT NULL;', 'bad7d.sql').ok, false)
+    assert.equal(assertAdditiveSql('DELETE FROM themes WHERE (themes.id IS NOT NULL);', 'bad7e.sql').ok, false)
     assert.equal(assertAdditiveSql('ALTER TABLE themes RENAME TO themes_old;', 'bad8.sql').ok, false)
+    assert.equal(assertAdditiveSql("UPDATE users SET role='user';", 'bad9.sql').ok, false)
+    assert.equal(assertAdditiveSql("UPDATE themes\nSET status = 'removed';", 'bad10.sql').ok, false)
+    assert.equal(assertAdditiveSql("UPDATE themes SET current_version_id = (SELECT id FROM versions WHERE status='approved');", 'bad11.sql').ok, false)
+    assert.equal(assertAdditiveSql('UPDATE users SET "where" = \'home\';', 'bad12.sql').ok, false)
   })
 
   it('passes audit on all real repository SQL migrations and runtime TS schemas', async () => {
@@ -111,6 +127,18 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
     assert.equal(suspiciousDrop.ok, false)
     assert.ok(suspiciousDrop.errors.some(e => e.includes('dropped suspiciously')))
 
+    // Tightened small-table drop guard catches severe loss (e.g. live=4, dump=1 -> 75% drop) while still allowing delta=1.
+    const smallTableDrop4to1 = verifySqlDumpWithSqlite(healthy, { users: 0, themes: 4, versions: 0 })
+    assert.equal(smallTableDrop4to1.ok, false)
+    assert.ok(smallTableDrop4to1.errors.some(e => e.includes('dropped suspiciously')))
+    const smallTableDrop3to1 = verifySqlDumpWithSqlite(healthy, { users: 0, themes: 3, versions: 0 })
+    assert.equal(smallTableDrop3to1.ok, false)
+    assert.ok(smallTableDrop3to1.errors.some(e => e.includes('dropped suspiciously')))
+    const healthyThree = healthy + "\nINSERT INTO themes VALUES ('t-2', 'published', 'u-1'), ('t-3', 'published', 'u-1');"
+    const smallTableDelta1 = verifySqlDumpWithSqlite(healthyThree, { users: 0, themes: 4, versions: 0 })
+    assert.equal(smallTableDelta1.ok, true)
+    assert.equal(smallTableDelta1.warnings.length, 1)
+
     // Transient queue tables emit warnings rather than hard-failing when live cron drains rows between export and count.
     const withQueue = healthy + '\nCREATE TABLE blob_gc_deferred (blob_key TEXT PRIMARY KEY);'
     const transientDrain = verifySqlDumpWithSqlite(withQueue, { users: 0, themes: 1, versions: 0, blob_gc_deferred: 2 })
@@ -153,6 +181,76 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
       `media/${shaC}.png`,
       `packs/${shaA}.zip`,
     ])
+  })
+
+  it('prunes old backup dumps and matching manifests while preserving keep newest, latest.json, r2/, and protected files', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'cc-haha-backup-prune-'))
+    try {
+      const stamps = [
+        '2026-11-25T03-30-00Z',
+        '2026-11-26T03-30-00Z',
+        '2026-11-27T03-30-00Z',
+        '2026-11-28T03-30-00Z',
+        '2026-11-29T03-30-00Z',
+        '2026-11-30T03-30-00Z',
+      ]
+      for (const s of stamps) {
+        writeFileSync(join(tmp, `d1-cc-haha-skin-${s}.sql`), `-- dump ${s}\n`, 'utf8')
+        writeFileSync(join(tmp, `backup-${s}.manifest.json`), `{"stamp":"${s}"}\n`, 'utf8')
+      }
+      writeFileSync(join(tmp, 'latest.json'), '{"latest":true}\n', 'utf8')
+      writeFileSync(join(tmp, 'schedule.log'), 'log line\n', 'utf8')
+      mkdirSync(join(tmp, 'r2', 'packs'), { recursive: true })
+      writeFileSync(join(tmp, 'r2', 'packs', 'sample.zip'), 'zipbytes', 'utf8')
+
+      // keepCount=0 keeps everything
+      const keepAll = pruneOldBackups(tmp, 0)
+      assert.deepEqual(keepAll.removedSql, [])
+      assert.deepEqual(keepAll.removedManifests, [])
+      assert.equal(keepAll.kept, 6)
+
+      // keepCount=3 prunes 3 oldest dumps + matching manifests, keeping 3 newest + latest.json + r2/ + schedule.log
+      const newestSql = join(tmp, `d1-cc-haha-skin-${stamps[5]}.sql`)
+      const newestManifest = join(tmp, `backup-${stamps[5]}.manifest.json`)
+      const protectedOldSql = join(tmp, `d1-cc-haha-skin-${stamps[0]}.sql`)
+      const res = pruneOldBackups(tmp, 3, [newestSql, newestManifest, protectedOldSql])
+      assert.deepEqual(res.removedSql.sort(), [
+        `d1-cc-haha-skin-${stamps[1]}.sql`,
+        `d1-cc-haha-skin-${stamps[2]}.sql`,
+      ])
+      assert.deepEqual(res.removedManifests.sort(), [
+        `backup-${stamps[1]}.manifest.json`,
+        `backup-${stamps[2]}.manifest.json`,
+      ])
+      assert.equal(res.kept, 4) // 3 newest + 1 explicitly protected older dump
+      assert.equal(existsSync(protectedOldSql), true)
+      assert.equal(existsSync(join(tmp, `backup-${stamps[0]}.manifest.json`)), true)
+      for (const s of stamps.slice(3)) {
+        assert.equal(existsSync(join(tmp, `d1-cc-haha-skin-${s}.sql`)), true)
+        assert.equal(existsSync(join(tmp, `backup-${s}.manifest.json`)), true)
+      }
+      assert.equal(existsSync(join(tmp, 'latest.json')), true)
+      assert.equal(existsSync(join(tmp, 'schedule.log')), true)
+      assert.equal(existsSync(join(tmp, 'r2', 'packs', 'sample.zip')), true)
+
+      assert.throws(() => pruneOldBackups(tmp, -1), /Invalid --keep/)
+      assert.throws(() => pruneOldBackups(tmp, 1.5), /Invalid --keep/)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('wires snapshot-consistent T0 R2 extraction, expanded core table counts, and atomic manifest writes in backup-prod.mjs', () => {
+    const src = readFileSync(join(root, 'scripts/backup-prod.mjs'), 'utf8')
+    assert.match(src, /extractR2Keys:\s*true/)
+    assert.match(src, /const r2Keys = dumpCheck\.r2Keys \?\? \[\]/)
+    assert.doesNotMatch(src, /SELECT pack_key AS k FROM versions/)
+    for (const tbl of ['auth_identities', 'version_media', 'content_comments', 'content_collections', 'user_bans', 'audit']) {
+      assert.ok(src.includes(`'${tbl}'`), `backup-prod.mjs coreTables must include ${tbl}`)
+    }
+    assert.match(src, /writeFileAtomic\(manifestFile, manifestJson, \{ mode: 0o600 \}\)/)
+    assert.match(src, /writeFileAtomic\(join\(outDir, 'latest\.json'\), manifestJson, \{ mode: 0o600 \}\)/)
+    assert.match(src, /chmodSync\(sqlFile, 0o600\)/)
   })
 })
 

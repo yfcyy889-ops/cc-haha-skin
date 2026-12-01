@@ -4,16 +4,15 @@
  * verify the exported SQL health, record table row counts and SHA-256 checksums.
  *
  * Usage:
- *   node scripts/backup-prod.mjs [--out dist/backups/prod]
+ *   node scripts/backup-prod.mjs [--out dist/backups/prod] [--no-r2] [--keep 14]
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   PRODUCTION_LOCK,
-  STRICT_R2_KEY_PATTERN,
   assertExportedSqlHealthy,
   expectedHashFromR2Key,
   resolveWranglerBin,
@@ -22,15 +21,115 @@ import {
 } from './lib/deploy-safety.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const DEFAULT_KEEP = 14
+const SQL_DUMP_RE = /^d1-.+\.sql$/
+const SQL_STAMP_RE = /^d1-.+-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z)\.sql$/
+
+function parseKeep(raw) {
+  let n
+  if (typeof raw === 'number') {
+    n = raw
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!/^\d+$/.test(trimmed)) {
+      throw new Error(`Invalid --keep value "${raw}": expected a non-negative integer (0 = keep all).`)
+    }
+    n = Number(trimmed)
+  } else {
+    throw new Error(`Invalid --keep value "${raw}": expected a non-negative integer (0 = keep all).`)
+  }
+  if (!Number.isSafeInteger(n) || n < 0) {
+    throw new Error(`Invalid --keep value "${raw}": expected a non-negative integer (0 = keep all).`)
+  }
+  return n
+}
 
 function parseArgs(argv) {
   let outDir = join(root, 'dist', 'backups', 'prod')
   let includeR2 = true
+  let keep = DEFAULT_KEEP
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--out' && argv[i + 1]) outDir = resolve(argv[++i])
-    else if (argv[i] === '--no-r2') includeR2 = false
+    const arg = argv[i]
+    if (arg === '--out' && argv[i + 1]) outDir = resolve(argv[++i])
+    else if (arg === '--no-r2') includeR2 = false
+    else if (arg === '--keep') {
+      if (i + 1 >= argv.length) throw new Error('Missing value for --keep: expected a non-negative integer.')
+      keep = parseKeep(argv[++i])
+    }
+    else if (arg.startsWith('--keep=')) keep = parseKeep(arg.slice('--keep='.length))
   }
-  return { outDir, includeR2 }
+  return { outDir, includeR2, keep }
+}
+
+function writeFileAtomic(filePath, content, { mode = 0o600 } = {}) {
+  const tmpFile = `${filePath}.${process.pid}.${Date.now()}.tmp`
+  try {
+    writeFileSync(tmpFile, content, { encoding: 'utf8', mode })
+    if (process.platform !== 'win32') {
+      try { chmodSync(tmpFile, mode) } catch { /* best-effort on non-POSIX filesystems */ }
+    }
+    renameSync(tmpFile, filePath)
+  } catch (err) {
+    try { if (existsSync(tmpFile)) unlinkSync(tmpFile) } catch { /* ignore */ }
+    throw err
+  }
+}
+
+/**
+ * Remove the oldest `d1-*.sql` dumps and matching `backup-<stamp>.manifest.json` files
+ * beyond the newest `keepCount` snapshots. `keepCount === 0` keeps all snapshots.
+ * Never deletes `latest.json`, `r2/`, or any file listed in `protectedFiles`.
+ */
+export function pruneOldBackups(outDir, keepCount = DEFAULT_KEEP, protectedFiles = []) {
+  const keep = parseKeep(keepCount)
+  if (!outDir || !existsSync(outDir)) return { removedSql: [], removedManifests: [], kept: 0 }
+  const protectedPaths = new Set(
+    (protectedFiles ?? []).filter(Boolean).map(p => resolve(outDir, String(p))),
+  )
+  protectedPaths.add(resolve(outDir, 'latest.json'))
+  protectedPaths.add(resolve(outDir, 'r2'))
+
+  const sqlEntries = []
+  for (const entry of readdirSync(outDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !SQL_DUMP_RE.test(entry.name)) continue
+    const full = resolve(outDir, entry.name)
+    const stampMatch = SQL_STAMP_RE.exec(entry.name)
+    sqlEntries.push({
+      name: entry.name,
+      full,
+      stamp: stampMatch ? stampMatch[1] : null,
+      mtimeMs: statSync(full).mtimeMs,
+    })
+  }
+  sqlEntries.sort((a, b) => {
+    if (a.stamp && b.stamp && a.stamp !== b.stamp) return b.stamp.localeCompare(a.stamp)
+    return (b.mtimeMs - a.mtimeMs) || b.name.localeCompare(a.name)
+  })
+  if (keep === 0) {
+    return { removedSql: [], removedManifests: [], kept: sqlEntries.length }
+  }
+
+  const removedSql = []
+  const removedManifests = []
+  let kept = 0
+  for (let i = 0; i < sqlEntries.length; i++) {
+    const item = sqlEntries[i]
+    if (i < keep || protectedPaths.has(item.full)) {
+      kept++
+      continue
+    }
+    unlinkSync(item.full)
+    removedSql.push(item.name)
+    if (item.stamp) {
+      const manifestName = `backup-${item.stamp}.manifest.json`
+      const manifestFull = resolve(outDir, manifestName)
+      if (!protectedPaths.has(manifestFull) && existsSync(manifestFull) && statSync(manifestFull).isFile()) {
+        unlinkSync(manifestFull)
+        removedManifests.push(manifestName)
+      }
+    }
+  }
+  return { removedSql, removedManifests, kept }
 }
 
 function runWrangler(wranglerBin, args) {
@@ -177,7 +276,8 @@ function extractWranglerJson(stdout) {
   return JSON.parse(stdout.slice(start))
 }
 
-export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod'), includeR2 = true } = {}) {
+export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'prod'), includeR2 = true, keep = DEFAULT_KEEP } = {}) {
+  const keepCount = parseKeep(keep)
   const wranglerTomlPath = join(root, 'wrangler.toml')
   const checkToml = verifyWranglerConfig(readFileSync(wranglerTomlPath, 'utf8'))
   if (!checkToml.ok) {
@@ -194,6 +294,9 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
 
   // 1. Export remote D1 database to local SQL snapshot
   await runD1Export(wranglerBin, PRODUCTION_LOCK.databaseName, sqlFile)
+  if (process.platform !== 'win32') {
+    try { chmodSync(sqlFile, 0o600) } catch { /* best-effort */ }
+  }
   const sqlBytes = readFileSync(sqlFile)
   const sqlText = sqlBytes.toString('utf8')
   const health = assertExportedSqlHealthy(sqlText, ['users', 'themes', 'versions'], { verifySqlite: false })
@@ -212,7 +315,11 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
   const tables = tblRows.map(r => r.name).filter(Boolean)
 
   const counts = {}
-  const coreTables = ['users', 'themes', 'versions', 'favorites', 'reports', 'account_deletion_jobs', 'blob_gc_deferred', 'ai_image_jobs']
+  const coreTables = [
+    'users', 'auth_identities', 'themes', 'versions', 'version_media',
+    'favorites', 'reports', 'content_comments', 'content_collections',
+    'user_bans', 'audit', 'account_deletion_jobs', 'blob_gc_deferred', 'ai_image_jobs',
+  ]
   const existingCore = coreTables.filter(t => tables.includes(t))
   if (existingCore.length > 0) {
     const colsSql = existingCore.map(t => `(SELECT COUNT(*) FROM ${t}) AS ${t}`).join(', ')
@@ -243,11 +350,11 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     aiImageJobsColumns = (extractWranglerJson(colOut)?.[0]?.results ?? []).map(r => r.name)
   }
 
-  // Validate the exported SQL dump in a single `:memory:` SQLite restore against live table list & row counts!
-  const needsFallbackR2 = !tables.includes('version_media')
+  // Validate the exported SQL dump in a single `:memory:` SQLite restore against live table list & row counts,
+  // and extract authoritative R2 keys directly from the T0 snapshot (zero T0/T2 skew!).
   const dumpCheck = verifySqlDumpWithSqlite(sqlText, counts, tables, {
     strictExactCounts: false,
-    extractR2Keys: needsFallbackR2,
+    extractR2Keys: true,
   })
   if (!dumpCheck.ok) {
     throw new Error(`Exported D1 SQL failed SQLite integrity/count verification: ${dumpCheck.errors.join('; ')}`)
@@ -256,28 +363,9 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     console.warn(`[backup-prod] WARN: ${w}`)
   }
 
-  // 3. Authoritative active R2 keys directly from D1 SQL (never regex-scanning raw SQL comments/bios/audit logs!)
-  let r2Keys = []
-  if (tables.includes('version_media')) {
-    const unions = [
-      'SELECT pack_key AS k FROM versions WHERE pack_key IS NOT NULL',
-      'SELECT picture_key AS k FROM versions WHERE picture_key IS NOT NULL',
-      'SELECT media_key AS k FROM version_media WHERE media_key IS NOT NULL',
-    ]
-    if (tables.includes('ai_image_jobs')) {
-      unions.push('SELECT image_key AS k FROM ai_image_jobs WHERE image_key IS NOT NULL')
-    }
-    const r2Out = runWrangler(wranglerBin, [
-      'd1', 'execute', PRODUCTION_LOCK.databaseName, '--remote',
-      '--command', `${unions.join(' UNION ')};`,
-      '--json',
-    ])
-    const rows = extractWranglerJson(r2Out)?.[0]?.results ?? []
-    r2Keys = [...new Set(rows.map(r => r.k).filter(k => typeof k === 'string' && STRICT_R2_KEY_PATTERN.test(k)))].sort()
-  } else {
-    // Graceful pre-migration fallback: reuse authoritative keys from the verified SQLite restore above.
-    r2Keys = dumpCheck.r2Keys ?? []
-  }
+  // 3. Authoritative active R2 keys directly from the verified T0 SQLite-restored snapshot
+  // (100% consistent with `sqlFile`; never scans untrusted comments/bios/audit logs or queries stale live T2 state).
+  const r2Keys = dumpCheck.r2Keys ?? []
 
   // 4. Incremental R2 object cold backup with atomic `.tmp` write -> SHA-256 verify -> rename
   const r2Dir = join(outDir, 'r2')
@@ -344,9 +432,11 @@ export async function runProdBackup({ outDir = join(root, 'dist', 'backups', 'pr
     r2: r2Summary,
   }
   const manifestFile = join(outDir, `backup-${stamp}.manifest.json`)
-  writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
-  writeFileSync(join(outDir, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8')
-  return { ...manifest, manifestFile }
+  const manifestJson = JSON.stringify(manifest, null, 2) + '\n'
+  writeFileAtomic(manifestFile, manifestJson, { mode: 0o600 })
+  writeFileAtomic(join(outDir, 'latest.json'), manifestJson, { mode: 0o600 })
+  const pruned = pruneOldBackups(outDir, keepCount, [sqlFile, manifestFile])
+  return { ...manifest, manifestFile, pruned }
 }
 
 if (process.argv[1] && resolve(fileURLToPath(import.meta.url)) === resolve(process.argv[1])) {

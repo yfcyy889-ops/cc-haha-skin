@@ -236,4 +236,5 @@ CREATE TRIGGER version_review_decided AFTER UPDATE OF status ON versions
     NEW.name || ' ' || NEW.version || CASE NEW.status WHEN 'rejected' THEN ': ' || COALESCE(NEW.review_reason,'') ELSE '' END);
 END;
 
-INSERT OR IGNORE INTO schema_meta (id, version) VALUES (1, 2026112802);
+-- Intentionally do NOT stamp schema_meta.version here so runtime migrate() always reconciles
+-- all additive sub-migrations and columns (e.g. auth_identities, review_settings, sweeping_until).
