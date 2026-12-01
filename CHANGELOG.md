@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.13] - 2026-12-01
+
+### 体验升级、真渲染回滚验证与 cc-haha 专属本地 MCP 特供改良
+
+- **一键协议与本地导入「真渲染核验 + 二次复验回滚」**（`apps/manager/src/{manager.ts,renderer.js,live-bridge.ts}`）：
+  - `renderer.js` 新增 `verifyRender` 探针，实时核验 `data-skin-theme`、`<style id="cc-haha-skin-style">` 挂载及背景图真实解码（`naturalWidth > 0`）。
+  - 换肤渲染失败或超时自动回滚暂存包并切回原主题，同时执行二次可见性核验；若回滚未能确认则明确回报 `rollback-unconfirmed`，绝不谎报回滚成功。
+- **`cc-haha` 专属本地 MCP 升级（7 → 11 工具）与安全一键接入**（`apps/mcp/src/{tools.ts,cchaha-bridge.ts}`、`apps/manager/windows/register-cchaha-mcp.ps1`）：
+  - 新增 `get_cchaha_status`、`apply_live_theme`（零重启热换肤/临时预览 + 真渲染回执）、`tweak_cchaha_theme`（对话式实时微调与昼夜排程）、`install_theme_pet`（一键写入 `cc-haha` 桌宠目录），升级 `install_theme_pack(activate=true)` 支持运行态热生效，并新增 `cchaha://runtime/status` 资源与 `cchaha-instant-makeover` 提示词。
+  - 新增 Windows 安全幂等接入脚本 `register-cchaha-mcp.ps1`（支持 `-DryRun` / `-Unregister`，原子写盘自动 `.bak`，绝不触碰任何凭据字段或 `Claude Code Haha` 安装目录）。
+- **在线主题工坊 `/studio/` 排版与视觉重构**（`apps/studio/`）：
+  - 画布顶栏重构为单行不折行工具条 + 底部配色停靠条（`.canvas-dock`）；新增随浅/深色自适应的暗房画布衬底（`data-stage-tone` + 三态手动切换）；顶栏新增常驻主按钮「导出 .zip」；压缩右侧首屏引导与焦点滑块布局；部件 CSS 新增 5 套经 `parseComponentCss` 校验的 Safe CSS 一键起步配方与 10 个带实时色点的变量芯片。
+- **线上稳定性与发布体验修复**（PR #45–#48）：
+  - 修复 `me.js` / `review.js` / `submit.js` 顶层 `await` 引起的 P0 TDZ 崩溃并新增全站前端静态防回归测试；修复移动端 `390×844` 横向溢出；补齐 `robots.txt`、`sitemap.xml`、双语 `404`、绝对 `og:image` 与 `www.`/`workers.dev` `301` 规范跳转。
+
 ## [0.1.12] - 2026-11-28
 
 ### 修复与公开上架就绪收口（二次独立复审清零）
