@@ -1685,4 +1685,9 @@ export default {
   "生图服务返回数据超过安全上限。": "The image generation service returned more data than the safe limit.",
   "今天导出个人数据次数太多了，明天再试。": "Too many personal data exports today. Please try again tomorrow.",
   "查询生图状态过于频繁，请稍后再试。": "Polling image generation status too frequently. Please try again shortly.",
+  "隐藏被举报评论": "Hide reported comment",
+  "驳回评论举报": "Dismiss comment report",
+  "删除评论": "Delete comment",
+  "这个主题已经下架了。": "This theme has already been removed.",
+  "这个主题不是下架状态。": "This theme is not removed.",
 }

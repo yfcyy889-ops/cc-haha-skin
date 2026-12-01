@@ -839,4 +839,135 @@ describe('B1-B6 Backend Remediation Regressions', () => {
       { status: 403, code: 'email-https' },
     )
   })
+
+  it('P2-redteam: short-circuits HEAD export/pack, masks moderator internals, merges content_audit, and guards admin remove/restore/resolve atomicity', async () => {
+    const raw: Db & { close(): void } = openSqlite(':memory:')
+    openDbs.push(raw)
+    await migrate(raw)
+    const { blobs } = makeMemoryBlobs()
+    let blobReads = 0
+    const trackedBlobs: Blobs = {
+      ...blobs,
+      get: async key => { blobReads++; return blobs.get(key) },
+    }
+    let queryCount = 0
+    const trackedDb: Db = {
+      get: async (sql, ...p) => { queryCount++; return raw.get(sql, ...p) },
+      all: async (sql, ...p) => { queryCount++; return raw.all(sql, ...p) },
+      run: async (sql, ...p) => { queryCount++; return raw.run(sql, ...p) },
+      batch: async stmts => { queryCount += stmts.length; return raw.batch(stmts) },
+    }
+
+    await raw.run('INSERT INTO users(id,login,name,role,created_at) VALUES (1,?,?,?,?)', 'alice', 'Alice', 'user', AT)
+    await raw.run('INSERT INTO users(id,login,name,role,created_at) VALUES (2,?,?,?,?)', 'mod', 'Mod', 'admin', AT)
+    const aliceTok = randomToken(), modTok = randomToken()
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)', await sha256Text(aliceTok), 1, AT, '2027-01-01T00:00:00Z')
+    await raw.run('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)', await sha256Text(modTok), 2, AT, '2027-01-01T00:00:00Z')
+    await raw.run("INSERT INTO themes(id,owner_id,status,current_version_id,created_at) VALUES ('t-p2',1,'listed',1,?)", AT)
+    await raw.run(
+      `INSERT INTO versions(id,theme_id,version,status,name,license,source_note,pack_key,pack_sha256,pack_bytes,picture_key,summary,checks,submitted_at,reviewed_at)
+       VALUES (1,'t-p2','1.0.0','approved','ThemeP2','cc0','self','packs/p2.zip','h',4321,NULL,'{}','[]',?,?)`,
+      AT, AT,
+    )
+    await blobs.put('packs/p2.zip', new Uint8Array([1, 2, 3, 4]), 'application/zip')
+
+    const app = createApp({
+      db: trackedDb, blobs: trackedBlobs,
+      config: { adminLogins: [], devLogin: false, secret: 's'.repeat(32), publicOrigin: ORIGIN },
+      now: () => new Date(AT),
+    })
+
+    // 1. HEAD /api/me/export short-circuits without running 14 export queries
+    queryCount = 0
+    const headExp = await app.fetch(new Request(ORIGIN + '/api/me/export', { method: 'HEAD', headers: { cookie: 'hs_session=' + aliceTok } }))
+    assert.equal(headExp.status, 200)
+    assert.equal(await headExp.text(), '')
+    assert.equal(headExp.headers.get('content-disposition'), 'attachment; filename="cc-haha-skin-my-data.json"')
+    assert.ok(queryCount <= 2, `HEAD /api/me/export ran too many queries: ${queryCount}`)
+
+    // 2. HEAD /api/themes/:id/versions/:v/pack avoids R2 blob read and returns pack_bytes Content-Length
+    blobReads = 0
+    const headPack = await app.fetch(new Request(ORIGIN + '/api/themes/t-p2/versions/1.0.0/pack', { method: 'HEAD' }))
+    assert.equal(headPack.status, 200)
+    assert.equal(headPack.headers.get('content-length'), '4321')
+    assert.equal(blobReads, 0, 'HEAD pack must not read R2 blob')
+
+    // 3. Comment report omits resolverId/resolution for ordinary reporters, dismissed resolution masked in export, and content_audit appears in /api/admin/audit
+    const cRes = await app.fetch(new Request(ORIGIN + '/api/themes/t-p2/comments', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ body: 'nice theme' }),
+    }))
+    const commentId = (await cRes.json() as { comment: { id: string } }).comment.id
+    const repRes = await app.fetch(new Request(ORIGIN + `/api/comments/${commentId}/reports`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + aliceTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'spam', detail: 'test' }),
+    }))
+    const repBody = await repRes.json() as { report: Record<string, unknown> }
+    assert.equal('resolverId' in repBody.report, false)
+    assert.equal('resolution' in repBody.report, false)
+    const reportId = String(repBody.report.id)
+    assert.equal((await app.fetch(new Request(ORIGIN + `/api/admin/comment-reports/${reportId}/resolve`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'dismiss', detail: 'internal moderator note' }),
+    }))).status, 200)
+    // Repeat report call still never leaks internal resolution or resolverId
+    const repAgain = await (await app.fetch(new Request(ORIGIN + `/api/comments/${commentId}/reports`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + aliceTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'spam' }),
+    }))).json() as { report: Record<string, unknown> }
+    assert.equal('resolverId' in repAgain.report, false)
+    assert.equal('resolution' in repAgain.report, false)
+    // Export masks dismissed comment report resolution
+    const exported = await (await app.fetch(new Request(ORIGIN + '/api/me/export', { headers: { cookie: 'hs_session=' + aliceTok } }))).json() as {
+      reports: { comments: Array<{ status: string; resolution: string | null }> }
+    }
+    assert.equal(exported.reports.comments[0].status, 'dismissed')
+    assert.equal(exported.reports.comments[0].resolution, null)
+    // /api/admin/audit includes content_audit entries with resolved actor_login
+    const auditBody = await (await app.fetch(new Request(ORIGIN + '/api/admin/audit', { headers: { cookie: 'hs_session=' + modTok } }))).json() as {
+      audit: Array<{ actor_login: string | null; action: string; target: string; detail: string }>
+    }
+    assert.ok(auditBody.audit.some(a => a.action === 'comment-report-dismiss' && a.actor_login === 'mod' && a.target === reportId))
+
+    // 4. Admin remove/restore guard against duplicate transitions and log optional restore reason
+    assert.equal((await app.fetch(new Request(ORIGIN + '/api/admin/themes/t-p2/restore', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok },
+    }))).status, 409)
+    assert.equal((await app.fetch(new Request(ORIGIN + '/api/admin/themes/t-p2/remove', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'policy violation' }),
+    }))).status, 200)
+    assert.equal((await app.fetch(new Request(ORIGIN + '/api/admin/themes/t-p2/remove', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'second removal' }),
+    }))).status, 409)
+    assert.equal((await raw.get<{ n: number }>("SELECT COUNT(*) AS n FROM audit WHERE action = 'remove' AND target = 't-p2'"))?.n, 1)
+    assert.equal((await app.fetch(new Request(ORIGIN + '/api/admin/themes/t-p2/restore', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'appeal granted' }),
+    }))).status, 200)
+    const restoreAudit = await raw.get<{ detail: string }>("SELECT detail FROM audit WHERE action = 'restore' AND target = 't-p2'")
+    assert.equal(restoreAudit?.detail, 'appeal granted')
+
+    // 5. Atomic resolveReport (dismiss + remove) and dismissed theme-report resolution masking in /api/me/export
+    const trRes = await app.fetch(new Request(ORIGIN + '/api/themes/t-p2/reports', {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + aliceTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'other', detail: 'theme check' }),
+    }))
+    assert.equal(trRes.status, 201)
+    const themeReportRow = (await raw.get<{ id: number }>("SELECT id FROM reports WHERE theme_id = 't-p2' ORDER BY id DESC LIMIT 1"))!
+    assert.equal((await app.fetch(new Request(ORIGIN + `/api/admin/reports/${themeReportRow.id}/resolve`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'dismiss', note: 'private internal dismiss note' }),
+    }))).status, 200)
+    assert.equal((await app.fetch(new Request(ORIGIN + `/api/admin/reports/${themeReportRow.id}/resolve`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie: 'hs_session=' + modTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'dismiss', note: 'second dismiss' }),
+    }))).status, 409)
+    const expAfterThemeDismiss = await (await app.fetch(new Request(ORIGIN + '/api/me/export', { headers: { cookie: 'hs_session=' + aliceTok } }))).json() as {
+      reports: { themes: Array<{ status: string; resolution: string | null }> }
+    }
+    assert.equal(expAfterThemeDismiss.reports.themes[0].status, 'dismissed')
+    assert.equal(expAfterThemeDismiss.reports.themes[0].resolution, null)
+  })
 })

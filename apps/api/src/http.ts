@@ -38,6 +38,10 @@ export function bytes(data: Uint8Array, contentType: string, headers: Record<str
   return new Response(new Uint8Array(data), { status: 200, headers: { 'content-type': contentType, 'content-length': String(data.length), ...BASE_HEADERS, ...headers } })
 }
 
+export function headResponse(contentType: string, headers: Record<string, string> = {}): Response {
+  return new Response(null, { status: 200, headers: { 'content-type': contentType, ...BASE_HEADERS, ...headers } })
+}
+
 export function parseCookies(header: string | null): Record<string, string> {
   const out: Record<string, string> = Object.create(null)
   for (const part of (header ?? '').split(';')) {

@@ -149,7 +149,7 @@ export default {
         }),
       }
     }
-    return cached.app.fetch(request, { clientIp: request.headers.get('cf-connecting-ip') ?? undefined })
+    return cached.app.fetch(request, { clientIp: request.headers.get('cf-connecting-ip') ?? undefined, localPeer: false })
   },
   async scheduled(
     controller: { scheduledTime?: number; cron?: string } | undefined,
