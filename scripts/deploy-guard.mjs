@@ -55,6 +55,13 @@ async function verifyLiveProduction(baselinePublished) {
   if (!csp.includes("frame-ancestors 'none'")) throw new Error(`Missing frame-ancestors 'none' in CSP: ${csp}`)
   if (xfo.toUpperCase() !== 'DENY') throw new Error(`Expected X-Frame-Options: DENY, got: ${xfo}`)
   if (!homeHtml.includes(`rel="canonical" href="${origin}/"`)) throw new Error('Missing canonical link on homepage HTML')
+  if (!homeHtml.includes(`property="og:image" content="${origin}/assets/social-preview.png"`)) throw new Error('Expected absolute og:image URL on homepage HTML')
+
+  const sitemapRes = await fetch(origin + '/sitemap.xml', { signal: AbortSignal.timeout(15_000) })
+  if (sitemapRes.status !== 200) throw new Error(`/sitemap.xml failed: HTTP ${sitemapRes.status}`)
+  const notFoundRes = await fetch(origin + '/__not-found-smoke-check__', { signal: AbortSignal.timeout(15_000) })
+  const notFoundHtml = await notFoundRes.text()
+  if (notFoundRes.status !== 404 || !notFoundHtml.includes('not-found')) throw new Error(`Expected branded 404 page, got HTTP ${notFoundRes.status}`)
 
   const healthRes = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15_000) })
   const health = await healthRes.json()

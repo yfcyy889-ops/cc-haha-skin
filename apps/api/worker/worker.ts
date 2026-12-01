@@ -127,9 +127,35 @@ export function r2(bucket: R2Bucket): Blobs {
 
 let cached: { env: WorkerEnv; app: ReturnType<typeof createApp> } | null = null
 
+function canonicalPageRedirect(request: Request, url: URL, publicOrigin?: string): Response | null {
+  if (!publicOrigin || url.pathname.startsWith('/api/')) return null
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null
+  let canonical: URL
+  try { canonical = new URL(publicOrigin) } catch { return null }
+  if (canonical.protocol !== 'https:' || url.origin === canonical.origin) return null
+  const host = url.hostname.toLowerCase()
+  const canonicalHost = canonical.hostname.toLowerCase()
+  if (host === `www.${canonicalHost}` || host.endsWith('.workers.dev')) {
+    const safePath = url.pathname.replace(/^\/+/, '/')
+    return withHsts(new Response(null, {
+      status: 301,
+      headers: {
+        location: `${canonical.origin}${safePath}${url.search}`,
+        'cache-control': 'public, max-age=3600',
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'referrer-policy': 'same-origin',
+      },
+    }), true)
+  }
+  return null
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url)
+    const canonicalRedirect = canonicalPageRedirect(request, url, env.PUBLIC_ORIGIN)
+    if (canonicalRedirect) return canonicalRedirect
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     if (!cached || cached.env !== env) {
       let config: Config

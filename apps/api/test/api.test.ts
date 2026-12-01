@@ -507,6 +507,21 @@ describe('Workers entry', () => {
     const health = await healthRes.json() as any
     assert.equal(health.ok, true)
     assert.equal(health.devLogin, false, 'never a development login on Workers')
+
+    // Canonical 301 redirects for www.<canonical> and *.workers.dev HTML routes (preserving /api/* compatibility)
+    const canonicalEnv = { ...env, PUBLIC_ORIGIN: 'https://cc-haha-skin.com' }
+    const wwwRes = await worker.fetch(new Request('https://www.cc-haha-skin.com/themes/?tone=dark'), canonicalEnv)
+    assert.equal(wwwRes.status, 301)
+    assert.equal(wwwRes.headers.get('location'), 'https://cc-haha-skin.com/themes/?tone=dark')
+    assert.ok(wwwRes.headers.get('strict-transport-security'))
+    const devRes = await worker.fetch(new Request('https://cc-haha-skin.cc-haha-skin.workers.dev/studio/'), canonicalEnv)
+    assert.equal(devRes.status, 301)
+    assert.equal(devRes.headers.get('location'), 'https://cc-haha-skin.com/studio/')
+    const canonicalPass = await worker.fetch(new Request('https://cc-haha-skin.com/themes/'), canonicalEnv)
+    assert.equal(canonicalPass.status, 200)
+    assert.equal(await canonicalPass.text(), 'asset:/themes/')
+    const legacyApi = await worker.fetch(new Request('https://cc-haha-skin.cc-haha-skin.workers.dev/api/health'), canonicalEnv)
+    assert.equal(legacyApi.status, 200)
   })
 
   it('rejects malformed numeric IDs with 400 and allows ai-jobs keys in fileBlobs', async () => {
