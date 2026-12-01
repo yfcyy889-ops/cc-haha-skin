@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -9,6 +9,18 @@ import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { PACK_LIMITS, buildThemePack, readThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { png } from '../../../packages/engine/test/fixtures/png.ts'
+import {
+  LIVE_COMMAND_MAX_QUEUE,
+  LIVE_COMMAND_TTL_MS,
+  isPidAlive,
+  liveCommandsDir,
+  liveReceiptsDir,
+  liveStatusFile,
+  readLiveStatus,
+  sendLiveCommand,
+  type LiveCommandPayload,
+  type LiveCommandReceipt,
+} from '../src/cchaha-bridge.ts'
 import { assertSafeLocalPath, detectPillowPython, prepareBackgroundImage, prepareDecorImage } from '../src/image-ops.ts'
 import { loadOfficialNames } from '../src/cli.ts'
 import { MAX_MESSAGE_BYTES, McpServer, attachStdio, formatFramed, type JsonRpcResponse } from '../src/server.ts'
@@ -54,9 +66,11 @@ describe('cc-haha-skin local MCP server', () => {
         params: { protocolVersion: '2025-03-26', clientInfo: { name: 'test', version: '1.0' } },
       })
       assert.equal(init?.error, undefined)
-      const initRes = init?.result as { protocolVersion: string; serverInfo: { name: string } }
+      const initRes = init?.result as { protocolVersion: string; serverInfo: { name: string }; instructions?: string }
       assert.equal(initRes.protocolVersion, '2025-03-26')
       assert.equal(initRes.serverInfo.name, 'cc-haha-skin')
+      assert.match(String(initRes.instructions), /get_cchaha_status/)
+      assert.match(String(initRes.instructions), /apply_live_theme/)
 
       const notif = await server.handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' })
       assert.equal(notif, null)
@@ -76,21 +90,34 @@ describe('cc-haha-skin local MCP server', () => {
         'repair_theme_pack',
         'list_local_themes',
         'install_theme_pack',
+        'get_cchaha_status',
+        'apply_live_theme',
+        'tweak_cchaha_theme',
+        'install_theme_pet',
       ])
 
       const resources = (await server.handleMessage({ jsonrpc: '2.0', id: 4, method: 'resources/list' }))?.result as {
         resources: Array<{ uri: string }>
       }
-      assert.equal(resources.resources.length, 4)
+      assert.equal(resources.resources.length, 5)
+      assert.ok(resources.resources.some(r => r.uri === 'cchaha://runtime/status'))
       const ornRes = (
         await server.handleMessage({ jsonrpc: '2.0', id: 5, method: 'resources/read', params: { uri: 'cchaha://catalog/ornaments' } })
       )?.result as { contents: Array<{ text: string }> }
       assert.ok(JSON.parse(ornRes.contents[0].text).builtIn.includes('origami'))
 
+      const runtimeRes = (
+        await server.handleMessage({ jsonrpc: '2.0', id: 51, method: 'resources/read', params: { uri: 'cchaha://runtime/status' } })
+      )?.result as { contents: Array<{ text: string }> }
+      const runtimeJson = JSON.parse(runtimeRes.contents[0].text)
+      assert.equal(runtimeJson.liveRunning, false)
+      assert.equal(runtimeJson.library.officialCount, 23)
+
       const prompts = (await server.handleMessage({ jsonrpc: '2.0', id: 6, method: 'prompts/list' }))?.result as {
         prompts: Array<{ name: string }>
       }
-      assert.equal(prompts.prompts.length, 2)
+      assert.equal(prompts.prompts.length, 3)
+      assert.ok(prompts.prompts.some(p => p.name === 'cchaha-instant-makeover'))
       const promptMsg = (
         await server.handleMessage({
           jsonrpc: '2.0',
@@ -100,6 +127,21 @@ describe('cc-haha-skin local MCP server', () => {
         })
       )?.result as { messages: Array<{ content: { text: string } }> }
       assert.match(promptMsg.messages[0].content.text, /秋日红枫书房/)
+
+      const makeoverPrompt = (
+        await server.handleMessage({
+          jsonrpc: '2.0',
+          id: 71,
+          method: 'prompts/get',
+          params: { name: 'cchaha-instant-makeover', arguments: { idea: '雨夜赛博书房', mood: 'dark' } },
+        })
+      )?.result as { messages: Array<{ content: { text: string } }> }
+      const makeoverText = makeoverPrompt.messages[0].content.text
+      assert.match(makeoverText, /雨夜赛博书房/)
+      assert.match(makeoverText, /get_cchaha_status/)
+      assert.match(makeoverText, /install_theme_pack/)
+      assert.match(makeoverText, /tweak_cchaha_theme/)
+      assert.match(makeoverText, /install_theme_pet/)
 
       const badMethod = await server.handleMessage({ jsonrpc: '2.0', id: 8, method: 'nope/method' })
       assert.equal(badMethod?.error?.code, -32601)
@@ -576,6 +618,494 @@ describe('cc-haha-skin local MCP server', () => {
       assert.match(rawOut, /"code":-32600/)
       assert.ok(errors.some(e => /Content-Length out of range/.test(e)))
       assert.ok(errors.some(e => /exceeds maximum size/.test(e)))
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  function writeLiveStatus(
+    dataDir: string,
+    overrides: Partial<{
+      pid: number
+      running: boolean
+      ccHahaVersion: string | null
+      managerVersion: string | null
+      currentThemeId: string | null
+      pages: number
+      verified: boolean
+      updatedAt: number
+      lastCommand: LiveCommandReceipt | null
+    }> = {},
+  ) {
+    const status = {
+      v: 1,
+      pid: process.pid,
+      running: true,
+      ccHahaVersion: '0.9.0',
+      managerVersion: '0.1.12',
+      currentThemeId: 'official-vermilion',
+      pages: 2,
+      verified: true,
+      updatedAt: Date.now(),
+      lastCommand: null,
+      ...overrides,
+    }
+    writeFileSync(liveStatusFile(dataDir), JSON.stringify(status, null, 2) + '\n', 'utf8')
+    return status
+  }
+
+  /** Simulated Manager file-bridge consumer for live MCP command tests. */
+  function startMockBridgeWorker(
+    dataDir: string,
+    handler: (cmd: LiveCommandPayload) => Omit<LiveCommandReceipt, 'id' | 'action' | 'at'>,
+  ) {
+    const cmdDir = liveCommandsDir(dataDir)
+    const recDir = liveReceiptsDir(dataDir)
+    mkdirSync(cmdDir, { recursive: true })
+    mkdirSync(recDir, { recursive: true })
+    const seen: LiveCommandPayload[] = []
+    const processed = new Set<string>()
+    const timer = setInterval(() => {
+      let names: string[] = []
+      try {
+        names = readdirSync(cmdDir).filter(n => n.endsWith('.json')).sort()
+      } catch {
+        return
+      }
+      for (const name of names) {
+        if (processed.has(name)) continue
+        const p = join(cmdDir, name)
+        let cmd: LiveCommandPayload
+        try {
+          cmd = JSON.parse(readFileSync(p, 'utf8')) as LiveCommandPayload
+        } catch {
+          continue
+        }
+        processed.add(name)
+        seen.push(cmd)
+        const reply = handler(cmd)
+        const receipt: LiveCommandReceipt = {
+          id: cmd.id,
+          action: cmd.action,
+          at: Date.now(),
+          ...reply,
+        }
+        writeFileSync(join(recDir, `${cmd.id}.json`), JSON.stringify(receipt) + '\n', 'utf8')
+        try {
+          rmSync(p, { force: true })
+        } catch {
+          /* ignore */
+        }
+      }
+    }, 15)
+    return {
+      seen,
+      stop: () => clearInterval(timer),
+    }
+  }
+
+  it('reports offline and simulated live cc-haha status cleanly via get_cchaha_status and cchaha://runtime/status', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+
+      // 1. Offline baseline with launcher & path file + custom pet present
+      const fakeExe = join(tmp, 'Claude Code Haha.exe')
+      writeFileSync(fakeExe, 'stub-exe')
+      writeFileSync(join(tmp, 'cc-haha-path.txt'), `${fakeExe}\n`)
+      writeFileSync(join(tmp, process.platform === 'win32' ? 'cc-haha-skin-mcp.cmd' : 'cc-haha-skin-mcp'), '@echo off\n')
+      writeFileSync(join(tmp, process.platform === 'win32' ? 'cc-haha-skin.exe' : 'cc-haha-skin'), 'launcher')
+      writeFileSync(join(tmp, 'register-cchaha-mcp.ps1'), '# connector\n')
+      const manualPetDir = join(tmp, 'pets', 'manual-cat')
+      mkdirSync(manualPetDir, { recursive: true })
+      writeFileSync(join(manualPetDir, 'pet.json'), JSON.stringify({ name: '手动小猫', secretField: 'SHOULD_NOT_LEAK' }))
+
+      const offline = await callTool(server, 'get_cchaha_status')
+      assert.notEqual(offline.isError, true, offline.content[0].text)
+      const offData = offline.structuredContent!
+      assert.equal(offData.liveRunning, false)
+      assert.equal(offData.pages, 0)
+      assert.equal((offData.library as { officialCount: number }).officialCount, 23)
+      assert.equal((offData.launcher as { mcpLauncherReady: boolean; guiLauncherReady: boolean; connectorScriptReady: boolean }).mcpLauncherReady, true)
+      assert.equal((offData.launcher as { guiLauncherReady: boolean }).guiLauncherReady, true)
+      assert.equal((offData.launcher as { connectorScriptReady: boolean }).connectorScriptReady, true)
+      assert.equal((offData.ccHahaInstallation as { pathRecorded: boolean; executableFound: boolean }).pathRecorded, true)
+      assert.equal((offData.ccHahaInstallation as { executableFound: boolean }).executableFound, true)
+      assert.doesNotMatch(offline.content[0].text, /SHOULD_NOT_LEAK/)
+      assert.equal((offData.pets as { count: number }).count, 1)
+      assert.equal((offData.pets as { installed: Array<{ name: string; managedBySkin: boolean }> }).installed[0].name, '手动小猫')
+      assert.equal((offData.pets as { installed: Array<{ managedBySkin: boolean }> }).installed[0].managedBySkin, false)
+
+      // 2. Simulated live status with lastCommand receipt
+      const lastReceipt: LiveCommandReceipt = {
+        id: '0123456789abcdef',
+        action: 'apply-theme',
+        themeId: 'official-vermilion',
+        ok: true,
+        renderVerified: true,
+        rollback: null,
+        code: null,
+        message: 'rendered ok',
+        at: Date.now(),
+      }
+      writeLiveStatus(tmp, { currentThemeId: 'official-vermilion', pages: 3, lastCommand: lastReceipt })
+      const live = await callTool(server, 'get_cchaha_status')
+      assert.notEqual(live.isError, true)
+      const liveData = live.structuredContent!
+      assert.equal(liveData.liveRunning, true)
+      assert.equal(liveData.ccHahaVersion, '0.9.0')
+      assert.equal(liveData.managerVersion, '0.1.12')
+      assert.equal(liveData.currentThemeId, 'official-vermilion')
+      assert.equal(liveData.pages, 3)
+      assert.equal((liveData.lastCommand as LiveCommandReceipt).renderVerified, true)
+
+      // Verify cchaha://runtime/status resource matches live snapshot
+      const runtimeRes = (
+        await server.handleMessage({ jsonrpc: '2.0', id: 88, method: 'resources/read', params: { uri: 'cchaha://runtime/status' } })
+      )?.result as { contents: Array<{ text: string }> }
+      const runtimeObj = JSON.parse(runtimeRes.contents[0].text)
+      assert.equal(runtimeObj.liveRunning, true)
+      assert.equal(runtimeObj.currentThemeId, 'official-vermilion')
+
+      // 3. Stale timestamp + dead PID reports offline, while alive PID with older updatedAt stays live
+      assert.equal(isPidAlive(process.pid), true)
+      assert.equal(isPidAlive(0), false)
+      writeLiveStatus(tmp, { pid: 99999999, running: true, updatedAt: Date.now() - 120_000 })
+      const stale = readLiveStatus(tmp, { pidAlive: () => false })
+      assert.equal(stale.liveRunning, false)
+
+      writeLiveStatus(tmp, { pid: process.pid, running: true, updatedAt: Date.now() - 120_000 })
+      const aliveOld = readLiveStatus(tmp)
+      assert.equal(aliveOld.liveRunning, true)
+
+      writeLiveStatus(tmp, { pid: process.pid, running: false, updatedAt: Date.now() })
+      const stopped = readLiveStatus(tmp)
+      assert.equal(stopped.liveRunning, false)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('supports apply_live_theme across offline fallback, live verified, live rollback, previewOnly, timeout, and queue caps', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+
+      // 1. Offline: unknown theme rejected
+      const missing = await callTool(server, 'apply_live_theme', { themeId: 'does-not-exist' })
+      assert.equal(missing.isError, true)
+      assert.match(missing.content[0].text, /not found/)
+
+      // 2. Offline: previewOnly refused with clear guidance
+      const offPreview = await callTool(server, 'apply_live_theme', { themeId: 'official-vermilion', previewOnly: true })
+      assert.notEqual(offPreview.isError, true)
+      assert.equal(offPreview.structuredContent!.ok, false)
+      assert.equal(offPreview.structuredContent!.mode, 'offline')
+      assert.match(String(offPreview.structuredContent!.message), /未在运行/)
+
+      // 3. Offline: apply saves default theme and null restores original
+      const offApply = await callTool(server, 'apply_live_theme', { themeId: 'official-vermilion' })
+      assert.notEqual(offApply.isError, true)
+      assert.equal(offApply.structuredContent!.ok, true)
+      assert.equal(offApply.structuredContent!.mode, 'offline-saved')
+      assert.equal(offApply.structuredContent!.renderVerified, false)
+
+      const offReset = await callTool(server, 'apply_live_theme', { themeId: null })
+      assert.notEqual(offReset.isError, true)
+      assert.equal(offReset.structuredContent!.ok, true)
+      assert.equal(offReset.structuredContent!.themeId, null)
+
+      // 4. Live mode: verified apply, previewOnly, rollback receipt, and timeout
+      writeLiveStatus(tmp)
+      let mode: 'verified' | 'rollback' = 'verified'
+      const worker = startMockBridgeWorker(tmp, cmd => {
+        if (mode === 'rollback') {
+          return {
+            themeId: 'themeId' in cmd ? cmd.themeId : null,
+            ok: false,
+            renderVerified: false,
+            rollback: 'verified',
+            code: 'render-check-failed',
+            message: '渲染验收失败，已回滚到上一个主题。',
+          }
+        }
+        return {
+          themeId: 'themeId' in cmd ? cmd.themeId : null,
+          ok: true,
+          renderVerified: true,
+          rollback: null,
+          code: null,
+          message: cmd.action === 'preview-theme' ? '临时预览已渲染。' : '主题已实时生效并通过验收。',
+        }
+      })
+
+      try {
+        const liveApply = await callTool(server, 'apply_live_theme', { themeId: 'official-vermilion', waitMs: 2000 })
+        assert.notEqual(liveApply.isError, true, liveApply.content[0].text)
+        assert.equal(liveApply.structuredContent!.ok, true)
+        assert.equal(liveApply.structuredContent!.mode, 'live')
+        assert.equal(liveApply.structuredContent!.renderVerified, true)
+        assert.equal(liveApply.structuredContent!.rollback, null)
+        assert.equal(worker.seen[0].v, 1)
+        assert.equal(worker.seen[0].action, 'apply-theme')
+        assert.equal((worker.seen[0] as { themeId: string | null }).themeId, 'official-vermilion')
+
+        const livePreview = await callTool(server, 'apply_live_theme', { themeId: 'official-dawn', previewOnly: true, waitMs: 2000 })
+        assert.notEqual(livePreview.isError, true)
+        assert.equal(livePreview.structuredContent!.ok, true)
+        assert.equal(livePreview.structuredContent!.previewOnly, true)
+        assert.equal(worker.seen[1].action, 'preview-theme')
+
+        mode = 'rollback'
+        const liveRollback = await callTool(server, 'apply_live_theme', { themeId: 'official-vermilion', waitMs: 2000 })
+        assert.notEqual(liveRollback.isError, true)
+        assert.equal(liveRollback.structuredContent!.ok, false)
+        assert.equal(liveRollback.structuredContent!.renderVerified, false)
+        assert.equal(liveRollback.structuredContent!.rollback, 'verified')
+      } finally {
+        worker.stop()
+      }
+
+      // Timeout when no worker responds
+      const timedOut = await callTool(server, 'apply_live_theme', { themeId: 'official-vermilion', waitMs: 120 })
+      assert.notEqual(timedOut.isError, true)
+      assert.equal(timedOut.structuredContent!.ok, false)
+      assert.equal(timedOut.structuredContent!.timedOut, true)
+      assert.equal(timedOut.structuredContent!.receipt, null)
+
+      // Queue pruning (>60s expired removed) and max 5 pending commands cap
+      const cmdDir = liveCommandsDir(tmp)
+      for (const f of readdirSync(cmdDir)) rmSync(join(cmdDir, f), { force: true })
+      const now = Date.now()
+      // Write 1 expired command (>60s) + 5 fresh valid commands
+      writeFileSync(
+        join(cmdDir, `${String(now - LIVE_COMMAND_TTL_MS - 5000).padStart(14, '0')}-aaaaaaaaaaaaaaaa.json`),
+        JSON.stringify({ v: 1, id: 'aaaaaaaaaaaaaaaa', action: 'apply-theme', themeId: null, createdAt: now - LIVE_COMMAND_TTL_MS - 5000 }),
+      )
+      for (let i = 0; i < LIVE_COMMAND_MAX_QUEUE; i++) {
+        const id = `000000000000000${i}`
+        writeFileSync(
+          join(cmdDir, `${String(now).padStart(14, '0')}-${id}.json`),
+          JSON.stringify({ v: 1, id, action: 'apply-theme', themeId: null, createdAt: now }),
+        )
+      }
+      await assert.rejects(
+        () => sendLiveCommand(tmp, { action: 'apply-theme', themeId: null }, { waitMs: 60 }),
+        /queue is full/,
+      )
+      // Expired file should have been pruned
+      assert.equal(readdirSync(cmdDir).filter(f => f.includes('aaaaaaaaaaaaaaaa')).length, 0)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('supports tweak_cchaha_theme with strict validation, persistence, schedule, and live notifications', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+
+      // Activate a default theme offline first
+      await callTool(server, 'apply_live_theme', { themeId: 'official-vermilion' })
+
+      // 1. Strict validation rejects unknown/invalid inputs
+      const badUnknown = await callTool(server, 'tweak_cchaha_theme', { unknownFlag: true })
+      assert.equal(badUnknown.isError, true)
+      assert.match(badUnknown.content[0].text, /Unknown field/)
+
+      const badSurface = await callTool(server, 'tweak_cchaha_theme', { surface: 1.5 })
+      assert.equal(badSurface.isError, true)
+      assert.match(badSurface.content[0].text, /surface/)
+
+      const badAccent = await callTool(server, 'tweak_cchaha_theme', { accent: 'red' })
+      assert.equal(badAccent.isError, true)
+      assert.match(badAccent.content[0].text, /#RRGGBB/)
+
+      const badProfile = await callTool(server, 'tweak_cchaha_theme', { profile: 'not-a-profile' })
+      assert.equal(badProfile.isError, true)
+      assert.match(badProfile.content[0].text, /Invalid profile/)
+
+      const badSchedTime = await callTool(server, 'tweak_cchaha_theme', { schedule: { dayAt: '25:99' } })
+      assert.equal(badSchedTime.isError, true)
+      assert.match(badSchedTime.content[0].text, /HH:MM/)
+
+      const badSchedUnknown = await callTool(server, 'tweak_cchaha_theme', { schedule: { bogus: 1 } })
+      assert.equal(badSchedUnknown.isError, true)
+      assert.match(badSchedUnknown.content[0].text, /Unknown field/)
+
+      // 2. Offline tweaks + schedule persist cleanly
+      const offTweak = await callTool(server, 'tweak_cchaha_theme', {
+        surface: 0.25,
+        glass: false,
+        effects: 0.4,
+        smoothMotion: true,
+        motion: false,
+        stickers: false,
+        accent: '#c84b31',
+        profile: 'neon',
+        schedule: { on: true, day: 'official-dawn', night: 'official-vermilion', dayAt: '07:30', nightAt: '19:30' },
+      })
+      assert.notEqual(offTweak.isError, true, offTweak.content[0].text)
+      const offData = offTweak.structuredContent!
+      assert.equal(offData.ok, true)
+      assert.equal(offData.mode, 'offline-saved')
+      const tw = offData.tweaks as Record<string, unknown>
+      assert.equal(tw.surface, -0.1)
+      assert.equal(tw.glass, 0)
+      assert.equal(tw.effects, 0.4)
+      assert.equal(tw.smooth, true)
+      assert.equal(tw.motion, false)
+      assert.equal(tw.stickers, false)
+      assert.equal(tw.accent, '#C84B31')
+      assert.equal(tw.profile, 'neon')
+      const sched = offData.schedule as Record<string, unknown>
+      assert.equal(sched.on, true)
+      assert.equal(sched.day, 'official-dawn')
+      assert.equal(sched.night, 'official-vermilion')
+      assert.equal(sched.dayAt, '07:30')
+      assert.equal(sched.nightAt, '19:30')
+
+      // 3. Live notifications push both set-tweaks and set-schedule
+      writeLiveStatus(tmp, { currentThemeId: 'official-vermilion' })
+      const worker = startMockBridgeWorker(tmp, cmd => ({
+        themeId: 'themeId' in cmd ? cmd.themeId : null,
+        ok: true,
+        renderVerified: true,
+        rollback: null,
+        code: null,
+        message: `${cmd.action} ok`,
+      }))
+      try {
+        const liveTweak = await callTool(server, 'tweak_cchaha_theme', {
+          glass: true,
+          accent: null,
+          schedule: { on: false },
+          waitMs: 2000,
+        })
+        assert.notEqual(liveTweak.isError, true, liveTweak.content[0].text)
+        const liveData = liveTweak.structuredContent!
+        assert.equal(liveData.ok, true)
+        assert.equal(liveData.mode, 'live')
+        assert.equal(liveData.liveNotified, true)
+        assert.equal((liveData.tweaks as Record<string, unknown>).glass, 16)
+        assert.equal((liveData.tweaks as Record<string, unknown>).accent, undefined)
+        assert.equal(worker.seen.some(c => c.action === 'set-tweaks'), true)
+        assert.equal(worker.seen.some(c => c.action === 'set-schedule'), true)
+
+        // Reset tweaks sends empty plain tweaks object
+        const resetRes = await callTool(server, 'tweak_cchaha_theme', { reset: true, waitMs: 2000 })
+        assert.notEqual(resetRes.isError, true, resetRes.content[0].text)
+        assert.equal((resetRes.structuredContent!.tweaks as Record<string, unknown>).surface, 0)
+        assert.equal((resetRes.structuredContent!.tweaks as Record<string, unknown>).glass, null)
+        const lastTweakCmd = worker.seen.filter(c => c.action === 'set-tweaks').at(-1) as { tweaks: Record<string, unknown> }
+        assert.deepEqual(lastTweakCmd.tweaks, {})
+      } finally {
+        worker.stop()
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('supports install_theme_pet and live install_theme_pack activation with render verification', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+
+      // 1. Build a small pack WITH a pet and a pure pack WITHOUT a pet
+      const petPng = join(tmp, 'pet-mascot.png')
+      writeFileSync(petPng, png(64, 64))
+      const withPet = await callTool(server, 'build_theme_pack', {
+        name: '桌宠联测皮肤',
+        id: 'mcp-pet-demo',
+        petImagePath: petPng,
+        petName: '小纸鹤',
+        autoCutout: false,
+      })
+      assert.notEqual(withPet.isError, true, withPet.content[0].text)
+      const petZipPath = String(withPet.structuredContent!.outputPath)
+
+      const noPet = await callTool(server, 'build_theme_pack', {
+        name: '无桌宠皮肤',
+        id: 'mcp-nopet-demo',
+      })
+      assert.notEqual(noPet.isError, true)
+      await callTool(server, 'install_theme_pack', { packPath: String(noPet.structuredContent!.outputPath), activate: false })
+
+      // 2. Live install_theme_pack with activate=true sends apply-theme command & reports renderVerified
+      writeLiveStatus(tmp, { currentThemeId: 'official-vermilion' })
+      const worker = startMockBridgeWorker(tmp, cmd => ({
+        themeId: 'themeId' in cmd ? cmd.themeId : null,
+        ok: true,
+        renderVerified: true,
+        rollback: null,
+        code: null,
+        message: `${cmd.action} verified`,
+      }))
+
+      try {
+        const liveInstall = await callTool(server, 'install_theme_pack', {
+          packPath: petZipPath,
+          activate: true,
+          waitMs: 2000,
+        })
+        assert.notEqual(liveInstall.isError, true, liveInstall.content[0].text)
+        const instData = liveInstall.structuredContent!
+        assert.equal(instData.ok, true)
+        assert.equal(instData.mode, 'live')
+        assert.equal(instData.activated, true)
+        assert.equal(instData.renderVerified, true)
+        assert.equal(instData.currentThemeId, 'mcp-pet-demo')
+        assert.equal(worker.seen[0].action, 'apply-theme')
+        assert.equal((worker.seen[0] as { themeId: string | null }).themeId, 'mcp-pet-demo')
+
+        // 3. install_theme_pet installs mascot files to petsRoot and notifies running cc-haha
+        const petRes = await callTool(server, 'install_theme_pet', { themeId: 'mcp-pet-demo', waitMs: 2000 })
+        assert.notEqual(petRes.isError, true, petRes.content[0].text)
+        const petData = petRes.structuredContent!
+        assert.equal(petData.ok, true)
+        assert.equal(petData.petName, '小纸鹤')
+        assert.equal(petData.liveNotified, true)
+        assert.ok(existsSync(join(String(petData.petDir), 'pet.json')))
+        assert.equal(worker.seen.some(c => c.action === 'install-pet'), true)
+
+        // Confirm get_cchaha_status sees the managed pet
+        const statusAfterPet = await callTool(server, 'get_cchaha_status')
+        const petsList = (statusAfterPet.structuredContent!.pets as { installed: Array<{ name: string; managedBySkin: boolean }> }).installed
+        assert.ok(petsList.some(p => p.name === '小纸鹤' && p.managedBySkin === true))
+
+        // Theme without a pet returns ok: false, code: 'no-pet'
+        const missingPet = await callTool(server, 'install_theme_pet', { themeId: 'mcp-nopet-demo' })
+        assert.notEqual(missingPet.isError, true)
+        assert.equal(missingPet.structuredContent!.ok, false)
+        assert.equal(missingPet.structuredContent!.code, 'no-pet')
+      } finally {
+        worker.stop()
+      }
+
+      // 4. Live install_theme_pack rollback receipt reports ok: false and rollback: 'verified' honestly
+      const rollbackWorker = startMockBridgeWorker(tmp, cmd => ({
+        themeId: 'themeId' in cmd ? cmd.themeId : null,
+        ok: false,
+        renderVerified: false,
+        rollback: 'verified',
+        code: 'render-failed',
+        message: '实时渲染异常，已自动回滚。',
+      }))
+      try {
+        const rbInstall = await callTool(server, 'install_theme_pack', {
+          packPath: petZipPath,
+          activate: true,
+          waitMs: 2000,
+        })
+        assert.notEqual(rbInstall.isError, true)
+        assert.equal(rbInstall.structuredContent!.ok, false)
+        assert.equal(rbInstall.structuredContent!.activated, false)
+        assert.equal(rbInstall.structuredContent!.renderVerified, false)
+        assert.equal(rbInstall.structuredContent!.rollback, 'verified')
+      } finally {
+        rollbackWorker.stop()
+      }
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }

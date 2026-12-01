@@ -64,6 +64,7 @@ if (process.argv[1] && resolve(fileURLToPath(import.meta.url)) === resolve(proce
         `cc-haha-skin local MCP server v${version}`,
         '',
         'Runs 100% locally over stdio (JSON-RPC 2.0). Never uploads API keys or modifies cc-haha files.',
+        'Includes live hot-reload & render verification tools (get_cchaha_status, apply_live_theme, tweak_cchaha_theme, install_theme_pet).',
         '',
         'Usage:',
         '  node apps/mcp/src/cli.ts [--data-dir <path>] [--official-dir <path>]',

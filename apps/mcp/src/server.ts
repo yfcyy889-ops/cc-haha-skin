@@ -75,7 +75,7 @@ export class McpServer {
               },
               serverInfo: this.serverInfo,
               instructions:
-                'cc-haha-skin local MCP server: runs 100% locally with zero API key uploads. Use get_asset_prompt -> local image creation -> build_theme_pack -> install_theme_pack.',
+                'cc-haha-skin local MCP server: runs 100% locally with zero API key uploads. Call get_cchaha_status to inspect live cc-haha readiness; use get_asset_prompt -> local image creation -> build_theme_pack -> audit_theme_pack -> install_theme_pack(activate=true) or apply_live_theme for instant live reload in cc-haha, tweak_cchaha_theme for conversational fine-tuning, and install_theme_pet for desktop pets.',
             },
           }
         }

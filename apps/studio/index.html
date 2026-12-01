@@ -334,6 +334,11 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-files" viewBox="0 0 24 24"><path d="M8 4h8l4 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M15 4v5h5M3 8v11a3 3 0 0 0 3 3h9"/></symbol>
+  <symbol id="i-pipette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-dual" viewBox="0 0 24 24"><rect x="3" y="5" width="7.5" height="14" rx="1.8"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.8"/></symbol>
+  <symbol id="i-guides" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M15 4v16M4 10h16"/></symbol>
+  <symbol id="i-mat" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
 <div class="app">
@@ -349,6 +354,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       <button class="iconbtn" id="redo" title="重做（Ctrl+Shift+Z）" aria-label="重做"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg></button>
       <button class="iconbtn" id="shortcutsBtn" type="button" aria-haspopup="dialog" aria-expanded="false">?</button>
       <button class="badge" id="readBadge" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span><span id="readText">可读性检查中</span></button>
+      <button class="btn primary quick-export" id="quickExportBtn" type="button"></button>
     </div>
   </header>
 
@@ -365,24 +371,34 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
     </nav>
     <section class="stage-col" aria-label="预览">
       <div class="canvas-toolbar">
-        <b class="canvas-title">实时画布</b>
-        <div class="cands" id="cands" role="group" aria-label="候选配色"></div>
-        <div class="seg scenes" role="tablist" aria-label="预览场景">
-          <button role="tab" data-scene="home" aria-selected="false">新会话</button>
-          <button role="tab" data-scene="chat" aria-selected="true">会话</button>
-          <button role="tab" data-scene="review" aria-selected="false">审阅</button>
+        <div class="canvas-toolbar-left">
+          <b class="canvas-title">实时画布</b>
+          <div class="seg scenes" role="tablist" aria-label="预览场景">
+            <button role="tab" data-scene="home" aria-selected="false">新会话</button>
+            <button role="tab" data-scene="chat" aria-selected="true">会话</button>
+            <button role="tab" data-scene="review" aria-selected="false">审阅</button>
+          </div>
         </div>
-        <button class="btn pick-preview-toggle" id="pickPreviewToggle" type="button" aria-pressed="true">点预览改颜色</button>
-        <button class="btn compare-orig-btn" id="compareOrigBtn" type="button" aria-pressed="false"></button>
-        <button class="btn dual-view-btn" id="dualViewBtn" type="button" aria-pressed="false"></button>
-        <button class="btn safe-zone-btn" id="safeZoneBtn" type="button" aria-pressed="false"></button>
-        <button class="btn focus-preview" id="focusPreview" type="button" aria-pressed="false"><span aria-hidden="true">⛶</span><span id="focusPreviewLabel">专注预览</span></button>
+        <div class="canvas-actions">
+          <button class="btn pick-preview-toggle" id="pickPreviewToggle" type="button" aria-pressed="true">点预览改颜色</button>
+          <button class="btn compare-orig-btn" id="compareOrigBtn" type="button" aria-pressed="false"></button>
+          <button class="btn dual-view-btn" id="dualViewBtn" type="button" aria-pressed="false"></button>
+          <button class="btn safe-zone-btn" id="safeZoneBtn" type="button" aria-pressed="false"></button>
+          <button class="btn stage-mat-btn" id="stageMatBtn" type="button" aria-pressed="false"></button>
+          <button class="btn focus-preview" id="focusPreview" type="button" aria-pressed="false"><span aria-hidden="true">⛶</span><span id="focusPreviewLabel">专注预览</span></button>
+        </div>
       </div>
-      <div class="stage" id="stage">
+      <div class="stage" id="stage" data-stage-tone="light">
         <div class="stage-inner" id="stageInner"></div>
         <div class="drop-hint" id="dropHint" hidden>松开即可换成这张图</div>
       </div>
-      <p class="stage-note" id="stageNote">示意界面，颜色对应 cc-haha 0.7.3–0.9.0 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。</p>
+      <div class="canvas-dock" id="canvasDock">
+        <div class="cands" id="cands" role="group" aria-label="候选配色"></div>
+        <div class="stage-note-wrap" id="stageNoteWrap">
+          <p class="stage-note" id="stageNote"></p>
+          <button type="button" class="stage-info-btn" id="stageInfoBtn" aria-expanded="false" aria-controls="stageNote">i</button>
+        </div>
+      </div>
     </section>
 
     <aside class="panel" aria-label="设置">
@@ -416,15 +432,19 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
         <div class="sec" id="secFocus">
           <h3><span class="n">2</span>摆好图片<span class="aside">拖动方框</span></h3>
-          <div class="focus" id="focus"><img id="focusImg" alt="当前背景图"><div class="vp" id="vp"><i style="left:0;top:0;width:18%;height:100%"></i><i style="left:29%;top:12%;width:60%;height:72%"></i><i style="left:27%;top:86%;width:64%;height:11%"></i></div></div>
-          <div class="field"><label for="zoom">放大<output id="zoomOut"></output></label><input type="range" id="zoom" min="1" max="2.5" step="0.01"></div>
-          <div class="field"><label for="read">阅读面<span class="hint" id="readFor" style="margin-left:auto;margin-right:8px"></span><output id="readOut"></output></label><input type="range" id="read" min="0.5" max="1" step="0.01"><div class="ends"><span>透出图片</span><span>保护阅读</span></div></div>
-          <div class="field"><label for="blur">背景柔化<output id="blurOut"></output></label><input type="range" id="blur" min="0" max="24" step="1"></div>
+          <div class="focus-layout">
+            <div class="focus" id="focus"><img id="focusImg" alt="当前背景图"><div class="vp" id="vp"><i style="left:0;top:0;width:18%;height:100%"></i><i style="left:29%;top:12%;width:60%;height:72%"></i><i style="left:27%;top:86%;width:64%;height:11%"></i></div></div>
+            <div class="focus-sliders">
+              <div class="field"><label for="zoom">放大<output id="zoomOut"></output></label><input type="range" id="zoom" min="1" max="2.5" step="0.01"></div>
+              <div class="field"><label for="read">阅读面<span class="hint" id="readFor" style="margin-left:auto;margin-right:8px"></span><output id="readOut"></output></label><input type="range" id="read" min="0.5" max="1" step="0.01"><div class="ends"><span>透出图片</span><span>保护阅读</span></div></div>
+              <div class="field"><label for="blur">背景柔化<output id="blurOut"></output></label><input type="range" id="blur" min="0" max="24" step="1"></div>
+            </div>
+          </div>
         </div>
         <div class="sec">
           <h3><span class="n" id="accentN">3</span>强调色<span class="aside">按钮、发送键、选中</span></h3>
           <div class="swatches" id="swatches"></div>
-          <p class="hint">候选配色在画布上方。主题同时包含浅色和深色两版，跟随系统时会自动切换。</p>
+          <p class="hint">候选配色在预览下方。主题同时包含浅色和深色两版，跟随系统时会自动切换。</p>
         </div>
         <div class="sec interface-profiles">
           <h3>界面风格<span class="aside">大类 → 小类 → 具体皮肤</span></h3>
@@ -527,6 +547,16 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <div class="sec">
           <h3>部件 CSS</h3>
           <p class="hint">仅支持部件名与受控属性。检查通过后点“应用”，才会改变预览。</p>
+          <div class="css-helpers" id="cssHelpers">
+            <div class="css-helper-group">
+              <span class="css-helper-lab" id="cssRecipesLabel"></span>
+              <div class="css-recipes" id="cssRecipes" role="group"></div>
+            </div>
+            <div class="css-helper-group">
+              <span class="css-helper-lab" id="cssVarsLabel"></span>
+              <div class="css-vars" id="cssVarChips" role="group"></div>
+            </div>
+          </div>
           <div class="field"><label for="componentCss">CSS 草稿</label><textarea id="componentCss" rows="7" maxlength="8192" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="componentCssStatus componentCssHelp" placeholder="sidebar { border-radius: 18px; }"></textarea></div>
           <p class="hint" id="componentCssHelp">部件：sidebar、header、composer、message、code、starter、project、nav、button、popover、tab、scrollbar。可加 light 或 dark 前缀。</p>
           <button class="btn" id="applyComponentCss">应用 CSS</button>

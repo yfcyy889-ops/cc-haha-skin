@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { CC_HAHA_PARTS, DEFAULT_PRESENTATION, SKIN_VERIFIED_VERSIONS, UI_PROFILE_GROUPS, applySkinTweaks, isCustomThemeId, presentationForProfile, type Presentation } from '../../../packages/engine/src/index.ts'
 import { CdpPipe, type CdpEvent } from './cdp.ts'
 import { Library, checkedPresentation, periodAt, type ThemeEntry } from './library.ts'
+import {
+  mcpCommandsDir, plainObject, readMcpCommands, removeMcpCommand, writeCommandReceipt, writeLiveStatus,
+  type LiveCommandReceipt, type McpCommand,
+} from './live-bridge.ts'
 import { DEFAULT_SITE_ORIGIN, candidateFromLocalOfficial, inboxDir, isOfficialThemeId, readInbox, removeInboxItem, resolveAndDownloadInstall, type InstallCandidate } from './protocol.ts'
 import type { Updater } from './updates.ts'
 
@@ -68,6 +72,8 @@ export type ManagerOptions = {
   trace?: boolean
   /** How long to wait for cc-haha's first window before giving up, ms. */
   startTimeoutMs?: number
+  /** How long to wait for live render verification (CSS + background image decode), ms. */
+  verifyRenderTimeoutMs?: number
   spawnImpl?: typeof spawn
   /** One-click protocol (`cc-haha-skin://install`) download & verification options. */
   protocol?: {
@@ -191,18 +197,6 @@ export type PageMessage =
   | { t: 'install-confirm'; requestId: string }
   | { t: 'install-cancel'; requestId: string }
 
-/** A small object of plain values (numbers, booleans, short strings, null), as tweaks and schedules are. */
-function plainObject(v: unknown): Record<string, unknown> | null {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return null
-  const entries = Object.entries(v as Record<string, unknown>)
-  if (entries.length > 12) return null
-  for (const [k, x] of entries) {
-    if (k.length > 24) return null
-    if (!(x === null || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x)) || (typeof x === 'string' && x.length <= 64))) return null
-  }
-  return v as Record<string, unknown>
-}
-
 const MAX_IMPORT_BASE64 = Math.ceil((32 * 1024 * 1024) / 3) * 4
 
 /** Each message is checked field by field; anything else is dropped. */
@@ -299,6 +293,11 @@ export class Manager {
   #inboxWatcher: FSWatcher | null = null
   #inboxTimer: ReturnType<typeof setInterval> | null = null
   #inboxBusy = false
+  #mcpWatcher: FSWatcher | null = null
+  #mcpTimer: ReturnType<typeof setInterval> | null = null
+  #mcpDrain: Promise<void> | null = null
+  #running = false
+  #lastCommand: LiveCommandReceipt | null = null
   #pendingInstalls = new Map<string, InstallCandidate>()
   #activePromptId: string | null = null
 
@@ -341,11 +340,17 @@ export class Manager {
     this.#currentId = o.library.current()
 
     // The first call tells whether this cc-haha speaks the protocol on the pipe at all.
+    let startTimer: ReturnType<typeof setTimeout> | undefined
     const hello = await Promise.race([
       cdp.send<{ userAgent: string }>('Browser.getVersion').then(v => ({ ok: true as const, v }), e => ({ ok: false as const, e })),
       exited.then(code => ({ ok: false as const, exited: code })),
-      new Promise<{ ok: false; timeout: true }>(r => setTimeout(() => r({ ok: false, timeout: true }), o.startTimeoutMs ?? 20_000)),
+      new Promise<{ ok: false; timeout: true }>(r => {
+        const t = setTimeout(() => r({ ok: false, timeout: true }), o.startTimeoutMs ?? 20_000)
+        t.unref?.()
+        startTimer = t
+      }),
     ])
+    clearTimeout(startTimer)
     if (!hello.ok) {
       if ('exited' in hello) {
         // Quit at once without a window: another cc-haha holds the single-instance lock.
@@ -370,13 +375,19 @@ export class Manager {
       }
     }
 
+    this.#running = true
+    this.#writeLiveStatus(true)
     this.#startClock()
     this.#startInbox()
+    this.#startMcpBridge()
     const code = await exited
     if (this.#stopTimer) { clearTimeout(this.#stopTimer); this.#stopTimer = null }
+    this.#running = false
     this.#child = null
+    this.#stopMcpBridge()
     this.#stopInbox()
     this.#stopClock()
+    this.#writeLiveStatus(false)
     cdp.close()
     o.log(`cc-haha closed (code ${code})`)
     return { status: 'closed', code }
@@ -384,8 +395,11 @@ export class Manager {
 
   /** Ask cc-haha to quit cleanly (Browser.close + closing the debugging pipe). */
   stop() {
+    this.#running = false
+    this.#stopMcpBridge()
     this.#stopInbox()
     this.#stopClock()
+    this.#writeLiveStatus(false)
     const cdp = this.#cdp
     const child = this.#child
     if (cdp) {
@@ -398,6 +412,243 @@ export class Manager {
         try { child.kill() } catch { /* already gone */ }
       }, 4000)
       this.#stopTimer.unref?.()
+    }
+  }
+
+  #managerVersion(): string | null {
+    return this.#o.protocol?.managerVersion ?? this.#o.updater?.view().version ?? DEFAULT_MANAGER_VERSION
+  }
+
+  #writeLiveStatus(running: boolean) {
+    try {
+      writeLiveStatus(this.#o.library.dataDir, {
+        v: 1,
+        pid: process.pid,
+        running,
+        ccHahaVersion: this.#version,
+        managerVersion: this.#managerVersion(),
+        currentThemeId: this.#currentId,
+        pages: running ? this.#pages.size : 0,
+        verified: this.#version ? SKIN_VERIFIED_VERSIONS.includes(this.#version) : false,
+        updatedAt: Date.now(),
+        lastCommand: this.#lastCommand,
+      })
+    } catch (error) {
+      this.#o.log(`could not write live-status.json: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  #startMcpBridge() {
+    const dir = mcpCommandsDir(this.#o.library.dataDir)
+    try {
+      mkdirSync(dir, { recursive: true })
+      this.#mcpWatcher = watch(dir, () => { void this.processMcpCommands() })
+      this.#mcpWatcher.on('error', () => { /* polling fallback handles it */ })
+    } catch { /* polling fallback handles it */ }
+    this.#mcpTimer = setInterval(() => { void this.processMcpCommands() }, 1000)
+    this.#mcpTimer.unref?.()
+    void this.processMcpCommands()
+  }
+
+  #stopMcpBridge() {
+    try { this.#mcpWatcher?.close() } catch { /* ignore */ }
+    this.#mcpWatcher = null
+    if (this.#mcpTimer) clearInterval(this.#mcpTimer)
+    this.#mcpTimer = null
+  }
+
+  /** Process pending local MCP live-bridge commands. Exposed for tests. */
+  async processMcpCommands(): Promise<void> {
+    if (this.#mcpDrain) {
+      await this.#mcpDrain
+      if (!this.#cdp || this.#cdp.closed || readMcpCommands(this.#o.library.dataDir).length === 0) return
+    }
+    if (!this.#cdp || this.#cdp.closed) return
+    const dataDir = this.#o.library.dataDir
+    const cmds = readMcpCommands(dataDir)
+    if (!cmds.length) return
+    const drain = (async () => {
+      for (const cmd of cmds) {
+        removeMcpCommand(cmd.file)
+        const receipt = await this.#executeMcpCommand(cmd)
+        this.#lastCommand = receipt
+        try {
+          writeCommandReceipt(dataDir, receipt)
+        } catch (error) {
+          this.#o.log(`could not write MCP receipt ${cmd.id}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+        if (this.#running) this.#writeLiveStatus(true)
+      }
+    })()
+    this.#mcpDrain = drain
+    try {
+      await drain
+    } finally {
+      if (this.#mcpDrain === drain) this.#mcpDrain = null
+    }
+  }
+
+  async #executeMcpCommand(cmd: McpCommand): Promise<LiveCommandReceipt> {
+    const lib = this.#o.library
+    try {
+      switch (cmd.action) {
+        case 'apply-theme': {
+          const previousId = this.#currentId
+          if (cmd.themeId !== null && !(await lib.get(cmd.themeId))) {
+            return {
+              id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: false,
+              renderVerified: false, rollback: null, code: 'theme-not-found',
+              message: `Theme ${cmd.themeId} not found in library.`, at: Date.now(),
+            }
+          }
+          const applied = await this.#use(cmd.themeId)
+          if (!applied || this.#currentId !== cmd.themeId) {
+            const rb = await this.#rollbackAndVerify(previousId)
+            await this.#broadcast(await this.#libraryMessage())
+            return {
+              id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: false,
+              renderVerified: false,
+              rollback: rb.verified ? 'verified' : 'unconfirmed',
+              code: rb.verified ? 'apply-failed' : 'rollback-unconfirmed',
+              message: rb.verified
+                ? `Applying ${cmd.themeId ?? 'original'} failed; rolled back and verified ${previousId ?? 'original'}.`
+                : `Applying ${cmd.themeId ?? 'original'} failed and rollback to ${previousId ?? 'original'} could not be confirmed.`,
+              at: Date.now(),
+            }
+          }
+          const targetPayload = await this.#payload(cmd.themeId)
+          const check = await this.#verifyPagesRender({
+            id: cmd.themeId,
+            expectCss: cmd.themeId !== null,
+            pictureSha256: targetPayload?.picture?.sha256 ?? null,
+          })
+          if (!check.ok) {
+            this.#o.log(`MCP apply-theme render verification failed (${check.reason ?? 'unknown'}), rolling back ${cmd.themeId ?? 'original'} -> ${previousId ?? 'original'}`)
+            const rb = await this.#rollbackAndVerify(previousId)
+            await this.#broadcast(await this.#libraryMessage())
+            return {
+              id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: false,
+              renderVerified: false,
+              rollback: rb.verified ? 'verified' : 'unconfirmed',
+              code: rb.verified ? 'render-verify-failed' : 'rollback-unconfirmed',
+              message: rb.verified
+                ? `Render verification failed (${check.reason ?? 'unknown'}); rolled back and verified ${previousId ?? 'original'}.`
+                : `Render verification failed (${check.reason ?? 'unknown'}) and rollback to ${previousId ?? 'original'} could not be confirmed.`,
+              at: Date.now(),
+            }
+          }
+          await this.#broadcast(await this.#libraryMessage())
+          return {
+            id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: true,
+            renderVerified: !check.skippedLegacy, rollback: null, code: null,
+            message: cmd.themeId ? `Applied theme ${cmd.themeId}.` : 'Restored original cc-haha theme.',
+            at: Date.now(),
+          }
+        }
+        case 'preview-theme': {
+          if (cmd.themeId !== null && !(await lib.get(cmd.themeId))) {
+            return {
+              id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: false,
+              renderVerified: false, rollback: null, code: 'theme-not-found',
+              message: `Theme ${cmd.themeId} not found in library.`, at: Date.now(),
+            }
+          }
+          const targetId = cmd.themeId ?? this.#currentId
+          const payload = await this.#payload(targetId)
+          await this.#broadcast({
+            t: 'theme',
+            preview: cmd.themeId !== null,
+            ...(payload ?? { id: null, css: '', hero: null, picture: null }),
+          })
+          return {
+            id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: true,
+            renderVerified: false, rollback: null, code: null,
+            message: cmd.themeId ? `Previewing theme ${cmd.themeId}.` : 'Ended theme preview.',
+            at: Date.now(),
+          }
+        }
+        case 'set-tweaks': {
+          const valid = plainObject(cmd.tweaks)
+          if (!valid) {
+            return {
+              id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: false,
+              renderVerified: false, rollback: null, code: 'invalid-tweaks',
+              message: 'Invalid tweaks payload.', at: Date.now(),
+            }
+          }
+          if (!(await lib.get(cmd.themeId))) {
+            return {
+              id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: false,
+              renderVerified: false, rollback: null, code: 'theme-not-found',
+              message: `Theme ${cmd.themeId} not found in library.`, at: Date.now(),
+            }
+          }
+          const previous = lib.tweaks(cmd.themeId)
+          const tweak = { ...valid }
+          if (Object.keys(tweak).length && previous.presentation && (!('profile' in tweak) || tweak.profile === previous.profile)) {
+            tweak.presentation = previous.presentation
+          }
+          lib.setTweaks(cmd.themeId, tweak)
+          if (cmd.themeId === this.#currentId) {
+            const initial = await this.#initial()
+            for (const pg of this.#pages.values()) pg.scriptId = await this.#register(pg, initial).catch(() => pg.scriptId)
+            await this.#broadcast({ t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
+          }
+          await this.#broadcast(await this.#libraryMessage())
+          return {
+            id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: true,
+            renderVerified: false, rollback: null, code: null,
+            message: `Updated tweaks for ${cmd.themeId}.`, at: Date.now(),
+          }
+        }
+        case 'set-schedule': {
+          const valid = plainObject(cmd.schedule)
+          if (!valid) {
+            return {
+              id: cmd.id, action: cmd.action, themeId: null, ok: false,
+              renderVerified: false, rollback: null, code: 'invalid-schedule',
+              message: 'Invalid schedule payload.', at: Date.now(),
+            }
+          }
+          lib.setSchedule(valid)
+          this.#period = null
+          await this.#tick()
+          await this.#broadcast(await this.#libraryMessage())
+          return {
+            id: cmd.id, action: cmd.action, themeId: null, ok: true,
+            renderVerified: false, rollback: null, code: null,
+            message: 'Updated day/night theme schedule.', at: Date.now(),
+          }
+        }
+        case 'install-pet': {
+          const r = await lib.installPet(cmd.themeId)
+          await this.#broadcast(await this.#libraryMessage())
+          if (r.ok) {
+            return {
+              id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: true,
+              renderVerified: false, rollback: null, code: null,
+              message: `Installed desktop pet "${r.name}" for ${cmd.themeId}.`, at: Date.now(),
+            }
+          }
+          return {
+            id: cmd.id, action: cmd.action, themeId: cmd.themeId, ok: false,
+            renderVerified: false, rollback: null, code: r.code,
+            message: `Failed to install desktop pet for ${cmd.themeId} (${r.code}).`, at: Date.now(),
+          }
+        }
+      }
+    } catch (error) {
+      return {
+        id: cmd.id,
+        action: cmd.action,
+        themeId: 'themeId' in cmd ? cmd.themeId : null,
+        ok: false,
+        renderVerified: false,
+        rollback: null,
+        code: 'internal-error',
+        message: error instanceof Error ? error.message : String(error),
+        at: Date.now(),
+      }
     }
   }
 
@@ -520,10 +771,14 @@ export class Manager {
     try {
       if (e.method === 'Target.attachedToTarget') {
         const p = e.params as { sessionId: string; targetInfo: { type: string; url: string }; waitingForDebugger: boolean }
-        if (p.targetInfo.type === 'page') await this.#setupPage(p.sessionId, p.waitingForDebugger)
+        if (p.targetInfo.type === 'page') {
+          await this.#setupPage(p.sessionId, p.waitingForDebugger)
+          if (this.#running) this.#writeLiveStatus(true)
+        }
         else if (p.waitingForDebugger) await cdp.send('Runtime.runIfWaitingForDebugger', {}, p.sessionId).catch(() => {})
       } else if (e.method === 'Target.detachedFromTarget') {
         this.#pages.delete(String((e.params as { sessionId: string }).sessionId))
+        if (this.#running) this.#writeLiveStatus(true)
       } else if (e.method === 'Runtime.executionContextCreated' && e.sessionId) {
         const page = this.#pages.get(e.sessionId)
         const ctx = (e.params as { context?: { id?: number; auxData?: { frameId?: string } } })?.context
@@ -666,7 +921,7 @@ export class Manager {
     const themeOriginal = currentTheme && withoutPresentation ? applySkinTweaks(currentTheme.theme, withoutPresentation) : null
     return {
       t: 'library', themes: view, current: this.#currentId, version: this.#version,
-      managerVersion: this.#o.protocol?.managerVersion ?? this.#o.updater?.view().version ?? DEFAULT_MANAGER_VERSION,
+      managerVersion: this.#managerVersion(),
       verified: this.#version ? SKIN_VERIFIED_VERSIONS.includes(this.#version) : false,
       tweaks: this.#currentId ? lib.tweaks(this.#currentId) : null,
       presentation: effective ? effective.presentation ?? (effective.style.profile ? presentationForProfile(effective.style.profile) : DEFAULT_PRESENTATION) : null,
@@ -674,6 +929,89 @@ export class Manager {
       favorites: settings.favorites, recent: settings.recent,
       schedule: settings.schedule,
       update: this.#o.updater?.view() ?? null,
+    }
+  }
+
+  async #verifyPagesRender(expected: { id: string | null; expectCss?: boolean; pictureSha256?: string | null }): Promise<{ ok: boolean; checkedPages: number; skippedLegacy: boolean; reason: string | null }> {
+    const cdp = this.#cdp
+    if (!cdp || cdp.closed) return { ok: false, checkedPages: 0, skippedLegacy: false, reason: 'cdp-closed' }
+    const livePages = [...this.#pages.values()].filter(p => p.contextId !== null)
+    if (livePages.length === 0) return { ok: false, checkedPages: 0, skippedLegacy: false, reason: 'no-active-window' }
+    const timeoutMs = Math.max(100, Math.min(this.#o.verifyRenderTimeoutMs ?? 2500, 4000))
+    const payload = {
+      id: expected.id,
+      expectCss: expected.expectCss ?? (expected.id !== null),
+      pictureSha256: expected.pictureSha256 ?? null,
+      timeoutMs,
+    }
+    const expression = `globalThis.__ccHahaSkin && typeof globalThis.__ccHahaSkin.verifyRender === 'function' ? globalThis.__ccHahaSkin.verifyRender(${JSON.stringify(payload)}) : { ok: false, reason: 'renderer-missing' }`
+    let legacyPages = 0
+    for (const page of livePages) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const evalPromise = cdp.send<{
+          result?: { type?: string; value?: unknown; description?: string }
+          exceptionDetails?: unknown
+        }>(
+          'Runtime.evaluate',
+          { expression, contextId: page.contextId, awaitPromise: true, returnByValue: true },
+          page.sessionId,
+        )
+        void evalPromise.catch(() => {})
+        const res = await Promise.race([
+          evalPromise,
+          new Promise<never>((_, reject) => {
+            const t = setTimeout(() => reject(new Error('verify-render-timeout')), timeoutMs + 1500)
+            t.unref?.()
+            timer = t
+          }),
+        ])
+        if (res?.exceptionDetails) {
+          return { ok: false, checkedPages: livePages.length, skippedLegacy: false, reason: 'eval-exception' }
+        }
+        if (res?.result === undefined) {
+          legacyPages++
+          continue
+        }
+        const val = res.result.value as { ok?: unknown; reason?: unknown } | undefined
+        if (!val || typeof val !== 'object' || val.ok !== true) {
+          const reason = typeof val?.reason === 'string' && val.reason ? val.reason : 'render-verify-failed'
+          return { ok: false, checkedPages: livePages.length, skippedLegacy: false, reason }
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          checkedPages: livePages.length,
+          skippedLegacy: false,
+          reason: error instanceof Error ? error.message : String(error),
+        }
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    return {
+      ok: true,
+      checkedPages: livePages.length,
+      skippedLegacy: legacyPages === livePages.length,
+      reason: null,
+    }
+  }
+
+  async #rollbackAndVerify(previousId: string | null): Promise<{ verified: boolean; skippedLegacy: boolean; reason: string | null }> {
+    try {
+      const restored = await this.#use(previousId)
+      if (!restored || this.#currentId !== previousId) {
+        return { verified: false, skippedLegacy: false, reason: 'rollback-apply-failed' }
+      }
+      const prevPayload = await this.#payload(previousId)
+      const check = await this.#verifyPagesRender({
+        id: previousId,
+        expectCss: Boolean(previousId),
+        pictureSha256: prevPayload?.picture?.sha256 ?? null,
+      })
+      return { verified: check.ok, skippedLegacy: check.skippedLegacy, reason: check.reason }
+    } catch (error) {
+      return { verified: false, skippedLegacy: false, reason: error instanceof Error ? error.message : String(error) }
     }
   }
 
@@ -690,6 +1028,7 @@ export class Manager {
     lib.setCurrent(id)
     for (const page of this.#pages.values()) page.scriptId = await this.#register(page, initial).catch(() => page.scriptId)
     await this.#broadcast({ t: 'theme', ...(initial ?? { id: null, css: '', hero: null, picture: null }) })
+    if (this.#running) this.#writeLiveStatus(true)
     this.#o.log(`now wearing ${id ?? 'nothing (original cc-haha)'}`)
     return true
   }
@@ -808,13 +1147,43 @@ export class Manager {
         try {
           const applied = await this.#use(staged.entry.id)
           if (!applied || this.#currentId !== staged.entry.id) throw new Error('theme-apply-failed')
+          const targetPayload = await this.#payload(staged.entry.id)
+          const check = await this.#verifyPagesRender({
+            id: staged.entry.id,
+            expectCss: true,
+            pictureSha256: targetPayload?.picture?.sha256 ?? null,
+          })
+          if (!check.ok) {
+            this.#o.log(`import render verification failed (${check.reason ?? 'unknown'}), rolling back ${staged.entry.id} -> ${previousId ?? 'original'}`)
+            staged.rollback()
+            const rb = await this.#rollbackAndVerify(previousId)
+            await this.#broadcast(await this.#libraryMessage())
+            if (rb.verified) {
+              this.#o.log(`import rolled back and verified ${previousId ?? 'original'}`)
+              await this.#reply(page, { t: 'result', op: 'import', ok: false, code: 'render-verify-failed', rollback: 'verified' })
+            } else {
+              this.#o.log(`import rollback to ${previousId ?? 'original'} could not be confirmed (${rb.reason ?? 'unknown'})`)
+              await this.#reply(page, { t: 'result', op: 'import', ok: false, code: 'rollback-unconfirmed', rollback: 'unconfirmed' })
+            }
+            return
+          }
           staged.commit()
-          await this.#reply(page, { t: 'result', op: 'import', ok: true, name: staged.entry.name, replaced: staged.replaced })
+          await this.#reply(page, {
+            t: 'result', op: 'import', ok: true, name: staged.entry.name, replaced: staged.replaced,
+            ...(!check.skippedLegacy ? { verified: true } : {}),
+          })
         } catch (error) {
           this.#o.log(`import apply failed, rolling back ${staged.entry.id}: ${error instanceof Error ? error.message : String(error)}`)
           staged.rollback()
-          await this.#use(previousId).catch(() => {})
-          await this.#reply(page, { t: 'result', op: 'import', ok: false, code: 'apply-failed' })
+          const rb = await this.#rollbackAndVerify(previousId)
+          if (rb.verified) {
+            await this.#reply(page, {
+              t: 'result', op: 'import', ok: false, code: 'apply-failed',
+              ...(!rb.skippedLegacy ? { rollback: 'verified' } : {}),
+            })
+          } else {
+            await this.#reply(page, { t: 'result', op: 'import', ok: false, code: 'rollback-unconfirmed', rollback: 'unconfirmed' })
+          }
         }
         await this.#broadcast(await this.#libraryMessage())
         return
@@ -923,19 +1292,51 @@ export class Manager {
           if (!applied || this.#currentId !== targetId) {
             throw new Error('theme-apply-failed')
           }
+          const targetPayload = await this.#payload(targetId)
+          const check = await this.#verifyPagesRender({
+            id: targetId,
+            expectCss: true,
+            pictureSha256: targetPayload?.picture?.sha256 ?? null,
+          })
+          if (!check.ok) {
+            this.#o.log(`one-click install render verification failed (${check.reason ?? 'unknown'}), rolling back ${targetId} -> ${previousId ?? 'original'}`)
+            staged?.rollback()
+            const rb = await this.#rollbackAndVerify(previousId)
+            await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
+            await this.#broadcast(await this.#libraryMessage())
+            releasePrompt()
+            if (rb.verified) {
+              this.#o.log(`one-click install rolled back and verified ${previousId ?? 'original'}`)
+              await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: 'render-verify-failed', rollback: 'verified' })
+            } else {
+              this.#o.log(`one-click install rollback to ${previousId ?? 'original'} could not be confirmed (${rb.reason ?? 'unknown'})`)
+              await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: 'rollback-unconfirmed', rollback: 'unconfirmed' })
+            }
+            return
+          }
           staged?.commit()
           await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
           await this.#broadcast(await this.#libraryMessage())
           releasePrompt()
-          await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: true, name: candidate.name, replaced })
+          await this.#reply(page, {
+            t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: true, name: candidate.name, replaced,
+            ...(!check.skippedLegacy ? { verified: true } : {}),
+          })
         } catch (error) {
           this.#o.log(`one-click install failed, rolling back to ${previousId ?? 'original'}: ${error instanceof Error ? error.message : String(error)}`)
           staged?.rollback()
-          await this.#use(previousId).catch(() => {})
+          const rb = await this.#rollbackAndVerify(previousId)
           await this.#broadcast({ t: 'install-clear', requestId: msg.requestId })
           await this.#broadcast(await this.#libraryMessage())
           releasePrompt()
-          await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: 'apply-failed' })
+          if (rb.verified) {
+            await this.#reply(page, {
+              t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: 'apply-failed',
+              ...(!rb.skippedLegacy ? { rollback: 'verified' } : {}),
+            })
+          } else {
+            await this.#reply(page, { t: 'result', op: 'protocol-install', requestId: msg.requestId, ok: false, code: 'rollback-unconfirmed', rollback: 'unconfirmed' })
+          }
         } finally {
           releasePrompt()
           void this.processInbox()

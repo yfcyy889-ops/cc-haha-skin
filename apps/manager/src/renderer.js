@@ -44,6 +44,9 @@
     previewing: false,
     pictures: new Map(), // sha256 → object URL
     waiting: new Map(), // sha256 → [resolve]
+    pictureStatus: { sha256: null, status: 'idle', width: 0, height: 0 },
+    pictureCheckGen: 0,
+    pictureDecodeCache: new Map(), // sha256 → Promise<{ ok, width, height, image }>
     library: null, // { themes, current, version, verified, tweaks, schedule }
     update: null,
     panelOpen: false,
@@ -121,6 +124,7 @@
       installOfficialUpdateWarn: '当前换肤器内置的官方主题版本与网页请求不同，不能直接替换内置官方包；请先在「设置 → 版本与更新」升级换肤器。',
       installAction: '安装并启用', installSwitchAction: '切换并启用', installReplaceAction: '更新并启用',
       installInstalling: '正在安装…', installDone: '已安装并启用「{name}」', installSwitched: '已启用「{name}」',
+      installDoneVerified: '已安装、启用并核验渲染「{name}」', installSwitchedVerified: '已启用并核验渲染「{name}」',
       errors: {
         'not-a-zip': '这不是 .zip 文件，或者文件已损坏。',
         'unsafe-archive': '主题包里有不安全的内容（链接、奇怪的文件名或过大的文件），没有导入。',
@@ -137,6 +141,8 @@
         'http-error': '主题站暂时无法提供下载，请稍后重试。',
         expired: '这条安装请求已失效，请在网页重新点击“装进 cc-haha”。',
         'apply-failed': '应用主题失败，已自动恢复之前的主题。',
+        'render-verify-failed': '主题未能确认渲染生效，已自动回滚并核验恢复到原主题。',
+        'rollback-unconfirmed': '应用主题失败，且自动回滚未能确认恢复状态。请手动切换主题或重启 cc-haha。',
         'no-theme-json': '主题包里没有 theme.json，不像是 cc-haha-skin 主题包。',
         'bad-json': '主题包里的 JSON 格式有误。',
         'not-a-theme': 'theme.json 读不懂，可能不是 cc-haha-skin 的主题。',
@@ -205,6 +211,7 @@
       installOfficialUpdateWarn: 'The bundled official theme version in this manager differs from the requested version. Update the manager under Settings → Version & updates first.',
       installAction: 'Install & apply', installSwitchAction: 'Switch & apply', installReplaceAction: 'Update & apply',
       installInstalling: 'Installing…', installDone: 'Installed and applied “{name}”', installSwitched: 'Applied “{name}”',
+      installDoneVerified: 'Installed, applied and render-verified “{name}”', installSwitchedVerified: 'Applied and render-verified “{name}”',
       errors: {
         'not-a-zip': 'This is not a .zip file, or it is damaged.',
         'unsafe-archive': 'The pack holds something unsafe (a link, an odd file name or an oversized file) and was not imported.',
@@ -221,6 +228,8 @@
         'http-error': 'The theme site returned an error. Please try again later.',
         expired: 'This install request expired. Click “Install in cc-haha” on the site again.',
         'apply-failed': 'Could not apply the theme; restored your previous theme.',
+        'render-verify-failed': 'Theme render could not be confirmed; rolled back and verified your previous theme.',
+        'rollback-unconfirmed': 'Applying the theme failed and automatic rollback could not be confirmed. Switch themes manually or restart cc-haha.',
         'no-theme-json': 'The pack has no theme.json; it does not look like a cc-haha-skin theme pack.',
         'bad-json': 'The pack has malformed JSON.',
         'not-a-theme': 'theme.json could not be read; it may not be a cc-haha-skin theme.',
@@ -302,6 +311,8 @@
     }
     if (state.off || !state.id) {
       h.removeAttribute('data-skin')
+      if (h.dataset) delete h.dataset.skinTheme
+      h.removeAttribute('data-skin-theme')
       h.removeAttribute('data-skin-ground')
       h.removeAttribute('data-skin-look')
       h.removeAttribute('data-skin-idle')
@@ -317,6 +328,8 @@
     const s = styleElement()
     if (s && s.textContent !== state.css) s.textContent = state.css
     h.setAttribute('data-skin', '')
+    if (h.dataset) h.dataset.skinTheme = state.id
+    h.setAttribute('data-skin-theme', state.id)
     h.setAttribute('data-skin-ground', groundOf())
     const url = state.picture && state.pictures.get(state.picture.sha256)
     if (url) {
@@ -362,9 +375,17 @@
       if (pinned.has(sha)) continue
       state.pictures.delete(sha)
       state.focusCache.delete(sha)
+      state.pictureDecodeCache.delete(sha)
       fxSprites.delete(sha)
       fxSpriteLoading.delete(sha)
       revokePictureUrl(url)
+    }
+  }
+
+  const pictureStatusWaiters = new Set()
+  function notifyPictureStatus() {
+    for (const fn of [...pictureStatusWaiters]) {
+      try { fn() } catch { /* ignore */ }
     }
   }
 
@@ -386,19 +407,127 @@
   function receivePicture(msg) {
     if (!msg || typeof msg.sha256 !== 'string') return
     if (msg.missing || typeof msg.data !== 'string') {
+      if (state.picture?.sha256 === msg.sha256) {
+        state.pictureStatus = { sha256: msg.sha256, status: 'failed', width: 0, height: 0 }
+        notifyPictureStatus()
+      }
       for (const resolve of state.waiting.get(msg.sha256) || []) resolve(null)
       state.waiting.delete(msg.sha256)
       return
     }
-    const bytes = Uint8Array.from(atob(msg.data), c => c.charCodeAt(0))
-    const url = URL.createObjectURL(new Blob([bytes], { type: msg.mimeType }))
+    let url = null
+    try {
+      const bytes = Uint8Array.from(atob(msg.data), c => c.charCodeAt(0))
+      url = URL.createObjectURL(new Blob([bytes], { type: msg.mimeType }))
+    } catch {
+      if (state.picture?.sha256 === msg.sha256) {
+        state.pictureStatus = { sha256: msg.sha256, status: 'failed', width: 0, height: 0 }
+        notifyPictureStatus()
+      }
+      for (const resolve of state.waiting.get(msg.sha256) || []) resolve(null)
+      state.waiting.delete(msg.sha256)
+      return
+    }
     const prev = state.pictures.get(msg.sha256)
     if (prev && prev !== url) revokePictureUrl(prev)
     state.pictures.delete(msg.sha256)
     state.pictures.set(msg.sha256, url)
+    state.pictureDecodeCache.delete(msg.sha256)
     evictPictures()
     for (const resolve of state.waiting.get(msg.sha256) || []) resolve(url)
     state.waiting.delete(msg.sha256)
+  }
+
+  function decodePicture(sha256, url) {
+    const cached = state.pictureDecodeCache.get(sha256)
+    if (cached) return cached
+    if (typeof Image !== 'function') {
+      const p = Promise.resolve({ ok: true, width: 0, height: 0, image: null })
+      state.pictureDecodeCache.set(sha256, p)
+      return p
+    }
+    const p = new Promise(resolve => {
+      let settled = false
+      const image = new Image()
+      const finish = value => {
+        if (settled) return
+        settled = true
+        image.onload = null
+        image.onerror = null
+        resolve(value)
+      }
+      image.onerror = () => finish({ ok: false, width: 0, height: 0, image: null })
+      image.onload = () => {
+        const width = Number(image.naturalWidth || 0)
+        const height = Number(image.naturalHeight || 0)
+        if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) {
+          finish({ ok: false, width: 0, height: 0, image: null })
+          return
+        }
+        if (typeof image.decode === 'function') {
+          Promise.resolve(image.decode()).then(
+            () => finish({ ok: true, width, height, image }),
+            () => finish({ ok: false, width: 0, height: 0, image: null }),
+          )
+        } else {
+          finish({ ok: true, width, height, image })
+        }
+      }
+      try {
+        image.src = url // An existing manager-owned blob URL; no network request.
+        if (image.complete && Number(image.naturalWidth || 0) > 0 && Number(image.naturalHeight || 0) > 0) {
+          finish({ ok: true, width: Number(image.naturalWidth), height: Number(image.naturalHeight), image })
+        }
+      } catch {
+        finish({ ok: false, width: 0, height: 0, image: null })
+      }
+    })
+    state.pictureDecodeCache.set(sha256, p)
+    return p
+  }
+
+  function trackBackgroundPicture(pic) {
+    const sha = pic && typeof pic.sha256 === 'string' && pic.sha256 ? pic.sha256 : null
+    if (!sha) {
+      state.pictureCheckGen++
+      state.pictureStatus = { sha256: null, status: 'idle', width: 0, height: 0 }
+      notifyPictureStatus()
+      return
+    }
+    if (
+      state.pictureStatus.sha256 === sha &&
+      state.pictureStatus.status === 'loaded' &&
+      state.pictures.has(sha) &&
+      (typeof Image !== 'function' || state.pictureStatus.width > 0)
+    ) {
+      notifyPictureStatus()
+      return
+    }
+    const gen = ++state.pictureCheckGen
+    state.pictureStatus = { sha256: sha, status: 'loading', width: 0, height: 0 }
+    notifyPictureStatus()
+    pictureUrl(sha).then(url => {
+      if (gen !== state.pictureCheckGen || state.picture?.sha256 !== sha) return
+      if (!url) {
+        state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0 }
+        notifyPictureStatus()
+        return
+      }
+      render()
+      decodePicture(sha, url).then(decoded => {
+        if (gen !== state.pictureCheckGen || state.picture?.sha256 !== sha) return
+        if (decoded && decoded.ok) {
+          state.pictureStatus = { sha256: sha, status: 'loaded', width: decoded.width, height: decoded.height }
+        } else {
+          state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0 }
+        }
+        notifyPictureStatus()
+      })
+    }).catch(() => {
+      if (gen !== state.pictureCheckGen || state.picture?.sha256 !== sha) return
+      state.pictureStatus = { sha256: sha, status: 'failed', width: 0, height: 0 }
+      notifyPictureStatus()
+    })
   }
 
   function clearBackgroundFocus() {
@@ -407,28 +536,22 @@
     h?.style.removeProperty('--skin-focus-surface')
   }
 
-  function analyzePictureFocus(url) {
-    return new Promise(resolve => {
+  function analyzePictureFocus(hash, url) {
+    if (!BackgroundFocus || typeof Image !== 'function') return Promise.resolve(null)
+    return decodePicture(hash, url).then(decoded => {
       try {
-        if (!BackgroundFocus || typeof Image !== 'function') { resolve(null); return }
-        const image = new Image()
-        const finish = value => { image.onload = null; image.onerror = null; resolve(value) }
-        image.onerror = () => finish(null)
-        image.onload = () => {
-          try {
-            const width = image.naturalWidth, height = image.naturalHeight
-            if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) { finish(null); return }
-            const scale = Math.min(1, 64 / width, 64 / height)
-            const canvas = document.createElement('canvas')
-            canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale))
-            const ctx = canvas.getContext('2d', { willReadFrequently: true })
-            if (!ctx) { finish(null); return }
-            ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-            finish(BackgroundFocus.analyzeBackgroundFocus(ctx.getImageData(0, 0, canvas.width, canvas.height)))
-          } catch { finish(null) }
-        }
-        image.src = url // An existing manager-owned blob URL; no network request.
-      } catch { resolve(null) }
+        if (!decoded || !decoded.ok || !decoded.image) return null
+        const { image, width, height } = decoded
+        const scale = Math.min(1, 64 / width, 64 / height)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale))
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        if (!ctx) return null
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+        return BackgroundFocus.analyzeBackgroundFocus(ctx.getImageData(0, 0, canvas.width, canvas.height))
+      } catch {
+        return null
+      }
     })
   }
 
@@ -449,7 +572,7 @@
     clearBackgroundFocus()
     let pending = state.focusCache.get(hash)
     if (!pending) {
-      pending = analyzePictureFocus(url)
+      pending = analyzePictureFocus(hash, url)
       state.focusCache.set(hash, pending)
     }
     pending.then(result => {
@@ -476,7 +599,7 @@
     render()
     placeHero()
     evictPictures()
-    if (state.picture) pictureUrl(state.picture.sha256).then(url => { if (url) render() })
+    trackBackgroundPicture(state.picture)
     if (state.frameImage) pictureUrl(state.frameImage.sha256).then(url => { if (url) render() })
     if (state.library && !msg.preview) { state.library.current = state.id; drawPanel() }
   }
@@ -1900,8 +2023,14 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
           if (!msg.requestId || !state.installPrompt || state.installPrompt.requestId === msg.requestId) {
             state.installBusy = false
           }
-          if (msg.ok) toast(w(msg.replaced ? 'installSwitched' : 'installDone', { name: msg.name }))
-          else toast(msg.message && lang() === 'zh' ? msg.message : w('errors.' + msg.code), true)
+          if (msg.ok) {
+            const key = msg.verified === true
+              ? (msg.replaced ? 'installSwitchedVerified' : 'installDoneVerified')
+              : (msg.replaced ? 'installSwitched' : 'installDone')
+            toast(w(key, { name: msg.name }))
+          } else {
+            toast(msg.message && lang() === 'zh' ? msg.message : w('errors.' + msg.code), true)
+          }
         } else if (msg.op === 'presentation') {
           const pending = state.presentationPending
           const id = pending?.id
@@ -1927,7 +2056,123 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     }
   }
 
-  globalThis.__ccHahaSkin = { receive }
+  function verifyRender(expected) {
+    const exp = expected && typeof expected === 'object' ? expected : { id: null }
+    const expectedId = typeof exp.id === 'string' && exp.id.length > 0 ? exp.id : null
+    const expectCss = exp.expectCss !== false
+    const expectedPicSha = typeof exp.pictureSha256 === 'string' && exp.pictureSha256.length > 0 ? exp.pictureSha256 : null
+    const rawTimeout = typeof exp.timeoutMs === 'number' && Number.isFinite(exp.timeoutMs) ? exp.timeoutMs : 2500
+    const timeoutMs = Math.max(0, Math.min(rawTimeout, 4000))
+
+    const snapshot = () => {
+      const h = html()
+      const rawStyleEl = typeof document.getElementById === 'function' ? document.getElementById(STYLE_ID) : null
+      const styleEl = isStyleElement(rawStyleEl)
+        ? rawStyleEl
+        : (typeof document.querySelector === 'function' ? document.querySelector(`style#${STYLE_ID}`) : null)
+      const styleText = styleEl && typeof styleEl.textContent === 'string' ? styleEl.textContent : ''
+      const styleBytes = typeof TextEncoder === 'function' ? new TextEncoder().encode(styleText).byteLength : styleText.length
+      const styleMounted = Boolean(styleEl && styleEl.isConnected !== false && styleText.trim().length > 0)
+      const renderedId = state.off ? null : (state.id || null)
+      const rootTheme = h?.dataset ? (h.dataset.skinTheme || '') : (h?.getAttribute?.('data-skin-theme') || '')
+      return { h, rawStyleEl, styleEl, styleText, styleBytes, styleMounted, renderedId, rootTheme }
+    }
+
+    const snap = snapshot()
+
+    if (expectedId === null) {
+      const byIdHasText = Boolean(snap.rawStyleEl && isStyleElement(snap.rawStyleEl) && String(snap.rawStyleEl.textContent || '').trim().length > 0)
+      const styleCleared = !byIdHasText && !snap.styleText.trim()
+      const rootMatched = Boolean(snap.h && !snap.rootTheme)
+      if (snap.renderedId !== null) {
+        return Promise.resolve({ ok: false, renderedId: snap.renderedId, styleMounted: snap.styleMounted, styleBytes: snap.styleBytes, rootMatched, pictureOk: true, reason: 'theme-id-mismatch' })
+      }
+      if (!rootMatched) {
+        return Promise.resolve({ ok: false, renderedId: snap.renderedId, styleMounted: snap.styleMounted, styleBytes: snap.styleBytes, rootMatched: false, pictureOk: true, reason: 'root-attr-not-cleared' })
+      }
+      if (!styleCleared) {
+        return Promise.resolve({ ok: false, renderedId: snap.renderedId, styleMounted: snap.styleMounted, styleBytes: snap.styleBytes, rootMatched: true, pictureOk: true, reason: 'style-not-cleared' })
+      }
+      return Promise.resolve({ ok: true, renderedId: null, styleMounted: false, styleBytes: snap.styleBytes, rootMatched: true, pictureOk: true, reason: null })
+    }
+
+    const rootMatched = Boolean(snap.h && snap.rootTheme === expectedId)
+    if (snap.renderedId !== expectedId) {
+      return Promise.resolve({ ok: false, renderedId: snap.renderedId, styleMounted: snap.styleMounted, styleBytes: snap.styleBytes, rootMatched, pictureOk: !expectedPicSha, reason: 'theme-id-mismatch' })
+    }
+    if (!rootMatched) {
+      return Promise.resolve({ ok: false, renderedId: snap.renderedId, styleMounted: snap.styleMounted, styleBytes: snap.styleBytes, rootMatched: false, pictureOk: !expectedPicSha, reason: 'root-attr-mismatch' })
+    }
+    if (expectCss && !snap.styleMounted) {
+      return Promise.resolve({ ok: false, renderedId: snap.renderedId, styleMounted: false, styleBytes: snap.styleBytes, rootMatched: true, pictureOk: !expectedPicSha, reason: 'style-missing' })
+    }
+    if (!expectedPicSha) {
+      return Promise.resolve({ ok: true, renderedId: snap.renderedId, styleMounted: snap.styleMounted, styleBytes: snap.styleBytes, rootMatched: true, pictureOk: true, reason: null })
+    }
+
+    const checkPictureState = () => {
+      if (state.off || state.id !== expectedId) return 'mismatch'
+      if (state.picture?.sha256 !== expectedPicSha) return 'failed'
+      const st = state.pictureStatus
+      if (st && st.sha256 === expectedPicSha) {
+        if (st.status === 'failed') return 'failed'
+        if (st.status === 'loaded') {
+          if (!state.pictures.has(expectedPicSha)) return 'failed'
+          if (typeof Image === 'function' && !(st.width > 0)) return 'failed'
+          return 'loaded'
+        }
+      }
+      if (typeof Image !== 'function' && state.pictures.has(expectedPicSha) && (!st || st.sha256 !== expectedPicSha || st.status !== 'failed')) {
+        return 'loaded'
+      }
+      return 'pending'
+    }
+
+    const finishWith = picState => {
+      const s = snapshot()
+      const rm = Boolean(s.h && s.rootTheme === expectedId)
+      if (s.renderedId !== expectedId) {
+        return { ok: false, renderedId: s.renderedId, styleMounted: s.styleMounted, styleBytes: s.styleBytes, rootMatched: rm, pictureOk: false, reason: 'theme-id-mismatch' }
+      }
+      if (!rm) {
+        return { ok: false, renderedId: s.renderedId, styleMounted: s.styleMounted, styleBytes: s.styleBytes, rootMatched: false, pictureOk: false, reason: 'root-attr-mismatch' }
+      }
+      if (expectCss && !s.styleMounted) {
+        return { ok: false, renderedId: s.renderedId, styleMounted: false, styleBytes: s.styleBytes, rootMatched: true, pictureOk: false, reason: 'style-missing' }
+      }
+      if (picState !== 'loaded') {
+        return { ok: false, renderedId: s.renderedId, styleMounted: s.styleMounted, styleBytes: s.styleBytes, rootMatched: true, pictureOk: false, reason: 'picture-load-failed' }
+      }
+      return { ok: true, renderedId: s.renderedId, styleMounted: s.styleMounted, styleBytes: s.styleBytes, rootMatched: true, pictureOk: true, reason: null }
+    }
+
+    const immediate = checkPictureState()
+    if (immediate !== 'pending') return Promise.resolve(finishWith(immediate))
+
+    return new Promise(resolve => {
+      let settled = false
+      let timer = null
+      const done = picState => {
+        if (settled) return
+        settled = true
+        pictureStatusWaiters.delete(onUpdate)
+        if (timer !== null) clearTimeout(timer)
+        resolve(finishWith(picState))
+      }
+      const onUpdate = () => {
+        const cur = checkPictureState()
+        if (cur !== 'pending') done(cur)
+      }
+      pictureStatusWaiters.add(onUpdate)
+      if (typeof setTimeout === 'function') {
+        timer = setTimeout(() => done(checkPictureState()), timeoutMs)
+      } else {
+        done(checkPictureState())
+      }
+    })
+  }
+
+  globalThis.__ccHahaSkin = { receive, verifyRender }
 
   /* ── Start ─────────────────────────────────────────────────────── */
 
@@ -1957,6 +2202,10 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     for (const url of state.pictures.values()) revokePictureUrl(url)
     state.pictures.clear()
     state.focusCache.clear()
+    state.pictureDecodeCache.clear()
+    state.pictureCheckGen++
+    state.pictureStatus = { sha256: null, status: 'idle', width: 0, height: 0 }
+    notifyPictureStatus()
     fxSprites.clear()
     fxSpriteLoading.clear()
   }
@@ -1982,7 +2231,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
   function start() {
     if (isPet()) { state.off = true; teardown(); render(); return }
     render()
-    if (state.picture) pictureUrl(state.picture.sha256).then(url => { if (url) render() })
+    if (state.picture) trackBackgroundPicture(state.picture)
     if (state.frameImage) pictureUrl(state.frameImage.sha256).then(url => { if (url) render() })
     htmlObserver = new MutationObserver(() => {
       if (isPet()) { state.off = true; teardown(); render(); return }

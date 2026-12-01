@@ -61,6 +61,7 @@ function Copy-ThemePayload([string]$Repo, [string]$App, [string]$DataDir) {
   $parts = @(
     @('apps\manager\src', 'apps\manager\src'),
     @('apps\manager\version.json', 'apps\manager\version.json'),
+    @('apps\manager\windows\register-cchaha-mcp.ps1', 'apps\manager\windows\register-cchaha-mcp.ps1'),
     @('apps\mcp\src', 'apps\mcp\src'),
     @('apps\mcp\README.md', 'apps\mcp\README.md'),
     @('packages\engine\src', 'packages\engine\src'),
@@ -284,6 +285,9 @@ try {
 Copy-Item -LiteralPath (Join-Path $Here 'bootstrap.ts') -Destination (Join-Path $Home_ 'start.ts') -Force
 Set-Content -LiteralPath (Join-Path $Home_ 'cc-haha-path.txt') -Value $Exe -Encoding UTF8
 Copy-Item -Force -LiteralPath (Join-Path $Here 'uninstall.ps1') -Destination (Join-Path $Home_ 'uninstall.ps1')
+if (Test-Path -LiteralPath (Join-Path $Here 'register-cchaha-mcp.ps1') -PathType Leaf) {
+  Copy-Item -Force -LiteralPath (Join-Path $Here 'register-cchaha-mcp.ps1') -Destination (Join-Path $Home_ 'register-cchaha-mcp.ps1')
+}
 if (Test-Path -LiteralPath $IconSource -PathType Leaf) { Copy-Item -Force -LiteralPath $IconSource -Destination $IconFile }
 Log "installed app to $App and launcher to $Launcher"
 

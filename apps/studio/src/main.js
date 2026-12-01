@@ -9,7 +9,7 @@ import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
-import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText, AI_INSPIRATION_CHIPS, AI_ASSET_TYPES, AI_ASSET_PRESETS, buildAssetPrompt, aiAssetUi, recommendAiRecipe, aiStudioText, phase8Text } from './craft-ui.js';
+import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText, AI_INSPIRATION_CHIPS, AI_ASSET_TYPES, AI_ASSET_PRESETS, buildAssetPrompt, aiAssetUi, recommendAiRecipe, aiStudioText, phase8Text, editorialUi, SAFE_CSS_RECIPES, SAFE_CSS_VARS } from './craft-ui.js';
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 import { createThemeToggle } from '../../shared/theme-toggle.js';
 import { renderThemePoster } from '../../shared/poster.js';
@@ -37,7 +37,31 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   translatePage();
-  if ($('#stageNote')) $('#stageNote').textContent = pick('示意界面，颜色对应 cc-haha 0.7.3–0.9.0 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.3–0.9.0's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
+  const stageNoteText = pick('示意界面，颜色对应 cc-haha 0.7.3–0.9.0 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.3–0.9.0's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
+  if ($('#stageNote')) {
+    $('#stageNote').textContent = stageNoteText;
+    $('#stageNote').title = stageNoteText;
+  }
+  const stageInfoBtn = $('#stageInfoBtn');
+  if (stageInfoBtn) {
+    const infoLab = editorialUi.stageInfoLabel();
+    stageInfoBtn.title = infoLab;
+    stageInfoBtn.setAttribute('aria-label', infoLab);
+    stageInfoBtn.onclick = () => {
+      const wrap = $('#stageNoteWrap');
+      if (!wrap) return;
+      const expanded = wrap.classList.toggle('is-expanded');
+      stageInfoBtn.setAttribute('aria-expanded', String(expanded));
+    };
+  }
+  $$('.ptabs button').forEach(b => {
+    if (!b.querySelector('.step-dot')) {
+      const dot = document.createElement('span');
+      dot.className = 'step-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      b.appendChild(dot);
+    }
+  });
   $('#langSwitch')?.insertAdjacentHTML('afterbegin', langSwitch('navlink'));
   $('#langSwitch')?.after(createThemeToggle('iconbtn studio-theme-toggle'));
   if ($('#artGuideLink')) $('#artGuideLink').textContent = ' ' + studioExtraText.artGuideLink();
@@ -47,8 +71,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     let dismissed = false;
     try { dismissed = localStorage.getItem(GUIDE_KEY) === '1'; } catch { /* ignore */ }
     if (!dismissed) {
-      guideBox.innerHTML = `<div class="sg-head"><b>${studioExtraText.guideTitle()}</b><button type="button" class="sg-close" id="guideDismiss">${studioExtraText.guideDismiss()}</button></div>`
-        + `<ol class="sg-steps">${studioExtraText.guideSteps().map(s => `<li>${s}</li>`).join('')}</ol>`;
+      const inlineText = studioExtraText.guideInline();
+      const dismissLabel = studioExtraText.guideDismissLabel();
+      guideBox.innerHTML = `<span class="sg-pill">${studioExtraText.guidePill()}</span>`
+        + `<span class="sg-inline" title="${inlineText}">${inlineText}</span>`
+        + `<button type="button" class="sg-close" id="guideDismiss" title="${dismissLabel}" aria-label="${dismissLabel}"><svg fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-x"/></svg></button>`;
       guideBox.hidden = false;
       $('#guideDismiss').onclick = () => {
         guideBox.hidden = true;
@@ -118,7 +145,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const PLAIN_STYLE = DEFAULT_STATE.style;
 
   let S = structuredClone(DEFAULT_STATE);
-  const view = { scene: 'chat', tab: 'basic', kit: 'vscode', focus: false, pickPreview: true };
+  const view = { scene: 'chat', tab: 'basic', kit: 'vscode', focus: false, pickPreview: true, stageMat: 'auto' };
+  let lastCheckFails = 0;
   const IMGS = new Map();          // key -> {key,url,thumb,w,h,el,clusters,cands}
   const TPL_CANVAS = new Map();
   const hist = { stack: [], i: -1 };
@@ -858,9 +886,16 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       if (twinHost) twinHost.dataset.dualTag = S.mode === 'dark' ? phase8Text.dualLight() : phase8Text.dualDark();
     }
   }
+  const btnIcon = id => `<svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#${id}"/></svg>`;
+  const pickPreviewBtn = $('#pickPreviewToggle');
+  if (pickPreviewBtn) {
+    pickPreviewBtn.innerHTML = `${btnIcon('i-pipette')}<span>${editorialUi.pickShort()}</span>`;
+    pickPreviewBtn.title = editorialUi.pickTitle();
+    pickPreviewBtn.setAttribute('aria-label', editorialUi.pickTitle());
+  }
   const cmpBtn = $('#compareOrigBtn');
   if (cmpBtn) {
-    cmpBtn.textContent = studioExtraText.compareOrig();
+    cmpBtn.innerHTML = `${btnIcon('i-compare')}<span>${editorialUi.compareShort()}</span>`;
     cmpBtn.title = studioExtraText.compareOrigTitle();
     const setCompare = on => {
       if (comparingOriginal === on) return;
@@ -878,7 +913,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   const dualBtn = $('#dualViewBtn');
   if (dualBtn) {
-    dualBtn.textContent = phase8Text.dualBtn();
+    dualBtn.innerHTML = `${btnIcon('i-dual')}<span>${editorialUi.dualShort()}</span>`;
     dualBtn.title = phase8Text.dualTitle();
     dualBtn.onclick = () => {
       dualView = !dualView;
@@ -899,7 +934,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   }
   const safeBtn = $('#safeZoneBtn');
   if (safeBtn) {
-    safeBtn.textContent = phase8Text.safeBtn();
+    safeBtn.innerHTML = `${btnIcon('i-guides')}<span>${editorialUi.safeShort()}</span>`;
     safeBtn.title = phase8Text.safeTitle();
     safeBtn.onclick = () => {
       showSafeZones = !showSafeZones;
@@ -915,6 +950,70 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         $('#stageInner').appendChild(safeOverlay);
       }
       if (safeOverlay) safeOverlay.hidden = !showSafeZones;
+    };
+  }
+  const stageMatBtn = $('#stageMatBtn');
+  function syncStageMat() {
+    const tone = view.stageMat === 'auto' ? S.mode : view.stageMat;
+    const stageEl = $('#stage');
+    if (stageEl) {
+      stageEl.dataset.stageTone = tone;
+      stageEl.dataset.stageMat = view.stageMat;
+    }
+    if (stageMatBtn) {
+      stageMatBtn.setAttribute('aria-pressed', String(view.stageMat !== 'auto'));
+      stageMatBtn.dataset.mat = view.stageMat;
+      stageMatBtn.innerHTML = `${btnIcon('i-mat')}<span>${editorialUi.stageMatShort(view.stageMat)}</span>`;
+      stageMatBtn.title = editorialUi.stageMatTitle(view.stageMat, tone);
+    }
+  }
+  if (stageMatBtn) {
+    stageMatBtn.onclick = () => {
+      const opp = S.mode === 'dark' ? 'light' : 'dark';
+      view.stageMat = view.stageMat === 'auto' ? opp : view.stageMat === opp ? S.mode : 'auto';
+      syncStageMat();
+    };
+  }
+  const quickExportBtn = $('#quickExportBtn');
+  function setTab(tabId) {
+    if (!$(`.ptabs [data-tab="${tabId}"]`)) return;
+    view.tab = tabId;
+    if (view.tab === 'decor') showScene('home');
+    render();
+  }
+  function syncQuickExport(fails = lastCheckFails, pending = hasPendingCss()) {
+    if (!quickExportBtn) return;
+    const state = pending ? 'bad' : fails > 0 ? 'warn' : 'ok';
+    quickExportBtn.dataset.ready = state;
+    quickExportBtn.title = editorialUi.quickExportTitle(state, fails);
+  }
+  function syncPhaseStatus(fails = lastCheckFails, pending = hasPendingCss()) {
+    const pres = resolvedPresentation();
+    const ovCount = Object.keys(S.ov.light || {}).length + Object.keys(S.ov.dark || {}).length;
+    const hasMore = ovCount > 0 || Math.abs(S.radius - 1) > 0.01 || S.style.bubble !== 'plain' || S.style.glow > 0 || S.style.accentActive || S.style.syntax || S.style.terminal || S.style.details;
+    const hasParts = S.customFrame || Boolean(pres && (pres.frame !== 'none' || pres.css || pres.material !== 'plain'));
+    const hasDecor = Boolean(S.effects.particles || (currentImg() && (S.effects.motion?.drift > 0 || S.effects.motion?.parallax > 0)) || S.stickers.some(x => ASSETS.has(x.asset)) || (S.pet && ASSETS.has(S.pet.asset)));
+    const statuses = {
+      basic: currentImg() || S.tpl ? 'done' : '',
+      more: hasMore ? 'active' : '',
+      parts: pending ? 'warn' : hasParts ? 'active' : '',
+      decor: hasDecor ? 'active' : '',
+      adv: ovCount > 0 ? 'active' : '',
+      out: pending ? 'bad' : fails > 0 ? 'warn' : 'done',
+    };
+    $$('.ptabs button[data-tab]').forEach(b => {
+      const st = statuses[b.dataset.tab] || '';
+      if (st) b.dataset.status = st;
+      else delete b.dataset.status;
+    });
+  }
+  if (quickExportBtn) {
+    quickExportBtn.innerHTML = `${btnIcon('i-save')}<span>${editorialUi.quickExportText()}</span><span class="qe-pip" aria-hidden="true"></span>`;
+    quickExportBtn.onclick = () => {
+      openSheet(false); openDrafts(false); openPrompt(false); openShortcuts(false);
+      if (view.focus) view.focus = false;
+      setTab('out');
+      flash($('#exportReady') || $('#dlZip'));
     };
   }
 
@@ -1114,20 +1213,25 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     $$('.pbody').forEach(p => { p.hidden = p.dataset.tab !== view.tab; });
     $('.app').classList.toggle('is-focused', view.focus);
     $('#focusPreview').setAttribute('aria-pressed', String(view.focus));
-    $('#focusPreviewLabel').textContent = t(view.focus ? '返回编辑' : '专注预览');
+    $('#focusPreviewLabel').textContent = editorialUi.focusShort(view.focus);
     $('#focusPreview').title = t(view.focus ? '按 Esc 返回编辑' : '放大预览，保留当前编辑');
     $('#pickPreviewToggle').setAttribute('aria-pressed', String(view.pickPreview));
     $('#stage').dataset.pickPreview = String(view.pickPreview);
+    syncStageMat();
     $('#undo').disabled = hist.i <= 0; $('#redo').disabled = hist.i >= hist.stack.length - 1;
   }
 
   function renderChecks() {
     const groups = allChecks();
     const fails = groups.reduce((n, g) => n + g.list.filter(c => !c.pass).length, 0);
+    lastCheckFails = fails;
     const total = groups.reduce((n, g) => n + g.list.length, 0);
     const badge = $('#readBadge');
     badge.dataset.state = fails ? 'bad' : 'ok';
     $('#readText').textContent = fails ? t('可读性 · {n} 处待改', { n: fails }) : t('可读性 · {n} 项全部通过', { n: total });
+    const pendingCss = hasPendingCss();
+    syncQuickExport(fails, pendingCss);
+    syncPhaseStatus(fails, pendingCss);
     if ($('#sheet').hidden) return;
     const ul = $('#checks'); ul.innerHTML = '';
     for (const g of groups) {
@@ -1400,7 +1504,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const readBtn = box.querySelector('#erInspectRead');
     if (readBtn) readBtn.onclick = () => openSheet(true);
     const partsBtn = box.querySelector('#erOpenParts');
-    if (partsBtn) partsBtn.onclick = () => { view.tab = 'parts'; render(); };
+    if (partsBtn) partsBtn.onclick = () => setTab('parts');
   }
 
   function render() {
@@ -1538,6 +1642,68 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         }
       }
     }
+    const normCssRule = s => String(s || '').replace(/\s+/g, ' ').trim();
+    const recipesBox = $('#cssRecipes');
+    if (recipesBox) {
+      if (!recipesBox.childElementCount) {
+        const lab = $('#cssRecipesLabel');
+        if (lab) lab.textContent = editorialUi.cssRecipesHeading();
+        recipesBox.setAttribute('aria-label', editorialUi.cssRecipesHeading());
+        recipesBox.title = editorialUi.cssRecipesHint();
+        recipesBox.innerHTML = SAFE_CSS_RECIPES.map(r => `<button type="button" class="css-recipe-chip" data-recipe="${r.id}" title="${r.css}">${pick(r.zh, r.en)}</button>`).join('');
+        recipesBox.onclick = e => {
+          const b = e.target.closest('button[data-recipe]'); if (!b) return;
+          const rec = SAFE_CSS_RECIPES.find(x => x.id === b.dataset.recipe); if (!rec) return;
+          const name = pick(rec.zh, rec.en);
+          if (normCssRule(S.cssDraft).includes(normCssRule(rec.css))) {
+            toast(editorialUi.cssRecipeExists(name));
+            $('#componentCss')?.focus();
+            return;
+          }
+          const cur = S.cssDraft.trim();
+          S.cssDraft = cur ? `${cur}\n${rec.css}` : rec.css;
+          const ed = $('#componentCss');
+          if (ed) ed.value = S.cssDraft;
+          commit();
+          toast(editorialUi.cssRecipeInserted(name));
+        };
+      }
+      const curNorm = normCssRule(S.cssDraft);
+      recipesBox.querySelectorAll('button[data-recipe]').forEach(b => {
+        const rec = SAFE_CSS_RECIPES.find(x => x.id === b.dataset.recipe);
+        b.dataset.present = String(Boolean(rec && curNorm.includes(normCssRule(rec.css))));
+      });
+    }
+    const varsBox = $('#cssVarChips');
+    if (varsBox) {
+      const T = tokens()[S.mode];
+      if (!varsBox.childElementCount) {
+        const lab = $('#cssVarsLabel');
+        if (lab) lab.textContent = editorialUi.cssVarsHeading();
+        varsBox.setAttribute('aria-label', editorialUi.cssVarsHeading());
+        varsBox.innerHTML = SAFE_CSS_VARS.map(v => `<button type="button" class="css-var-chip" data-var="${v.name}" data-tok="${v.token}" title="${pick(v.zh, v.en)} · var(${v.name})"><i class="cv-dot" aria-hidden="true"></i>${v.name}</button>`).join('');
+        varsBox.onclick = e => {
+          const b = e.target.closest('button[data-var]'); if (!b) return;
+          const ed = $('#componentCss'); if (!ed) return;
+          const name = b.dataset.var;
+          const start = typeof ed.selectionStart === 'number' ? ed.selectionStart : ed.value.length;
+          const end = typeof ed.selectionEnd === 'number' ? ed.selectionEnd : ed.value.length;
+          const before = ed.value.slice(0, start), after = ed.value.slice(end);
+          const snippet = /var\(\s*$/.test(before) ? name : `var(${name})`;
+          ed.value = before + snippet + after;
+          const caret = start + snippet.length;
+          ed.focus();
+          ed.setSelectionRange(caret, caret);
+          S.cssDraft = ed.value;
+          renderPresentation();
+          scheduleSave();
+        };
+      }
+      varsBox.querySelectorAll('button[data-tok]').forEach(b => {
+        const dot = b.querySelector('.cv-dot');
+        if (dot && T[b.dataset.tok]) dot.style.background = T[b.dataset.tok];
+      });
+    }
     const editor = $('#componentCss');
     if (editor && document.activeElement !== editor) editor.value = S.cssDraft;
     const status = $('#componentCssStatus'), checked = E.parseComponentCss(S.cssDraft);
@@ -1546,6 +1712,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       status.dataset.state = checked.ok ? pending ? 'pending' : 'ok' : 'bad';
       status.textContent = !checked.ok ? checked.reason : pending ? t(PENDING_CSS) : t(p.css ? '部件 CSS 已应用。' : '未添加部件 CSS。');
     }
+    $('#applyComponentCss')?.classList.toggle('primary', pending && checked.ok);
+    syncQuickExport(lastCheckFails, pending);
+    syncPhaseStatus(lastCheckFails, pending);
     const note = $('#presentationExportStatus');
     if (note) { note.hidden = !pending; note.textContent = pending ? t(PENDING_CSS) : ''; }
     for (const id of ['dlZip', 'copyCode', 'copyLink', 'copyKit', 'copyJson', 'toSubmit']) {
@@ -2260,7 +2429,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   bindRange('nh', 'nh'); bindRange('nc', 'nc'); bindRange('ah', 'ah'); bindRange('acc', 'acc'); bindRange('radius', 'radius');
 
   $$('.scenes button').forEach(b => b.onclick = () => { view.scene = b.dataset.scene; render(); });
-  const choosePhase = b => { view.tab = b.dataset.tab; if (view.tab === 'decor') showScene('home'); render(); };
+  const choosePhase = b => setTab(b.dataset.tab);
   $$('.ptabs button').forEach(b => b.onclick = () => choosePhase(b));
   // "Next" at the foot of each phase: the same as choosing it on the rail.
   $$('.next-phase').forEach(b => b.onclick = () => {
