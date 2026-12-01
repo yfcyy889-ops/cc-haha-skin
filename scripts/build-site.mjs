@@ -41,17 +41,19 @@ const notDocs = src => !src.endsWith(`${sep}README.md`) && !src.endsWith(`${sep}
 cpSync(join(root, 'apps/web'), out, { recursive: true, filter: src => notDocs(src) && !src.includes(`${sep}apps${sep}web${sep}data`) })
 cpSync(join(root, 'apps/studio'), join(out, 'studio'), { recursive: true, filter: src => notDocs(src) && !src.includes(`${sep}apps${sep}studio${sep}engine`) })
 
+const SITE_ORIGIN = 'https://cc-haha-skin.com'
+
 // Inject consistent Open Graph & Twitter Card tags into every built HTML page (local asset only, no third-party requests).
-function injectSocialMeta(relPath, assetPrefix) {
+function injectSocialMeta(relPath) {
   const full = join(out, relPath)
   let html = readFileSync(full, 'utf8')
   const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/)
   const descMatch = html.match(/<meta\s+name="description"\s+content="([^"]+)"/)
   const ogTitle = titleMatch ? titleMatch[1] : 'cc-haha-skin'
   const ogDesc = descMatch ? descMatch[1] : 'cc-haha 主题下载与在线工坊：背景画、61 个颜色变量、21 种动效与 16 套边框花纹。'
-  const ogImg = `${assetPrefix}assets/social-preview.png`
+  const ogImg = `${SITE_ORIGIN}/assets/social-preview.png`
   const canonicalPath = relPath === 'index.html' ? '' : relPath.replace(/index\.html$/, '')
-  const canonicalUrl = `https://cc-haha-skin.com/${canonicalPath}`
+  const canonicalUrl = `${SITE_ORIGIN}/${canonicalPath}`
   const block = [
     `<link rel="canonical" href="${canonicalUrl}">`,
     `<meta property="og:type" content="website">`,
@@ -60,17 +62,21 @@ function injectSocialMeta(relPath, assetPrefix) {
     `<meta property="og:title" content="${ogTitle}" translate="no">`,
     `<meta property="og:description" content="${ogDesc}" translate="no">`,
     `<meta property="og:image" content="${ogImg}">`,
+    `<meta property="og:image:width" content="1280">`,
+    `<meta property="og:image:height" content="640">`,
     `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:title" content="${ogTitle}" translate="no">`,
+    `<meta name="twitter:description" content="${ogDesc}" translate="no">`,
     `<meta name="twitter:image" content="${ogImg}">`,
   ].join('\n')
   if (!html.includes('property="og:image"')) html = html.replace('</head>', `${block}\n</head>`)
   if (relPath === 'index.html') html = html.replace('src="assets/gallery/modern.jpg" width="1200" height="760" loading="lazy"', 'src="assets/gallery/modern.jpg" width="1200" height="760" decoding="async"')
   writeFileSync(full, html)
 }
-for (const [rel, prefix] of [
-  ['index.html', ''], ['themes/index.html', '../'], ['theme/index.html', '../'], ['help/index.html', '../'],
-  ['studio/index.html', '../'], ['submit/index.html', '../'], ['me/index.html', '../'], ['author/index.html', '../'], ['collections/index.html', '../'],
-]) injectSocialMeta(rel, prefix)
+for (const rel of [
+  'index.html', 'themes/index.html', 'theme/index.html', 'help/index.html',
+  'studio/index.html', 'submit/index.html', 'me/index.html', 'author/index.html', 'collections/index.html',
+]) injectSocialMeta(rel)
 
 /* ── catalog ───────────────────────────────────────────────────────── */
 const readJson = p => JSON.parse(readFileSync(p, 'utf8'))
@@ -214,6 +220,38 @@ const catalog = {
 }
 writeFileSync(join(out, 'data/catalog.json'), JSON.stringify(catalog))
 writeFileSync(join(out, '_headers'), headersFile()) // security headers on Cloudflare (Workers static assets)
+writeFileSync(
+  join(out, 'robots.txt'),
+  [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /review/',
+    'Disallow: /me/',
+    'Disallow: /submit/',
+    '',
+    `Sitemap: ${SITE_ORIGIN}/sitemap.xml`,
+    '',
+  ].join('\n'),
+)
+const xmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const sitemapUrls = [
+  { loc: `${SITE_ORIGIN}/`, changefreq: 'weekly', priority: '1.0' },
+  { loc: `${SITE_ORIGIN}/themes/`, changefreq: 'daily', priority: '0.9' },
+  { loc: `${SITE_ORIGIN}/studio/`, changefreq: 'weekly', priority: '0.9' },
+  { loc: `${SITE_ORIGIN}/collections/`, changefreq: 'weekly', priority: '0.7' },
+  { loc: `${SITE_ORIGIN}/help/`, changefreq: 'weekly', priority: '0.8' },
+  ...entries.filter(e => e.kind === 'official').map(e => ({
+    loc: `${SITE_ORIGIN}/theme/?id=${encodeURIComponent(e.id)}`,
+    lastmod: String(e.publishedAt ?? '').slice(0, 10) || undefined,
+    changefreq: 'monthly',
+    priority: '0.7',
+  })),
+]
+writeFileSync(
+  join(out, 'sitemap.xml'),
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls.map(u => `  <url><loc>${xmlEsc(u.loc)}</loc>${u.lastmod ? `<lastmod>${xmlEsc(u.lastmod)}</lastmod>` : ''}<changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`).join('\n')}\n</urlset>\n`,
+)
 // Served as-is by static hosts, so pages learn there is no backend without a 404 in the console.
 // With a backend, /api/* reaches the app first (Node server; run_worker_first on Cloudflare).
 mkdirSync(join(out, 'api'))
