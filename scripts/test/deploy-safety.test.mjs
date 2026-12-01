@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
@@ -245,5 +245,30 @@ describe('production frontend minifier & zero-sourcemap guard (scripts/lib/minif
       rmSync(tmp, { recursive: true, force: true })
       rmSync(noEsbRoot, { recursive: true, force: true })
     }
+  })
+
+  it('prevents top-level TDZ ReferenceErrors by forbidding top-level let/const after top-level await in web & studio modules', () => {
+    const violations = []
+    for (const dir of ['apps/web/assets', 'apps/web/shared', 'apps/studio/src']) {
+      const fullDir = join(root, dir)
+      for (const f of readdirSync(fullDir).filter(x => x.endsWith('.js'))) {
+        const lines = readFileSync(join(fullDir, f), 'utf8').split(/\r?\n/)
+        let awaitLine = -1
+        for (let i = 0; i < lines.length; i++) {
+          if (/^(await\s|const\s+\w+\s*=\s*await\s|let\s+\w+\s*=\s*await\s)/.test(lines[i])) {
+            awaitLine = i + 1
+            break
+          }
+        }
+        if (awaitLine > 0) {
+          for (let i = awaitLine; i < lines.length; i++) {
+            if (/^(const|let)\s+/.test(lines[i])) {
+              violations.push(`${dir}/${f}:${i + 1} (${lines[i].trim()}) appears after top-level await at line ${awaitLine}`)
+            }
+          }
+        }
+      }
+    }
+    assert.deepEqual(violations, [], `TDZ hazard detected:\n${violations.join('\n')}`)
   })
 })

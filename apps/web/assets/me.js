@@ -7,6 +7,7 @@ const BASE = '../'
 renderChrome({ base: BASE, active: 'me' })
 loginErrorNote()
 const $ = s => document.querySelector(s)
+let worksSeq = 0
 
 const baseCtx = await gate(BASE, { needLogin: false })
 if (baseCtx?.user) {
@@ -211,7 +212,6 @@ async function init(user) {
   }
 }
 
-let worksSeq = 0
 async function works() {
   const seq = ++worksSeq
   const box = $('#works')
