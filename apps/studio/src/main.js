@@ -528,7 +528,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   async function takeFile(file) {
     try {
       const img = await imageFromBlob(file);
-      useImage(img, null); commit();
+      useImage(img, null); setBgSource('upload'); commit();
       toast(t('已换图，并按图片配好了 3 套颜色。照片里的拍摄信息已去除。'));
     } catch (e) { toast(e.message); }
   }
@@ -753,7 +753,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (seq !== draftOpenSeq) return;
     S = state;
     draft = { id: D.newDraftId(), createdAt: new Date().toISOString() };
-    resetHistory(); showDraftInUrl(); render();
+    resetHistory(); showDraftInUrl(); syncBgSourceFromState(); render();
     await saveDraft();
   }
   async function openDraft(id) {
@@ -767,7 +767,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (seq !== draftOpenSeq) { pruneUnusedResources(); return false; }
     if (!st) { pruneUnusedResources(); return false; }
     S = st; draft = { id: rec.id, createdAt: rec.createdAt };
-    resetHistory(); showDraftInUrl(); render();
+    resetHistory(); showDraftInUrl(); syncBgSourceFromState(); render();
     setSaveState('<span class="ok">●</span> ' + t('已打开草稿，改动会自动保存'));
     return true;
   }
@@ -1167,6 +1167,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const img = await imageFromBlob(blob);
       Object.assign(S, { img: img.key, useImage: true, tpl: 'pattern:' + id, fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.7, dark: 0.7 }, lift: { light: {}, dark: {} } });
       for (const v of ['light', 'dark']) fitRegions(v);
+      setBgSource('pattern');
       commit();
       const patObj = PATTERNS.find(p => p.id === id);
       toast(t('已生成「{name}」图案背景，配色保持不变。再点一次换一种排列。', { name: patObj ? patDisplayName(patObj) : id }));
@@ -2887,15 +2888,26 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       copyBtn.className = 'ai-mcp-copy';
       copyBtn.textContent = aiMcpUi.copyLabel();
       copyBtn.onclick = async () => {
-        try { await navigator.clipboard.writeText(card.text); } catch {
+        let copied = false;
+        try {
+          await navigator.clipboard.writeText(card.text);
+          copied = true;
+        } catch {
           const ta = document.createElement('textarea');
           ta.value = card.text;
+          ta.setAttribute('readonly', '');
+          ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;';
           document.body.appendChild(ta);
-          ta.select();
-          document.execCommand?.('copy');
-          ta.remove();
+          try {
+            ta.select();
+            copied = Boolean(document.execCommand?.('copy'));
+          } catch {
+            copied = false;
+          } finally {
+            ta.remove();
+          }
         }
-        toast(aiMcpUi.copiedToast());
+        toast(copied ? aiMcpUi.copiedToast() : aiMcpUi.copyFailedToast());
       };
       head.append(title, copyBtn);
       const pre = document.createElement('pre');
@@ -3112,6 +3124,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         const img = await imageFromBlob(file);
         if (draftSwitched()) { pruneUnusedResources(); notifySwitched(); refreshAiQuota(); return; }
         useImage(img, null);
+        setBgSource('upload');
         const subjectLabel = subject.slice(0, 14) || `#${aiSessionHistory.length + 1}`;
         aiSessionHistory.unshift({ img, label: subjectLabel });
         const evictedAi = aiSessionHistory.length > 3;
@@ -3216,6 +3229,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     const mode = ['tpl', 'upload', 'pattern'].includes(src) ? src : 'tpl';
     $$('#bgSourceSeg button[data-bg-src]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.bgSrc === mode)));
     $$('.bg-source-pane[data-bg-pane]').forEach(p => { p.hidden = p.dataset.bgPane !== mode; });
+  }
+  function syncBgSourceFromState() {
+    if (typeof S.tpl === 'string' && S.tpl.startsWith('pattern:')) setBgSource('pattern');
+    else if (S.img && !S.tpl) setBgSource('upload');
+    else setBgSource('tpl');
   }
   $('#bgSourceSeg')?.addEventListener('click', e => {
     const b = e.target.closest('button[data-bg-src]');
@@ -3385,6 +3403,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         if (blob) {
           const img = await imageFromBlob(blob);
           Object.assign(S, { img: img.key, useImage: true, tpl: 'pattern:' + patId, fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.72, dark: 0.72 }, lift: { light: {}, dark: {} } });
+          setBgSource('pattern');
         }
         for (const v of ['light', 'dark']) {
           const { tokens: fixed, changed } = HS.repair(tokens()[v], v);

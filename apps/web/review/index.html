@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script src="../shared/lang.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>审核 · cc-haha-skin</title>
+<title>管理后台 · cc-haha-skin</title>
 <meta name="description" content="审核投稿、处理举报、查看操作记录。">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)">
@@ -41,7 +41,7 @@ table.audit th { color: var(--ink-3); font-weight: 500; }
 <a class="skip" href="#main">跳到正文</a>
 <header data-site-top></header>
 <main id="main" class="wrap">
-  <div class="page-h"><div><h1>审核</h1><p>先看自动检查，再看背景图和素材来源。通过后立刻出现在主题库里；驳回要写原因，作者会看到。</p></div></div>
+  <div class="page-h"><div><h1>管理后台</h1><p>先看自动检查，再看背景图和素材来源。通过后立刻出现在主题库里；驳回要写原因，作者会看到。</p></div></div>
   <div class="panel-box gate" id="needApi" hidden>
     <h2>这里需要网站后端</h2>
     <p class="hint">现在打开的是只有页面的版本（<code>npm run site</code>）。投稿、收藏、审核需要后端：在仓库目录运行 <code>npm run dev</code>，再打开它显示的地址。</p>
@@ -52,7 +52,7 @@ table.audit th { color: var(--ink-3); font-weight: 500; }
     <p><button class="btn primary" type="button" id="gateLogin">登录</button></p>
   </div>
   <p class="hint" id="loading">正在读取…</p>
-  <div class="panel-box gate" id="notAdmin" hidden><h2>只有审核员能打开这一页</h2><p class="hint">审核员由站点配置里的 ADMIN_LOGINS 指定。</p></div>
+  <div class="panel-box gate" id="notAdmin" hidden><h2>只有管理员能打开这一页</h2><p class="hint">管理员由站点配置里的 ADMIN_LOGINS 指定。</p></div>
   <div id="view" hidden>
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="queue" aria-selected="true">待审核<span class="n" id="nQueue"></span></button>

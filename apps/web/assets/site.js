@@ -32,7 +32,7 @@ export function renderChrome({ base, active }) {
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
       <a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a>
-      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}<a class="nav-item nav-mcp" href="${active === 'home' ? '#ai-mcp' : base + 'help/#mcp'}">${NAV_ICONS.mcp}<span>${c('AI / MCP', 'AI / MCP')}</span></a><a class="nav-item" href="${active === 'home' ? '#install' : base + 'help/#install'}">${NAV_ICONS.install}<span>${c('下载安装', 'Download')}</span></a>${link('help', 'help/', t('帮助'))}<a class="ext repo-link" href="${REPO}" rel="noopener">${providerIcon('github')}<span>GitHub</span></a>${langSwitch('lang')}</nav>
+      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}<a class="nav-item nav-mcp" href="${active === 'home' ? '#ai-mcp' : base + 'help/#mcp'}">${NAV_ICONS.mcp}<span>${c('AI / MCP', 'AI / MCP')}</span></a><a class="nav-item" href="${active === 'home' ? '#install' : base + 'help/#install'}">${NAV_ICONS.install}<span>${c('下载安装', 'Download')}</span></a>${link('help', 'help/', t('帮助'))}<a class="ext repo-link" href="${REPO}" rel="noopener" aria-label="GitHub">${providerIcon('github')}<span>GitHub</span></a>${langSwitch('lang')}</nav>
       ${IS_LOCAL ? `<span class="tag" title="${t('在你电脑上运行的版本')}">${t('本地运行')}</span>` : ''}
       <span class="acct" id="acct"></span>
     </div>`
@@ -211,13 +211,13 @@ export async function initAccount(base, active = '') {
     return
   }
   const face = user.avatarUrl ? `<img src="${esc(user.avatarUrl)}" alt="">` : `<span class="avatar" aria-hidden="true">${esc(user.login.replace(/^dev-/, '').slice(0, 1).toUpperCase())}</span>`
-  box.innerHTML = `<button type="button" class="acct-btn" id="acctBtn" aria-haspopup="menu" aria-expanded="false">${face}<span class="nm">${esc(displayName(user))}</span></button>
+  box.innerHTML = `<button type="button" class="acct-btn" id="acctBtn" aria-haspopup="menu" aria-expanded="false">${face}<span class="nm">${esc(displayName(user))}</span>${user.admin ? `<span class="acct-role">${c('管理员', 'Admin')}</span>` : ''}</button>
     <div class="acct-menu" id="acctMenu" role="menu" hidden>
-      <div class="who">${esc(displayName(user))}${user.dev ? ' · ' + t('开发模式账号') : ''}${user.admin ? ' · ' + t('审核员') : ''}</div>
+      <div class="who">${esc(displayName(user))}${user.dev ? ' · ' + t('开发模式账号') : ''}${user.admin ? ' · ' + c('管理员', 'Admin') : ''}</div>
       ${user.emailVerified === false ? `<a role="menuitem" href="${base}me/#account">${t('邮箱尚未验证')}</a>` : ''}
       <a role="menuitem" href="${base}me/"${active === 'me' ? ' aria-current="page"' : ''}>${t('我的作品和收藏')}</a>
       <a role="menuitem" href="${base}submit/">${t('投稿')}</a>
-      ${user.admin ? `<a role="menuitem" href="${base}review/">${t('审核')}</a>` : ''}
+      ${user.admin ? `<a role="menuitem" href="${base}review/">${c('管理后台', 'Admin console')}</a>` : ''}
       <a role="menuitem" href="${base}author/?id=${encodeURIComponent(user.id)}">${t('我的作者页')}</a>
       <a role="menuitem" href="${base}collections/">${c('我的合集', 'My collections')}</a>
       <button type="button" role="menuitem" id="switchAccountBtn" aria-haspopup="dialog">${t('切换账号')}</button>

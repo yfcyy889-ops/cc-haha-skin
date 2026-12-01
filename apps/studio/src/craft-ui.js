@@ -367,6 +367,7 @@ export const aiMcpUi = {
   ),
   copyLabel: () => pick('复制', 'Copy'),
   copiedToast: () => pick('已复制到剪贴板，可直接发给 AI 助手或粘贴到终端。', 'Copied — paste straight into your AI assistant or terminal.'),
+  copyFailedToast: () => pick('浏览器阻止了自动复制，请手动选中上方文字复制。', 'Browser blocked clipboard access — please select and copy the text above.'),
   guideBtn: () => pick('完整 11 工具与各客户端接入教程 ↗', 'Full 11-tool guide & client configs ↗'),
   installLink: () => pick('下载换肤器 ↗', 'Download manager ↗'),
   cards: () => [
@@ -399,9 +400,9 @@ export const aiMcpUi = {
     },
     {
       id: 'register',
-      title: pick('Windows / Claude Code / Codex 一行接入命令', 'One-line MCP connect (Windows / Claude Code / Codex)'),
+      title: pick('Windows 一行安全注册到 cc-haha / Claude Code（PowerShell）', 'Windows one-line safe MCP connect (PowerShell)'),
       cmd: true,
-      text: `# Windows safe register for cc-haha / Claude Code (preview first with -DryRun)\npowershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\\cc-haha-skin\\register-cchaha-mcp.ps1"\n\n# Or via CLI (Windows; macOS/Linux use "$HOME/.local/bin/cc-haha-skin-mcp")\nclaude mcp add cc-haha-skin -- "%LOCALAPPDATA%\\cc-haha-skin\\cc-haha-skin-mcp.cmd"\ncodex mcp add cc-haha-skin -- "%LOCALAPPDATA%\\cc-haha-skin\\cc-haha-skin-mcp.cmd"`,
+      text: `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\\cc-haha-skin\\register-cchaha-mcp.ps1"`,
     },
   ],
 }

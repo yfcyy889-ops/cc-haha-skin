@@ -93,21 +93,12 @@
 
       <h3><span lang="zh-CN" class="bi-zh">接入方式一：用桌面换肤器自带启动器（推荐 · 免装 Node.js）</span><span lang="en" translate="no" class="bi-en">Option 1: via the desktop manager bundle (recommended · no Node.js)</span></h3>
       <p><span lang="zh-CN" class="bi-zh">安装 <code>v0.1.14+</code> 桌面换肤器后，程序复用 cc-haha 自带运行时，自动生成 <code>cc-haha-skin-mcp</code> 启动器（Windows：<code>%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd</code>；macOS / Linux：<code>~/.local/bin/cc-haha-skin-mcp</code>）。</span><span lang="en" translate="no" class="bi-en">Desktop manager <code>v0.1.14+</code> bundles a <code>cc-haha-skin-mcp</code> launcher powered by cc-haha's own runtime (Windows: <code>%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd</code>; macOS / Linux: <code>~/.local/bin/cc-haha-skin-mcp</code>).</span></p>
-      <p><span lang="zh-CN" class="bi-zh"><b>Windows 一键安全注册到 cc-haha / Claude Code</b>（默认不静默改动 <code>~/.claude.json</code>，支持先 <code>-DryRun</code> 预览、无损写回并备份 <code>.bak</code>）：</span><span lang="en" translate="no" class="bi-en"><b>Windows one-click safe registration for cc-haha / Claude Code</b> (never edits <code>~/.claude.json</code> silently; supports <code>-DryRun</code> preview, lossless write &amp; <code>.bak</code> backup):</span></p>
-      <pre data-copy-pre># 1. Preview changes without writing (optional)
-powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1" -DryRun
-
-# 2. Register mcpServers["cc-haha-skin"]
-powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1"
-
-# 3. Remove registration anytime
-powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1" -Unregister</pre>
-      <p><span lang="zh-CN" class="bi-zh"><b>Claude Code / Codex CLI 命令行接入</b>（macOS / Linux 把路径换为 <code>"$HOME/.local/bin/cc-haha-skin-mcp"</code>）：</span><span lang="en" translate="no" class="bi-en"><b>Claude Code / Codex CLI commands</b> (on macOS / Linux replace path with <code>"$HOME/.local/bin/cc-haha-skin-mcp"</code>):</span></p>
-      <pre data-copy-pre># Claude Code / cc-haha
-claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
-
-# OpenAI Codex CLI
-codex mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"</pre>
+      <p><span lang="zh-CN" class="bi-zh"><b>Windows 一键安全注册到 cc-haha / Claude Code（PowerShell）</b>：默认不静默改动 <code>~/.claude.json</code>，无损写回并保留 <code>.bak</code> 备份；如需先预览可加 <code>-DryRun</code>，如需撤销可加 <code>-Unregister</code>：</span><span lang="en" translate="no" class="bi-en"><b>Windows one-click safe registration for cc-haha / Claude Code (PowerShell)</b>: never edits <code>~/.claude.json</code> silently, writes losslessly with a <code>.bak</code> backup; append <code>-DryRun</code> to preview or <code>-Unregister</code> to remove:</span></p>
+      <pre data-copy-pre>powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\cc-haha-skin\register-cchaha-mcp.ps1"</pre>
+      <p><span lang="zh-CN" class="bi-zh"><b>Claude Code CLI 接入（PowerShell）</b>（macOS / Linux 把路径换为 <code>"$HOME/.local/bin/cc-haha-skin-mcp"</code>）：</span><span lang="en" translate="no" class="bi-en"><b>Claude Code CLI (PowerShell)</b> (on macOS / Linux use <code>"$HOME/.local/bin/cc-haha-skin-mcp"</code>):</span></p>
+      <pre data-copy-pre>claude mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.cmd"</pre>
+      <p><span lang="zh-CN" class="bi-zh"><b>OpenAI Codex CLI 接入（PowerShell）</b>：</span><span lang="en" translate="no" class="bi-en"><b>OpenAI Codex CLI (PowerShell)</b>:</span></p>
+      <pre data-copy-pre>codex mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.cmd"</pre>
       <p><span lang="zh-CN" class="bi-zh"><b>Cursor / Antigravity / OpenCode 等通用 JSON 客户端</b>（请把 <code>&lt;用户名&gt;</code> 替换为实际系统用户名，不要保留未展开的环境变量）：</span><span lang="en" translate="no" class="bi-en"><b>Cursor / Antigravity / OpenCode generic MCP JSON</b> (replace <code>&lt;user&gt;</code> with your real username; expand environment variables):</span></p>
       <pre data-copy-pre>{
   "mcpServers": {
@@ -143,7 +134,7 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
       <p><span lang="zh-CN" class="bi-zh"><b>内置 3 个快捷工作流 Prompts</b>：<code>create-theme-workflow</code>（引导 AI 走完做皮肤全流程）、<code>generate-asset-prompt</code>（单类素材提示词）、<code>cchaha-instant-makeover</code>（一句话实时换装）；以及 <b>5 个只读 Resources</b>（花纹、动效、风格、本机主题库与实时运行状态）。</span><span lang="en" translate="no" class="bi-en"><b>3 built-in MCP Prompts</b>: <code>create-theme-workflow</code>, <code>generate-asset-prompt</code>, <code>cchaha-instant-makeover</code>; plus <b>5 read-only Resources</b> covering ornaments, effects, profiles, local themes and live runtime status.</span></p>
       <div class="ai-cta-row">
         <a class="btn primary" href="../studio/?ai=mcp"><span lang="zh-CN" class="bi-zh">在工坊打开 AI / MCP 面板 ↗</span><span lang="en" translate="no" class="bi-en">Open AI / MCP panel in Studio ↗</span></a>
-        <a class="btn" href="#install"><span lang="zh-CN" class="bi-zh">下载 v0.1.14 桌面换肤器 ↓</span><span lang="en" translate="no" class="bi-en">Download v0.1.14 desktop manager ↓</span></a>
+        <a class="btn" href="#install"><span lang="zh-CN" class="bi-zh">下载桌面换肤器 ↓</span><span lang="en" translate="no" class="bi-en">Download desktop manager ↓</span></a>
       </div>
     </section>
 

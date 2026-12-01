@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Idempotently register or remove a daily Windows Scheduled Task for cc-haha-skin production cold backups.
+  Idempotently register or remove a recurring (default every 3 days) Windows Scheduled Task for cc-haha-skin production cold backups.
 
 .DESCRIPTION
   Registers the per-user Scheduled Task `cc-haha-skin-prod-backup` to run:
@@ -12,7 +12,7 @@
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1 -DryRun
 
 .EXAMPLE
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1 -Time "03:30" -Keep 14
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1 -Time "03:30" -IntervalDays 3 -Keep 10
 
 .EXAMPLE
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install-backup-schedule.ps1 -Remove

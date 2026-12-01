@@ -163,16 +163,14 @@ Please install the latest cc-haha-skin desktop manager for my OS from https://cc
 Installing the `v0.1.14` manager creates a zero-Node.js local stdio launcher automatically (Windows: `%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`; macOS / Linux: `~/.local/bin/cc-haha-skin-mcp`), plus a safe Windows registration script `register-cchaha-mcp.ps1` (never modifies `~/.claude.json` silently; supports `-DryRun` preview, lossless `.bak` backup and `-Unregister`):
 
 ```powershell
-# Windows recommended: safe one-line registration for cc-haha / Claude Code (preview with -DryRun)
-powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1"
-```
+# Windows PowerShell recommended: safe one-line registration for cc-haha / Claude Code (-DryRun to preview, -Unregister to remove)
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\cc-haha-skin\register-cchaha-mcp.ps1"
 
-```bash
-# Claude Code / cc-haha (Windows; on macOS/Linux use "$HOME/.local/bin/cc-haha-skin-mcp")
-claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+# Claude Code / cc-haha CLI (on macOS/Linux use "$HOME/.local/bin/cc-haha-skin-mcp")
+claude mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.cmd"
 
 # OpenAI Codex CLI (or add [mcp_servers.cc-haha-skin] in ~/.codex/config.toml)
-codex mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+codex mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.cmd"
 ```
 
 In desktop cc-haha you can also add the same launcher under **Skills & Connectors** in the sidebar; for Cursor, Antigravity, OpenCode and other generic `mcpServers` JSON clients, see [apps/mcp/README.md](apps/mcp/README.md) or the [online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp).

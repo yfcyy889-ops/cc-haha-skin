@@ -157,8 +157,10 @@ describe('theme packs', () => {
     assert.equal(new TextDecoder().decode(ddOk.get('theme.json')), '{"dd":1}')
 
     // Corrupted member payload failing CRC-32 verification rejected.
+    // Start search after the 30-byte LFH + filename so DOS mtime bytes never collide with '{' (0x7B).
     const badCrc = base.slice()
-    const payloadAt = badCrc.indexOf('{'.charCodeAt(0))
+    const payloadAt = badCrc.indexOf('{'.charCodeAt(0), 30 + 'theme.json'.length)
+    assert.ok(payloadAt >= 30 + 'theme.json'.length, 'payload offset must sit past the local file header')
     badCrc[payloadAt + 1] ^= 0x01
     await assert.rejects(readZip(badCrc), (e: unknown) => e instanceof PackError && e.code === 'checksum-mismatch')
   })

@@ -104,7 +104,7 @@
 .picker .more:hover { border-color: var(--show-ac); }
 
 /* On wide screens the header floats over the painting until the page scrolls. */
-@media (min-width: 881px) {
+@media (min-width: 1001px) {
   .home-page .showroom { margin-top: -68px; padding-top: calc(68px + clamp(36px, 5vh, 64px)); }
   .home-page .site-top.floating:not(.scrolled) { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom-color: transparent; }
   .home-page .site-top.floating:not(.scrolled) .brand { color: var(--show-t1); }
@@ -121,6 +121,7 @@
   .home-page .site-top.floating:not(.scrolled) .site-nav .theme-toggle { background: rgba(var(--show-bg-rgb), .48); color: var(--show-t1); border-color: color-mix(in srgb, var(--show-t1) 30%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .home-page .site-top.floating:not(.scrolled) .site-nav .theme-toggle:hover { background: rgba(var(--show-bg-rgb), .68); border-color: var(--show-ac); color: var(--show-t1); }
   .home-page .site-top.floating:not(.scrolled) :is(.acct .btn, .acct-btn) { background: rgba(var(--show-bg-rgb), .35); color: var(--show-t1); border-color: color-mix(in srgb, var(--show-t1) 30%, transparent); }
+  .home-page .site-top.floating:not(.scrolled) .acct-role { background: color-mix(in srgb, var(--show-ac) 24%, rgba(var(--show-bg-rgb), .5)); color: var(--show-t1); border-color: color-mix(in srgb, var(--show-ac) 65%, transparent); }
 }
 
 /* Community popular showcase band */

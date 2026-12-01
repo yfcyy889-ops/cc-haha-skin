@@ -193,10 +193,10 @@
             </ul>
             <div class="mcp-quick-cmd">
               <div class="mcp-cmd-head">
-                <span data-fallback-en="Quick MCP connect (Windows / Claude Code)">一行接入命令（Windows / Claude Code）</span>
+                <span data-fallback-en="One-line PowerShell connect (Windows / Claude Code)">一行 PowerShell 接入命令（Windows / Claude Code）</span>
                 <button type="button" class="mcp-mini-copy" data-copy-target="homeMcpCmd" data-fallback-en="Copy">复制</button>
               </div>
-              <pre class="mcp-code is-cmd" id="homeMcpCmd">powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1"</pre>
+              <pre class="mcp-code is-cmd" id="homeMcpCmd">powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\cc-haha-skin\register-cchaha-mcp.ps1"</pre>
             </div>
             <div class="mcp-side-actions">
               <a class="btn primary" href="studio/?ai=mcp" data-fallback-en="Open AI / MCP panel in Studio ↗">在工坊打开 AI / MCP 面板 ↗</a>

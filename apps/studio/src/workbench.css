@@ -619,7 +619,7 @@ input[type="range"].hue:hover::-webkit-slider-thumb { transform: scale(1.1); }
 .start:hover b::before { opacity: 1; transform: scale(1.15); }
 
 .bg-source-seg { width: 100%; }
-.bg-source-seg button { font-size: 12.5px; font-weight: 500; padding: 6px 8px; }
+.bg-source-seg button { font-size: 12.5px; font-weight: 500; padding: 6px 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bg-source-pane { display: flex; flex-direction: column; gap: 10px; }
 .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
@@ -815,9 +815,12 @@ input[type="range"].hue:hover::-webkit-slider-thumb { transform: scale(1.1); }
 /* ── Wide desktop (>= 1180px): 3-column workbench ──────── */
 @media (min-width: 1180px) {
   .work {
-    grid-template-columns: 94px minmax(0, 1fr) var(--side-size, clamp(396px, 31vw, 476px));
+    grid-template-columns: 104px minmax(0, 1fr) var(--side-size, clamp(396px, 31vw, 476px));
     grid-template-rows: minmax(0, 1fr);
     gap: 0 20px;
+  }
+  :lang(en) .work {
+    grid-template-columns: 114px minmax(0, 1fr) var(--side-size, clamp(396px, 31vw, 476px));
   }
   .ptabs, .stage-col, .panel { grid-row: 1; }
   .panel { grid-column: 3; position: relative; background: color-mix(in srgb, var(--paper) 62%, var(--panel)); }

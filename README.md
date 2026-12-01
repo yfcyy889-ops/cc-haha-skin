@@ -163,16 +163,14 @@ macOS 和 Linux 提供用户级安装脚本 `apps/manager/unix/install.sh`（零
 安装 `v0.1.14` 换肤器后，会自动在用户目录生成免 Node.js 的本地 stdio 启动器（Windows：`%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`；macOS / Linux：`~/.local/bin/cc-haha-skin-mcp`）以及 Windows 一键安全注册脚本 `register-cchaha-mcp.ps1`（默认不静默改动 `~/.claude.json`，支持 `-DryRun` 预览、无损写回 `.bak` 备份与 `-Unregister` 撤销）：
 
 ```powershell
-# Windows 推荐：一键安全注册到 cc-haha / Claude Code（可先加 -DryRun 预览）
-powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1"
-```
+# Windows PowerShell 推荐：一键安全注册到 cc-haha / Claude Code（可先加 -DryRun 预览，撤销加 -Unregister）
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\cc-haha-skin\register-cchaha-mcp.ps1"
 
-```bash
-# Claude Code / cc-haha（Windows；macOS/Linux 把路径换成 "$HOME/.local/bin/cc-haha-skin-mcp"）
-claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+# Claude Code / cc-haha CLI（macOS/Linux 把路径换成 "$HOME/.local/bin/cc-haha-skin-mcp"）
+claude mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.cmd"
 
 # OpenAI Codex CLI（或在 ~/.codex/config.toml 中配置 [mcp_servers.cc-haha-skin]）
-codex mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
+codex mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.cmd"
 ```
 
 cc-haha 桌面端也可在左侧 **「技能·连接器」** 中添加上述启动器；Cursor、Antigravity、OpenCode 等其他客户端的 `mcpServers` JSON 配置见 [apps/mcp/README.md](apps/mcp/README.md) 或 [官网帮助页](https://cc-haha-skin.com/help/#mcp)。

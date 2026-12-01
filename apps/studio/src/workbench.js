@@ -11,13 +11,14 @@ export function installDockResize(work, panel, handle, labels = {}) {
     const s = getComputedStyle(work)
     if (side.matches) {
       // Keep the canvas at least 460 px wide.
-      const available = work.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 104 - 2 * parseFloat(s.columnGap || 0) - 460
-      return { min: 320, max: Math.max(320, Math.min(600, Math.floor(available))) }
+      const railW = document.documentElement.lang === 'en' ? 114 : 104
+      const available = work.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - railW - 2 * parseFloat(s.columnGap || 0) - 460
+      return { min: 340, max: Math.max(340, Math.min(600, Math.floor(available))) }
     }
     const available = work.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) - parseFloat(s.rowGap) - 220
     return { min: 180, max: Math.max(180, Math.min(480, Math.floor(available))) }
   }
-  const preferred = () => (side.matches ? Math.max(340, Math.min(420, innerWidth * 0.27)) : Math.max(228, Math.min(300, innerHeight * .28)))
+  const preferred = () => (side.matches ? Math.max(396, Math.min(476, Math.round(innerWidth * 0.31))) : Math.max(228, Math.min(300, Math.round(innerHeight * .28))))
   const measure = () => { const r = panel.getBoundingClientRect(); return Math.round(side.matches ? r.width : r.height) }
   const prop = () => (side.matches ? '--side-size' : '--dock-size')
   const sync = () => {
