@@ -354,7 +354,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
       <button class="iconbtn" id="redo" title="重做（Ctrl+Shift+Z）" aria-label="重做"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg></button>
       <button class="iconbtn" id="shortcutsBtn" type="button" aria-haspopup="dialog" aria-expanded="false">?</button>
       <button class="badge" id="readBadge" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span><span id="readText">可读性检查中</span></button>
-      <button class="btn primary quick-export" id="quickExportBtn" type="button"></button>
+      <button class="btn primary quick-export" id="quickExportBtn" type="button">导出 .zip</button>
     </div>
   </header>
 
@@ -381,10 +381,10 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
         <div class="canvas-actions">
           <button class="btn pick-preview-toggle" id="pickPreviewToggle" type="button" aria-pressed="true">点预览改颜色</button>
-          <button class="btn compare-orig-btn" id="compareOrigBtn" type="button" aria-pressed="false"></button>
-          <button class="btn dual-view-btn" id="dualViewBtn" type="button" aria-pressed="false"></button>
-          <button class="btn safe-zone-btn" id="safeZoneBtn" type="button" aria-pressed="false"></button>
-          <button class="btn stage-mat-btn" id="stageMatBtn" type="button" aria-pressed="false"></button>
+          <button class="btn compare-orig-btn" id="compareOrigBtn" type="button" aria-pressed="false">对比原版</button>
+          <button class="btn dual-view-btn" id="dualViewBtn" type="button" aria-pressed="false">双版同看</button>
+          <button class="btn safe-zone-btn" id="safeZoneBtn" type="button" aria-pressed="false">构图线</button>
+          <button class="btn stage-mat-btn" id="stageMatBtn" type="button" aria-pressed="false">自动衬底</button>
           <button class="btn focus-preview" id="focusPreview" type="button" aria-pressed="false"><span aria-hidden="true">⛶</span><span id="focusPreviewLabel">专注预览</span></button>
         </div>
       </div>
@@ -410,7 +410,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <div class="start-grid">
             <button type="button" class="start" data-start="pick"><b>用我的图片</b><small>选一张，或拖进画布</small></button>
             <button type="button" class="start" data-start="tpl"><b>从官方主题改</b><small>十八套现成的起点</small></button>
-            <button type="button" class="start" data-start="ai"><b>用 AI 生素材</b><small>背景、边框、粒子、挂件与桌宠提示词</small></button>
+            <button type="button" class="start" data-start="ai"><b>用 AI 生素材</b><small>壁纸、边框、粒子与桌宠</small></button>
             <button type="button" class="start" data-start="pattern"><b>图案背景</b><small>按配色当场画一张</small></button>
           </div>
         </div>
@@ -433,7 +433,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <div class="sec" id="secFocus">
           <h3><span class="n">2</span>摆好图片<span class="aside">拖动方框</span></h3>
           <div class="focus-layout">
-            <div class="focus" id="focus"><img id="focusImg" alt="当前背景图"><div class="vp" id="vp"><i style="left:0;top:0;width:18%;height:100%"></i><i style="left:29%;top:12%;width:60%;height:72%"></i><i style="left:27%;top:86%;width:64%;height:11%"></i></div></div>
+            <div class="focus" id="focus"><img id="focusImg" alt="当前背景图" hidden><div class="vp" id="vp"><i style="left:0;top:0;width:18%;height:100%"></i><i style="left:29%;top:12%;width:60%;height:72%"></i><i style="left:27%;top:86%;width:64%;height:11%"></i></div></div>
             <div class="focus-sliders">
               <div class="field"><label for="zoom">放大<output id="zoomOut"></output></label><input type="range" id="zoom" min="1" max="2.5" step="0.01"></div>
               <div class="field"><label for="read">阅读面<span class="hint" id="readFor" style="margin-left:auto;margin-right:8px"></span><output id="readOut"></output></label><input type="range" id="read" min="0.5" max="1" step="0.01"><div class="ends"><span>透出图片</span><span>保护阅读</span></div></div>

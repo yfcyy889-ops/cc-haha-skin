@@ -1142,6 +1142,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!img) return;
     const fi = $('#focusImg');
     if (fi.dataset.key !== img.key) { fi.src = img.thumb; fi.dataset.key = img.key; }
+    fi.hidden = false;
     const box = $('#focus'), bw = box.clientWidth, bh = bw * img.h / img.w;
     const g = wallGeom(img, S.fx, S.fy, S.zoom);
     const vp = $('#vp');
@@ -1690,6 +1691,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
           const end = typeof ed.selectionEnd === 'number' ? ed.selectionEnd : ed.value.length;
           const before = ed.value.slice(0, start), after = ed.value.slice(end);
           const snippet = /var\(\s*$/.test(before) ? name : `var(${name})`;
+          const insideRuleBlock = before.lastIndexOf('{') > before.lastIndexOf('}');
+          if (!insideRuleBlock) {
+            const copyText = `var(${name})`;
+            if (navigator.clipboard?.writeText) navigator.clipboard.writeText(copyText).catch(() => {});
+            toast(pick(`已复制 ${copyText}，请把光标放到样式大括号 { … } 内再插入或粘贴`, `Copied ${copyText} — place the cursor inside a { … } block to insert`));
+            return;
+          }
           ed.value = before + snippet + after;
           const caret = start + snippet.length;
           ed.focus();
@@ -1710,7 +1718,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (editor) editor.setAttribute('aria-invalid', String(!checked.ok));
     if (status) {
       status.dataset.state = checked.ok ? pending ? 'pending' : 'ok' : 'bad';
-      status.textContent = !checked.ok ? checked.reason : pending ? t(PENDING_CSS) : t(p.css ? '部件 CSS 已应用。' : '未添加部件 CSS。');
+      const errParts = !checked.ok ? String(checked.reason || '').split(' / ') : [];
+      const errText = errParts.length === 2 ? pick(errParts[0], errParts[1]) : checked.reason;
+      status.textContent = !checked.ok ? errText : pending ? t(PENDING_CSS) : t(p.css ? '部件 CSS 已应用。' : '未添加部件 CSS。');
     }
     $('#applyComponentCss')?.classList.toggle('primary', pending && checked.ok);
     syncQuickExport(lastCheckFails, pending);
@@ -2187,7 +2197,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         const presets = [...TPL_DECOR.entries()].filter(([, d]) => d.pet);
         const petSrc = d => ASSETS.get(d.pet.asset)?.url || (d.pet.url ? '../' + d.pet.url : '');
         box.innerHTML = `<div class="row"><button class="btn" id="petPick">${t('上传一张图做桌宠')}</button><button type="button" class="btn" data-ai-open="pet">${aiAssetUi.openPromptBtn()}</button></div>`
-          + (presets.length ? `<div class="chips" style="margin-top:8px">${presets.map(([id, d]) => `<button data-tpl="${id}"><img alt="" loading="lazy" src="${petSrc(d)}">${t('用「{name}」的{pet}', { name: d.name, pet: d.pet.name })}</button>`).join('')}</div>` : '');
+          + (presets.length ? `<div class="chips" style="margin-top:8px">${presets.map(([id, d]) => `<button data-tpl="${id}"><img alt="" loading="lazy" src="${petSrc(d)}">${t('用「{name}」的{pet}', { name: d.name, pet: t(d.pet.name) })}</button>`).join('')}</div>` : '');
         box.querySelectorAll('[data-tpl]').forEach(b => b.onclick = async () => {
           const d = await ensureTemplateDecorAssets(b.dataset.tpl);
           if (!d?.pet) return;
