@@ -95,7 +95,7 @@ html:not([lang="en"]) .bi-en { display: none; }
 .tok-pill .tok-k { font: 500 11.5px var(--f-mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tok-pill .tok-v { font: 11px var(--f-mono); color: var(--ink-3); max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .missing { padding: 96px 0; text-align: center; }
-.missing h1 { font: 600 34px/1.25 var(--f-display); margin: 0 0 10px; }
+.missing h1, .missing h2 { font: 600 34px/1.25 var(--f-display); margin: 0 0 10px; }
 .missing p { color: var(--ink-3); margin: 0 0 22px; }
 .loading { color: var(--ink-3); padding: 40px 0; }
 .vlist { list-style: none; margin: 0 0 8px; padding: 0; }

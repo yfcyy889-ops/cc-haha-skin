@@ -164,7 +164,7 @@ main { flex: 1 0 auto; }
 
 /* ── Theme cards (library and home): each work in an ivory mat ── */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 40px 32px; }
-.card { display: flex; flex-direction: column; gap: 10px; border-radius: 4px; transition: transform .25s var(--ease); }
+.card { display: flex; flex-direction: column; gap: 10px; min-width: 0; border-radius: 4px; transition: transform .25s var(--ease); }
 .card-link { display: flex; flex-direction: column; gap: 16px; text-decoration: none; color: inherit; border-radius: 4px; }
 .card-shot { position: relative; aspect-ratio: 1200 / 760; border-radius: 3px; overflow: hidden; background: var(--well);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 8px var(--panel), 0 0 0 9px var(--line), var(--shadow);
@@ -317,17 +317,23 @@ textarea { resize: vertical; min-height: 72px; }
 }
 @media (max-width: 720px) {
   :root { --gutter: max(16px, env(safe-area-inset-left, 0px)); }
-  .site-top .wrap { height: auto; min-height: 60px; flex-wrap: wrap; gap: 2px 12px; padding-block: 10px 4px; }
+  html, body { overflow-x: clip; }
+  .site-top .wrap { height: auto; min-height: 56px; flex-wrap: wrap; gap: 4px 10px; padding-block: 8px 6px; }
   .site-top .tag { display: none; }
-  .site-nav { width: 100%; order: 3; margin-inline: -10px; overflow-x: auto; scrollbar-width: none; }
-  .site-nav a { padding: 8px 10px; font-size: 14px; }
-  .site-nav a[aria-current="page"]::after { left: 10px; right: 10px; }
-  .site-nav .lang { margin-left: auto; }
+  .brand { gap: 8px; }
+  .brand b { font-size: 17px; }
+  .site-nav { width: 100%; order: 3; flex-wrap: wrap; gap: 2px 4px; margin-inline: 0; overflow: visible; }
+  .site-nav a { padding: 6px 8px; font-size: 13px; }
+  .site-nav a[aria-current="page"]::after { left: 8px; right: 8px; }
+  .site-nav .repo-link span, .site-nav .repo-link.ext::after { display: none; }
+  .site-nav .repo-link { padding: 6px 7px; }
+  .site-nav .lang { margin-left: auto; padding: 3px 9px; font-size: 12px; }
+  .site-nav .theme-toggle { width: 28px; height: 28px; margin-left: 4px; }
   .sec-h { grid-template-columns: minmax(0, 1fr); margin-bottom: 26px; }
   .sec-h a.more { grid-column: 1; grid-row: auto; justify-self: start; }
   .page-h { padding-block: 30px 18px; }
   .acct-btn .nm { display: none; }
-  .acct .btn { padding-inline: 10px; }
+  .acct .btn { min-height: 32px; padding: 4px 10px; font-size: 13px; }
   .auth-modal .modal-box { padding: 20px; }
   .auth-modal .field input { font-size: 16px; }
   .site-foot { margin-top: 64px; }

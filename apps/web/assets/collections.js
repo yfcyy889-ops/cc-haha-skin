@@ -11,9 +11,11 @@ let user, catalog
 let viewSeq = 0
 let hadTransientHealthError = false
 async function boot() {
-  message.replaceChildren()
+  message.className = 'loading'
+  message.textContent = c('正在读取合集…', 'Loading collections…')
   try {
     if (!(await getApi(BASE))) {
+      message.className = ''
       if (hasTransientHealthError()) {
         hadTransientHealthError = true
         message.replaceChildren(
@@ -34,7 +36,7 @@ async function boot() {
       if (params.get('id')) await showCollection(params.get('id'))
       else await showList()
     }
-  } catch (error) { message.textContent = error.message }
+  } catch (error) { message.className = ''; message.textContent = error.message }
 }
 await boot()
 
@@ -66,8 +68,9 @@ async function showList() {
         list.append(item)
       }
       offset += result.items.length; more.hidden = offset >= result.total
+      message.className = ''
       message.textContent = offset ? '' : c('还没有合集。', 'No collections yet.')
-    } catch (error) { if (seq === reqSeq && myView === viewSeq) message.textContent = error.message }
+    } catch (error) { if (seq === reqSeq && myView === viewSeq) { message.className = ''; message.textContent = error.message } }
     finally { if (seq === reqSeq && myView === viewSeq) { loading = false; more.disabled = false } }
   }
   await load()
@@ -98,6 +101,7 @@ async function showCollection(id) {
   const myView = ++viewSeq
   const { collection } = await api(BASE, `api/collections/${encodeURIComponent(id)}`)
   if (myView !== viewSeq) return
+  message.className = ''; message.textContent = ''
   const mine = collection.ownerId === user?.id
   document.title = collection.title + ' · cc-haha-skin'
   const heading = node('div')
