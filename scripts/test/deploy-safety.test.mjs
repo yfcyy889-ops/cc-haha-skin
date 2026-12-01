@@ -110,6 +110,17 @@ describe('production data-safety guards (scripts/lib/deploy-safety.mjs)', () => 
     const suspiciousDrop = verifySqlDumpWithSqlite(healthy, { users: 0, themes: 5, versions: 0 })
     assert.equal(suspiciousDrop.ok, false)
     assert.ok(suspiciousDrop.errors.some(e => e.includes('dropped suspiciously')))
+
+    // Transient queue tables emit warnings rather than hard-failing when live cron drains rows between export and count.
+    const withQueue = healthy + '\nCREATE TABLE blob_gc_deferred (blob_key TEXT PRIMARY KEY);'
+    const transientDrain = verifySqlDumpWithSqlite(withQueue, { users: 0, themes: 1, versions: 0, blob_gc_deferred: 2 })
+    assert.equal(transientDrain.ok, true)
+    assert.equal(transientDrain.warnings.length, 1)
+
+    // Unallowlisted table names in expectedCounts fail closed without SQL interpolation.
+    const unallowlisted = verifySqlDumpWithSqlite(healthy, { evil_table: 1 })
+    assert.equal(unallowlisted.ok, false)
+    assert.ok(unallowlisted.errors.some(e => e.includes('unallowlisted')))
   })
 
   it('extracts content-addressed and ai-jobs R2 keys cleanly and ignores untrusted comments/bios/pet descriptions', () => {

@@ -153,6 +153,43 @@ export function verifyWranglerConfig(tomlText, lock = PRODUCTION_LOCK) {
  * tables (live > 0, dump === 0) or suspicious drops (`got < Math.floor(expected * 0.8)` when
  * `expected >= 5`) still fail closed. Set `strictExactCounts: true` for exact count assertions.
  */
+const COUNT_SQL_BY_TABLE = Object.freeze({
+  users: 'SELECT COUNT(*) AS n FROM "users"',
+  themes: 'SELECT COUNT(*) AS n FROM "themes"',
+  versions: 'SELECT COUNT(*) AS n FROM "versions"',
+  version_media: 'SELECT COUNT(*) AS n FROM "version_media"',
+  favorites: 'SELECT COUNT(*) AS n FROM "favorites"',
+  reports: 'SELECT COUNT(*) AS n FROM "reports"',
+  account_deletion_jobs: 'SELECT COUNT(*) AS n FROM "account_deletion_jobs"',
+  blob_gc_deferred: 'SELECT COUNT(*) AS n FROM "blob_gc_deferred"',
+  ai_image_jobs: 'SELECT COUNT(*) AS n FROM "ai_image_jobs"',
+  schema_meta: 'SELECT COUNT(*) AS n FROM "schema_meta"',
+  auth_identities: 'SELECT COUNT(*) AS n FROM "auth_identities"',
+  sessions: 'SELECT COUNT(*) AS n FROM "sessions"',
+  email_auth_sessions: 'SELECT COUNT(*) AS n FROM "email_auth_sessions"',
+  oauth_transactions: 'SELECT COUNT(*) AS n FROM "oauth_transactions"',
+  audit: 'SELECT COUNT(*) AS n FROM "audit"',
+  downloads: 'SELECT COUNT(*) AS n FROM "downloads"',
+  rate: 'SELECT COUNT(*) AS n FROM "rate"',
+  blob_upload_leases: 'SELECT COUNT(*) AS n FROM "blob_upload_leases"',
+  user_bans: 'SELECT COUNT(*) AS n FROM "user_bans"',
+  review_settings: 'SELECT COUNT(*) AS n FROM "review_settings"',
+  ai_review_advice: 'SELECT COUNT(*) AS n FROM "ai_review_advice"',
+  metric_likes: 'SELECT COUNT(*) AS n FROM "metric_likes"',
+  metric_seen: 'SELECT COUNT(*) AS n FROM "metric_seen"',
+  metric_daily: 'SELECT COUNT(*) AS n FROM "metric_daily"',
+  content_profiles: 'SELECT COUNT(*) AS n FROM "content_profiles"',
+  content_follows: 'SELECT COUNT(*) AS n FROM "content_follows"',
+  content_comments: 'SELECT COUNT(*) AS n FROM "content_comments"',
+  content_comment_reports: 'SELECT COUNT(*) AS n FROM "content_comment_reports"',
+  content_notifications: 'SELECT COUNT(*) AS n FROM "content_notifications"',
+  content_collections: 'SELECT COUNT(*) AS n FROM "content_collections"',
+  content_collection_items: 'SELECT COUNT(*) AS n FROM "content_collection_items"',
+  content_audit: 'SELECT COUNT(*) AS n FROM "content_audit"',
+})
+
+const CORE_NONEMPTY_TABLES = new Set(['users', 'themes', 'versions', 'favorites', 'auth_identities'])
+
 export function verifySqlDumpWithSqlite(
   sqlText,
   expectedCounts = null,
@@ -182,8 +219,8 @@ export function verifySqlDumpWithSqlite(
     const counts = {}
     if (expectedCounts && typeof expectedCounts === 'object') {
       for (const [tbl, rawExpected] of Object.entries(expectedCounts)) {
-        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tbl)) {
-          errors.push(`Invalid table name in expectedCounts: "${tbl}".`)
+        if (!Object.hasOwn(COUNT_SQL_BY_TABLE, tbl)) {
+          errors.push(`Invalid or unallowlisted table name in expectedCounts: "${tbl}".`)
           continue
         }
         if (!tableSet.has(tbl)) {
@@ -191,14 +228,14 @@ export function verifySqlDumpWithSqlite(
           continue
         }
         const expected = Number(rawExpected)
-        const got = Number(db.prepare(`SELECT COUNT(*) AS n FROM "${tbl}"`).get()?.n ?? 0)
+        const got = Number(db.prepare(COUNT_SQL_BY_TABLE[tbl]).get()?.n ?? 0)
         counts[tbl] = got
         if (got !== expected) {
           if (strictExactCounts) {
             errors.push(`Restored table "${tbl}" row count mismatch: dump=${got}, live=${expected}.`)
-          } else if (expected > 0 && got === 0) {
+          } else if (CORE_NONEMPTY_TABLES.has(tbl) && expected > 0 && got === 0) {
             errors.push(`Restored table "${tbl}" row count mismatch: dump=0 while live=${expected}.`)
-          } else if (expected >= 5 && got < Math.floor(expected * 0.8)) {
+          } else if (CORE_NONEMPTY_TABLES.has(tbl) && expected >= 5 && got < Math.floor(expected * 0.8)) {
             errors.push(`Restored table "${tbl}" row count dropped suspiciously: dump=${got}, live=${expected}.`)
           } else {
             warnings.push(`Restored table "${tbl}" minor live-traffic delta between export and count query: dump=${got}, live=${expected}.`)

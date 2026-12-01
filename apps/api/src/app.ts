@@ -1,7 +1,7 @@
 import { LICENSES, licenseId, sha256Hex } from '../../../packages/engine/src/index.ts'
 import { compareVersions, inspectPack, withDetail, type CheckItem, type Summary } from './checks.ts'
 import {
-  HttpError, assertSameOrigin, attachment, bytes, errorResponse, isLocalHost, json, randomToken, readJson,
+  HttpError, assertSameOrigin, attachment, bytes, errorResponse, headResponse, isLocalHost, json, randomToken, readJson,
   setCookie, sha256Text, withCookies, withHsts,
 } from './http.ts'
 import { migrate, versionRank } from './schema.ts'
@@ -55,6 +55,7 @@ type Handler = (ctx: Ctx) => Promise<Response>
 const iso = (d: Date) => d.toISOString()
 const day = (d: Date) => d.toISOString().slice(0, 10)
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+const USER_COLUMNS = 'id, github_id, login, name, avatar_url, dev, role, created_at'
 
 function isAdmin(ctx: Ctx, user = ctx.user): boolean {
   return ctx.auth.isAdmin(user)
@@ -209,7 +210,7 @@ const devLogin: Handler = async ctx => {
   if (!name) throw new HttpError(400, 'bad-login', '请输入一个名字（字母、数字或 -）。')
   const login = `dev-${name}`
   await ctx.env.db.batch(newUserStatements({ login, name: `${name}（开发模式）`, dev: true, createdAt: iso(ctx.now) }, true))
-  const user = await ctx.env.db.get<User>('SELECT * FROM users WHERE login = ?', login)
+  const user = await ctx.env.db.get<User>(`SELECT ${USER_COLUMNS} FROM users WHERE login = ?`, login)
   if (!user || !user.dev) throw new HttpError(409, 'taken', '这个名字已被占用。')
   const cookie = await ctx.auth.createSession(ctx.request, user.id)
   ctx.user = user
@@ -286,22 +287,30 @@ async function canSeeUnpublished(ctx: Ctx, ownerIds: number[]): Promise<boolean>
 
 const downloadPack: Handler = async ctx => {
   const { id, version } = ctx.params
-  const v = await ctx.env.db.get<{ status: string; pack_key: string; name: string; theme_status: string; owner_id: number }>(
-    'SELECT v.status, v.pack_key, v.name, t.status AS theme_status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.theme_id = ? AND v.version = ?', id, version)
+  const v = await ctx.env.db.get<{ status: string; pack_key: string; pack_bytes: number; name: string; theme_status: string; owner_id: number }>(
+    'SELECT v.status, v.pack_key, v.pack_bytes, v.name, t.status AS theme_status, t.owner_id FROM versions v JOIN themes t ON t.id = v.theme_id WHERE v.theme_id = ? AND v.version = ?', id, version)
   if (!v) throw new HttpError(404, 'not-found', '找不到这个版本。')
   const isPublic = v.status === 'approved' && v.theme_status === 'listed'
   if (!isPublic && !(await canSeeUnpublished(ctx, [v.owner_id]))) {
     throw new HttpError(v.theme_status === 'removed' ? 410 : 404, 'not-available', v.theme_status === 'removed' ? '这个主题已下架。' : '找不到这个版本。')
   }
-  if (isPublic && ctx.request.method !== 'HEAD') {
+  const disposition = attachment(`${v.name}-${version}.zip`)
+  if (ctx.request.method === 'HEAD') {
+    return headResponse('application/zip', {
+      'content-length': String(v.pack_bytes),
+      'content-disposition': disposition,
+      'cache-control': 'no-store',
+    })
+  }
+  if (isPublic) {
     await metricLimit(ctx)
   }
   const blob = await ctx.env.blobs.get(v.pack_key)
   if (!blob) throw new HttpError(500, 'missing-file', '主题包文件丢失了，请联系管理员。')
-  if (isPublic && ctx.request.method !== 'HEAD') {
+  if (isPublic) {
     await metrics(ctx).recordDownload(id, visitorKey(ctx))
   }
-  return bytes(blob.data, 'application/zip', { 'content-disposition': attachment(`${v.name}-${version}.zip`), 'cache-control': 'no-store' })
+  return bytes(blob.data, 'application/zip', { 'content-disposition': disposition, 'cache-control': 'no-store' })
 }
 
 const media: Handler = async ctx => {
@@ -328,7 +337,7 @@ const media: Handler = async ctx => {
 }
 
 const getUser: Handler = async ctx => {
-  const u = await ctx.env.db.get<User>('SELECT * FROM users WHERE login = ?', ctx.params.login)
+  const u = await ctx.env.db.get<User>(`SELECT ${USER_COLUMNS} FROM users WHERE login = ?`, ctx.params.login)
   if (!u) throw new HttpError(404, 'not-found', '没有这个作者。')
   const rows = await ctx.env.db.all<EntryRow>(entrySql("WHERE t.status = 'listed' AND t.owner_id = ? ORDER BY v.reviewed_at DESC"), u.id)
   return json({ user: { id: u.id, login: u.login, name: u.name, avatarUrl: u.avatar_url, dev: !!u.dev, since: u.created_at }, profile: await content(ctx).getProfile(u.id, viewer(ctx)), themes: rows.map(entry) })
@@ -725,9 +734,13 @@ const withdraw: Handler = async ctx => {
 
 const exportMyData: Handler = async ctx => {
   const user = needUser(ctx)
-  if (ctx.request.method !== 'HEAD') {
-    await limit(ctx, `export:${user.id}`, 10, '今天导出个人数据次数太多了，明天再试。')
+  if (ctx.request.method === 'HEAD') {
+    return headResponse('application/json; charset=utf-8', {
+      'cache-control': 'no-store',
+      'content-disposition': 'attachment; filename="cc-haha-skin-my-data.json"',
+    })
   }
+  await limit(ctx, `export:${user.id}`, 10, '今天导出个人数据次数太多了，明天再试。')
   const db = ctx.env.db
   const profile = await db.get<{ nickname: string; bio: string; updated_at: string }>(
     'SELECT nickname, bio, updated_at FROM content_profiles WHERE user_id = ?', user.id)
@@ -866,7 +879,7 @@ const exportMyData: Handler = async ctx => {
         status: r.status,
         createdAt: r.created_at,
         resolvedAt: r.resolved_at,
-        resolution: r.resolution,
+        resolution: r.status === 'dismissed' ? null : r.resolution,
       })),
       comments: commentReports.map(r => ({
         id: r.id,
@@ -876,7 +889,7 @@ const exportMyData: Handler = async ctx => {
         status: r.status,
         createdAt: r.created_at,
         resolvedAt: r.resolved_at,
-        resolution: r.resolution,
+        resolution: r.status === 'dismissed' ? null : r.resolution,
       })),
     },
     notifications: userNotifications.map(n => ({
@@ -1084,14 +1097,23 @@ const listReports: Handler = async ctx => {
 }
 
 async function removeTheme(ctx: Ctx, id: string, reason: string, extra: Statement[] = []) {
-  const t = await ctx.env.db.get('SELECT 1 AS x FROM themes WHERE id = ?', id)
+  const t = await ctx.env.db.get<{ status: string }>('SELECT status FROM themes WHERE id = ?', id)
   if (!t) throw new HttpError(404, 'not-found', '找不到这个主题。')
+  if (t.status === 'removed') throw new HttpError(409, 'already-removed', '这个主题已经下架了。')
   if (reason.length < 2) throw new HttpError(400, 'need-reason', '下架时请写明原因，会显示在主题页上。')
+  const at = iso(ctx.now)
   await ctx.env.db.batch([
-    stmt("UPDATE themes SET status = 'removed', removed_reason = ?, removed_at = ? WHERE id = ?", reason, iso(ctx.now), id),
+    stmt(
+      "INSERT INTO audit (at, actor_id, actor_login, action, target, detail) SELECT ?, ?, ?, 'remove', ?, ? WHERE EXISTS (SELECT 1 FROM themes WHERE id = ? AND status <> 'removed')",
+      at, ctx.user?.id ?? null, ctx.user?.login ?? null, id, reason.slice(0, 500), id,
+    ),
+    stmt("UPDATE themes SET status = 'removed', removed_reason = ?, removed_at = ? WHERE id = ? AND status <> 'removed'", reason, at, id),
     ...extra,
-    auditStmt(ctx, 'remove', id, reason),
   ])
+  const after = await ctx.env.db.get<{ status: string; removed_reason: string | null; removed_at: string | null }>('SELECT status, removed_reason, removed_at FROM themes WHERE id = ?', id)
+  if (!after || after.status !== 'removed' || after.removed_at !== at || after.removed_reason !== reason) {
+    throw new HttpError(409, 'already-removed', '这个主题已经下架了。')
+  }
 }
 
 const resolveReport: Handler = async ctx => {
@@ -1102,28 +1124,41 @@ const resolveReport: Handler = async ctx => {
   if (!r) throw new HttpError(404, 'not-found', '找不到这条举报。')
   if (r.status !== 'open') throw new HttpError(409, 'resolved', '这条举报已经处理过了。')
   const note = text(body.note, 500)
+  const at = iso(ctx.now)
   if (body.action === 'remove') {
     const t = await ctx.env.db.get('SELECT 1 AS x FROM themes WHERE id = ?', r.theme_id)
     if (!t) throw new HttpError(404, 'not-found', '找不到这个主题。')
     if (note.length < 2) throw new HttpError(400, 'need-reason', '下架时请写明原因，会显示在主题页上。')
-    const claimed = await ctx.env.db.run(
-      "UPDATE reports SET status = 'resolved', resolved_at = ?, resolver_id = ?, resolution = ? WHERE id = ? AND status = 'open'",
-      iso(ctx.now), ctx.user!.id, note || null, id,
-    )
-    if (claimed.changes !== 1) throw new HttpError(409, 'resolved', '这条举报已经处理过了。')
     await ctx.env.db.batch([
-      stmt("UPDATE themes SET status = 'removed', removed_reason = ?, removed_at = ? WHERE id = ?", note, iso(ctx.now), r.theme_id),
-      stmt("UPDATE reports SET status = 'resolved', resolved_at = ?, resolver_id = ?, resolution = ? WHERE theme_id = ? AND status = 'open'", iso(ctx.now), ctx.user!.id, note || null, r.theme_id),
-      auditStmt(ctx, 'remove', r.theme_id, note),
+      stmt(
+        "UPDATE themes SET status = 'removed', removed_reason = ?, removed_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM reports WHERE id = ? AND status = 'open')",
+        note, at, r.theme_id, id,
+      ),
+      stmt(
+        "INSERT INTO audit (at, actor_id, actor_login, action, target, detail) SELECT ?, ?, ?, 'remove', ?, ? WHERE EXISTS (SELECT 1 FROM reports WHERE id = ? AND status = 'open')",
+        at, ctx.user?.id ?? null, ctx.user?.login ?? null, r.theme_id, note.slice(0, 500), id,
+      ),
+      stmt(
+        "UPDATE reports SET status = 'resolved', resolved_at = ?, resolver_id = ?, resolution = ? WHERE theme_id = ? AND status = 'open' AND EXISTS (SELECT 1 FROM reports WHERE id = ? AND status = 'open')",
+        at, ctx.user!.id, note || null, r.theme_id, id,
+      ),
     ])
+    const after = await ctx.env.db.get<{ status: string; resolved_at: string | null; resolver_id: number | null; resolution: string | null }>('SELECT status, resolved_at, resolver_id, resolution FROM reports WHERE id = ?', id)
+    if (!after || after.status !== 'resolved' || after.resolved_at !== at || after.resolver_id !== ctx.user!.id || (after.resolution ?? '') !== note) {
+      throw new HttpError(409, 'resolved', '这条举报已经处理过了。')
+    }
   } else if (body.action === 'dismiss') {
-    const claimed = await ctx.env.db.run(
-      "UPDATE reports SET status = 'dismissed', resolved_at = ?, resolver_id = ?, resolution = ? WHERE id = ? AND status = 'open'",
-      iso(ctx.now), ctx.user!.id, note || null, id,
-    )
-    if (claimed.changes !== 1) throw new HttpError(409, 'resolved', '这条举报已经处理过了。')
-    const a = auditStmt(ctx, 'report-dismiss', r.theme_id, note)
-    await ctx.env.db.run(a.sql, ...a.params)
+    await ctx.env.db.batch([
+      stmt(
+        "INSERT INTO audit (at, actor_id, actor_login, action, target, detail) SELECT ?, ?, ?, 'report-dismiss', ?, ? WHERE EXISTS (SELECT 1 FROM reports WHERE id = ? AND status = 'open')",
+        at, ctx.user?.id ?? null, ctx.user?.login ?? null, r.theme_id, note.slice(0, 500), id,
+      ),
+      stmt("UPDATE reports SET status = 'dismissed', resolved_at = ?, resolver_id = ?, resolution = ? WHERE id = ? AND status = 'open'", at, ctx.user!.id, note || null, id),
+    ])
+    const after = await ctx.env.db.get<{ status: string; resolved_at: string | null; resolver_id: number | null; resolution: string | null }>('SELECT status, resolved_at, resolver_id, resolution FROM reports WHERE id = ?', id)
+    if (!after || after.status !== 'dismissed' || after.resolved_at !== at || after.resolver_id !== ctx.user!.id || (after.resolution ?? '') !== note) {
+      throw new HttpError(409, 'resolved', '这条举报已经处理过了。')
+    }
   } else throw new HttpError(400, 'bad-action', '只能“下架”或“驳回举报”。')
   return json({ ok: true })
 }
@@ -1137,11 +1172,18 @@ const adminRemove: Handler = async ctx => {
 
 const adminRestore: Handler = async ctx => {
   needAdmin(ctx)
+  const body = await readJson(ctx.request)
+  const reason = text(body.reason, 500)
   const t = await ctx.env.db.get<{ status: string }>('SELECT status FROM themes WHERE id = ?', ctx.params.id)
   if (!t) throw new HttpError(404, 'not-found', '找不到这个主题。')
+  if (t.status !== 'removed') throw new HttpError(409, 'not-removed', '这个主题不是下架状态。')
+  const at = iso(ctx.now)
   await ctx.env.db.batch([
-    stmt("UPDATE themes SET status = CASE WHEN current_version_id IS NULL THEN 'unlisted' ELSE 'listed' END, removed_reason = NULL, removed_at = NULL WHERE id = ?", ctx.params.id),
-    auditStmt(ctx, 'restore', ctx.params.id),
+    stmt(
+      "INSERT INTO audit (at, actor_id, actor_login, action, target, detail) SELECT ?, ?, ?, 'restore', ?, ? WHERE EXISTS (SELECT 1 FROM themes WHERE id = ? AND status = 'removed')",
+      at, ctx.user?.id ?? null, ctx.user?.login ?? null, ctx.params.id, reason, ctx.params.id,
+    ),
+    stmt("UPDATE themes SET status = CASE WHEN current_version_id IS NULL THEN 'unlisted' ELSE 'listed' END, removed_reason = NULL, removed_at = NULL WHERE id = ? AND status = 'removed'", ctx.params.id),
   ])
   return json({ ok: true })
 }
@@ -1166,7 +1208,14 @@ const adminUpdateSettings: Handler = async ctx => {
 
 const auditLog: Handler = async ctx => {
   needAdmin(ctx)
-  const rows = await ctx.env.db.all('SELECT at, actor_login, action, target, detail FROM audit ORDER BY id DESC LIMIT 200')
+  const rows = await ctx.env.db.all<{ at: string; actor_login: string | null; action: string; target: string; detail: string }>(
+    `SELECT at, actor_login, action, target, detail FROM (
+       SELECT at, actor_login, action, target, detail, id AS sort_id, 1 AS sort_src FROM audit
+       UNION ALL
+       SELECT ca.at, COALESCE(u.login, '#' || CAST(ca.actor_id AS TEXT)) AS actor_login, ca.action, ca.target, ca.detail, ca.id AS sort_id, 2 AS sort_src
+       FROM content_audit ca LEFT JOIN users u ON u.id = ca.actor_id
+     ) ORDER BY at DESC, sort_src DESC, sort_id DESC LIMIT 200`,
+  )
   return json({ audit: rows })
 }
 

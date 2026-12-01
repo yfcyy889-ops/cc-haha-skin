@@ -150,6 +150,7 @@ export function createCommunityContent({ db, now = () => new Date(), officialIds
   db: Db; now?: () => Date; officialIds?: readonly string[]
 }) {
   const officials = [...new Set(officialIds)]
+  const USER_COLUMNS = 'id, github_id, login, name, avatar_url, dev, role, created_at'
   // A native/community collision retains the community slot's visibility and ownership.
   function visible(column: string): { sql: string; params: SqlValue[] } {
     const official = officials.length ? `${column} IN (${officials.map(() => '?').join(',')})` : '0'
@@ -158,7 +159,7 @@ export function createCommunityContent({ db, now = () => new Date(), officialIds
   }
   async function requireActor(actor: ContentActor): Promise<User> {
     if (!actor || !Number.isSafeInteger(actor.id) || actor.id <= 0) fail(401, 'login-required', '请先登录。')
-    const user = await db.get<User>('SELECT * FROM users WHERE id = ?', actor.id)
+    const user = await db.get<User>(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, actor.id)
     if (!user) fail(401, 'login-required', '请先登录。')
     return user
   }
@@ -168,7 +169,7 @@ export function createCommunityContent({ db, now = () => new Date(), officialIds
   }
   async function requireUser(id: number): Promise<User> {
     if (!Number.isSafeInteger(id) || id <= 0) fail(404, 'not-found', '作者不存在。')
-    const user = await db.get<User>('SELECT * FROM users WHERE id = ?', id)
+    const user = await db.get<User>(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, id)
     if (!user) fail(404, 'not-found', '作者不存在。')
     return user
   }
@@ -275,6 +276,8 @@ export function createCommunityContent({ db, now = () => new Date(), officialIds
   }
   const reportView = (row: ReportRow) => ({ id: row.id, commentId: row.comment_id, reporterId: row.reporter_id, reason: row.reason,
     detail: row.detail, status: row.status, createdAt: row.created_at, resolvedAt: row.resolved_at, resolverId: row.resolver_id, resolution: row.resolution })
+  const reporterReportView = (row: ReportRow) => ({ id: row.id, commentId: row.comment_id, reporterId: row.reporter_id, reason: row.reason,
+    detail: row.detail, status: row.status, createdAt: row.created_at })
   async function reportComment(id: string, actor: ContentActor, input: { reason: string; detail?: string }) {
     await requireActor(actor)
     await requireComment(id)
@@ -282,7 +285,7 @@ export function createCommunityContent({ db, now = () => new Date(), officialIds
     const reason = text(input.reason, 80), detail = text(input.detail ?? '', 1000, false)
     await db.run(`INSERT INTO content_comment_reports(id,comment_id,reporter_id,reason,detail,created_at)
       VALUES (?,?,?,?,?,?) ON CONFLICT(comment_id,reporter_id) DO NOTHING`, crypto.randomUUID(), id, actor.id, reason, detail, now().toISOString())
-    return reportView((await db.get<ReportRow>('SELECT * FROM content_comment_reports WHERE comment_id = ? AND reporter_id = ?', id, actor.id))!)
+    return reporterReportView((await db.get<ReportRow>('SELECT * FROM content_comment_reports WHERE comment_id = ? AND reporter_id = ?', id, actor.id))!)
   }
   async function listCommentReports(actor: ContentActor, options: ContentPaging = {}) {
     await requireAdmin(actor)

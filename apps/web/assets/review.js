@@ -8,6 +8,9 @@ const $ = s => document.querySelector(s)
 const ACTIONS = Object.fromEntries(Object.entries({ submit: '投稿', withdraw: '撤回', approve: '通过', reject: '驳回', report: '举报', 'report-dismiss': '驳回举报', remove: '下架', restore: '恢复', 'account-delete': '删除账号', 'user-ban': '封禁用户', 'user-unban': '解封用户', 'user-revoke-sessions': '结束用户会话' }).map(([k, v]) => [k, t(v)]))
 ACTIONS['review-policy'] = c('更改投稿审核设置', 'Change submission review policy')
 ACTIONS['user-delete'] = c('删除用户账号', 'Delete user account')
+ACTIONS['comment-report-hide'] = c('隐藏被举报评论', 'Hide reported comment')
+ACTIONS['comment-report-dismiss'] = c('驳回评论举报', 'Dismiss comment report')
+ACTIONS['comment-delete'] = c('删除评论', 'Delete comment')
 let aiReview = null, userAdmin = null, reviewSettings = null
 
 const ctx = await gate(BASE, { needLogin: true, why: t('审核需要用审核员账号登录。') })
