@@ -7,6 +7,7 @@ import {
   CUSTOM_PARTICLE_DEFAULTS,
   DEFAULT_FRAME_SLICE,
   DEFAULT_PRESENTATION,
+  DEFAULT_TWEAKS,
   FRAMES,
   FRAME_SLICE_LIMITS,
   LICENSES,
@@ -16,6 +17,8 @@ import {
   PARTICLE_KINDS,
   PROMPT_ASSET_TYPES,
   PROMPT_STYLES,
+  SKIN_DEFAULT_GLASS,
+  SKIN_LIMITS,
   STICKER_ANCHORS,
   STICKER_MAX_SIZE,
   UI_PROFILES,
@@ -57,12 +60,22 @@ import {
   type PromptPerson,
   type PromptStyle,
   type SkinEffects,
+  type SkinTweaks,
   type StickerAnchor,
   type ThemeDesign,
   type TokenOverrides,
+  type UiProfile,
   type Variant,
 } from '../../../packages/engine/src/index.ts'
-import { Library } from '../../manager/src/library.ts'
+import { Library, type Schedule } from '../../manager/src/library.ts'
+import {
+  DEFAULT_LIVE_WAIT_MS,
+  MAX_LIVE_WAIT_MS,
+  inspectCcHahaEnvironment,
+  readLiveStatus,
+  sendLiveCommand,
+  type SendLiveCommandResult,
+} from './cchaha-bridge.ts'
 import { assertSafeLocalPath, detectPillowPython, prepareBackgroundImage, prepareDecorImage, readSafeLocalFile } from './image-ops.ts'
 import { THEME_PRESETS, THEME_PRESET_IDS, isThemePresetId } from './presets.ts'
 
@@ -109,6 +122,7 @@ export type McpContext = {
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
+const TIME_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 const MAX_STICKERS = 4
 const MATERIALS = ['plain', 'parchment', 'linen', 'brushed', 'glass'] as const
 const FONTS = ['system', 'serif', 'humanist', 'mono'] as const
@@ -128,6 +142,59 @@ function asNumber(v: unknown): number | undefined {
 
 function asBoolean(v: unknown): boolean | undefined {
   return typeof v === 'boolean' ? v : undefined
+}
+
+function assertAllowedKeys(obj: Record<string, unknown>, allowed: readonly string[], label: string): void {
+  const allowedSet = new Set(allowed)
+  const unknown = Object.keys(obj).filter(k => !allowedSet.has(k))
+  if (unknown.length > 0) {
+    throw new Error(`Unknown field(s) in ${label}: ${unknown.join(', ')}`)
+  }
+}
+
+function resolveWaitMs(raw: unknown): number {
+  if (raw === undefined) return DEFAULT_LIVE_WAIT_MS
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 50 || raw > MAX_LIVE_WAIT_MS) {
+    throw new Error(`waitMs must be a finite number between 50 and ${MAX_LIVE_WAIT_MS}.`)
+  }
+  return Math.round(raw)
+}
+
+async function buildCcHahaStatus(ctx: McpContext): Promise<Record<string, unknown>> {
+  const lib = createLibrary(ctx)
+  const all = await lib.list()
+  const settings = lib.settings()
+  const env = inspectCcHahaEnvironment(ctx.dataDir, lib.petsRoot, settings.pets)
+  return {
+    liveRunning: env.liveRunning,
+    ccHahaVersion: env.liveStatus?.ccHahaVersion ?? env.ccHahaInstallation.version ?? null,
+    managerVersion: env.liveStatus?.managerVersion ?? ctx.version,
+    mcpVersion: ctx.version,
+    currentThemeId: env.liveRunning ? (env.liveStatus?.currentThemeId ?? settings.current) : settings.current,
+    savedThemeId: settings.current,
+    pages: env.liveRunning ? (env.liveStatus?.pages ?? 0) : 0,
+    verified: env.liveRunning ? Boolean(env.liveStatus?.verified) : false,
+    updatedAt: env.liveStatus?.updatedAt ?? null,
+    lastCommand: env.liveStatus?.lastCommand ?? null,
+    library: {
+      dataDir: lib.dataDir,
+      officialCount: all.filter(t => t.source === 'official').length,
+      importedCount: all.filter(t => t.source === 'imported').length,
+      total: all.length,
+      schedule: settings.schedule,
+    },
+    capabilities: {
+      pillowAvailable: env.pillowAvailable,
+      liveHotReload: env.liveRunning,
+    },
+    launcher: env.launcher,
+    ccHahaInstallation: env.ccHahaInstallation,
+    pets: {
+      count: env.installedPetsCount,
+      managedCount: Object.keys(settings.pets).length,
+      installed: env.installedPets,
+    },
+  }
 }
 
 function slugifyId(name: string): string {
@@ -972,13 +1039,14 @@ export function createMcpRegistry(ctx: McpContext): {
     {
       name: 'install_theme_pack',
       description:
-        'Atomically validate and import a local .zip theme pack into the user cc-haha-skin manager library (never modifies Claude Code Haha itself). Optionally sets it as the active theme in cc-haha-skin settings.json when activate=true.',
+        'Atomically validate and import a local .zip theme pack into the user cc-haha-skin manager library (never modifies Claude Code Haha itself). When activate=true and cc-haha（主题版） is running live, hot-reloads the theme immediately with render verification; when offline, saves it as the active default theme.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         type: 'object',
         properties: {
           packPath: { type: 'string', description: 'Local path to the verified .zip theme pack to import.' },
-          activate: { type: 'boolean', description: 'Also select this theme as active in cc-haha-skin settings.json (default: false; import only).' },
+          activate: { type: 'boolean', description: 'Also activate this theme (live hot-reload if cc-haha is running, or save as default when offline; default: false).' },
+          waitMs: { type: 'number', minimum: 50, maximum: MAX_LIVE_WAIT_MS, description: 'Max milliseconds to wait for live render verification receipt when activate=true and cc-haha is running (default: 5000, max: 15000).' },
         },
         required: ['packPath'],
         additionalProperties: false,
@@ -994,7 +1062,68 @@ export function createMcpRegistry(ctx: McpContext): {
         }
         staged.commit()
         const activate = args.activate === true
-        if (activate) lib.setCurrent(staged.entry.id)
+        if (!activate) {
+          return {
+            ok: true,
+            sourcePackPath: absPath,
+            dataDir: lib.dataDir,
+            id: staged.entry.id,
+            name: staged.entry.name,
+            version: staged.entry.version,
+            replaced: staged.replaced,
+            activated: false,
+            currentThemeId: lib.current(),
+            note: 'Theme imported into cc-haha-skin library. Open the Themes panel in cc-haha to preview and apply it.',
+          }
+        }
+
+        const live = readLiveStatus(ctx.dataDir)
+        if (live.liveRunning) {
+          const waitMs = resolveWaitMs(args.waitMs)
+          const liveRes = await sendLiveCommand(ctx.dataDir, { action: 'apply-theme', themeId: staged.entry.id }, { waitMs })
+          if (liveRes.receipt) {
+            const ok = liveRes.receipt.ok
+            return {
+              ok,
+              sourcePackPath: absPath,
+              dataDir: lib.dataDir,
+              id: staged.entry.id,
+              name: staged.entry.name,
+              version: staged.entry.version,
+              replaced: staged.replaced,
+              activated: ok,
+              mode: 'live',
+              commandId: liveRes.commandId,
+              renderVerified: liveRes.receipt.renderVerified,
+              rollback: liveRes.receipt.rollback,
+              receipt: liveRes.receipt,
+              currentThemeId: ok ? (liveRes.receipt.themeId ?? lib.current() ?? staged.entry.id) : lib.current(),
+              note: liveRes.receipt.message || (ok
+                ? 'Theme imported and applied live in cc-haha with render verification.'
+                : 'Theme imported into library, but live activation failed or rolled back in cc-haha.'),
+            }
+          }
+          return {
+            ok: false,
+            sourcePackPath: absPath,
+            dataDir: lib.dataDir,
+            id: staged.entry.id,
+            name: staged.entry.name,
+            version: staged.entry.version,
+            replaced: staged.replaced,
+            activated: false,
+            mode: 'live',
+            timedOut: true,
+            commandId: liveRes.commandId,
+            renderVerified: false,
+            rollback: null,
+            receipt: null,
+            currentThemeId: lib.current(),
+            note: 'Theme imported into library, but waiting for live render verification receipt from cc-haha timed out.',
+          }
+        }
+
+        lib.setCurrent(staged.entry.id)
         return {
           ok: true,
           sourcePackPath: absPath,
@@ -1003,11 +1132,485 @@ export function createMcpRegistry(ctx: McpContext): {
           name: staged.entry.name,
           version: staged.entry.version,
           replaced: staged.replaced,
-          activated: activate,
+          activated: true,
+          mode: 'offline-saved',
+          renderVerified: false,
           currentThemeId: lib.current(),
-          note: activate
-            ? 'Theme imported and set as active in cc-haha-skin. Open or reload cc-haha via the cc-haha-skin manager to see it live.'
-            : 'Theme imported into cc-haha-skin library. Open the Themes panel in cc-haha to preview and apply it.',
+          note: 'Theme imported and set as active in cc-haha-skin. Open or reload cc-haha via the cc-haha-skin manager to see it live.',
+        }
+      },
+    },
+
+    {
+      name: 'get_cchaha_status',
+      description:
+        'Inspect local cc-haha（主题版）live runtime status (running state, cc-haha & manager version, active theme, attached windows, last command receipt), local theme library counts, Pillow image-processing capability, MCP launcher readiness, and installed cc-haha custom pets.',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      handler: async args => {
+        assertAllowedKeys(args, [], 'get_cchaha_status')
+        return buildCcHahaStatus(ctx)
+      },
+    },
+
+    {
+      name: 'apply_live_theme',
+      description:
+        'Switch or preview a theme in a running cc-haha（主题版）window with render verification and rollback receipt. Pass themeId=null to restore original unskinned cc-haha. When cc-haha（主题版）is offline, saves the theme as default (unless previewOnly=true).',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          themeId: {
+            type: ['string', 'null'],
+            description: 'Theme ID from list_local_themes, or null to restore original unskinned cc-haha.',
+          },
+          previewOnly: {
+            type: 'boolean',
+            description: 'Temporarily preview the theme in the running cc-haha window without saving it as the default (default: false).',
+          },
+          waitMs: {
+            type: 'number',
+            minimum: 50,
+            maximum: MAX_LIVE_WAIT_MS,
+            description: 'Max milliseconds to wait for live render verification receipt (default: 5000, max: 15000).',
+          },
+        },
+        required: ['themeId'],
+        additionalProperties: false,
+      },
+      handler: async args => {
+        assertAllowedKeys(args, ['themeId', 'previewOnly', 'waitMs'], 'apply_live_theme')
+        if (!('themeId' in args) || args.themeId === undefined) {
+          throw new Error('themeId is required (pass a valid theme ID string or null to restore original cc-haha).')
+        }
+        if (args.previewOnly !== undefined && typeof args.previewOnly !== 'boolean') {
+          throw new Error('previewOnly must be a boolean.')
+        }
+        const previewOnly = args.previewOnly === true
+        const waitMs = resolveWaitMs(args.waitMs)
+
+        let themeId: string | null
+        if (args.themeId === null) {
+          themeId = null
+        } else if (typeof args.themeId === 'string' && isCustomThemeId(args.themeId)) {
+          themeId = args.themeId
+        } else {
+          throw new Error(`Invalid themeId "${String(args.themeId)}". Pass a valid theme ID from list_local_themes or null.`)
+        }
+
+        const lib = createLibrary(ctx)
+        if (themeId !== null) {
+          const loaded = await lib.get(themeId)
+          if (!loaded) {
+            throw new Error(`Theme "${themeId}" not found in local library. Call list_local_themes to see available themes.`)
+          }
+        }
+
+        const live = readLiveStatus(ctx.dataDir)
+        if (live.liveRunning) {
+          const action = previewOnly ? 'preview-theme' : 'apply-theme'
+          const liveRes = await sendLiveCommand(ctx.dataDir, { action, themeId }, { waitMs })
+          if (liveRes.receipt) {
+            return {
+              ok: liveRes.receipt.ok,
+              mode: 'live',
+              themeId,
+              previewOnly,
+              commandId: liveRes.commandId,
+              renderVerified: liveRes.receipt.renderVerified,
+              rollback: liveRes.receipt.rollback,
+              receipt: liveRes.receipt,
+              message: liveRes.receipt.message || (liveRes.receipt.ok
+                ? (previewOnly ? '已在运行中的 cc-haha 窗口临时预览该主题。' : '已在运行中的 cc-haha 窗口实时生效。')
+                : '实时换肤未通过渲染验收。'),
+            }
+          }
+          return {
+            ok: false,
+            mode: 'live',
+            timedOut: true,
+            themeId,
+            previewOnly,
+            commandId: liveRes.commandId,
+            renderVerified: false,
+            rollback: null,
+            receipt: null,
+            message: '等待 cc-haha（主题版）实时渲染回执超时，请确认窗口仍在运行并查看换肤器日志。',
+          }
+        }
+
+        if (previewOnly) {
+          return {
+            ok: false,
+            mode: 'offline',
+            themeId,
+            previewOnly: true,
+            renderVerified: false,
+            rollback: null,
+            receipt: null,
+            message: 'cc-haha（主题版）未在运行，无法临时预览。请先通过桌面「cc-haha（主题版）」启动。',
+          }
+        }
+
+        lib.setCurrent(themeId)
+        return {
+          ok: true,
+          mode: 'offline-saved',
+          themeId,
+          previewOnly: false,
+          renderVerified: false,
+          rollback: null,
+          receipt: null,
+          message: '已保存为默认主题；下次打开「cc-haha（主题版）」即生效。',
+        }
+      },
+    },
+
+    {
+      name: 'tweak_cchaha_theme',
+      description:
+        'Conversationally fine-tune a cc-haha theme (background translucency, frosted glass, ambient effect intensity, 60fps smooth motion, parallax motion, stickers, accent color, UI style profile, reset) and/or day/night auto-switching schedule. Persists safely and pushes live updates when cc-haha（主题版）is running.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          themeId: { type: 'string', description: 'Optional target theme ID (defaults to currently active theme).' },
+          surface: {
+            type: 'number',
+            minimum: 0,
+            maximum: 1,
+            description: 'Background surface opacity balance (0 = most translucent / more wallpaper, 0.5 = theme default, 1 = clearest solid surface).',
+          },
+          glass: {
+            type: ['boolean', 'number', 'null'],
+            minimum: 0,
+            maximum: SKIN_LIMITS.glass,
+            description: 'Frosted glass blur toggle (true = 16px, false = 0px off, null = theme default, or explicit 0-32 px number).',
+          },
+          effects: {
+            type: 'number',
+            minimum: 0,
+            maximum: 1,
+            description: 'Ambient particle effect intensity (0 = off, 1 = full theme default).',
+          },
+          smoothMotion: { type: 'boolean', description: 'Raise ambient particle frame rate from 30 fps to 60 fps.' },
+          motion: { type: 'boolean', description: 'Enable or disable gentle background drift and pointer parallax.' },
+          stickers: { type: 'boolean', description: 'Show or hide bundled theme stickers.' },
+          accent: {
+            type: ['string', 'null'],
+            description: 'Optional local accent colour override (#RRGGBB) or null to restore theme default.',
+          },
+          profile: {
+            type: ['string', 'null'],
+            description: `Optional UI style profile override (${UI_PROFILES.join(', ')}) or null to restore theme default.`,
+          },
+          reset: { type: 'boolean', description: 'Reset all personal tweaks on the target theme back to defaults before applying any additional fields.' },
+          schedule: {
+            type: 'object',
+            properties: {
+              on: { type: 'boolean', description: 'Enable or disable automatic day/night theme switching.' },
+              day: { type: ['string', 'null'], description: 'Theme ID for daytime (or null).' },
+              night: { type: ['string', 'null'], description: 'Theme ID for nighttime (or null).' },
+              dayAt: { type: 'string', description: 'Daytime start in 24h HH:MM format (e.g. "07:00").' },
+              nightAt: { type: 'string', description: 'Nighttime start in 24h HH:MM format (e.g. "19:00").' },
+            },
+            additionalProperties: false,
+            description: 'Optional day/night automatic theme switching schedule.',
+          },
+          waitMs: {
+            type: 'number',
+            minimum: 50,
+            maximum: MAX_LIVE_WAIT_MS,
+            description: 'Max milliseconds to wait for live command receipts when cc-haha is running (default: 5000, max: 15000).',
+          },
+        },
+        additionalProperties: false,
+      },
+      handler: async args => {
+        const ALLOWED_TOP = [
+          'themeId', 'surface', 'glass', 'effects', 'smoothMotion', 'motion',
+          'stickers', 'accent', 'profile', 'reset', 'schedule', 'waitMs',
+        ] as const
+        assertAllowedKeys(args, ALLOWED_TOP, 'tweak_cchaha_theme')
+
+        if (args.reset !== undefined && typeof args.reset !== 'boolean') {
+          throw new Error('reset must be a boolean.')
+        }
+        const waitMs = resolveWaitMs(args.waitMs)
+
+        const TWEAK_FIELDS = ['surface', 'glass', 'effects', 'smoothMotion', 'motion', 'stickers', 'accent', 'profile'] as const
+        const hasExplicitTweakFields = TWEAK_FIELDS.some(k => args[k] !== undefined)
+        const hasTweakMutation = args.reset === true || hasExplicitTweakFields
+        const hasScheduleMutation = args.schedule !== undefined
+        if (!hasTweakMutation && !hasScheduleMutation) {
+          throw new Error('Provide at least one tweak field, reset=true, or schedule.')
+        }
+
+        const lib = createLibrary(ctx)
+        const live = readLiveStatus(ctx.dataDir)
+
+        let targetThemeId: string | null = null
+        let nextTweaks: SkinTweaks | null = null
+
+        if (hasTweakMutation) {
+          if (args.themeId !== undefined) {
+            if (typeof args.themeId !== 'string' || !isCustomThemeId(args.themeId)) {
+              throw new Error(`Invalid themeId "${String(args.themeId)}".`)
+            }
+            targetThemeId = args.themeId
+          } else {
+            targetThemeId = live.liveRunning ? (live.status?.currentThemeId ?? lib.current()) : lib.current()
+          }
+          if (!targetThemeId) {
+            throw new Error('No active theme to tweak. Pass themeId or activate a theme first with apply_live_theme.')
+          }
+          if (!(await lib.get(targetThemeId))) {
+            throw new Error(`Theme "${targetThemeId}" not found in local library.`)
+          }
+
+          const base: SkinTweaks = args.reset === true ? { ...DEFAULT_TWEAKS } : { ...lib.tweaks(targetThemeId) }
+
+          if (args.surface !== undefined) {
+            if (typeof args.surface !== 'number' || !Number.isFinite(args.surface) || args.surface < 0 || args.surface > 1) {
+              throw new Error('surface must be a finite number between 0 and 1.')
+            }
+            base.surface = Math.round(((args.surface - 0.5) * 0.4) * 100) / 100
+          }
+
+          if (args.glass !== undefined) {
+            if (args.glass === null) {
+              base.glass = null
+            } else if (typeof args.glass === 'boolean') {
+              base.glass = args.glass ? SKIN_DEFAULT_GLASS : 0
+            } else if (typeof args.glass === 'number' && Number.isFinite(args.glass) && args.glass >= 0 && args.glass <= SKIN_LIMITS.glass) {
+              base.glass = Math.round(args.glass)
+            } else {
+              throw new Error(`glass must be boolean, null, or a finite number between 0 and ${SKIN_LIMITS.glass}.`)
+            }
+          }
+
+          if (args.effects !== undefined) {
+            if (typeof args.effects !== 'number' || !Number.isFinite(args.effects) || args.effects < 0 || args.effects > 1) {
+              throw new Error('effects must be a finite number between 0 and 1.')
+            }
+            base.effects = Math.round(args.effects * 100) / 100
+          }
+
+          if (args.smoothMotion !== undefined) {
+            if (typeof args.smoothMotion !== 'boolean') throw new Error('smoothMotion must be a boolean.')
+            base.smooth = args.smoothMotion
+          }
+
+          if (args.motion !== undefined) {
+            if (typeof args.motion !== 'boolean') throw new Error('motion must be a boolean.')
+            base.motion = args.motion
+          }
+
+          if (args.stickers !== undefined) {
+            if (typeof args.stickers !== 'boolean') throw new Error('stickers must be a boolean.')
+            base.stickers = args.stickers
+          }
+
+          if (args.accent !== undefined) {
+            if (args.accent === null) {
+              delete base.accent
+            } else if (typeof args.accent === 'string' && HEX_COLOR.test(args.accent.trim())) {
+              base.accent = args.accent.trim().toUpperCase()
+            } else {
+              throw new Error('accent must be a #RRGGBB hex string or null.')
+            }
+          }
+
+          if (args.profile !== undefined) {
+            if (args.profile === null) {
+              if (base.profile) delete base.presentation
+              delete base.profile
+            } else if (typeof args.profile === 'string') {
+              const parsedProfile: UiProfile | null = parseUiProfile(args.profile)
+              if (!parsedProfile) {
+                throw new Error(`Invalid profile "${args.profile}". Valid profiles: ${UI_PROFILES.join(', ')}, or null.`)
+              }
+              if (base.profile !== parsedProfile) delete base.presentation
+              base.profile = parsedProfile
+            } else {
+              throw new Error(`profile must be a valid UI profile string (${UI_PROFILES.join(', ')}) or null.`)
+            }
+          }
+
+          nextTweaks = base
+        }
+
+        let nextSchedule: Schedule | null = null
+        if (hasScheduleMutation) {
+          if (!args.schedule || typeof args.schedule !== 'object' || Array.isArray(args.schedule)) {
+            throw new Error('schedule must be an object.')
+          }
+          const rawSched = args.schedule as Record<string, unknown>
+          assertAllowedKeys(rawSched, ['on', 'day', 'night', 'dayAt', 'nightAt'], 'schedule')
+          if (Object.keys(rawSched).length === 0) {
+            throw new Error('schedule must specify at least one of: on, day, night, dayAt, nightAt.')
+          }
+          const merged: Schedule = { ...lib.settings().schedule }
+          if ('on' in rawSched && rawSched.on !== undefined) {
+            if (typeof rawSched.on !== 'boolean') throw new Error('schedule.on must be a boolean.')
+            merged.on = rawSched.on
+          }
+          for (const slot of ['day', 'night'] as const) {
+            if (slot in rawSched && rawSched[slot] !== undefined) {
+              const val = rawSched[slot]
+              if (val === null) {
+                merged[slot] = null
+              } else if (typeof val === 'string' && isCustomThemeId(val)) {
+                if (!(await lib.get(val))) {
+                  throw new Error(`schedule.${slot} theme "${val}" not found in local library.`)
+                }
+                merged[slot] = val
+              } else {
+                throw new Error(`schedule.${slot} must be a valid theme ID or null.`)
+              }
+            }
+          }
+          for (const clockKey of ['dayAt', 'nightAt'] as const) {
+            if (clockKey in rawSched && rawSched[clockKey] !== undefined) {
+              const val = rawSched[clockKey]
+              if (typeof val !== 'string' || !TIME_HHMM.test(val)) {
+                throw new Error(`schedule.${clockKey} must match 24-hour HH:MM format (e.g. "07:00").`)
+              }
+              merged[clockKey] = val
+            }
+          }
+          nextSchedule = merged
+        }
+
+        const savedTweaks = nextTweaks && targetThemeId ? lib.setTweaks(targetThemeId, nextTweaks) : null
+        const savedSchedule = nextSchedule ? lib.setSchedule(nextSchedule) : null
+
+        let liveTweaksRes: SendLiveCommandResult | null = null
+        let liveScheduleRes: SendLiveCommandResult | null = null
+
+        if (live.liveRunning) {
+          if (savedTweaks && targetThemeId) {
+            const plainTweaks: Record<string, unknown> =
+              args.reset === true && !hasExplicitTweakFields
+                ? {}
+                : {
+                    surface: savedTweaks.surface,
+                    glass: savedTweaks.glass,
+                    effects: savedTweaks.effects,
+                    smooth: savedTweaks.smooth,
+                    motion: savedTweaks.motion,
+                    stickers: savedTweaks.stickers,
+                    ...(savedTweaks.accent ? { accent: savedTweaks.accent } : {}),
+                    ...(savedTweaks.profile ? { profile: savedTweaks.profile } : {}),
+                  }
+            liveTweaksRes = await sendLiveCommand(
+              ctx.dataDir,
+              { action: 'set-tweaks', themeId: targetThemeId, tweaks: plainTweaks },
+              { waitMs },
+            )
+          }
+          if (savedSchedule) {
+            liveScheduleRes = await sendLiveCommand(
+              ctx.dataDir,
+              { action: 'set-schedule', schedule: savedSchedule },
+              { waitMs },
+            )
+          }
+        }
+
+        const liveResults = [liveTweaksRes, liveScheduleRes].filter((r): r is SendLiveCommandResult => r !== null)
+        const liveNotified = liveResults.length > 0 && liveResults.every(r => r.delivered)
+        const liveOk = liveResults.every(r => r.delivered && r.receipt?.ok === true)
+        const ok = live.liveRunning ? liveOk : true
+
+        return {
+          ok,
+          mode: live.liveRunning ? 'live' : 'offline-saved',
+          themeId: targetThemeId,
+          tweaks: savedTweaks,
+          schedule: savedSchedule,
+          liveNotified,
+          receipts: {
+            ...(liveTweaksRes ? { tweaks: liveTweaksRes.receipt, tweaksTimedOut: liveTweaksRes.timedOut } : {}),
+            ...(liveScheduleRes ? { schedule: liveScheduleRes.receipt, scheduleTimedOut: liveScheduleRes.timedOut } : {}),
+          },
+          message: live.liveRunning
+            ? (ok ? '微调设置已保存并在运行中的 cc-haha 窗口实时生效。' : '本地微调已保存，但实时推送到 cc-haha 未确认或超时。')
+            : '微调设置已保存到本机配置；下次打开「cc-haha（主题版）」即生效。',
+        }
+      },
+    },
+
+    {
+      name: 'install_theme_pet',
+      description:
+        'Install a theme pack\'s bundled desktop pet mascot into cc-haha\'s custom pets directory (never overwrites non-managed user pets). Also notifies a running cc-haha（主题版）instance if live.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          themeId: { type: 'string', description: 'Theme ID from list_local_themes that includes a bundled desktop pet.' },
+          waitMs: {
+            type: 'number',
+            minimum: 50,
+            maximum: MAX_LIVE_WAIT_MS,
+            description: 'Max milliseconds to wait for live notification receipt when cc-haha is running (default: 5000, max: 15000).',
+          },
+        },
+        required: ['themeId'],
+        additionalProperties: false,
+      },
+      handler: async args => {
+        assertAllowedKeys(args, ['themeId', 'waitMs'], 'install_theme_pet')
+        const themeId = asString(args.themeId)
+        if (!themeId || !isCustomThemeId(themeId)) {
+          throw new Error(`Invalid themeId "${String(args.themeId)}".`)
+        }
+        const waitMs = resolveWaitMs(args.waitMs)
+        const lib = createLibrary(ctx)
+        const loaded = await lib.get(themeId)
+        if (!loaded) {
+          throw new Error(`Theme "${themeId}" not found in local library. Call list_local_themes to see available themes.`)
+        }
+
+        const res = await lib.installPet(themeId)
+        if (!res.ok) {
+          const reasonMap: Record<string, string> = {
+            'no-pet': '该主题未附带桌宠素材。',
+            'pet-exists': 'cc-haha 桌宠目录中已存在同名手动桌宠目录，为避免覆盖已跳过。',
+            'pet-folder': 'cc-haha 桌宠目录路径不安全（符号链接），已拒绝写入。',
+            'pet-write': '写入 cc-haha 桌宠目录失败，请检查文件权限。',
+          }
+          return {
+            ok: false,
+            code: res.code,
+            themeId,
+            petName: null,
+            petDir: null,
+            liveNotified: false,
+            note: reasonMap[res.code] ?? `桌宠安装失败（${res.code}）。`,
+          }
+        }
+
+        const petDir = join(lib.petsRoot, res.folder)
+        const live = readLiveStatus(ctx.dataDir)
+        let liveRes: SendLiveCommandResult | null = null
+        if (live.liveRunning) {
+          liveRes = await sendLiveCommand(ctx.dataDir, { action: 'install-pet', themeId }, { waitMs })
+        }
+
+        return {
+          ok: true,
+          themeId,
+          petName: res.name,
+          petFolder: res.folder,
+          petDir,
+          liveNotified: Boolean(liveRes?.delivered),
+          ...(liveRes ? { receipt: liveRes.receipt, timedOut: liveRes.timedOut } : {}),
+          note: liveRes?.delivered
+            ? `桌宠「${res.name}」已安装到 cc-haha 桌宠目录并通知运行中的 cc-haha 刷新。`
+            : `桌宠「${res.name}」已安装到 cc-haha 桌宠目录（${petDir}）；在 cc-haha 桌宠设置中即可启用。`,
         }
       },
     },
@@ -1045,6 +1648,13 @@ export function createMcpRegistry(ctx: McpContext): {
         const list = await lib.list()
         return JSON.stringify({ dataDir: lib.dataDir, currentThemeId: lib.current(), count: list.length, themes: list }, null, 2)
       },
+    },
+    {
+      uri: 'cchaha://runtime/status',
+      name: 'Live cc-haha Runtime & Environment Status',
+      description: 'Live snapshot of running cc-haha（主题版）status, current theme, library counts, Pillow capability, MCP launcher readiness, and installed custom pets.',
+      mimeType: 'application/json',
+      read: async () => JSON.stringify(await buildCcHahaStatus(ctx), null, 2),
     },
   ]
 
@@ -1091,6 +1701,34 @@ export function createMcpRegistry(ctx: McpContext): {
             content: {
               type: 'text',
               text: `Call cc-haha-skin tool get_asset_prompt with assetType="${args.assetType || 'background'}" and subject="${args.subject || ''}", then present the prompt ready to copy.`,
+            },
+          },
+        ],
+      }),
+    },
+    {
+      name: 'cchaha-instant-makeover',
+      description: 'cc-haha 特供一句话实时换装工作流：环境体检 → 设计打包 → 可读性审计 → 实时热更新校验 → 对话微调与桌宠安装。',
+      arguments: [
+        { name: 'idea', description: '期望的 cc-haha 皮肤风格或场景（如“雨夜赛博书房”或“青瓷纸窗工坊”）。', required: true },
+        { name: 'mood', description: 'light 或 dark（可选）。', required: false },
+      ],
+      get: args => ({
+        description: 'cc-haha 特供一句话实时换装工作流。',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: [
+                `请为我的 cc-haha 执行一站式实时换装，风格构想：「${args.idea || '静谧通透的夜间代码工坊'}」${args.mood ? `（偏好模式：${args.mood}）` : ''}。`,
+                '请严格按以下 cc-haha 专属 MCP 工作流推进：',
+                '1. 先调用 get_cchaha_status 检查「cc-haha（主题版）」是否正在实时运行、本地 Pillow 抠图能力与现有主题库状态。',
+                '2. 调用 list_design_options 与 get_asset_prompt 选定克制协调的界面风格、边框、粒子或桌宠素材，再调用 build_theme_pack 打包 .zip。',
+                '3. 调用 audit_theme_pack 核验浅色/深色全部可读性规则与素材安全；若有不达标项，用 repair_theme_pack 修复后复查。',
+                '4. 调用 install_theme_pack（activate=true）直接安装并实时热更新 cc-haha 窗口，向我如实回报 renderVerified / rollback 验收回执（若离线则说明已保存为默认主题）。',
+                '5. 换装完成后，根据我的反馈用 tweak_cchaha_theme 做背景通透度、毛玻璃、动效强度、界面风格或昼夜自动切肤微调；若主题附带桌宠，询问后调用 install_theme_pet 安装。',
+              ].join('\n'),
             },
           },
         ],

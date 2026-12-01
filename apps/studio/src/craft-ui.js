@@ -57,12 +57,15 @@ export const studioExtraText = {
   metaBadVer: () => pick('版本号需为 主.次.修 三段数字', 'Version must use major.minor.patch'),
   artGuideLink: () => pick('构图避坑指南 ↗', 'Composition guide ↗'),
   guideTitle: () => pick('3 步快速出成品', '3-step quick start'),
+  guidePill: () => pick('3 步', '3 steps'),
+  guideInline: () => pick('放图/选起点 → 调风格动效 → 导出 .zip', 'Pick art → Tune style & FX → Export .zip'),
   guideSteps: () => [
     pick('放图、选模板或生成图案', 'Drop a picture, template or pattern'),
     pick('调风格、花纹与大师氛围', 'Tune style, ornaments & atmosphere'),
     pick('确认右上可读性全绿并导出 .zip', 'Verify readability & export .zip'),
   ],
   guideDismiss: () => pick('知道了', 'Got it'),
+  guideDismissLabel: () => pick('收起新手提示', 'Dismiss quick-start tip'),
   shortcutsTitle: () => pick('快捷键速查', 'Keyboard shortcuts'),
   shortcutsClose: () => pick('关闭快捷键面板', 'Close shortcuts'),
   shortcutsItems: () => [
@@ -388,3 +391,81 @@ export const phase8Text = {
   posterDone: () => pick('展示海报（1600×960 双版视图 + 色卡）已开始下载。', 'Showcase poster (1600×960 light + dark + swatches) downloaded.'),
   posterFail: () => pick('海报生成失败，请稍后重试。', 'Could not generate poster.'),
 }
+
+export const editorialUi = {
+  pickShort: () => pick('点选改色', 'Recolor'),
+  pickTitle: () => pick('开启后可直接点击画布中的侧栏、输入框、按钮或正文修改配色角色', 'Click any region on the preview canvas to edit its palette role'),
+  compareShort: () => pick('对比原版', 'Original'),
+  dualShort: () => pick('双版同看', 'Dual'),
+  safeShort: () => pick('构图线', 'Guides'),
+  focusShort: focused => focused ? pick('返回编辑', 'Exit') : pick('专注', 'Focus'),
+  stageMatShort: mode => ({
+    auto: pick('自动衬底', 'Auto mat'),
+    dark: pick('暗房衬底', 'Dark mat'),
+    light: pick('浅纸衬底', 'Light mat'),
+  }[mode] || pick('自动衬底', 'Auto mat')),
+  stageMatTitle: (mode, tone) => {
+    const toneName = tone === 'dark' ? pick('暗房', 'dark') : pick('浅纸', 'light')
+    return mode === 'auto'
+      ? pick(`画布衬底：自动跟随当前版本（现为${toneName}）。点击切换反差衬底`, `Stage mat: auto (${toneName}). Click to inspect against the opposite backdrop`)
+      : pick(`画布衬底：锁定${toneName}。点击切换或恢复自动`, `Stage mat: locked ${toneName}. Click to cycle or return to auto`)
+  },
+  stageInfoLabel: () => pick('查看预览说明', 'Toggle preview disclaimer'),
+  quickExportText: () => pick('导出 .zip', 'Export .zip'),
+  quickExportTitle: (state, fails) => {
+    if (state === 'bad') return pick('有未应用的部件 CSS，点击前往「06 导出」检查', 'Unapplied component CSS pending — click to open 06 Export')
+    if (state === 'warn') return pick(`有 ${fails} 项可读性建议检查，点击前往「06 导出」查看`, `${fails} readability check(s) need review — click to open 06 Export`)
+    return pick('直达「06 导出」检查清单并下载 .zip 主题包', 'Jump to 06 Export to review checklist & download .zip')
+  },
+  cssRecipesHeading: () => pick('起步配方', 'Starter recipes'),
+  cssRecipesHint: () => pick('点按插入已验证的安全 CSS，再点“应用 CSS”预览', 'Click to insert a verified Safe CSS rule, then click Apply CSS'),
+  cssVarsHeading: () => pick('插入变量', 'Insert variable'),
+  cssRecipeInserted: name => pick(`已插入「${name}」，点击“应用 CSS”生效。`, `Inserted “${name}” — click Apply CSS to preview.`),
+  cssRecipeExists: name => pick(`「${name}」已在 CSS 草稿中。`, `“${name}” is already in the CSS draft.`),
+}
+
+export const SAFE_CSS_RECIPES = [
+  {
+    id: 'quiet-sidebar',
+    zh: '安静侧栏',
+    en: 'Quiet sidebar',
+    css: 'sidebar { border-right: 1px solid var(--cc-bd); background-color: var(--cc-s0); }',
+  },
+  {
+    id: 'focused-composer',
+    zh: '聚焦输入区',
+    en: 'Focused composer',
+    css: 'composer { border: 1px solid var(--cc-ac-border); border-radius: 18px; box-shadow: 0 4px 16px rgba(var(--cc-ac-rgb), 0.14); }',
+  },
+  {
+    id: 'soft-messages',
+    zh: '柔和消息',
+    en: 'Soft messages',
+    css: 'message { border: 1px solid var(--cc-bd); border-radius: 16px; line-height: 1.65; }',
+  },
+  {
+    id: 'crisp-code',
+    zh: '精致代码块',
+    en: 'Crisp code block',
+    css: 'code { border: 1px solid var(--cc-bd2); border-radius: 12px; font-size: 13px; line-height: 1.6; }',
+  },
+  {
+    id: 'refined-popover',
+    zh: '清透弹层',
+    en: 'Refined popover',
+    css: 'popover { background-color: var(--cc-s1); border: 1px solid var(--cc-bd2); border-radius: 14px; box-shadow: 0 6px 20px rgba(var(--cc-t1-rgb), 0.12); }',
+  },
+]
+
+export const SAFE_CSS_VARS = [
+  { token: 'bg', name: '--cc-bg', zh: '页面底色', en: 'Canvas bg' },
+  { token: 's0', name: '--cc-s0', zh: '侧栏底色', en: 'Sidebar surface' },
+  { token: 's1', name: '--cc-s1', zh: '浮层底色', en: 'Panel surface' },
+  { token: 's2', name: '--cc-s2', zh: '控件底色', en: 'Control surface' },
+  { token: 'ac', name: '--cc-ac', zh: '强调色（边框）', en: 'Accent (border)' },
+  { token: 'ac-soft', name: '--cc-ac-soft', zh: '淡强调底色', en: 'Soft accent bg' },
+  { token: 'ac-border', name: '--cc-ac-border', zh: '强调边框', en: 'Accent border' },
+  { token: 'bd', name: '--cc-bd', zh: '常规边框', en: 'Subtle border' },
+  { token: 'bd2', name: '--cc-bd2', zh: '清晰边框', en: 'Stronger border' },
+  { token: 't1', name: '--cc-t1', zh: '主文字色（边框）', en: 'Primary ink (border)' },
+]

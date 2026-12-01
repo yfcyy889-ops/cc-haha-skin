@@ -36,11 +36,24 @@
 #### 1. Claude Code / cc-haha
 
 ```bash
-# Windows
+# Windows（方式一：使用 Claude CLI）
 claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
 
 # macOS / Linux
 claude mcp add cc-haha-skin -- "$HOME/.local/bin/cc-haha-skin-mcp"
+```
+
+在 **Windows** 上，安装包也会把专用安全注册脚本复制到 `%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1`（不会在安装时静默改动你的 `~/.claude.json`，需手动执行）：
+
+```powershell
+# 先预览写入内容（DryRun，不修改任何文件）
+powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1" -DryRun
+
+# 正式写入 mcpServers["cc-haha-skin"]（UTF-8 无 BOM 原子替换，并生成一次性 .bak 备份，不读取也不打印任何既有凭据）
+powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1"
+
+# 如需移除注册
+powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1" -Unregister
 ```
 
 也可以在 **cc-haha** 桌面端左侧 **「技能·连接器」** 里新增一个 `stdio` MCP，命令填入上述启动器绝对路径即可。
@@ -127,9 +140,22 @@ codex mcp add cc-haha-skin -- node "/绝对路径/cc-haha-skin/apps/mcp/src/cli.
 - 体检并安全导入社区下载的 `.zip`（触发 `audit_theme_pack` + `install_theme_pack`）：
   > “先帮我体检 `~/Downloads/someone-theme.zip` 安不安全、可读性过不过关，没问题就直接装进我的 cc-haha 换肤器。”
 
+### 场景 4：cc-haha 专属实时热更新、对话微调与桌宠安装
+
+当通过桌面 **「cc-haha（主题版）」** 启动 `cc-haha` 后，换肤器与本地 MCP 通过本机文件桥（`live-status.json` / `mcp-commands/` / `mcp-receipts/`）实时协作，支持**无需重启热更新与渲染验收回执**：
+
+- 查看实时状态（触发 `get_cchaha_status`）：
+  > “查一下我的 cc-haha（主题版）现在是不是实时在线，当前主题是什么，本机 Pillow 抠图和桌宠都就绪了吗？”
+- 实时切换 / 临时预览 / 恢复原版（触发 `apply_live_theme`）：
+  > “帮我先临时预览一下 `official-vermilion`（不改默认主题）；觉得不错再正式切换，或者帮我还原成原版 cc-haha。”
+- 一句话微调与昼夜自动切肤（触发 `tweak_cchaha_theme`）：
+  > “把当前主题的背景调通透一点（`surface: 0.2`）、打开毛玻璃、把动效降到 `0.4`，并设置早上 `07:00` 自动切浅色主题、晚上 `19:00` 自动切深色主题。”
+- 安装主题附带的桌宠（触发 `install_theme_pet`）：
+  > “把当前主题自带的桌宠装到我的 cc-haha 自定义桌宠目录里。”
+
 ---
 
-## 第四部分：7 个内置工具、资源与快捷提示速查
+## 第四部分：11 个内置工具、资源与快捷提示速查
 
 | 工具名 | 作用 | 是否写入本地 |
 | :--- | :--- | :--- |
@@ -139,15 +165,19 @@ codex mcp add cc-haha-skin -- node "/绝对路径/cc-haha-skin/apps/mcp/src/cli.
 | `audit_theme_pack` | 离线校验任意 `.zip` 或主题目录的完整性、素材安全与浅/深色全部可读性规则（最高 54 项） | 只读 |
 | `repair_theme_pack` | 自动修复对比度不达标的可读性配色并输出新版本 `.zip`（默认尊重 `personal`/`reserved` 禁改作许可） | 写出新 `.zip` |
 | `list_local_themes` | 查看本机 `cc-haha-skin` 主题库里的全部官方与已导入主题及当前启用项 | 只读 |
-| `install_theme_pack` | 原子校验并导入 `.zip` 到本机 `cc-haha-skin` 主题库（默认仅导入；`activate: true` 时设为当前主题） | 写入主题库 |
+| `install_theme_pack` | 原子校验并导入 `.zip` 到本机 `cc-haha-skin` 主题库；`activate: true` 时若 cc-haha 在线会直接实时热更新并等待 `renderVerified` 回执，离线则保存为默认主题 | 写入主题库 / 实时热更新 |
+| `get_cchaha_status` | 查看「cc-haha（主题版）」实时运行状态、版本、当前主题、窗口数、上次指令回执、库数量、Pillow 能力、启动器与已装桌宠 | 只读 |
+| `apply_live_theme` | 在运行中的 cc-haha 窗口实时切换或临时预览主题（传 `null` 恢复原版）并返回 `renderVerified` / `rollback` 回执；离线时可安全落盘默认主题 | 实时热更新 / 写入默认配置 |
+| `tweak_cchaha_theme` | 对话式微调当前主题（背景通透度 `surface`、毛玻璃 `glass`、动效强度 `effects`、60 帧 `smoothMotion`、视差 `motion`、挂件 `stickers`、强调色 `accent`、风格 `profile`、重置 `reset`）与昼夜自动切肤 `schedule`，在线时实时同步窗口 | 写入本机微调 / 实时热更新 |
+| `install_theme_pet` | 将主题包附带的桌宠安全写入 cc-haha 自定义桌宠目录（绝不覆盖手动桌宠），在线时同步通知运行中的 cc-haha | 写入桌宠目录 / 实时通知 |
 
 ### 只读资源（Resources）与快捷工作流（Prompts）
 
-- **Resources**：`cchaha://catalog/ornaments`、`cchaha://catalog/effects`、`cchaha://catalog/profiles`、`cchaha://library/themes`
-- **Prompts**：`create-theme-workflow`（引导 AI 走完做皮肤全流程）、`generate-asset-prompt`（生成单类素材提示词）
+- **Resources（5 个）**：`cchaha://catalog/ornaments`、`cchaha://catalog/effects`、`cchaha://catalog/profiles`、`cchaha://library/themes`、`cchaha://runtime/status`
+- **Prompts（3 个）**：`create-theme-workflow`（引导 AI 走完做皮肤全流程）、`generate-asset-prompt`（生成单类素材提示词）、`cchaha-instant-makeover`（cc-haha 特供一句话实时换装工作流）
 
 ## 常见问题排查
 
-- **连接超时或提示找不到启动器**：确认已经安装了 `v0.1.9` 及以上版本的换肤器；在 JSON / TOML 配置中请把 `%LOCALAPPDATA%` 或 `~` 展开为完整绝对路径。
+- **连接超时或提示找不到启动器**：确认已经安装了 `v0.1.9` 及以上版本的换肤器；在 JSON / TOML 配置中请把 `%LOCALAPPDATA%` 或 `~` 展开为完整绝对路径，或直接运行 `%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1` 自动安全注册。
 - **提示未检测到 Pillow**：不影响纯色主题与基础打包；安装 `pip install pillow`（或设置 `CC_HAHA_PYTHON`）即可解锁自动 16:10 裁切、OKLCH 图片取色和白底一键抠图。
-- **导入后 cc-haha 窗口没立刻变**：若装包时 cc-haha 正在运行，在左下角 **「主题」** 面板里点一下新主题，或完全退出（含托盘图标）后重新打开 **「cc-haha（主题版）」** 即可生效。
+- **导入或切换后 cc-haha 窗口没有实时刷新**：请先调用 `get_cchaha_status` 确认 `liveRunning` 为 `true`（即通过桌面 **「cc-haha（主题版）」** 启动）；若处于离线模式，修改已保存为默认主题，下次通过 **「cc-haha（主题版）」** 打开即生效。
