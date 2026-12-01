@@ -12,6 +12,7 @@ ACTIONS['comment-report-hide'] = c('隐藏被举报评论', 'Hide reported comme
 ACTIONS['comment-report-dismiss'] = c('驳回评论举报', 'Dismiss comment report')
 ACTIONS['comment-delete'] = c('删除评论', 'Delete comment')
 let aiReview = null, userAdmin = null, reviewSettings = null
+let commentReportsViewSeq = 0, queueSeq = 0, reportsSeq = 0, auditSeq = 0
 
 const ctx = await gate(BASE, { needLogin: true, why: t('审核需要用审核员账号登录。') })
 if (ctx && !ctx.user.admin) $('#notAdmin').hidden = false
@@ -234,7 +235,6 @@ function adviceInput(raw) {
   return body
 }
 
-let commentReportsViewSeq = 0
 async function commentReports(box) {
   const myView = ++commentReportsViewSeq
   const list = node('div', '', { class: 'community-list' }), message = node('p', '', { role: 'status' })
@@ -289,7 +289,6 @@ async function commentReports(box) {
   await load()
 }
 
-let queueSeq = 0
 async function queue() {
   const seq = ++queueSeq
   const box = $('#queue')
@@ -364,7 +363,6 @@ async function queue() {
   }
 }
 
-let reportsSeq = 0
 async function reports() {
   const seq = ++reportsSeq
   const box = $('#reports')
@@ -408,7 +406,6 @@ async function reports() {
   })
 }
 
-let auditSeq = 0
 async function audit() {
   const seq = ++auditSeq
   let rows

@@ -14,6 +14,7 @@ const packError = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES[e
 let pack = null       // { blob, read }
 let decorUrls = []
 let objectUrl = null
+let packSeq = 0
 
 const direct = (await getApi(BASE))?.reviewRequired === false
 const submitLabel = direct ? c('提交发布', 'Submit for publication') : t('提交审核')
@@ -49,7 +50,6 @@ async function init() {
   $('#form').onsubmit = e => { e.preventDefault(); send() }
 }
 
-let packSeq = 0
 async function usePack(blob, label) {
   const seq = ++packSeq
   $('#formErr').hidden = true
