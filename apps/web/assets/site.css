@@ -309,7 +309,7 @@ textarea { resize: vertical; min-height: 72px; }
   .site-foot .wrap { grid-template-columns: minmax(0, 1fr); }
   .site-foot nav { justify-content: start; }
 }
-@media (min-width: 881px) and (max-width: 1200px) {
+@media (min-width: 881px) and (max-width: 1400px) {
   .site-top .wrap { gap: 8px; }
   .site-top .tag { display: none; }
   .brand { gap: 8px; }
@@ -341,7 +341,7 @@ textarea { resize: vertical; min-height: 72px; }
   .brand b { font-size: 17px; }
   .site-nav { width: 100%; order: 3; flex-wrap: wrap; gap: 2px 4px; margin-inline: 0; overflow: visible; }
   .site-nav a { gap: 4px; padding: 6px 7px; font-size: 13px; }
-  .site-nav .nav-ic { width: 13.5px; height: 13.5px; }
+  .site-nav .nav-ic { display: none; }
   .site-nav a[aria-current="page"]::after { left: 8px; right: 8px; }
   .site-nav .repo-link span, .site-nav .repo-link.ext::after { display: none; }
   .site-nav .repo-link { padding: 6px 7px; }
