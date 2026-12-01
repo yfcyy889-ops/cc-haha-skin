@@ -9,7 +9,7 @@ import { FX_GLYPHS } from '../../shared/fx-glyphs.js';
 import { installDockResize } from './workbench.js';
 import { buildPrompt } from './prompt.js';
 import { createColorPicker } from './picker.js';
-import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText, AI_INSPIRATION_CHIPS, AI_ASSET_TYPES, AI_ASSET_PRESETS, buildAssetPrompt, aiAssetUi, recommendAiRecipe, aiStudioText, phase8Text, editorialUi, SAFE_CSS_RECIPES, SAFE_CSS_VARS } from './craft-ui.js';
+import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, studioExtraText, AI_INSPIRATION_CHIPS, AI_ASSET_TYPES, AI_ASSET_PRESETS, buildAssetPrompt, aiAssetUi, aiMcpUi, recommendAiRecipe, aiStudioText, phase8Text, editorialUi, SAFE_CSS_RECIPES, SAFE_CSS_VARS } from './craft-ui.js';
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 import { createThemeToggle } from '../../shared/theme-toggle.js';
 import { renderThemePoster } from '../../shared/poster.js';
@@ -2715,7 +2715,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   /* ── where to start, and a prompt for an AI picture ─────── */
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const flash = el => { if (!el) return; el.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
-  const prompt = { assetType: 'background', style: 'anime', mood: null, person: 'none', lang: LANG === 'en' ? 'en' : 'zh', autoRecipe: true };
+  const prompt = { sheetMode: 'art', assetType: 'background', style: 'anime', mood: null, person: 'none', lang: LANG === 'en' ? 'en' : 'zh', autoRecipe: true };
   const promptSubjects = { background: '', frame: '', particle: '', sticker: '', pet: '' };
   const aiSessionHistory = [];
   let aiEnabledOnServer = false;
@@ -2867,8 +2867,75 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (isBg) renderAiHistory();
     else if ($('#promptHistory')) $('#promptHistory').hidden = true;
   }
+  function renderMcpPanel() {
+    const box = $('#promptMcpPanel');
+    if (!box || box.childElementCount) return;
+    const cards = aiMcpUi.cards();
+    const intro = document.createElement('p');
+    intro.className = 'ai-mcp-intro';
+    intro.innerHTML = aiMcpUi.intro();
+    box.appendChild(intro);
+    for (const card of cards) {
+      const art = document.createElement('article');
+      art.className = 'ai-mcp-card';
+      const head = document.createElement('div');
+      head.className = 'ai-mcp-head';
+      const title = document.createElement('b');
+      title.textContent = card.title;
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'ai-mcp-copy';
+      copyBtn.textContent = aiMcpUi.copyLabel();
+      copyBtn.onclick = async () => {
+        try { await navigator.clipboard.writeText(card.text); } catch {
+          const ta = document.createElement('textarea');
+          ta.value = card.text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand?.('copy');
+          ta.remove();
+        }
+        toast(aiMcpUi.copiedToast());
+      };
+      head.append(title, copyBtn);
+      const pre = document.createElement('pre');
+      pre.className = card.cmd ? 'ai-mcp-pre is-cmd' : 'ai-mcp-pre';
+      pre.textContent = card.text;
+      art.append(head, pre);
+      box.appendChild(art);
+    }
+    const foot = document.createElement('div');
+    foot.className = 'ai-mcp-foot';
+    const guideLink = document.createElement('a');
+    guideLink.className = 'btn primary';
+    guideLink.href = '../help/#mcp';
+    guideLink.target = '_blank';
+    guideLink.rel = 'noopener';
+    guideLink.textContent = aiMcpUi.guideBtn();
+    const installLink = document.createElement('a');
+    installLink.className = 'btn';
+    installLink.href = '../help/#install';
+    installLink.target = '_blank';
+    installLink.rel = 'noopener';
+    installLink.textContent = aiMcpUi.installLink();
+    foot.append(guideLink, installLink);
+    box.appendChild(foot);
+  }
+  function setPromptSheetMode(mode) {
+    prompt.sheetMode = mode === 'mcp' ? 'mcp' : 'art';
+    const isMcp = prompt.sheetMode === 'mcp';
+    $$('#promptModeSeg button[data-mode]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === prompt.sheetMode)));
+    if ($('#promptArtPanel')) $('#promptArtPanel').hidden = isMcp;
+    if ($('#promptMcpPanel')) $('#promptMcpPanel').hidden = !isMcp;
+    if (isMcp) renderMcpPanel();
+    else renderPrompt();
+  }
   const openPrompt = (open, assetType) => {
-    if (open && assetType && AI_ASSET_TYPES.some(x => x.id === assetType)) {
+    let targetMode = prompt.sheetMode || 'art';
+    if (open && assetType === 'mcp') {
+      targetMode = 'mcp';
+    } else if (open && assetType && AI_ASSET_TYPES.some(x => x.id === assetType)) {
+      targetMode = 'art';
       if (prompt.assetType !== assetType) {
         promptSubjects[prompt.assetType] = $('#promptSubject').value;
         prompt.assetType = assetType;
@@ -2876,8 +2943,23 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       }
     }
     $('#promptSheet').hidden = !open;
-    if (open) { openSheet(false); openDrafts(false); openShortcuts(false); renderPrompt(); refreshAiQuota(); $('#promptSubject').focus(); }
+    $('#aiPromptTopBtn')?.setAttribute('aria-expanded', String(Boolean(open)));
+    if (open) {
+      openSheet(false); openDrafts(false); openShortcuts(false);
+      setPromptSheetMode(targetMode);
+      if (targetMode === 'art') { refreshAiQuota(); $('#promptSubject')?.focus(); }
+      else $('#promptModeSeg button[data-mode="mcp"]')?.focus();
+    }
   };
+  $('#aiPromptTopBtn')?.addEventListener('click', () => {
+    const isOpen = !$('#promptSheet').hidden;
+    openPrompt(!isOpen);
+  });
+  $('#promptModeSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('button[data-mode]');
+    if (b) setPromptSheetMode(b.dataset.mode);
+  });
+  $('#promptSwitchMcpBtn')?.addEventListener('click', () => setPromptSheetMode('mcp'));
   $$('[data-ai-open]').forEach(b => { if (!b.textContent.trim()) b.textContent = aiAssetUi.openPromptBtn(); });
   document.addEventListener('click', e => {
     const b = e.target.closest('button[data-ai-open]');
@@ -3130,18 +3212,27 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       btn.disabled = false;
     }
   }
+  function setBgSource(src) {
+    const mode = ['tpl', 'upload', 'pattern'].includes(src) ? src : 'tpl';
+    $$('#bgSourceSeg button[data-bg-src]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.bgSrc === mode)));
+    $$('.bg-source-pane[data-bg-pane]').forEach(p => { p.hidden = p.dataset.bgPane !== mode; });
+  }
+  $('#bgSourceSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('button[data-bg-src]');
+    if (b) setBgSource(b.dataset.bgSrc);
+  });
   $('#promptGenBtn').onclick = generateInSite;
   $$('#startRow .start').forEach(b => b.onclick = () => {
     const k = b.dataset.start;
-    if (k === 'pick') $('#pick').click();
-    else if (k === 'tpl') flash($('#tpls'));
-    else if (k === 'pattern') flash($('#pats'));
+    if (k === 'pick') { setBgSource('upload'); $('#pick').click(); }
+    else if (k === 'tpl') { setBgSource('tpl'); flash($('#tpls')); }
+    else if (k === 'pattern') { setBgSource('pattern'); flash($('#pats')); }
     else openPrompt(true);
   });
   $('#fixAll').onclick = () => { fixAll(); renderChecks(); };
 
   $('#pick').onclick = () => $('#file').click();
-  $('#file').onchange = e => { const f = e.target.files[0]; if (f) takeFile(f); e.target.value = ''; };
+  $('#file').onchange = e => { const f = e.target.files[0]; if (f) { setBgSource('upload'); takeFile(f); } e.target.value = ''; };
   document.addEventListener('paste', e => {
     const item = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.type.startsWith('image/'));
     if (item && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); takeFile(item.getAsFile()); }
@@ -3416,10 +3507,12 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     if (!opened && dbOk) { const list = await D.listDrafts(); if (list.length) opened = await openDraft(list[0].id); }
     if (!opened) await startDraft(stateFromImage(await ensureTemplate('dawn'), 'dawn'));
     if (applyPattern && validPattern) {
+      setBgSource('pattern');
       await usePattern(validPattern, false);
     }
     render(); fit(); refreshDraftCount();
     const aiParam = q.get('ai');
-    if (aiParam) openPrompt(true, AI_ASSET_TYPES.some(x => x.id === aiParam) ? aiParam : 'background');
+    if (aiParam === 'mcp') openPrompt(true, 'mcp');
+    else if (aiParam) openPrompt(true, AI_ASSET_TYPES.some(x => x.id === aiParam) ? aiParam : 'background');
   })();
 })();

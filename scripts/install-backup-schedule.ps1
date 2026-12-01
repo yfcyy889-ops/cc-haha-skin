@@ -22,8 +22,11 @@ param(
   [ValidatePattern('^([01]\d|2[0-3]):[0-5]\d$')]
   [string]$Time = '03:30',
 
+  [ValidateRange(1, 365)]
+  [int]$IntervalDays = 3,
+
   [ValidateRange(0, 3650)]
-  [int]$Keep = 14,
+  [int]$Keep = 10,
 
   [switch]$DryRun,
   [switch]$Remove
@@ -92,9 +95,9 @@ $runnerScript = $runnerLines -join '; '
 $actionArgs = "-NoProfile -NonInteractive -WindowStyle Hidden -Command `"$runnerScript`""
 
 if ($DryRun) {
-  Write-Output "[dry-run] Action: Register (create or update) daily Windows Scheduled Task '$TaskName'"
+  Write-Output "[dry-run] Action: Register (create or update) Windows Scheduled Task '$TaskName'"
   Write-Output ("[dry-run] Currently registered: " + [bool]($null -ne $existing))
-  Write-Output "[dry-run] Schedule: Daily at $Time (local time)"
+  Write-Output "[dry-run] Schedule: Every $IntervalDays day(s) at $Time (local time)"
   Write-Output "[dry-run] Retention: --keep $Keep (0 = keep all)"
   Write-Output "[dry-run] WorkingDirectory: $RepoRoot"
   Write-Output "[dry-run] Command: NODE_USE_ENV_PROXY=1 `"$NodeExe`" `"$BackupScript`" --keep $Keep"
@@ -104,7 +107,7 @@ if ($DryRun) {
 }
 
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $actionArgs -WorkingDirectory $RepoRoot
-$trigger = New-ScheduledTaskTrigger -Daily -At $Time
+$trigger = New-ScheduledTaskTrigger -Daily -DaysInterval $IntervalDays -At $Time
 $settings = New-ScheduledTaskSettingsSet `
   -StartWhenAvailable `
   -AllowStartIfOnBatteries `
@@ -122,8 +125,8 @@ Register-ScheduledTask `
   -Trigger $trigger `
   -Settings $settings `
   -Principal $principal `
-  -Description 'Daily cold backup of production cc-haha-skin Cloudflare D1 & R2' `
+  -Description "Every-$IntervalDays-day cold backup of production cc-haha-skin Cloudflare D1 & R2" `
   -Force | Out-Null
 
-Write-Output "Registered daily Scheduled Task '$TaskName' at $Time (--keep $Keep)."
+Write-Output "Registered Scheduled Task '$TaskName' (every $IntervalDays day(s) at $Time, --keep $Keep)."
 Write-Output "Logs will be appended to: $LogFile"

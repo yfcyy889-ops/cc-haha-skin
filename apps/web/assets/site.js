@@ -14,16 +14,25 @@ export const REPO = 'https://github.com/yfcyy889-ops/cc-haha-skin'
 /** Served from this computer (npm run site / npm run dev) rather than from the public site. */
 export const IS_LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
+const NAV_ICONS = {
+  themes: `<svg class="nav-ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3.1" width="13.2" height="11.8" rx="2.2"/><path d="M2.8 12.1 6.4 8.7l2.9 2.6 2.1-1.9 3.8 3.2"/><path class="nav-ic-gem" d="M12.3 5.5 13.1 6.3 12.3 7.1 11.5 6.3Z" fill="currentColor" stroke="none"/></svg>`,
+  rankings: `<svg class="nav-ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 12.7 4 6.1l3.2 2.8L9 4.5l1.8 4.4L14 6.1l1.2 6.6Z"/><path d="M3.4 14.9h11.2"/><circle class="nav-ic-gem" cx="9" cy="3.1" r="1.1" fill="currentColor" stroke="none"/></svg>`,
+  studio: `<svg class="nav-ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.9 3.1 14.9 6.1 6.9 14.1 3.3 14.7 3.9 11.1Z"/><path d="M10.2 4.8 13.2 7.8"/><path class="nav-ic-gem" d="M4.6 3.2 5.3 4.6 6.7 5.3 5.3 6 4.6 7.4 3.9 6 2.5 5.3 3.9 4.6Z" fill="currentColor" stroke="none"/></svg>`,
+  mcp: `<svg class="nav-ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.4 10.6 7.4 15.6 9 10.6 10.6 9 15.6 7.4 10.6 2.4 9 7.4 7.4Z"/><circle class="nav-ic-gem" cx="14.3" cy="3.7" r="1.2" fill="currentColor" stroke="none"/><circle class="nav-ic-gem" cx="3.7" cy="14.3" r="1.0" fill="currentColor" stroke="none"/></svg>`,
+  install: `<svg class="nav-ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.9v7.6"/><path d="M5.9 7.8 9 10.9l3.1-3.1"/><path d="M3.1 11.9v1.5a1.8 1.8 0 0 0 1.8 1.8h8.2a1.8 1.8 0 0 0 1.8-1.8v-1.5"/><circle class="nav-ic-gem" cx="13.2" cy="13.2" r=".9" fill="currentColor" stroke="none"/></svg>`,
+  help: `<svg class="nav-ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.6C7.6 3.5 5.4 3.2 3.1 3.7v10.2c2.3-.5 4.5-.2 5.9.9 1.4-1.1 3.6-1.4 5.9-.9V3.7c-2.3-.5-4.5-.2-5.9.9Z"/><path d="M9 4.6v10.2"/><path class="nav-ic-gem" d="M12.2 3.6v3.1l-.9-.7-.9.7V3.6Z" fill="currentColor" stroke="none"/></svg>`,
+}
+
 /** Paths are relative so the site works from any folder, e.g. a GitHub Pages sub-path. */
 export function renderChrome({ base, active }) {
   translatePage()
   const top = document.querySelector('[data-site-top]')
   if (top) {
-    const link = (key, href, label) => `<a href="${base}${href}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`
+    const link = (key, href, label) => `<a class="nav-item" href="${base}${href}"${active === key ? ' aria-current="page"' : ''}>${NAV_ICONS[key] || ''}<span>${label}</span></a>`
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
       <a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a>
-      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}<a href="${active === 'home' ? '#install' : base + 'help/#install'}">${c('下载安装', 'Download')}</a>${link('help', 'help/', t('帮助'))}<a class="ext repo-link" href="${REPO}" rel="noopener">${providerIcon('github')}<span>GitHub</span></a>${langSwitch('lang')}</nav>
+      <nav class="site-nav" aria-label="${t('主导航')}">${link('themes', 'themes/', t('发现主题'))}${link('rankings', 'themes/#rankings', c('排行榜', 'Rankings'))}${link('studio', 'studio/', t('制作主题'))}<a class="nav-item nav-mcp" href="${active === 'home' ? '#ai-mcp' : base + 'help/#mcp'}">${NAV_ICONS.mcp}<span>${c('AI / MCP', 'AI / MCP')}</span></a><a class="nav-item" href="${active === 'home' ? '#install' : base + 'help/#install'}">${NAV_ICONS.install}<span>${c('下载安装', 'Download')}</span></a>${link('help', 'help/', t('帮助'))}<a class="ext repo-link" href="${REPO}" rel="noopener">${providerIcon('github')}<span>GitHub</span></a>${langSwitch('lang')}</nav>
       ${IS_LOCAL ? `<span class="tag" title="${t('在你电脑上运行的版本')}">${t('本地运行')}</span>` : ''}
       <span class="acct" id="acct"></span>
     </div>`
@@ -44,6 +53,7 @@ export function renderChrome({ base, active }) {
         <a href="${base}themes/">${t('发现主题')}</a>
         <a href="${base}help/">${t('帮助')}</a>
         <a href="${base}studio/">${t('制作主题')}</a>
+        <a href="${base}help/#mcp">${c('AI 与 MCP 教程', 'AI & MCP guide')}</a>
         <a href="${base}help/#install">${t('安装与恢复')}</a>
         <a href="${REPO}/blob/main/docs/theme-format.md" rel="noopener">${t('主题包格式')}</a>
         <a href="${REPO}/blob/main/docs/privacy.md" rel="noopener">${t('隐私')}</a>
@@ -626,12 +636,26 @@ export function themeCard(entry, { base, order, lazy = false }) {
   const who = entry.kind === 'official' ? '' : `${authorName(entry)} · `
   const extraTags = extrasOf(entry)
   const tags = [curVariant === 'dark' ? t('深色') : t('浅色'), ...extraTags]
+  const dlCount = Number(entry.stats?.downloads || 0)
+  const likeCount = Number(entry.stats?.likes || 0)
+  const statsHtml = entry.stats
+    ? `<span class="card-stats" aria-label="${esc(c('{d} 次下载，{l} 个点赞', '{d} downloads, {l} likes', { d: dlCount, l: likeCount }))}">`
+      + `<span class="card-stat is-dl${dlCount > 0 ? ' has-val' : ''}" title="${esc(c('下载热度', 'Downloads'))}">`
+      + `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 2.2v7.6m0 0-2.8-2.8M8 9.8l2.8-2.8M3 12.8h10" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      + `<strong>${esc(String(dlCount))}</strong><span>${esc(c('下载', 'DL'))}</span>`
+      + `</span>`
+      + `<span class="card-stat is-like${likeCount > 0 ? ' has-val' : ''}" title="${esc(c('点赞量', 'Likes'))}">`
+      + `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 13.5S2.4 9.9 2.4 5.8A3.1 3.1 0 0 1 8 4a3.1 3.1 0 0 1 5.6 1.8c0 4.1-5.6 7.7-5.6 7.7Z" fill="${likeCount > 0 ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`
+      + `<strong>${esc(String(likeCount))}</strong><span>${esc(c('赞', 'Likes'))}</span>`
+      + `</span>`
+      + `</span>`
+    : ''
   a.innerHTML = `<div class="card-shot"></div>
     <div class="card-meta">
       <b>${esc(themeName(entry))}</b>
       <span class="badges">${kindBadge(entry)}<span class="sw" aria-hidden="true"><i style="background:${esc(T.bg)}"></i><i style="background:${esc(T.s1)}"></i><i style="background:${esc(T.ac)}"></i></span></span>
-      <span class="by">${esc(who + style)}${popularity(entry) ? ' · ' + esc(popularity(entry)) : ''}</span>
-      <span class="extras">${tags.map(w => `<i>${esc(w)}</i>`).join('')}</span>
+      <span class="by">${esc(who + style)}</span>
+      <span class="extras">${tags.map(w => `<i>${esc(w)}</i>`).join('')}${statsHtml}</span>
     </div>`
   a.setAttribute('aria-label', `${themeName(entry)}${t('，')}${authorName(entry)}${entry.kind === 'demo' ? t('，演示数据') : entry.kind === 'official' ? t('，官方主题') : ''}`)
   const shot = a.querySelector('.card-shot')

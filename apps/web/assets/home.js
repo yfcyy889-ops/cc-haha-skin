@@ -1,6 +1,6 @@
 import { W, mountPreview, setScene, destroyPreview } from '../shared/preview.js'
 import { putInbox } from '../shared/drafts.js'
-import { LANG, api, canLogin, esc, getApi, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
+import { LANG, api, canLogin, copy, esc, getApi, paintEntry, renderChrome, t, themeCard, themeName, toast } from './site.js'
 import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
 import { c, node } from './community-i18n.js'
 import { mountDownloadCard, primaryDownloadFor } from '../shared/downloads.js'
@@ -31,6 +31,17 @@ mountDownloadCard($('#homeDownloadMount'), {
       )
     }
   },
+})
+
+document.querySelectorAll('[data-copy-target]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const el = document.getElementById(btn.dataset.copyTarget)
+    if (!el) return
+    const scoped = el.querySelector(LANG === 'en' ? '.bi-en' : '.bi-zh')
+    const text = (scoped ? scoped.textContent : el.textContent || '').trim()
+    if (!text) return
+    copy(text, c('已复制到剪贴板，可直接发给 AI 助手或粘贴到终端。', 'Copied to clipboard — paste straight into your AI assistant or terminal.'))
+  })
 })
 
 const frame = $('#frame')

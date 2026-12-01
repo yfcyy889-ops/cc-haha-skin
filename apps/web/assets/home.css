@@ -111,7 +111,11 @@
   .home-page .site-top.floating:not(.scrolled) .brand-mark::before { border-color: var(--show-ac); }
   .home-page .site-top.floating:not(.scrolled) .brand-mark::after { background: var(--show-t1); }
   .home-page .site-top.floating:not(.scrolled) .site-nav a { color: var(--show-t2); }
-  .home-page .site-top.floating:not(.scrolled) .site-nav a:hover { color: var(--show-t1); }
+  .home-page .site-top.floating:not(.scrolled) .site-nav a:hover { color: var(--show-t1); background: rgba(var(--show-bg-rgb), .32); }
+  .home-page .site-top.floating:not(.scrolled) .site-nav .nav-ic { color: color-mix(in srgb, var(--show-t1) 70%, var(--show-ac)); }
+  .home-page .site-top.floating:not(.scrolled) .site-nav .nav-ic .nav-ic-gem,
+  .home-page .site-top.floating:not(.scrolled) .site-nav a:hover .nav-ic,
+  .home-page .site-top.floating:not(.scrolled) .site-nav a.nav-mcp .nav-ic { color: var(--show-ac); }
   .home-page .site-top.floating:not(.scrolled) .site-nav .ext::after { color: var(--show-t2); }
   .home-page .site-top.floating:not(.scrolled) :is(.site-nav .lang, .tag) { color: var(--show-t2); border-color: color-mix(in srgb, var(--show-t1) 28%, transparent); }
   .home-page .site-top.floating:not(.scrolled) .site-nav .theme-toggle { background: rgba(var(--show-bg-rgb), .48); color: var(--show-t1); border-color: color-mix(in srgb, var(--show-t1) 30%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -335,6 +339,32 @@
   .featured-collection .card:nth-child(-n+2) .card-meta b { font-size: 19px; }
 }
 
+/* AI & MCP showcase (N°06): copyable prompts and two creation paths. */
+.ai-mcp-sec { scroll-margin-top: 84px; }
+.ai-mcp-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .85fr); gap: clamp(24px, 3.6vw, 44px); align-items: start; }
+.ai-mcp-prompts { display: grid; gap: 18px; min-width: 0; }
+.mcp-card { padding: 18px 20px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); display: grid; gap: 12px; min-width: 0; }
+.mcp-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mcp-step { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--brass) 14%, var(--paper)); border: 1px solid color-mix(in srgb, var(--brass) 52%, var(--line)); color: var(--brass-ink); font-size: 11.5px; font-weight: 600; flex: none; }
+.mcp-card-head h3 { margin: 0; font: 600 17px/1.35 var(--f-display); color: var(--ink); flex: 1 1 12em; }
+.mcp-copy-btn { min-height: 34px; padding: 5px 14px; border-radius: 999px; font-size: 12.5px; border-color: color-mix(in srgb, var(--brass) 55%, var(--line)); color: var(--brass-ink); background: color-mix(in srgb, var(--brass) 8%, var(--panel)); }
+.mcp-copy-btn:hover { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 16%, var(--panel)); color: var(--ink); }
+.mcp-code { margin: 0; padding: 12px 14px; border-radius: 11px; border: 1px solid var(--line); background: var(--well); color: var(--ink); font: 13px/1.75 var(--f-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mcp-code.is-cmd { font: 12px/1.6 var(--f-mono); padding: 10px 12px; }
+.ai-mcp-side { min-width: 0; }
+.mcp-side-box { padding: 22px; border-radius: 16px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--brass) 42%, var(--line)); box-shadow: var(--shadow); display: grid; gap: 16px; }
+.mcp-side-box h3 { margin: 0; font: 600 20px/1.3 var(--f-display); color: var(--ink); }
+.mcp-ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.mcp-ways li { display: grid; gap: 3px; padding: 11px 13px; border-radius: 11px; background: color-mix(in srgb, var(--paper) 75%, var(--panel)); border: 1px solid var(--line); }
+.mcp-ways b { font-size: 14px; color: var(--ink); }
+.mcp-ways span { font-size: 13px; line-height: 1.7; color: var(--ink-2); }
+.mcp-quick-cmd { display: grid; gap: 6px; }
+.mcp-cmd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--ink-2); font-weight: 500; }
+.mcp-mini-copy { border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); border-radius: 999px; padding: 2px 10px; font-size: 11.5px; }
+.mcp-mini-copy:hover { border-color: var(--brass); color: var(--ink); }
+.mcp-side-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.mcp-side-actions .btn { border-radius: 999px; font-size: 13.5px; min-height: 40px; }
+
 /* Install, and what works today. */
 .install { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: clamp(32px, 5vw, 72px); align-items: start; }
 .install .rows { margin-top: 52px; }
@@ -375,6 +405,7 @@
   .studio-tour-preview { transform: none; }
   .featured-collection { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 24px; }
   .featured-collection .card:nth-child(n) { grid-column: auto; }
+  .ai-mcp-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .install { grid-template-columns: minmax(0, 1fr); gap: 28px; }
 }
 @media (max-width: 560px) {
@@ -412,6 +443,7 @@
   .featured-collection .card:nth-child(n) { flex: 0 0 82%; scroll-snap-align: start; }
   .rows { padding: 4px 16px; }
   .rows li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .mcp-card, .mcp-side-box { padding: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .showroom, .showroom-wall img, .pick, .pick-image, .style-mark img, .studio-tour-preview, .illustrated-shot { transition: none; }

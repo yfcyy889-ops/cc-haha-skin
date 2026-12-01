@@ -360,6 +360,52 @@ export const aiAssetUi = {
   }[type] || pick('已生成并应用素材。', 'Generated asset applied.')),
 }
 
+export const aiMcpUi = {
+  intro: () => pick(
+    '安装桌面换肤器即自带 <b>免 Node.js 本地 MCP（11 个工具）</b>。接入 <b>cc-haha、Claude Code、Codex、Cursor、Antigravity、OpenCode</b> 后，发一句话就能让 AI 取色抠底、跑完 54 项可读性体检并零重启热换进 cc-haha。',
+    'The desktop manager ships a <b>zero-Node local MCP server (11 tools)</b>. Connect it in <b>cc-haha, Claude Code, Codex, Cursor, Antigravity or OpenCode</b> to generate palettes, run all 54 readability checks and hot-apply skins live in cc-haha from a single message.'
+  ),
+  copyLabel: () => pick('复制', 'Copy'),
+  copiedToast: () => pick('已复制到剪贴板，可直接发给 AI 助手或粘贴到终端。', 'Copied — paste straight into your AI assistant or terminal.'),
+  guideBtn: () => pick('完整 11 工具与各客户端接入教程 ↗', 'Full 11-tool guide & client configs ↗'),
+  installLink: () => pick('下载换肤器 ↗', 'Download manager ↗'),
+  cards: () => [
+    {
+      id: 'install',
+      title: pick('1. 一句话让 AI 安装换肤器并接入本地 MCP', '1. Ask AI to install the manager & connect MCP'),
+      cmd: false,
+      text: pick(
+        '帮我安装 cc-haha-skin 桌面换肤器（从 https://cc-haha-skin.com/help/#install 下载适合我系统的最新版，只装用户目录、不改原版 cc-haha），并把安装包自带的本地 MCP（cc-haha-skin-mcp）配置进当前客户端，最后用 get_cchaha_status 和 list_local_themes 验证。',
+        'Please install the latest cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install (per-user install only; do not modify cc-haha), connect its bundled local MCP launcher (cc-haha-skin-mcp) in this client, and verify with get_cchaha_status and list_local_themes.'
+      ),
+    },
+    {
+      id: 'craft',
+      title: pick('2. 一句话让 AI 制作皮肤、过 54 项体检并热换肤', '2. Ask AI to build, audit & hot-apply a skin'),
+      cmd: false,
+      text: pick(
+        '用 cc-haha-skin 本地 MCP 帮我做一套「雨夜霓虹书房」深色主题：先用 list_design_options 选合适的边框和动效，调用 build_theme_pack 打包、audit_theme_pack 跑 54 项可读性体检（不达标用 repair_theme_pack 修好），再用 install_theme_pack（activate: true）实时热换进 cc-haha。',
+        'Use the cc-haha-skin local MCP to create a dark “Rainy Neon Study” theme: pick ornaments and effects with list_design_options, pack via build_theme_pack, run 54 readability checks with audit_theme_pack (auto-fix via repair_theme_pack if needed), and hot-apply live in cc-haha with install_theme_pack (activate: true).'
+      ),
+    },
+    {
+      id: 'tweak',
+      title: pick('3. 一句话实时微调通透度、毛玻璃、动效与昼夜切肤', '3. Live-tweak opacity, glass, effects & day/night'),
+      cmd: false,
+      text: pick(
+        '用 tweak_cchaha_theme 把当前 cc-haha 主题的背景调通透一点（surface: 0.2）、开启毛玻璃、动效降到 0.4，并设置早上 07:00 自动切浅色主题、晚上 19:00 自动切深色主题。',
+        'Use tweak_cchaha_theme to make my active cc-haha theme more translucent (surface: 0.2), enable frosted glass, lower effects to 0.4, and schedule light mode at 07:00 and dark mode at 19:00.'
+      ),
+    },
+    {
+      id: 'register',
+      title: pick('Windows / Claude Code / Codex 一行接入命令', 'One-line MCP connect (Windows / Claude Code / Codex)'),
+      cmd: true,
+      text: `# Windows safe register for cc-haha / Claude Code (preview first with -DryRun)\npowershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\\cc-haha-skin\\register-cchaha-mcp.ps1"\n\n# Or via CLI (Windows; macOS/Linux use "$HOME/.local/bin/cc-haha-skin-mcp")\nclaude mcp add cc-haha-skin -- "%LOCALAPPDATA%\\cc-haha-skin\\cc-haha-skin-mcp.cmd"\ncodex mcp add cc-haha-skin -- "%LOCALAPPDATA%\\cc-haha-skin\\cc-haha-skin-mcp.cmd"`,
+    },
+  ],
+}
+
 export const aiStudioText = {
   ideasLab: () => pick('一键灵感词条', 'Quick inspiration'),
   recipeTitle: () => pick('配套整套皮肤配方', 'Matched full-skin recipe'),

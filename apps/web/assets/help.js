@@ -1,4 +1,4 @@
-import { REPO, esc, renderChrome } from './site.js'
+import { LANG, REPO, copy, esc, renderChrome } from './site.js'
 import { c } from './community-i18n.js'
 import { mountDownloadCard, primaryDownloadFor } from '../shared/downloads.js'
 
@@ -6,6 +6,25 @@ renderChrome({ base: '../', active: 'help' })
 document.getElementById('patchLink').href = `${REPO}/tree/main/integrations/cc-haha`
 document.getElementById('managerLink').href = `${REPO}/tree/main/apps/manager`
 document.getElementById('roadmapLink').href = `${REPO}/blob/main/ROADMAP.md`
+
+// Attach one-click copy buttons to every copyable prompt/command block in /help/#mcp.
+for (const pre of document.querySelectorAll('pre[data-copy-pre]')) {
+  const wrap = document.createElement('div')
+  wrap.className = 'code-wrap'
+  pre.before(wrap)
+  wrap.append(pre)
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'pre-copy-btn'
+  btn.textContent = c('复制', 'Copy')
+  btn.addEventListener('click', () => {
+    const scoped = pre.querySelector(LANG === 'en' ? '.bi-en' : '.bi-zh')
+    const text = (scoped ? scoped.textContent : pre.textContent || '').trim()
+    if (!text) return
+    copy(text, c('已复制到剪贴板，可直接发给 AI 助手或粘贴到终端。', 'Copied to clipboard — paste straight into your AI assistant or terminal.'))
+  })
+  wrap.append(btn)
+}
 
 // Keep dynamic help facts synchronized with the current Studio, Detail, Library & cross-platform manager UI.
 const makeSteps = document.querySelectorAll('#make ol li')

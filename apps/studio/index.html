@@ -339,6 +339,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   <symbol id="i-dual" viewBox="0 0 24 24"><rect x="3" y="5" width="7.5" height="14" rx="1.8"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.8"/></symbol>
   <symbol id="i-guides" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M15 4v16M4 10h16"/></symbol>
   <symbol id="i-mat" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19 10.2l-5.1 1.9L12 17.5l-1.9-5.4L5 10.2l5.1-1.9L12 3z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></symbol>
 </svg>
 
 <div class="app">
@@ -349,6 +350,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         <button id="vLight" data-variant="light" aria-pressed="true">浅色</button>
         <button id="vDark" data-variant="dark" aria-pressed="false">深色</button>
       </div>
+      <button class="draftbtn ai-top-btn" id="aiPromptTopBtn" type="button" aria-haspopup="dialog" aria-expanded="false" title="打开五合一 AI 提示词与本地 MCP 对话制肤"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sparkle"/></svg><span>AI 提示词 / MCP</span></button>
       <button class="draftbtn" id="draftsBtn" aria-haspopup="dialog" aria-expanded="false" title="这台设备上的草稿"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-files"/></svg><span>草稿</span><span class="n" id="draftCount"></span></button>
       <button class="iconbtn" id="undo" title="撤销（Ctrl+Z）" aria-label="撤销"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-undo"/></svg></button>
       <button class="iconbtn" id="redo" title="重做（Ctrl+Shift+Z）" aria-label="重做"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-redo"/></svg></button>
@@ -410,25 +412,35 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
           <div class="start-grid">
             <button type="button" class="start" data-start="pick"><b>用我的图片</b><small>选一张，或拖进画布</small></button>
             <button type="button" class="start" data-start="tpl"><b>从官方主题改</b><small>十八套现成的起点</small></button>
-            <button type="button" class="start" data-start="ai"><b>用 AI 生素材</b><small>壁纸、边框、粒子与桌宠</small></button>
+            <button type="button" class="start" data-start="ai"><b>AI 提示词 / MCP</b><small>5 类生图词，或让 AI 直接做皮肤</small></button>
             <button type="button" class="start" data-start="pattern"><b>图案背景</b><small>按配色当场画一张</small></button>
           </div>
         </div>
-        <div class="sec">
-          <h3><span class="n">1</span>放一张图<span class="aside">或从模板开始</span></h3>
-          <div class="dropzone">
-            <button class="btn" id="pick"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-image"/></svg>选择图片</button>
-            <div class="dropzone-copy">
-              <p>也可以拖进画布预览区，或直接粘贴。</p>
-              <a class="art-guide-link" id="artGuideLink" href="../help/#art-guide" target="_blank" rel="noopener"></a>
-            </div>
-            <input type="file" id="file" accept="image/*" hidden>
+        <div class="sec bg-source-sec">
+          <h3><span class="n">1</span>背景来源<span class="aside">图片、模板或程序图案</span></h3>
+          <div class="seg full bg-source-seg" id="bgSourceSeg" role="tablist" aria-label="背景来源">
+            <button type="button" role="tab" data-bg-src="tpl" aria-selected="true">官方模板</button>
+            <button type="button" role="tab" data-bg-src="upload" aria-selected="false">我的图片</button>
+            <button type="button" role="tab" data-bg-src="pattern" aria-selected="false">图案背景</button>
           </div>
-          <div class="tpls" id="tpls"></div>
-          <h4 class="sub-h">或者生成一张图案背景</h4>
-          <div class="pats" id="pats" role="group" aria-label="图案背景"></div>
-          <div class="pat-controls" id="patControls" hidden></div>
-          <p class="hint">按当前配色在浏览器里画出来；换了配色可以再点一次重新生成，每次排列都略有不同。</p>
+          <div class="bg-source-pane" data-bg-pane="tpl">
+            <div class="tpls" id="tpls"></div>
+          </div>
+          <div class="bg-source-pane" data-bg-pane="upload" hidden>
+            <div class="dropzone">
+              <button class="btn" id="pick"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-image"/></svg>选择图片</button>
+              <div class="dropzone-copy">
+                <p>也可以拖进画布预览区，或直接粘贴。</p>
+                <a class="art-guide-link" id="artGuideLink" href="../help/#art-guide" target="_blank" rel="noopener"></a>
+              </div>
+              <input type="file" id="file" accept="image/*" hidden>
+            </div>
+          </div>
+          <div class="bg-source-pane" data-bg-pane="pattern" hidden>
+            <div class="pats" id="pats" role="group" aria-label="图案背景"></div>
+            <div class="pat-controls" id="patControls" hidden></div>
+            <p class="hint">按当前配色在浏览器里画出来；换了配色可以再点一次重新生成，每次排列都略有不同。</p>
+          </div>
         </div>
         <div class="sec" id="secFocus">
           <h3><span class="n">2</span>摆好图片<span class="aside">拖动方框</span></h3>
@@ -448,8 +460,7 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
         </div>
         <div class="sec interface-profiles">
           <h3>界面风格<span class="aside">大类 → 小类 → 具体皮肤</span></h3>
-          <p class="hint">材质、边缘、消息和动效一起变化；配色与背景仍可自由搭配。</p>
-          <p class="hint">选新小类会从它的配方开始，保留背景和配色；可撤销。</p>
+          <p class="hint">材质、边缘、消息和动效一起变化；选新小类会保留背景和配色，随时可撤销。</p>
           <div class="profile-categories" id="profileCategories" role="group" aria-label="风格大类"></div>
           <div class="profile-variants" id="profileVariants" role="group" aria-label="设计小类"></div>
           <button class="btn" id="profileOriginal">使用主题原样</button>
@@ -530,17 +541,21 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
             <div class="field"><span class="lab" id="ornFinishLabel"></span><div class="seg full" id="ornFinishSeg" role="group"></div></div>
             <div class="field"><span class="lab" id="ornColorLabel"></span><div class="chips" id="ornColorChips"></div></div>
           </div>
-          <div class="field"><label for="presentationMaterial">表面材质</label><select id="presentationMaterial"><option value="plain">平面</option><option value="parchment">纸张</option><option value="linen">织物</option><option value="brushed">拉丝</option><option value="glass">玻璃</option></select></div>
-          <div class="field"><label for="presentationWorkMode">聊天背景</label><select id="presentationWorkMode"><option value="ambient">保留氛围</option><option value="full">完整背景</option><option value="off">隐藏背景</option></select></div>
+          <div class="field-pair">
+            <div class="field"><label for="presentationMaterial">表面材质</label><select id="presentationMaterial"><option value="plain">平面</option><option value="parchment">纸张</option><option value="linen">织物</option><option value="brushed">拉丝</option><option value="glass">玻璃</option></select></div>
+            <div class="field"><label for="presentationWorkMode">聊天背景</label><select id="presentationWorkMode"><option value="ambient">保留氛围</option><option value="full">完整背景</option><option value="off">隐藏背景</option></select></div>
+          </div>
           <div class="field"><label for="presentationFocus">图片焦点</label><select id="presentationFocus"><option value="theme">跟随主题</option><option value="left">偏左</option><option value="right">偏右</option><option value="auto">自动寻找</option></select></div>
         </div>
         <div class="sec">
           <h3>阅读排版</h3>
-          <div class="field"><label for="presentationFont">字体</label><select id="presentationFont"><option value="system">系统字体</option><option value="serif">衬线</option><option value="humanist">人文</option><option value="mono">等宽</option></select></div>
+          <div class="field-pair">
+            <div class="field"><label for="presentationFont">字体</label><select id="presentationFont"><option value="system">系统字体</option><option value="serif">衬线</option><option value="humanist">人文</option><option value="mono">等宽</option></select></div>
+            <div class="field"><label for="presentationDensity">界面密度</label><select id="presentationDensity"><option value="comfortable">舒展</option><option value="compact">紧凑</option></select></div>
+          </div>
           <div class="field"><label for="presentationTextSize">正文字号<output id="presentationTextSizeOut"></output></label><input type="range" id="presentationTextSize" min="13" max="20" step="1"></div>
           <div class="field"><label for="presentationCodeSize">代码字号<output id="presentationCodeSizeOut"></output></label><input type="range" id="presentationCodeSize" min="11" max="18" step="1"></div>
           <div class="field"><label for="presentationLineHeight">行高<output id="presentationLineHeightOut"></output></label><input type="range" id="presentationLineHeight" min="1.4" max="2" step="0.05"></div>
-          <div class="field"><label for="presentationDensity">界面密度</label><select id="presentationDensity"><option value="comfortable">舒展</option><option value="compact">紧凑</option></select></div>
           <button class="btn" id="resetPresentation">恢复部件配方</button>
           <p class="hint">恢复当前小类的部件设置与 CSS；可撤销。</p>
         </div>
@@ -719,24 +734,34 @@ textarea { font: 12px/1.45 var(--f-mono); resize: vertical; word-break: break-al
   <ul class="dlist" id="draftList"></ul>
 </div>
 <div class="sheet prompt-sheet" id="promptSheet" role="dialog" aria-labelledby="promptTitle" hidden>
-  <h3 id="promptTitle">AI 生图提示词<button class="iconbtn" id="promptClose" aria-label="关闭"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-x"/></svg></button></h3>
-  <div class="ai-steps-bar" id="promptSteps"></div>
-  <div class="ai-asset-tabs" id="promptAssetTabs" role="tablist"></div>
-  <p class="hint" id="promptLead">没有合适的图，就把提示词复制到常用的 AI 绘图工具里生成一张，再拖进画布。构图已经按 cc-haha 写好：左边和中间留给侧栏和对话，细节放在右侧和底部。</p>
-  <div class="ai-ideas" id="promptIdeas"></div>
-  <label class="field"><span class="lab">画什么</span><input type="text" id="promptSubject" maxlength="80" placeholder="例如：月夜里的天文台书房" autocomplete="off"></label>
-  <div class="field"><span class="lab">画风</span><div class="seg" id="promptStyle" role="group" aria-label="画风"><button type="button" data-v="anime" aria-pressed="true">ACG 插画</button><button type="button" data-v="watercolor" aria-pressed="false">水彩绘本</button><button type="button" data-v="ink" aria-pressed="false">国风水墨</button><button type="button" data-v="photo" aria-pressed="false">写实摄影</button><button type="button" data-v="pixel" aria-pressed="false">像素风</button><button type="button" data-v="minimal" aria-pressed="false">极简纹理</button></div></div>
-  <div class="field" id="promptMoodField"><span class="lab">明暗</span><div class="seg" id="promptMood" role="group" aria-label="明暗"><button type="button" data-v="light" aria-pressed="true">明亮</button><button type="button" data-v="dark" aria-pressed="false">夜色</button></div></div>
-  <div class="field" id="promptPersonField"><span class="lab">人物</span><div class="seg" id="promptPerson" role="group" aria-label="人物"><button type="button" data-v="none" aria-pressed="true">不要人物</button><button type="button" data-v="right" aria-pressed="false">右侧一位原创角色</button></div></div>
-  <div class="ai-recipe" id="promptRecipeBox"></div>
-  <label class="field"><span class="lab">提示词</span><textarea id="promptOut" rows="7" readonly></textarea></label>
-  <div class="row"><button type="button" class="btn primary" id="promptGenBtn" hidden>站内直接生成</button><button type="button" class="btn primary" id="promptCopy"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制提示词</button><button type="button" class="btn" id="promptLang">换成英文</button><button type="button" class="btn ai-jump-upload" id="promptJumpUpload" hidden></button></div>
-  <p class="hint ai-quota" id="promptQuota" hidden></p>
-  <p class="hint" id="promptGenStatus" role="status" hidden></p>
-  <div class="ai-history" id="promptHistory" hidden></div>
-  <p class="hint" id="promptGenPrivacy" hidden>提示词会发送到本站配置的生图服务，生成结果仅暂存供你编辑，主动投稿并审核通过才会公开。</p>
-  <p class="hint" id="promptFooterTip">建议横幅 16:10、至少 2560×1600，不要把飘雪或花瓣画死在图里（动效在“装饰”里实时叠加）。生成后拖进画布即可自动配色并查可读性；详见<a href="../help/#art-guide" target="_blank" rel="noopener">背景图构图指南</a>。</p>
-  <p class="hint" id="promptMcpTip">不想在任何网站填写 API Key？可以用本地 MCP 让 cc-haha / Claude Code / Codex / Cursor 直接在你的电脑上调色、体检并导出主题包；详见<a href="../help/#mcp" target="_blank" rel="noopener">AI 安装与 MCP 教学</a>。</p>
+  <h3 id="promptTitle">AI 提示词与本地 MCP<button class="iconbtn" id="promptClose" aria-label="关闭"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-x"/></svg></button></h3>
+  <div class="seg full ai-mode-seg" id="promptModeSeg" role="tablist" aria-label="AI 创作方式">
+    <button type="button" role="tab" data-mode="art" aria-selected="true">生图提示词（5 类素材）</button>
+    <button type="button" role="tab" data-mode="mcp" aria-selected="false">MCP 对话制肤（cc-haha / AI CLI）</button>
+  </div>
+  <div class="ai-mode-panel" id="promptArtPanel">
+    <div class="ai-steps-bar" id="promptSteps"></div>
+    <div class="ai-asset-tabs" id="promptAssetTabs" role="tablist"></div>
+    <p class="hint" id="promptLead">没有合适的图，就把提示词复制到常用的 AI 绘图工具里生成一张，再拖进画布。构图已经按 cc-haha 写好：左边和中间留给侧栏和对话，细节放在右侧和底部。</p>
+    <div class="ai-ideas" id="promptIdeas"></div>
+    <label class="field"><span class="lab">画什么</span><input type="text" id="promptSubject" maxlength="80" placeholder="例如：月夜里的天文台书房" autocomplete="off"></label>
+    <div class="field"><span class="lab">画风</span><div class="seg" id="promptStyle" role="group" aria-label="画风"><button type="button" data-v="anime" aria-pressed="true">ACG 插画</button><button type="button" data-v="watercolor" aria-pressed="false">水彩绘本</button><button type="button" data-v="ink" aria-pressed="false">国风水墨</button><button type="button" data-v="photo" aria-pressed="false">写实摄影</button><button type="button" data-v="pixel" aria-pressed="false">像素风</button><button type="button" data-v="minimal" aria-pressed="false">极简纹理</button></div></div>
+    <div class="field" id="promptMoodField"><span class="lab">明暗</span><div class="seg" id="promptMood" role="group" aria-label="明暗"><button type="button" data-v="light" aria-pressed="true">明亮</button><button type="button" data-v="dark" aria-pressed="false">夜色</button></div></div>
+    <div class="field" id="promptPersonField"><span class="lab">人物</span><div class="seg" id="promptPerson" role="group" aria-label="人物"><button type="button" data-v="none" aria-pressed="true">不要人物</button><button type="button" data-v="right" aria-pressed="false">右侧一位原创角色</button></div></div>
+    <div class="ai-recipe" id="promptRecipeBox"></div>
+    <label class="field"><span class="lab">提示词</span><textarea id="promptOut" rows="7" readonly></textarea></label>
+    <div class="row"><button type="button" class="btn primary" id="promptGenBtn" hidden>站内直接生成</button><button type="button" class="btn primary" id="promptCopy"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-copy"/></svg>复制提示词</button><button type="button" class="btn" id="promptLang">换成英文</button><button type="button" class="btn ai-jump-upload" id="promptJumpUpload" hidden></button></div>
+    <p class="hint ai-quota" id="promptQuota" hidden></p>
+    <p class="hint" id="promptGenStatus" role="status" hidden></p>
+    <div class="ai-history" id="promptHistory" hidden></div>
+    <p class="hint" id="promptGenPrivacy" hidden>提示词会发送到本站配置的生图服务，生成结果仅暂存供你编辑，主动投稿并审核通过才会公开。</p>
+    <p class="hint" id="promptFooterTip">建议横幅 16:10、至少 2560×1600，不要把飘雪或花瓣画死在图里（动效在“装饰”里实时叠加）。生成后拖进画布即可自动配色并查可读性；详见<a href="../help/#art-guide" target="_blank" rel="noopener">背景图构图指南</a>。</p>
+    <div class="ai-mcp-callout" id="promptMcpCallout">
+      <p class="hint" id="promptMcpTip">想直接在 <b>cc-haha / Claude Code / Codex / Cursor</b> 里发一句话让 AI 帮你做皮肤并零重启热换肤？</p>
+      <button type="button" class="btn ai-mcp-switch-btn" id="promptSwitchMcpBtn">切到 MCP 对话制肤 →</button>
+    </div>
+  </div>
+  <div class="ai-mode-panel ai-mcp-panel" id="promptMcpPanel" hidden></div>
 </div>
 <div class="sheet shortcuts-sheet" id="shortcutsSheet" role="dialog" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

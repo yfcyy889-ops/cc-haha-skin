@@ -11,13 +11,22 @@ It never changes cc-haha's files and opens no network port, and every palette is
 
 ![MIT / AGPL-3.0 licence](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.9.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.9.0-20233A?style=flat-square)
-![Windows v0.1.12 verified](https://img.shields.io/badge/Windows-v0.1.12%20verified-2E6F45?style=flat-square)
+![Windows v0.1.14 verified](https://img.shields.io/badge/Windows-v0.1.14%20verified-2E6F45?style=flat-square)
+![Local MCP 11 tools](https://img.shields.io/badge/MCP-11%20local%20tools-A07B3E?style=flat-square)
 ![23 official themes (18 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-23%20(18%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
 </div>
 
 > [!NOTE]
 > A community project, not made by the cc-haha team. The manager **never changes** cc-haha's files; your usual cc-haha icon still opens the original.
+
+## 30-second quick start
+
+| What you want to do | Fast path |
+| --- | --- |
+| **Install ready-made themes** | Download the per-user manager from the [site download page](https://cc-haha-skin.com/help/?lang=en#install) (no admin rights, untouched cc-haha) → launch **"cc-haha (themes)"** → press `Alt+Shift+T` or click **"Install in cc-haha"** on any theme page |
+| **Make your own in the browser** | Open the [Theme studio](https://cc-haha-skin.com/studio/?lang=en) → pick a template, drop your picture, or generate a pattern → tune colours, motion & borders → pass all 54 readability checks and export `.zip` (images stay local) |
+| **Craft & hot-swap by chatting with AI** | The manager bundles a **zero-Node local MCP server (11 tools)** for `cc-haha, Claude Code, Codex, Cursor, Antigravity & OpenCode` — build, audit and **live hot-apply** themes without restarting ([MCP guide below](#install--craft-themes-with-ai--mcp)) |
 
 ## What it looks like
 
@@ -37,7 +46,7 @@ Twenty-three official themes ship with the project: eighteen under `CC0 1.0` (si
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
 <details open>
-<summary><b>Real Windows screenshots</b> (official cc-haha v0.9.0 / v0.8.0 on Windows 11, opened through the v0.1.12 manager)</summary>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.9.0 / v0.8.0 on Windows 11, opened through the manager; latest release v0.1.14)</summary>
 
 | Vermilion Pavilion · Warm Atelier (light · home) | Claude Muse · Ginkgo Cloister (light · home) |
 | --- | --- |
@@ -47,7 +56,7 @@ Twenty-three official themes ship with the project: eighteen under `CC0 1.0` (si
 | --- | --- |
 | <img src="docs/images/manager-vermilion-chat-win-zh.webp" alt="A conversation in Vermilion Pavilion on official cc-haha v0.9.0 on Windows 11" width="480"> | <img src="docs/images/manager-hakimi-chat-win-zh.webp" alt="A conversation in Gemini Neko · Twin-Star Sanctuary on official cc-haha v0.9.0 on Windows 11" width="480"> |
 
-| DeepSeek Whale · Abyssal Cabin (dark · conversation) | Upgraded Themes panel (v0.1.12) |
+| DeepSeek Whale · Abyssal Cabin (dark · conversation) | Upgraded Themes panel |
 | --- | --- |
 | <img src="docs/images/manager-whale-chat-win-zh.webp" alt="A conversation in DeepSeek Whale · Abyssal Cabin on official cc-haha v0.8.0 on Windows 11" width="480"> | <img src="docs/images/manager-panel-win-en.webp" alt="The upgraded Themes panel inside official cc-haha v0.9.0 on Windows 11 with Website and GitHub links" width="480"> |
 
@@ -107,15 +116,15 @@ Family → design → theme → personal tweaks. Materials, edges, bubbles, comp
 
 <img src="docs/images/readme/studio.webp" alt="Theme studio: a clear background picture, three palette candidates and a live preview" width="100%">
 
-Start from **your own picture**, **an official theme**, **an AI image prompt** or **a pattern**. On the public site, the AI entry generates a prompt tailored to cc-haha's composition (including a minimal-texture style and no-baked-in-particles guidance); copy it into an image tool, generate a picture and import it (see the [background composition guide (Chinese)](docs/background-art-guide.md)).
+Start from **your own picture**, **an official theme**, **AI prompts / MCP** or **a pattern**. The redesigned three-column editorial studio features a six-phase left rail, a darkroom-matted live canvas (click-to-recolour, hold-original, side-by-side light/dark dual view, safe-zone guides and focus preview), a tabbed background switcher (`Templates / My image / Pattern`), and a persistent top-bar **AI / MCP** drawer combining 5-asset art prompts with copy-ready local MCP crafting commands (see the [background composition guide (Chinese)](docs/background-art-guide.md)).
 
-A default-OFF server-side AI generation adapter and Studio UI are now implemented and verified with mocked providers (supporting Alibaba Bailian async, Volcano Ark, OpenAI, and OpenAI-compatible shared gateways reusable with BlockForge Studio, with atomic daily caps, idempotency deduplication and private per-user storage). **Live provider keys and budgets are not configured in production yet, so direct in-site generation remains disabled by default.** Keys stay strictly in server Secrets, and generated images still flow through the studio's palette, readability and effect tools; see the [API research (Chinese)](docs/research/2026-10-31-ai-theme-apis.md) and [shared AI gateway guide (Chinese)](docs/ai-gateway-bridge.md).
+A default-OFF server-side AI generation adapter and Studio UI are now implemented and verified with mocked providers (supporting Alibaba Bailian async, Volcano Ark, OpenAI, and generic OpenAI-compatible gateways, with atomic daily caps, idempotency deduplication and private per-user storage). **Live provider keys and budgets are not configured in production yet, so direct in-site generation remains disabled by default.** Keys stay strictly in server Secrets, and generated images still flow through the studio's palette, readability and effect tools; see the [API research (Chinese)](docs/research/2026-10-31-ai-theme-apis.md) and [shared AI gateway guide (Chinese)](docs/ai-gateway-bridge.md).
 
 A picture gets three palettes, a pixel-level readability check with one-click fixes, and exports as a `.zip` you can reopen and keep editing. In “Tune”, a ten-role palette, shared in-page colour picker and click-to-recolour preview let you pick any hex verbatim while follower tokens follow automatically. Pictures are processed in your browser and never uploaded.
 
 ## Install
 
-The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (`v0.1.12` verified end-to-end on Windows 11 with official cc-haha v0.8.0 and v0.9.0 — silent setup, theme switching, `cc-haha-skin://` one-click install, bundled local MCP and restore — plus Linux core flow; native macOS testing is still pending).
+The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (`v0.1.14` verified end-to-end on Windows 11 with official cc-haha v0.8.0 and v0.9.0 — setup, theme switching, `cc-haha-skin://` one-click install, bundled 11-tool local MCP live hot-swap with render verification/rollback and restore — plus Linux core flow; native macOS testing is still pending).
 
 Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0, 0.9.0).
 
@@ -139,19 +148,24 @@ macOS and Linux include a per-user setup script (`apps/manager/unix/install.sh`,
 
 ## Install & Craft Themes with AI / MCP
 
-Alongside the browser studio, you can use **cc-haha, Claude Code, OpenAI Codex, Cursor, Antigravity, or OpenCode** as your personal theme assistant: **ask your AI to install the desktop manager for you, or connect the bundled local MCP server to design, audit, repair and install complete theme packs in natural language** (ships zero-Node.js in `v0.1.9+`, with **zero API key upload**).
+Alongside the browser studio, you can use **cc-haha, Claude Code, OpenAI Codex, Cursor, Antigravity, or OpenCode** as your personal theme assistant: **ask your AI to install the desktop manager, or connect the bundled local MCP server (11 tools, 5 read-only resources, 3 workflow prompts) to design, audit, repair and live hot-swap themes inside cc-haha without restarting** (ships zero-Node.js in `v0.1.14` with a safe Windows registration script and **zero API key upload**).
 
 ### 1. Ask an AI assistant to install the manager & MCP in one message
 
 Paste this prompt into **cc-haha / Claude Code / Codex / Cursor / Antigravity**:
 
 ```text
-Please install the cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install or https://github.com/yfcyy889-ops/cc-haha-skin/releases (per-user install only; do not modify unmodified cc-haha), then register its bundled local MCP server (cc-haha-skin-mcp) in this client.
+Please install the latest cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install (per-user install only; do not modify unmodified cc-haha), register its bundled local MCP server (cc-haha-skin-mcp) in this client, and verify with get_cchaha_status and list_local_themes.
 ```
 
 ### 2. Connect popular AI clients (no Node.js required)
 
-Installing the `v0.1.9+` manager creates a zero-Node.js local stdio launcher automatically (Windows: `%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`; macOS / Linux: `~/.local/bin/cc-haha-skin-mcp`):
+Installing the `v0.1.14` manager creates a zero-Node.js local stdio launcher automatically (Windows: `%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`; macOS / Linux: `~/.local/bin/cc-haha-skin-mcp`), plus a safe Windows registration script `register-cchaha-mcp.ps1` (never modifies `~/.claude.json` silently; supports `-DryRun` preview, lossless `.bak` backup and `-Unregister`):
+
+```powershell
+# Windows recommended: safe one-line registration for cc-haha / Claude Code (preview with -DryRun)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1"
+```
 
 ```bash
 # Claude Code / cc-haha (Windows; on macOS/Linux use "$HOME/.local/bin/cc-haha-skin-mcp")
@@ -161,16 +175,16 @@ claude mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd
 codex mcp add cc-haha-skin -- "%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd"
 ```
 
-In desktop cc-haha you can also add the same launcher under **Skills & Connectors** in the sidebar; for Cursor, Antigravity, OpenCode and other generic `mcpServers` JSON clients, see [apps/mcp/README.md](apps/mcp/README.md).
+In desktop cc-haha you can also add the same launcher under **Skills & Connectors** in the sidebar; for Cursor, Antigravity, OpenCode and other generic `mcpServers` JSON clients, see [apps/mcp/README.md](apps/mcp/README.md) or the [online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp).
 
-### 3. Four-step tutorial: build & install a theme via MCP
+### 3. Four-step tutorial: build, hot-swap & tweak themes via MCP
 
-1. **Generate prompts for all 5 asset types**: ask *"Help me design a dark rainy-night café theme using `get_asset_prompt` for wallpaper, border frame, particles and sticker"* (or call `list_design_options` to browse all 16 ornaments, 21 effects and 12 styles), then save the generated images locally.
-2. **Extract palettes, remove white backdrops & pack `.zip` locally**: give the local image paths to your AI and ask it to run `build_theme_pack` (pure-colour themes need no images; nothing is uploaded).
+1. **Generate prompts for all 5 asset types**: ask *"Help me design a dark Rainy Neon Study theme using `list_design_options` and `get_asset_prompt` for wallpaper, border frame, particles and sticker"*, then save the generated images locally (skip for pure-colour packs).
+2. **Extract palettes, remove white backdrops & pack `.zip` locally**: give the local image paths to your AI and ask it to run `build_theme_pack` (strips EXIF and writes a SHA-256 verified `.zip`; nothing is uploaded).
 3. **Run the 54-rule readability & safety audit**: ask your AI to run `audit_theme_pack`; if any contrast rule fails, `repair_theme_pack` fixes the tokens and repacks `.zip` automatically.
-4. **Install straight into cc-haha (or share online)**: ask *"Install it with `install_theme_pack` and activate it"* (writes only to the manager library, never touching unmodified cc-haha; use `list_local_themes` to inspect installed packs). To share with the community, drop the `.zip` into the [Theme studio](https://cc-haha-skin.com/studio/?lang=en) and submit.
+4. **Live hot-swap, chat tweaking & pets**: call `install_theme_pack` (`activate: true`) or `apply_live_theme` (supports temporary preview or `null` to restore original) to hot-apply directly into a running "cc-haha (themes)" window with `renderVerified` receipts and automatic rollback; use `tweak_cchaha_theme` to live-adjust translucency, glass, effects and day/night scheduling, `install_theme_pet` to add a bundled pet, and `get_cchaha_status` / `list_local_themes` to inspect live state.
 
-For all 7 tools, Codex `config.toml` / generic JSON configs, and copy-paste prompt recipes, see the **[full MCP tutorial (apps/mcp/README.md)](apps/mcp/README.md)** and **[online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp)**.
+For all **11 tools**, 5 resources, 3 workflow prompts, Codex `config.toml` / generic JSON configs and prompt recipes, see the **[full MCP tutorial (apps/mcp/README.md)](apps/mcp/README.md)** and **[online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp)**.
 
 ## What you can do
 
@@ -187,7 +201,7 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 
 | Feature | Status |
 | --- | --- |
-| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the local MCP server and goes back to the original look; no cc-haha file is changed | Available (v0.1.12 released): verified on Windows 11 (official cc-haha v0.8.0 / v0.9.0) and Linux; native macOS pending |
+| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the 11-tool local MCP server (with live hot-swap & render verification/rollback) and goes back to the original look; no cc-haha file is changed | Available (v0.1.14 released): verified on Windows 11 (official cc-haha v0.8.0 / v0.9.0) and Linux; native macOS pending |
 | Twenty-three official themes: eighteen under `CC0 1.0` (Vermilion Pavilion · Warm Atelier, Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Ginkgo Cloister, GPT Dragon · Wisteria Cloud Stairs, DeepSeek Whale · Abyssal Cabin, Gemini Neko · Twin-Star Sanctuary, Desk Cats Café). Vermilion Pavilion, Night Harbour, Paper & Ink and Stardust carry stickers, Vermilion Pavilion and Paper & Ink include desktop pets, and Vermilion Pavilion bundles a bespoke maple leaf particle sprite | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |
@@ -248,6 +262,13 @@ Quit cc-haha completely, including the tray icon, then open "cc-haha (themes)". 
 <summary>What if text is hard to read after changing the picture or colours?</summary>
 
 Run the studio's readability checks and repair, then adjust the picture position and reading surfaces. Light and dark are checked separately; a background picture and syntax colours add checks. One preview alone does not establish readability for both variants.
+
+</details>
+
+<details>
+<summary>What happens when official cc-haha updates?</summary>
+
+The manager **never modifies** cc-haha's own files, so official updates install normally and your imported themes stay safe in your user folder (`%LOCALAPPDATA%\cc-haha-skin`). After cc-haha finishes updating, quit its tray icon completely and launch **"cc-haha (themes)"** again. If a future cc-haha release changes internal UI tokens, you can keep using the original cc-haha icon anytime and report the new version in an issue.
 
 </details>
 

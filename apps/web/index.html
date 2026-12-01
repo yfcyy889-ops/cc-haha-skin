@@ -17,7 +17,7 @@
 </head>
 <body class="home-page">
 <a class="skip" href="#main" data-fallback-en="Skip to content">跳到正文</a>
-<header data-site-top class="site-top"><div class="wrap"><a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a><nav class="site-nav" aria-label="主导航" data-fallback-aria-en="Main navigation"><a href="themes/" data-fallback-en="Browse themes">发现主题</a><a href="studio/" data-fallback-en="Make a theme">制作主题</a><a href="help/" data-fallback-en="Help">帮助</a></nav></div></header>
+<header data-site-top class="site-top"><div class="wrap"><a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a><nav class="site-nav" aria-label="主导航" data-fallback-aria-en="Main navigation"><a href="themes/" data-fallback-en="Browse themes">发现主题</a><a href="studio/" data-fallback-en="Make a theme">制作主题</a><a href="#ai-mcp">AI / MCP</a><a href="help/" data-fallback-en="Help">帮助</a></nav></div></header>
 <main id="main">
   <section class="showroom" id="showroom" data-tone="light" aria-labelledby="homeTitle">
     <div class="showroom-wall" aria-hidden="true"><img id="heroWall" src="media/official-vermilion/background.webp" width="1600" height="1000" alt="" decoding="async"><canvas id="heroFx" class="showroom-fx" hidden></canvas></div>
@@ -32,7 +32,7 @@
           <a class="btn big hero-dl" id="heroDownload" href="#install" hidden></a>
         </div>
         <p class="try"><button type="button" id="pickImg" disabled data-fallback-en="Choose a picture">选择图片</button><span data-fallback-en="or drop it on the preview. Images are processed locally.">或拖入预览区。图片仅在本地处理。</span></p>
-        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/gallery/vermilion.jpg" width="1200" height="760" alt=""><img src="assets/gallery/hakimi.jpg" width="1200" height="760" alt=""></span><span><b data-fallback-en="Vermilion Pavilion &amp; AI Mascots">朱砂纸阁 &amp; AI 拟人主题</b><small data-fallback-en="Vermilion Pavilion, Skyport, Claude, Hakimi &amp; more">朱砂纸阁 / 云海星港 / Claude 娘 / 哈基米等 9 套</small></span><span class="go" aria-hidden="true">↘</span></a>
+        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/gallery/vermilion.jpg" width="1200" height="760" alt=""><img src="assets/gallery/hakimi.jpg" width="1200" height="760" alt=""></span><span><b data-fallback-en="Vermilion Pavilion &amp; AI Mascots">朱砂纸阁 &amp; AI 拟人主题</b><small data-fallback-en="Vermilion Pavilion, Skyport, Claude, Gemini &amp; more">朱砂纸阁 / 云海星港 / Claude 娘 / Gemini 等 9 套</small></span><span class="go" aria-hidden="true">↘</span></a>
         <input type="file" id="file" accept="image/*" hidden>
       </div>
       <div class="show" aria-label="主题预览" data-fallback-aria-en="Theme preview">
@@ -134,6 +134,7 @@
         <div class="tour-actions">
           <a class="btn primary tour-start" href="studio/" data-fallback-en="Start a new theme →">新建主题 →</a>
           <a class="btn" href="studio/?ai=1" data-fallback-en="AI prompt studio ↗">AI 提示词工坊 ↗</a>
+          <a class="btn" href="#ai-mcp" data-fallback-en="AI / MCP crafting ↓">MCP 对话制肤 ↓</a>
           <a class="btn" href="help/#ai-creation" data-fallback-en="AI creation guide ↗">AI 创作教程 ↗</a>
         </div>
       </div>
@@ -150,14 +151,71 @@
   </section>
   </div>
 
+  <section class="home-sec ai-mcp-sec" id="ai-mcp" aria-labelledby="aiMcpH">
+    <div class="wrap">
+      <p class="kicker"><span class="section-number" aria-hidden="true">N°06</span> AI &amp; MCP</p>
+      <div class="sec-h">
+        <h2 id="aiMcpH" data-fallback-en="Craft themes right inside your AI assistant">在 AI 助手里一句话做皮肤</h2>
+        <p data-fallback-en="Works in cc-haha, Claude Code, Codex, Cursor, Antigravity and OpenCode. Bundled zero-Node local MCP with 11 tools, zero API keys uploaded.">支持 cc-haha、Claude Code、Codex、Cursor、Antigravity 与 OpenCode。安装换肤器即自带免 Node.js 本地 MCP（11 个工具、零 API Key 上传）。</p>
+        <a class="more" href="help/#mcp" data-fallback-en="Full MCP guide &amp; 11 tools →">完整 MCP 教学与 11 个工具 →</a>
+      </div>
+      <div class="ai-mcp-grid">
+        <div class="ai-mcp-prompts">
+          <article class="mcp-card">
+            <div class="mcp-card-head">
+              <span class="mcp-step mono">01</span>
+              <h3 data-fallback-en="Let AI install the manager &amp; connect MCP">一句话让 AI 装好换肤器并接入本地 MCP</h3>
+              <button type="button" class="btn mcp-copy-btn" data-copy-target="homePromptInstall" data-fallback-en="Copy prompt">复制提示词</button>
+            </div>
+            <pre class="mcp-code" id="homePromptInstall"><span lang="zh-CN" class="bi-zh">帮我安装 cc-haha-skin 桌面换肤器（从 https://cc-haha-skin.com/help/#install 下载适合我系统的最新版，只装用户目录、不改原版 cc-haha），并把安装包自带的本地 MCP（cc-haha-skin-mcp）配置进当前客户端，最后用 get_cchaha_status 和 list_local_themes 验证。</span><span lang="en" translate="no" class="bi-en">Please install the latest cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install (per-user install only; do not modify cc-haha), connect its bundled local MCP launcher (cc-haha-skin-mcp) in this client, and verify with get_cchaha_status and list_local_themes.</span></pre>
+          </article>
+          <article class="mcp-card">
+            <div class="mcp-card-head">
+              <span class="mcp-step mono">02</span>
+              <h3 data-fallback-en="Describe a skin and hot-apply it live into cc-haha">一句话让 AI 制作皮肤、体检并零重启热换肤</h3>
+              <button type="button" class="btn mcp-copy-btn" data-copy-target="homePromptCraft" data-fallback-en="Copy prompt">复制提示词</button>
+            </div>
+            <pre class="mcp-code" id="homePromptCraft"><span lang="zh-CN" class="bi-zh">用 cc-haha-skin 本地 MCP 帮我做一套「雨夜霓虹书房」深色主题：先用 list_design_options 挑适合的边框与动效，再用 get_asset_prompt 给出背景图提示词（或先做纯色极简版），调用 build_theme_pack 打包、audit_theme_pack 跑满 54 项可读性体检（有未通过项自动用 repair_theme_pack 修复），最后用 install_theme_pack（activate: true）实时热换进我的 cc-haha。</span><span lang="en" translate="no" class="bi-en">Use the cc-haha-skin local MCP to create a dark “Rainy Neon Study” theme: inspect ornaments and effects with list_design_options, draft prompts with get_asset_prompt (or build a pure-colour pack first), pack with build_theme_pack, verify all 54 readability checks via audit_theme_pack (auto-fix with repair_theme_pack if needed), and live-apply it in cc-haha using install_theme_pack (activate: true).</span></pre>
+          </article>
+        </div>
+        <aside class="ai-mcp-side">
+          <div class="mcp-side-box">
+            <h3 data-fallback-en="Two ways to create with AI">两种 AI 制作方式</h3>
+            <ul class="mcp-ways">
+              <li>
+                <b data-fallback-en="Browser 5-in-1 Prompt Studio">网页五合一 AI 提示词工坊</b>
+                <span data-fallback-en="Generate layout-safe prompts for wallpapers, 9-slice frames, particles, stickers and pets — copy into any image generator and drop back into the Studio.">自动带好 16:10 留白、九宫格切片与纯白底抠图规则，复制给任意绘图工具出图，拖回网页自动取色。</span>
+              </li>
+              <li>
+                <b data-fallback-en="Local MCP inside cc-haha &amp; AI CLIs">在 cc-haha / Codex / Claude Code 中用 MCP 直接做</b>
+                <span data-fallback-en="11 built-in tools: palette extraction, white-backdrop cutout, 54-rule audit &amp; auto-repair, live hot-swap with render verification, and chat tweaking.">11 个本地工具全自动：取色抠底、打包 .zip、54 项体检与自动修复、在线实时热换肤与对话微调通透度/动效/昼夜切换。</span>
+              </li>
+            </ul>
+            <div class="mcp-quick-cmd">
+              <div class="mcp-cmd-head">
+                <span data-fallback-en="Quick MCP connect (Windows / Claude Code)">一行接入命令（Windows / Claude Code）</span>
+                <button type="button" class="mcp-mini-copy" data-copy-target="homeMcpCmd" data-fallback-en="Copy">复制</button>
+              </div>
+              <pre class="mcp-code is-cmd" id="homeMcpCmd">powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\cc-haha-skin\register-cchaha-mcp.ps1"</pre>
+            </div>
+            <div class="mcp-side-actions">
+              <a class="btn primary" href="studio/?ai=mcp" data-fallback-en="Open AI / MCP panel in Studio ↗">在工坊打开 AI / MCP 面板 ↗</a>
+              <a class="btn" href="help/#mcp" data-fallback-en="All 11 tools &amp; client configs →">查看 11 工具与各客户端配置 →</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
   <section class="home-sec" id="install" aria-labelledby="statusH">
     <div class="wrap install">
       <div class="install-copy">
-        <p class="kicker"><span class="section-number" aria-hidden="true">N°06</span> Install</p>
+        <p class="kicker"><span class="section-number" aria-hidden="true">N°07</span> Install</p>
         <div class="sec-h"><h2 id="statusH" data-fallback-en="Installation">安装与使用</h2><p data-fallback-en="Open cc-haha through the theme manager. cc-haha's own files stay unchanged.">用换肤器启动 cc-haha，原文件保持不变。</p></div>
         <div id="homeDownloadMount" data-card-id="homeDownloadCard"></div>
         <ol class="install-steps">
-          <li><b data-fallback-en="Download the installer">下载安装程序</b><span>在 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/releases" rel="noopener">GitHub Releases</a> 下载 <code>cc-haha-skin-Setup.exe</code>。</span></li>
+          <li><b data-fallback-en="Download the installer">下载安装程序</b><span><span lang="zh-CN" class="bi-zh">点击上方按钮直接从本站下载 <code>cc-haha-skin-Setup.exe</code>（含 SHA-256 校验，无需跳转外站）。</span><span lang="en" translate="no" class="bi-en">Click the button above to download <code>cc-haha-skin-Setup.exe</code> directly from this site (with SHA-256 checksum).</span></span></li>
           <li><b data-fallback-en="Run it">双击运行</b><span data-fallback-en="Follow the steps; a “cc-haha (themes)” shortcut appears on the desktop. No administrator rights needed.">按提示装好，桌面会多一个“cc-haha（主题版）”，不需要管理员权限。</span></li>
           <li><b data-fallback-en="Open cc-haha with the themes shortcut">用“主题版”打开 cc-haha</b><span data-fallback-en="Click “Themes” in the bottom-left corner, or press Alt+Shift+T, to switch or import a theme pack.">点左下角“主题”或按 Alt+Shift+T，切换或导入主题包。</span></li>
         </ol>
@@ -166,6 +224,7 @@
       <ul class="rows">
         <li><span data-fallback-en="Make, preview, check readability and export in the studio">在工坊里制作、预览、检查可读性、导出</span><span class="st ok" data-fallback-en="Works">可以用</span></li>
         <li><span data-fallback-en="Browse, download, remix">浏览主题、下载、以此制作</span><span class="st ok" data-fallback-en="Works">可以用</span></li>
+        <li><span data-fallback-en="Craft &amp; live hot-swap via local MCP (cc-haha / Codex / Claude Code)">在 cc-haha / Codex / Claude Code 中用 MCP 对话制肤与热换肤</span><span class="st ok" data-fallback-en="11 tools ready">可用（11 个工具）</span></li>
         <li><span data-fallback-en="Switch themes and import packs in cc-haha">在 cc-haha 里换主题、导入主题包</span><span class="st ok" data-fallback-en="Available (Windows / Unix)">可用（Windows / Unix）</span></li>
         <li><span data-fallback-en="Submissions, review, favourites">投稿、审核、收藏</span><span class="st ok" id="communityStatus" data-fallback-en="Live">已上线</span></li>
         <li><span data-fallback-en="Use a downloaded theme pack">使用下载的主题包</span><span class="st ok" data-fallback-en="Import in the theme manager">在换肤器中导入</span></li>

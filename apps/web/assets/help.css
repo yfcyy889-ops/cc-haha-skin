@@ -22,6 +22,10 @@
 .doc a { color: var(--ink); }
 .doc code { font: 13px var(--f-mono); background: var(--well); padding: 2px 6px; border-radius: 6px; }
 .doc pre { margin: 8px 0 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--well); color: var(--ink); font: 12.5px/1.7 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-wrap { position: relative; margin: 8px 0 14px; }
+.code-wrap pre { margin: 0; padding-right: 78px; }
+.pre-copy-btn { position: absolute; top: 9px; right: 9px; border: 1px solid color-mix(in srgb, var(--brass) 52%, var(--line)); background: var(--panel); color: var(--brass-ink); border-radius: 999px; padding: 3px 11px; font: 600 11.5px/1.4 var(--f-body); cursor: pointer; transition: border-color .15s var(--ease), background-color .15s var(--ease), color .15s var(--ease); }
+.pre-copy-btn:hover { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 14%, var(--panel)); color: var(--ink); }
 .doc table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 14px; background: var(--panel); border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
 .doc th, .doc td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.7; }
 .doc tr:last-child td { border-bottom: 0; }
