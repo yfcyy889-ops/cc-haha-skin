@@ -116,7 +116,7 @@ function verifyCache(cacheDir, expectedHash, version, requireExe) {
  * When `prebuiltDir` is supplied, validates and consumes those exact formal release artifacts
  * directly so website downloads and GitHub Release share byte-identical files and hashes.
  */
-export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe = false, prebuiltDir = null }) {
+export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe = false, prebuiltDir = null, cacheRoot = null }) {
   const version = JSON.parse(readFileSync(join(repo, 'apps', 'manager', 'version.json'), 'utf8')).version
   const outDir = join(siteDir, 'downloads')
   mkdirSync(outDir, { recursive: true })
@@ -150,16 +150,16 @@ export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe =
   }
   const hasExe = Boolean(resolvedMakensis)
   const sourceHash = computeDownloadsSourceHash(repo, { version, hasExe })
-  const cacheRoot = join(repo, 'dist', '.downloads-cache')
-  const cacheDir = join(cacheRoot, `${version}-${sourceHash.slice(0, 16)}`)
+  const resolvedCacheRoot = cacheRoot || join(repo, 'dist', '.downloads-cache')
+  const cacheDir = join(resolvedCacheRoot, `${version}-${sourceHash.slice(0, 16)}`)
 
   let manifest = verifyCache(cacheDir, sourceHash, version, hasExe)
   let cacheHit = Boolean(manifest)
   let sourceDir = cacheDir
   let cleanupSourceDir = false
   if (!manifest) {
-    mkdirSync(cacheRoot, { recursive: true })
-    const stageDir = join(cacheRoot, `.tmp-${version}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`)
+    mkdirSync(resolvedCacheRoot, { recursive: true })
+    const stageDir = join(resolvedCacheRoot, `.tmp-${version}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`)
     mkdirSync(stageDir, { recursive: true })
     try {
       const win = packWindows({
@@ -199,11 +199,11 @@ export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe =
         }
       }
       // Keep cache root tidy (prune stale older hashes, leaving active .tmp-* staging dirs untouched).
-      if (existsSync(cacheRoot)) {
-        for (const name of readdirSync(cacheRoot)) {
+      if (existsSync(resolvedCacheRoot)) {
+        for (const name of readdirSync(resolvedCacheRoot)) {
           if (name.startsWith('.tmp-')) continue
-          if (join(cacheRoot, name) !== cacheDir) {
-            try { rmSync(join(cacheRoot, name), { recursive: true, force: true }) } catch { /* concurrent reader */ }
+          if (join(resolvedCacheRoot, name) !== cacheDir) {
+            try { rmSync(join(resolvedCacheRoot, name), { recursive: true, force: true }) } catch { /* concurrent reader */ }
           }
         }
       }

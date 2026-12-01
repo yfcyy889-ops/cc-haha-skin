@@ -481,8 +481,8 @@ export function popularity(entry) {
   const s = entry.stats
   if (!s) return ''
   const parts = []
-  if (s.likes > 0) parts.push(c('{n} 赞', '{n} likes', { n: s.likes }))
-  if (s.downloads > 0) parts.push(t('{n} 次下载', { n: s.downloads }))
+  if (s.likes > 0) parts.push(c('{n} 赞', s.likes === 1 ? '1 like' : '{n} likes', { n: s.likes }))
+  if (s.downloads > 0) parts.push(c('{n} 次下载', s.downloads === 1 ? '1 download' : '{n} downloads', { n: s.downloads }))
   return parts.join(' · ')
 }
 

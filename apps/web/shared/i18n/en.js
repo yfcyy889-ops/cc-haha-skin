@@ -522,7 +522,7 @@ export default {
   "下载主题包，以后还能打开接着改；只想分享配色，就复制一串主题码发给朋友。": "Download a theme pack you can reopen and keep editing, or copy a theme code to share just the colours.",
   "官方主题": "Official themes",
   "随项目发布，CC0 许可，可以随意改。": "Released with the project under CC0: change them however you like.",
-  "装进 cc-haha": "Installing in cc-haha",
+  "装进 cc-haha": "Install in cc-haha",
   "cc-haha 还不能直接导入自定义主题。我们做了一个原型，让 cc-haha 像导入自定义桌宠那样导入主题包，正准备和 cc-haha 的维护者讨论。": "cc-haha can't import custom themes yet. We built a prototype that lets cc-haha import theme packs the way it imports custom pets, and are about to discuss it with the cc-haha maintainers.",
   "在那之前，主题包可以在这里预览、分享、继续修改。想先试用的人可以用<a id=\"patchLink\" rel=\"noopener\">原型补丁</a>构建一个带这个功能的 cc-haha，在 Windows 上双击一个脚本就行。": "Until then, theme packs can be previewed, shared and edited here. If you want to try it now, the <a id=\"patchLink\" rel=\"noopener\">prototype patch</a> builds a cc-haha with this feature; on Windows it is one double-click.",
   "在工坊里制作、预览、检查可读性、导出": "Make, preview, check readability and export in the studio",
@@ -1690,4 +1690,5 @@ export default {
   "删除评论": "Delete comment",
   "这个主题已经下架了。": "This theme has already been removed.",
   "这个主题不是下架状态。": "This theme is not removed.",
+  "正在读取合集…": "Loading collections…",
 }

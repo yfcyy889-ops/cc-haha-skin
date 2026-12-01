@@ -34,7 +34,7 @@ describe('web-bundled desktop installers and multi-platform icons', () => {
     const version = JSON.parse(readFileSync(join(ROOT, 'apps', 'manager', 'version.json'), 'utf8')).version
     const tmpSite = mkdtempSync(join(tmpdir(), 'site-dl-'))
     try {
-      const { manifest, outDir } = syncSiteDownloads({ siteDir: tmpSite, repo: ROOT })
+      const { manifest, outDir } = syncSiteDownloads({ siteDir: tmpSite, repo: ROOT, cacheRoot: join(tmpSite, '.cache') })
       assert.equal(manifest.version, version)
       if (resolveMakensis(undefined, ROOT)) {
         assert.ok(manifest.windowsExe, 'Setup .exe must be synced into dist/site/downloads/ when makensis is available')

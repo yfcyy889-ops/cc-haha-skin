@@ -73,6 +73,15 @@ async function verifyLiveProduction(baselinePublished) {
   const officialCount = (cat.themes || []).filter(t => t.kind === 'official').length
   if (officialCount < 23) throw new Error(`Expected >= 23 official themes in catalog.json, got ${officialCount}`)
 
+  const mgrVersion = JSON.parse(readFileSync(join(root, 'apps', 'manager', 'version.json'), 'utf8')).version
+  const dlRes = await fetch(origin + '/downloads/manifest.json', { signal: AbortSignal.timeout(15_000) })
+  if (dlRes.status !== 200) throw new Error(`/downloads/manifest.json failed: HTTP ${dlRes.status}`)
+  const dlManifest = await dlRes.json()
+  if (dlManifest.version !== mgrVersion) throw new Error(`Live downloads manifest version (${dlManifest.version}) !== ${mgrVersion}`)
+  if (!dlManifest.windowsExe?.url || !dlManifest.windowsZip?.url || !dlManifest.unixZip?.url) {
+    throw new Error(`Live downloads manifest is missing installer entries: ${JSON.stringify({ exe: !!dlManifest.windowsExe, winZip: !!dlManifest.windowsZip, unixZip: !!dlManifest.unixZip })}`)
+  }
+
   return {
     homeStatus: homeRes.status,
     cspOk: true,
@@ -82,6 +91,8 @@ async function verifyLiveProduction(baselinePublished) {
     liveCommunityThemes: liveCount,
     baselinePublished,
     officialCount,
+    downloadsVersion: dlManifest.version,
+    hasWindowsExe: true,
   }
 }
 
@@ -190,7 +201,12 @@ async function main() {
       try {
         const dlManifest = JSON.parse(readFileSync(join(dlDir, 'manifest.json'), 'utf8'))
         const mgrVersion = JSON.parse(readFileSync(join(root, 'apps', 'manager', 'version.json'), 'utf8')).version
-        canPreserve = Boolean(dlManifest.version && dlManifest.version === mgrVersion)
+        canPreserve = Boolean(
+          dlManifest.version && dlManifest.version === mgrVersion
+          && dlManifest.windowsExe?.file && existsSync(join(dlDir, dlManifest.windowsExe.file))
+          && dlManifest.windowsZip?.file && existsSync(join(dlDir, dlManifest.windowsZip.file))
+          && dlManifest.unixZip?.file && existsSync(join(dlDir, dlManifest.unixZip.file)),
+        )
       } catch {
         canPreserve = false
       }
