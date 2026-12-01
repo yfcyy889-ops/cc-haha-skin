@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { PACK_LIMITS, buildThemePack, readThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
+import { PACK_LIMITS, buildThemePack, petFolderName, readThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { png } from '../../../packages/engine/test/fixtures/png.ts'
 import {
   LIVE_COMMAND_MAX_QUEUE,
@@ -600,8 +600,12 @@ describe('cc-haha-skin local MCP server', () => {
         + `Content-Length: ${Buffer.byteLength(b2, 'utf8')}\r\n\r\n${b2}`,
       )
 
-      // 2. Oversized Content-Length rejected cleanly with -32600.
-      input.write(`Content-Length: ${MAX_MESSAGE_BYTES + 1}\r\n\r\n{}`)
+      // 2. Oversized Content-Length rejected cleanly with -32600, discarding the exact body bytes without desyncing the next frame.
+      const oversizedBody = Buffer.alloc(MAX_MESSAGE_BYTES + 1, 0x78)
+      const bAfterOversized = JSON.stringify({ jsonrpc: '2.0', id: 220, method: 'ping' })
+      input.write(`Content-Length: ${oversizedBody.length}\r\n\r\n`)
+      input.write(oversizedBody)
+      input.write(`Content-Length: ${Buffer.byteLength(bAfterOversized, 'utf8')}\r\n\r\n${bAfterOversized}`)
 
       // 3. Oversized line rejected cleanly, followed by a valid message that still works.
       const huge = Buffer.alloc(MAX_MESSAGE_BYTES + 16, 0x61)
@@ -609,11 +613,12 @@ describe('cc-haha-skin local MCP server', () => {
       input.write('\n')
       input.write(JSON.stringify({ jsonrpc: '2.0', id: 23, method: 'ping' }) + '\n')
 
-      await new Promise(r => setTimeout(r, 120))
+      await new Promise(r => setTimeout(r, 150))
       transport.close()
 
       assert.match(rawOut, /"id":21,"result":\{\}/)
       assert.match(rawOut, /"id":22,"result":\{\}/)
+      assert.match(rawOut, /"id":220,"result":\{\}/)
       assert.match(rawOut, /"id":23,"result":\{\}/)
       assert.match(rawOut, /"code":-32600/)
       assert.ok(errors.some(e => /Content-Length out of range/.test(e)))
@@ -767,16 +772,20 @@ describe('cc-haha-skin local MCP server', () => {
       assert.equal(runtimeObj.liveRunning, true)
       assert.equal(runtimeObj.currentThemeId, 'official-vermilion')
 
-      // 3. Stale timestamp + dead PID reports offline, while alive PID with older updatedAt stays live
+      // 3. Live requires BOTH alive PID and fresh heartbeat (prevents 30s dead-PID ghost window and PID-reuse DoS)
       assert.equal(isPidAlive(process.pid), true)
       assert.equal(isPidAlive(0), false)
+      writeLiveStatus(tmp, { pid: 99999999, running: true, updatedAt: Date.now() })
+      const freshDead = readLiveStatus(tmp, { pidAlive: () => false })
+      assert.equal(freshDead.liveRunning, false)
+
       writeLiveStatus(tmp, { pid: 99999999, running: true, updatedAt: Date.now() - 120_000 })
       const stale = readLiveStatus(tmp, { pidAlive: () => false })
       assert.equal(stale.liveRunning, false)
 
       writeLiveStatus(tmp, { pid: process.pid, running: true, updatedAt: Date.now() - 120_000 })
       const aliveOld = readLiveStatus(tmp)
-      assert.equal(aliveOld.liveRunning, true)
+      assert.equal(aliveOld.liveRunning, false)
 
       writeLiveStatus(tmp, { pid: process.pid, running: false, updatedAt: Date.now() })
       const stopped = readLiveStatus(tmp)
@@ -1034,14 +1043,30 @@ describe('cc-haha-skin local MCP server', () => {
 
       // 2. Live install_theme_pack with activate=true sends apply-theme command & reports renderVerified
       writeLiveStatus(tmp, { currentThemeId: 'official-vermilion' })
-      const worker = startMockBridgeWorker(tmp, cmd => ({
-        themeId: 'themeId' in cmd ? cmd.themeId : null,
-        ok: true,
-        renderVerified: true,
-        rollback: null,
-        code: null,
-        message: `${cmd.action} verified`,
-      }))
+      const worker = startMockBridgeWorker(tmp, cmd => {
+        if (cmd.action === 'install-pet') {
+          // Simulate Manager acting as the single writer to petsRoot and settings.json.
+          const folder = petFolderName(cmd.themeId)
+          const pDir = join(tmp, 'pets', folder)
+          mkdirSync(pDir, { recursive: true })
+          writeFileSync(join(pDir, 'pet.json'), JSON.stringify({ name: '小纸鹤', image: 'pet.png' }))
+          const settingsPath = join(tmp, 'settings.json')
+          let settingsObj: Record<string, unknown> = { version: 3, current: null, favorites: [], recent: [], tweaks: {}, schedule: { on: false, day: null, night: null, dayAt: '07:00', nightAt: '19:00' }, pets: {} }
+          try { settingsObj = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown> } catch { /* fresh */ }
+          const petsMap = (settingsObj.pets && typeof settingsObj.pets === 'object' ? settingsObj.pets : {}) as Record<string, string>
+          petsMap[cmd.themeId] = folder
+          settingsObj.pets = petsMap
+          writeFileSync(settingsPath, JSON.stringify(settingsObj, null, 2) + '\n')
+        }
+        return {
+          themeId: 'themeId' in cmd ? cmd.themeId : null,
+          ok: true,
+          renderVerified: true,
+          rollback: null,
+          code: null,
+          message: `${cmd.action} verified`,
+        }
+      })
 
       try {
         const liveInstall = await callTool(server, 'install_theme_pack', {

@@ -18,7 +18,7 @@ import {
 } from './account-deletion.ts'
 import { directPublishStatement, readReviewRequired, setReviewRequired } from './review-settings.ts'
 import { OFFICIAL_WORK_IDS, PERSONAL_OFFICIAL_IDS } from './official-registry.ts'
-import type { Env, RequestInfo, SqlValue, Statement, User } from './types.ts'
+import type { Blobs, Db, Env, RequestInfo, SqlValue, Statement, User } from './types.ts'
 
 /**
  * The community API: provider login, submissions with automatic checks, human
@@ -56,6 +56,62 @@ const iso = (d: Date) => d.toISOString()
 const day = (d: Date) => d.toISOString().slice(0, 10)
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 const USER_COLUMNS = 'id, github_id, login, name, avatar_url, dev, role, created_at'
+
+type BlobsWithOptionalHead = Blobs & {
+  head?: (key: string) => Promise<{ contentType: string; size?: number } | null>
+}
+
+/** Produce a plain, secret-redacted `{ name, message }` record safe for server error logs. */
+export function sanitizeErrorForLog(error: unknown): { name: string; message: string } {
+  const name = error instanceof Error && typeof error.name === 'string' && error.name
+    ? error.name.replace(/[\r\n\t]+/g, ' ').slice(0, 64)
+    : 'Error'
+  const raw = error instanceof Error
+    ? (typeof error.message === 'string' ? error.message : '')
+    : typeof error === 'string'
+      ? error
+      : 'non-error thrown'
+  const redacted = raw
+    .replace(/https?:\/\/[^\s"'<>()]+/gi, match => {
+      try {
+        const u = new URL(match)
+        const hadSensitive = !!(u.username || u.password || u.search || u.hash)
+        return `${u.protocol}//${u.host}${u.pathname}${hadSensitive ? '?[REDACTED]' : ''}`
+      } catch {
+        return '[REDACTED_URL]'
+      }
+    })
+    .replace(/["']?\b(api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|password|passwd|secret|token|authorization|cookie)\b["']?\s*[:=]\s*["']?(?:(Bearer|Basic)\s+)?[^\s,;'"&}]+["']?/gi, (_m, k, scheme) => (scheme ? `${k}: ${scheme} [REDACTED]` : `${k}=[REDACTED]`))
+    .replace(/\b(hs_session|hs_oauth)\s*=\s*[^\s;,'"]+/gi, '$1=[REDACTED]')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [REDACTED]')
+    .replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]*\b/g, '[REDACTED_JWT]')
+    .replace(/\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,}|AIza[0-9A-Za-z_-]{16,})\b/g, '[REDACTED_KEY]')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+  const message = redacted.length > 200 ? `${redacted.slice(0, 197)}...` : redacted
+  return { name, message }
+}
+
+function ifNoneMatchMatches(header: string | null, etag: string): boolean {
+  if (!header) return false
+  for (const raw of header.split(',')) {
+    const tag = raw.trim()
+    if (tag === '*' || tag === etag || tag === `W/${etag}`) return true
+  }
+  return false
+}
+
+async function persistRemoteDeletionProgress(db: Db, userId: number, uid: string, at: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await recordAccountDeletionProgress(db, userId, uid, 'remote-deleted', at)
+      return true
+    } catch {
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 25 * (attempt + 1)))
+    }
+  }
+  return false
+}
 
 function isAdmin(ctx: Ctx, user = ctx.user): boolean {
   return ctx.auth.isAdmin(user)
@@ -331,9 +387,42 @@ const media: Handler = async ctx => {
   )
   const isPublic = refs.some(r => r.status === 'approved' && r.theme_status === 'listed')
   if (!refs.length || (!isPublic && !(await canSeeUnpublished(ctx, refs.map(r => r.owner_id))))) throw new HttpError(404, 'not-found', '没有这张图。')
+  const etag = `"${key}"`
+  const cacheControl = isPublic ? 'public, max-age=3600, must-revalidate' : 'private, no-store'
+  if (isPublic && ifNoneMatchMatches(ctx.request.headers.get('if-none-match'), etag)) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        etag,
+        'cache-control': cacheControl,
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+        'referrer-policy': 'same-origin',
+      },
+    })
+  }
+  const headers: Record<string, string> = {
+    'cache-control': cacheControl,
+    ...(isPublic ? { etag } : {}),
+  }
+  if (ctx.request.method === 'HEAD') {
+    const blobs = ctx.env.blobs as BlobsWithOptionalHead
+    if (typeof blobs.head === 'function') {
+      const meta = await blobs.head(mediaKey)
+      if (!meta) throw new HttpError(404, 'not-found', '没有这张图。')
+      return headResponse(meta.contentType, {
+        ...(typeof meta.size === 'number' ? { 'content-length': String(meta.size) } : {}),
+        ...headers,
+      })
+    }
+    const blob = await ctx.env.blobs.get(mediaKey)
+    if (!blob) throw new HttpError(404, 'not-found', '没有这张图。')
+    return headResponse(blob.contentType, { 'content-length': String(blob.data.length), ...headers })
+  }
   const blob = await ctx.env.blobs.get(mediaKey)
   if (!blob) throw new HttpError(404, 'not-found', '没有这张图。')
-  return bytes(blob.data, blob.contentType, { 'cache-control': isPublic ? 'public, max-age=31536000, immutable' : 'private, no-store' })
+  return bytes(blob.data, blob.contentType, headers)
 }
 
 const getUser: Handler = async ctx => {
@@ -573,17 +662,26 @@ const submit: Handler = async ctx => {
   const leaseId = randomToken(12)
   const nowIso = iso(ctx.now)
   const leaseExpires = iso(new Date(ctx.now.getTime() + 10 * 60 * 1000))
-  // Register content-hash upload leases BEFORE writing shared objects to R2 so deferred GC
-  // never sweeps an object while an upload is in flight.
+  // Register content-hash upload leases atomically BEFORE writing shared objects to R2,
+  // refusing any target key currently held by an active two-phase GC sweep lease (`sweeping_until > now`).
   const leaseWrites: Statement[] = [stmt('DELETE FROM blob_upload_leases WHERE expires_at <= ?', nowIso)]
-  for (let i = 0; i < uploadKeys.length; i += 20) {
-    const chunk = uploadKeys.slice(i, i + 20)
-    const ph = chunk.map(() => '(?, ?, ?, ?, ?)').join(', ')
-    const p: SqlValue[] = []
-    for (const k of chunk) p.push(k, leaseId, user.id, nowIso, leaseExpires)
-    leaseWrites.push(stmt(`INSERT OR REPLACE INTO blob_upload_leases (blob_key, lease_id, user_id, created_at, expires_at) VALUES ${ph}`, ...p))
+  for (const k of uploadKeys) {
+    leaseWrites.push(stmt(
+      `INSERT OR REPLACE INTO blob_upload_leases (blob_key, lease_id, user_id, created_at, expires_at)
+       SELECT ?, ?, ?, ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM blob_gc_deferred
+         WHERE blob_key = ? AND sweeping_until IS NOT NULL AND sweeping_until > ?
+       )`,
+      k, leaseId, user.id, nowIso, leaseExpires, k, nowIso,
+    ))
   }
   await ctx.env.db.batch(leaseWrites)
+  const leased = await ctx.env.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM blob_upload_leases WHERE lease_id = ?', leaseId)
+  if (Number(leased?.n ?? 0) !== uploadKeys.length) {
+    await ctx.env.db.run('DELETE FROM blob_upload_leases WHERE lease_id = ?', leaseId).catch(() => {})
+    throw new HttpError(409, 'blob-gc-in-progress', '同名资源正在清理，请稍后重试投稿。')
+  }
 
   const info = inspection.pack.info!
   const writes: Statement[] = []
@@ -605,9 +703,12 @@ const submit: Handler = async ctx => {
   writes.push(auditStmt(ctx, 'submit', id, `${info.name} ${version}`))
   writes.push(directPublishStatement(id, version, sha, nowIso))
   writes.push(stmt('DELETE FROM blob_upload_leases WHERE lease_id = ?', leaseId))
-  for (let i = 0; i < uploadKeys.length; i += 90) {
-    const chunk = uploadKeys.slice(i, i + 90)
-    writes.push(stmt(`DELETE FROM blob_gc_deferred WHERE blob_key IN (${chunk.map(() => '?').join(', ')})`, ...chunk))
+  for (let i = 0; i < uploadKeys.length; i += 80) {
+    const chunk = uploadKeys.slice(i, i + 80)
+    writes.push(stmt(
+      `DELETE FROM blob_gc_deferred WHERE (sweeping_until IS NULL OR sweeping_until <= ?) AND blob_key IN (${chunk.map(() => '?').join(', ')})`,
+      nowIso, ...chunk,
+    ))
   }
   const writtenKeys: string[] = []
   try {
@@ -776,10 +877,25 @@ const exportMyData: Handler = async ctx => {
     'SELECT f.followed_id AS user_id, u.login, f.created_at FROM content_follows f LEFT JOIN users u ON u.id = f.followed_id WHERE f.follower_id = ? ORDER BY f.created_at DESC', user.id)
   const followers = await db.all<{ user_id: number; login: string | null; created_at: string }>(
     'SELECT f.follower_id AS user_id, u.login, f.created_at FROM content_follows f LEFT JOIN users u ON u.id = f.follower_id WHERE f.followed_id = ? ORDER BY f.created_at DESC', user.id)
-  const themeReports = await db.all<{ id: number; theme_id: string; reason: string; detail: string; status: string; created_at: string; resolved_at: string | null; resolution: string | null }>(
-    'SELECT id, theme_id, reason, detail, status, created_at, resolved_at, resolution FROM reports WHERE reporter_id = ? ORDER BY created_at DESC', user.id)
-  const commentReports = await db.all<{ id: string; comment_id: string; reason: string; detail: string; status: string; created_at: string; resolved_at: string | null; resolution: string | null }>(
-    'SELECT id, comment_id, reason, detail, status, created_at, resolved_at, resolution FROM content_comment_reports WHERE reporter_id = ? ORDER BY created_at DESC', user.id)
+  const themeReports = await db.all<{
+    id: number; theme_id: string; reason: string; detail: string; status: string
+    created_at: string; resolved_at: string | null; theme_status: string | null; removed_reason: string | null
+  }>(
+    `SELECT r.id, r.theme_id, r.reason, r.detail, r.status, r.created_at, r.resolved_at,
+            t.status AS theme_status, t.removed_reason
+     FROM reports r
+     LEFT JOIN themes t ON t.id = r.theme_id
+     WHERE r.reporter_id = ?
+     ORDER BY r.created_at DESC`,
+    user.id,
+  )
+  const commentReports = await db.all<{
+    id: string; comment_id: string; reason: string; detail: string; status: string
+    created_at: string; resolved_at: string | null
+  }>(
+    'SELECT id, comment_id, reason, detail, status, created_at, resolved_at FROM content_comment_reports WHERE reporter_id = ? ORDER BY created_at DESC',
+    user.id,
+  )
   const userNotifications = await db.all<{ id: string; comment_id: string; work_id: string | null; created_at: string; read_at: string | null }>(
     `SELECT n.id, n.comment_id, c.work_id, n.created_at, n.read_at
      FROM content_notifications n LEFT JOIN content_comments c ON c.id = n.comment_id
@@ -879,7 +995,7 @@ const exportMyData: Handler = async ctx => {
         status: r.status,
         createdAt: r.created_at,
         resolvedAt: r.resolved_at,
-        resolution: r.status === 'dismissed' ? null : r.resolution,
+        resolution: r.status === 'resolved' && r.theme_status === 'removed' ? r.removed_reason : null,
       })),
       comments: commentReports.map(r => ({
         id: r.id,
@@ -889,7 +1005,7 @@ const exportMyData: Handler = async ctx => {
         status: r.status,
         createdAt: r.created_at,
         resolvedAt: r.resolved_at,
-        resolution: r.status === 'dismissed' ? null : r.resolution,
+        resolution: null,
       })),
     },
     notifications: userNotifications.map(n => ({
@@ -959,6 +1075,8 @@ const deleteMe: Handler = async ctx => {
   let assets = await readAccountAssets(ctx.env.db, user.id)
   const clearOAuth = await ctx.auth.cancelPending(ctx.request)
   const nowIso = iso(ctx.now)
+  let remoteDeletedUid: string | null = null
+  let remoteProgressRecorded = false
   if (user.auth_email_uid) {
     // Verify fresh credentials first, persist confirmed deletion progress (without any password)
     // BEFORE removing the remote Firebase identity, then complete local D1 cleanup idempotently.
@@ -971,12 +1089,23 @@ const deleteMe: Handler = async ctx => {
         await clearConfirmedAccountDeletion(ctx.env.db, user.id).catch(() => {})
         throw error
       }
-      await recordAccountDeletionProgress(ctx.env.db, user.id, reauth.uid, 'remote-deleted', nowIso).catch(() => {})
-      // Re-read assets AFTER remote Firebase deletion so any mid-flight uploads are captured before local cleanup.
-      assets = await readAccountAssets(ctx.env.db, user.id)
+      remoteDeletedUid = reauth.uid
+      remoteProgressRecorded = await persistRemoteDeletionProgress(ctx.env.db, user.id, reauth.uid, nowIso)
     }
   }
-  await deleteLocalAccount(ctx.env, user.id, nowIso, assets)
+  try {
+    if (remoteDeletedUid) {
+      // Re-read assets AFTER remote Firebase deletion so deletedThemes reflects any mid-flight
+      // uploads (deleteLocalAccount also captures all R2 keys atomically via SQL inside its batch).
+      assets = await readAccountAssets(ctx.env.db, user.id).catch(() => assets)
+    }
+    await deleteLocalAccount(ctx.env, user.id, nowIso, assets)
+  } catch (error) {
+    if (remoteDeletedUid && !remoteProgressRecorded) {
+      await persistRemoteDeletionProgress(ctx.env.db, user.id, remoteDeletedUid, nowIso)
+    }
+    throw error
+  }
   return withCookies(json({ ok: true, deletedThemes: assets.themes }), [clearOAuth, setCookie('hs_session', '', { maxAge: 0, secure: ctx.secure })])
 }
 
@@ -1247,6 +1376,30 @@ const getAiJob: Handler = async ctx => {
 }
 
 const getAiJobImage: Handler = async ctx => {
+  if (ctx.request.method === 'HEAD') {
+    const user = needUser(ctx)
+    const job = await ctx.env.db.get<{ user_id: number; status: string; image_key: string | null; mime_type: string | null }>(
+      'SELECT user_id, status, image_key, mime_type FROM ai_image_jobs WHERE id = ?',
+      ctx.params.id,
+    )
+    if (!job) throw new HttpError(404, 'not-found', '找不到这个生图任务。')
+    if (job.user_id !== user.id) throw new HttpError(403, 'forbidden', '只能查看自己的生图任务。')
+    if (job.status !== 'succeeded' || !job.image_key) {
+      throw new HttpError(404, 'not-ready', '这张图片还没准备好或已清理。')
+    }
+    const blobs = ctx.env.blobs as BlobsWithOptionalHead
+    if (typeof blobs.head === 'function') {
+      const meta = await blobs.head(job.image_key)
+      if (!meta) throw new HttpError(404, 'not-found', '找不到这张生成图片。')
+      return headResponse(meta.contentType || job.mime_type || 'application/octet-stream', {
+        ...(typeof meta.size === 'number' ? { 'content-length': String(meta.size) } : {}),
+        'cache-control': 'private, no-store',
+      })
+    }
+    const img = await ctx.env.blobs.get(job.image_key)
+    if (!img) throw new HttpError(404, 'not-found', '找不到这张生成图片。')
+    return headResponse(img.contentType, { 'content-length': String(img.data.length), 'cache-control': 'private, no-store' })
+  }
   const img = await aiGen(ctx).getJobImage(ctx.user, ctx.params.id)
   return bytes(img.data, img.contentType, { 'cache-control': 'private, no-store' })
 }
@@ -1370,7 +1523,7 @@ export function createApp(env: Env) {
         return withHsts(await found[0]({ request, url, params: found[1], env, info, auth, user, now, secure }), secure)
       } catch (e) {
         if (e instanceof HttpError) return withHsts(errorResponse(e), secure)
-        console.error('api error', url.pathname, e)
+        console.error('api error', url.pathname.slice(0, 200), sanitizeErrorForLog(e))
         return withHsts(errorResponse(new HttpError(500, 'server-error', '服务器出错了，请稍后再试。')), secure)
       }
     },

@@ -44,12 +44,17 @@ function Remove-TreeSafe([string]$Path) {
 
 if ((Say '卸载 cc-haha-skin 换肤器？cc-haha 本身不受影响。' 'Uninstall the cc-haha-skin manager? cc-haha itself is not affected.' 'YesNo') -ne 'Yes') { exit 0 }
 
+$HomeItem = Get-Item -LiteralPath $Home_ -Force -ErrorAction SilentlyContinue
+$HomeIsReparse = $null -ne $HomeItem -and [bool]($HomeItem.Attributes -band [IO.FileAttributes]::ReparsePoint)
 $LauncherPath = Join-Path $Home_ 'cc-haha-skin.exe'
 $PathFile = Join-Path $Home_ 'cc-haha-path.txt'
 $CcHahaExe = $null
-if (Test-Path -LiteralPath $PathFile -PathType Leaf) {
-  $rawExe = Get-Content -LiteralPath $PathFile -Raw -ErrorAction SilentlyContinue
-  if ($rawExe) { $CcHahaExe = $rawExe.Trim() }
+if (-not $HomeIsReparse -and (Test-Path -LiteralPath $PathFile -PathType Leaf)) {
+  $pathItem = Get-Item -LiteralPath $PathFile -Force -ErrorAction SilentlyContinue
+  if ($null -ne $pathItem -and -not [bool]($pathItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    $rawExe = Get-Content -LiteralPath $PathFile -Raw -ErrorAction SilentlyContinue
+    if ($rawExe) { $CcHahaExe = $rawExe.Trim() }
+  }
 }
 $Running = Get-Process -Name 'cc-haha-skin' -ErrorAction SilentlyContinue |
   Where-Object { -not $_.Path -or $_.Path -ieq $LauncherPath } | Select-Object -First 1
@@ -89,16 +94,39 @@ function Unregister-Protocol {
   }
 }
 Unregister-Protocol
-if ($keep) {
-  foreach ($item in @('app', 'app.previous', 'updates', 'inbox', 'start.ts', 'cc-haha-skin.exe', 'cc-haha-skin-mcp.cmd', 'cc-haha-skin.ico', 'cc-haha-path.txt', 'uninstall.ps1', 'manager.pid', 'logs')) {
-    Try-Remove (Join-Path $Home_ $item)
+
+# Best-effort unregister local MCP server entry pointing to this install before removing scripts.
+if (-not $HomeIsReparse) {
+  $RegisterMcpScript = Join-Path $Home_ 'register-cchaha-mcp.ps1'
+  $RegisterMcpItem = Get-Item -LiteralPath $RegisterMcpScript -Force -ErrorAction SilentlyContinue
+  if ($null -ne $RegisterMcpItem -and -not $RegisterMcpItem.PSIsContainer -and -not [bool]($RegisterMcpItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    try {
+      & $RegisterMcpScript -Unregister -McpCmdPath (Join-Path $Home_ 'cc-haha-skin-mcp.cmd') | Out-Null
+    } catch {
+      # Best-effort only: uninstall must never fail if .claude.json is absent or cannot be updated.
+    }
   }
-  if (Test-Path -LiteralPath $Home_ -PathType Container) {
-    foreach ($lockItem in @(Get-ChildItem -LiteralPath $Home_ -Force -Filter 'manager.lock*' -ErrorAction SilentlyContinue)) {
-      Try-Remove $lockItem.FullName
+}
+
+if ($keep) {
+  if ($HomeIsReparse) {
+    Try-Remove $Home_
+  } else {
+    foreach ($item in @('app', 'app.previous', 'updates', 'inbox', 'start.ts', 'cc-haha-skin.exe', 'cc-haha-skin-mcp.cmd', 'register-cchaha-mcp.ps1', 'live-status.json', 'mcp-commands', 'mcp-receipts', 'cc-haha-skin.ico', 'cc-haha-path.txt', 'uninstall.ps1', 'manager.pid', 'logs')) {
+      Try-Remove (Join-Path $Home_ $item)
+    }
+    if (Test-Path -LiteralPath $Home_ -PathType Container) {
+      foreach ($lockItem in @(Get-ChildItem -LiteralPath $Home_ -Force -Filter 'manager.lock*' -ErrorAction SilentlyContinue)) {
+        Try-Remove $lockItem.FullName
+      }
     }
   }
 } else {
+  if (-not $HomeIsReparse) {
+    foreach ($item in @('register-cchaha-mcp.ps1', 'live-status.json', 'mcp-commands', 'mcp-receipts')) {
+      Try-Remove (Join-Path $Home_ $item)
+    }
+  }
   Try-Remove $Home_
 }
 if ($Errors.Count -gt 0) {

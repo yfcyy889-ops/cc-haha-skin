@@ -10,7 +10,7 @@ function readVersion(repoRoot: string): string {
     const v = JSON.parse(readFileSync(join(repoRoot, 'apps/manager/version.json'), 'utf8')) as { version?: string }
     if (typeof v.version === 'string' && v.version.trim()) return v.version.trim()
   } catch { /* fallback */ }
-  return '0.1.13'
+  return '0.1.14'
 }
 
 export function loadOfficialNames(repoRoot: string): Record<string, string> {

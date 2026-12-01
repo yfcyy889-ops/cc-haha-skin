@@ -96,6 +96,27 @@ function Copy-ThemePayload([string]$Repo, [string]$App, [string]$DataDir) {
   }
 }
 
+function Assert-NotReparsePoint([string]$Path, [string]$Label) {
+  if ([string]::IsNullOrWhiteSpace($Path)) { return }
+  $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+  if ($null -ne $item -and [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw "Refusing symbolic link or junction for ${Label}: $Path"
+  }
+}
+
+function Clear-UnsafeTargetFile([string]$Path) {
+  if ([string]::IsNullOrWhiteSpace($Path)) { return }
+  $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+  if ($null -eq $item) { return }
+  if ([bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    Remove-TreeSafe $Path
+    return
+  }
+  if ($item.PSIsContainer) {
+    throw "Refusing to overwrite directory with file: $Path"
+  }
+}
+
 if ($PSBoundParameters.ContainsKey('PayloadOnly')) {
   if (!$PayloadOnly -or ![IO.Path]::IsPathRooted($PayloadOnly)) { throw 'PayloadOnly requires an absolute destination.' }
   $isolated = [IO.Path]::GetFullPath($PayloadOnly)
@@ -107,7 +128,10 @@ if ($PSBoundParameters.ContainsKey('PayloadOnly')) {
   exit 0
 }
 
+Assert-NotReparsePoint $Home_ 'install home'
+Assert-NotReparsePoint $Logs 'logs directory'
 New-Item -ItemType Directory -Force -Path $Logs | Out-Null
+Assert-NotReparsePoint $Logs 'logs directory'
 $LogFile = Join-Path $Logs 'install.log'
 function Log([string]$line) { Add-Content -LiteralPath $LogFile -Value ("{0} {1}" -f (Get-Date -Format s), $line) -Encoding UTF8 }
 function W([string]$zh, [string]$en) { if ($Zh) { $zh } else { $en } }
@@ -224,7 +248,9 @@ $AppBackup = Join-Path $Home_ ('app.prev.' + $StageNonce)
 $LauncherStage = Join-Path $Home_ ('cc-haha-skin.stage.' + $StageNonce + '.exe')
 $LauncherBackup = Join-Path $Home_ ('cc-haha-skin.prev.' + $StageNonce + '.exe')
 $MovedLauncher = $false
+$PlacedLauncher = $false
 $MovedApp = $false
+$SwapCommitted = $false
 
 try {
   # Stage the complete app/ tree and compile the new launcher to temporary paths BEFORE touching live files.
@@ -244,16 +270,22 @@ try {
   Log "staged app and compiled launcher"
 
   # Swap launcher first so a locked cc-haha-skin.exe aborts cleanly without touching live app/.
-  if (Test-Path -LiteralPath $Launcher) {
-    try {
-      [IO.File]::Move($Launcher, $LauncherBackup)
-      $MovedLauncher = $true
-    } catch {
-      Say '「cc-haha（主题版）」正在运行。请先退出 cc-haha，再运行一次安装。' "'cc-haha (themes)' is running. Quit cc-haha first, then run setup again." 'Warning' | Out-Null
-      exit 1
+  $ExistingLauncher = Get-Item -LiteralPath $Launcher -Force -ErrorAction SilentlyContinue
+  if ($null -ne $ExistingLauncher) {
+    if ([bool]($ExistingLauncher.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      Remove-TreeSafe $Launcher
+    } else {
+      try {
+        [IO.File]::Move($Launcher, $LauncherBackup)
+        $MovedLauncher = $true
+      } catch {
+        Say '「cc-haha（主题版）」正在运行。请先退出 cc-haha，再运行一次安装。' "'cc-haha (themes)' is running. Quit cc-haha first, then run setup again." 'Warning' | Out-Null
+        exit 1
+      }
     }
   }
   [IO.File]::Move($LauncherStage, $Launcher)
+  $PlacedLauncher = $true
 
   # Swap app/ directory atomically with rollback if the move fails.
   $ExistingApp = Get-Item -LiteralPath $App -Force -ErrorAction SilentlyContinue
@@ -266,15 +298,25 @@ try {
     }
   }
   [IO.Directory]::Move($AppStage, $App)
+  $SwapCommitted = $true
 
   if ($MovedApp) { Remove-TreeSafe $AppBackup; $MovedApp = $false }
   if ($MovedLauncher) { Remove-TreeSafe $LauncherBackup; $MovedLauncher = $false }
 } catch {
-  if (-not (Test-Path -LiteralPath $App) -and $MovedApp -and (Test-Path -LiteralPath $AppBackup)) {
-    try { [IO.Directory]::Move($AppBackup, $App) } catch { }
-  }
-  if (-not (Test-Path -LiteralPath $Launcher) -and $MovedLauncher -and (Test-Path -LiteralPath $LauncherBackup)) {
-    try { [IO.File]::Move($LauncherBackup, $Launcher) } catch { }
+  if (-not $SwapCommitted) {
+    if (-not (Test-Path -LiteralPath $App) -and $MovedApp -and (Test-Path -LiteralPath $AppBackup)) {
+      try { [IO.Directory]::Move($AppBackup, $App) } catch { }
+    }
+    if ($MovedLauncher -and (Test-Path -LiteralPath $LauncherBackup)) {
+      if ($PlacedLauncher -and (Test-Path -LiteralPath $Launcher)) {
+        try { Remove-TreeSafe $Launcher } catch { }
+      }
+      if (-not (Test-Path -LiteralPath $Launcher)) {
+        try { [IO.File]::Move($LauncherBackup, $Launcher) } catch { }
+      }
+    } elseif ($PlacedLauncher -and -not $MovedLauncher -and (Test-Path -LiteralPath $Launcher)) {
+      try { Remove-TreeSafe $Launcher } catch { }
+    }
   }
   throw
 } finally {
@@ -282,21 +324,34 @@ try {
   Remove-TreeSafe $LauncherStage
 }
 
-Copy-Item -LiteralPath (Join-Path $Here 'bootstrap.ts') -Destination (Join-Path $Home_ 'start.ts') -Force
-Set-Content -LiteralPath (Join-Path $Home_ 'cc-haha-path.txt') -Value $Exe -Encoding UTF8
-Copy-Item -Force -LiteralPath (Join-Path $Here 'uninstall.ps1') -Destination (Join-Path $Home_ 'uninstall.ps1')
+$StartTsDest = Join-Path $Home_ 'start.ts'
+$PathTxtDest = Join-Path $Home_ 'cc-haha-path.txt'
+$UninstallDest = Join-Path $Home_ 'uninstall.ps1'
+$RegisterMcpDest = Join-Path $Home_ 'register-cchaha-mcp.ps1'
+
+Clear-UnsafeTargetFile $StartTsDest
+Copy-Item -LiteralPath (Join-Path $Here 'bootstrap.ts') -Destination $StartTsDest -Force
+Clear-UnsafeTargetFile $PathTxtDest
+Set-Content -LiteralPath $PathTxtDest -Value $Exe -Encoding UTF8
+Clear-UnsafeTargetFile $UninstallDest
+Copy-Item -Force -LiteralPath (Join-Path $Here 'uninstall.ps1') -Destination $UninstallDest
 if (Test-Path -LiteralPath (Join-Path $Here 'register-cchaha-mcp.ps1') -PathType Leaf) {
-  Copy-Item -Force -LiteralPath (Join-Path $Here 'register-cchaha-mcp.ps1') -Destination (Join-Path $Home_ 'register-cchaha-mcp.ps1')
+  Clear-UnsafeTargetFile $RegisterMcpDest
+  Copy-Item -Force -LiteralPath (Join-Path $Here 'register-cchaha-mcp.ps1') -Destination $RegisterMcpDest
 }
-if (Test-Path -LiteralPath $IconSource -PathType Leaf) { Copy-Item -Force -LiteralPath $IconSource -Destination $IconFile }
+if (Test-Path -LiteralPath $IconSource -PathType Leaf) {
+  Clear-UnsafeTargetFile $IconFile
+  Copy-Item -Force -LiteralPath $IconSource -Destination $IconFile
+}
 Log "installed app to $App and launcher to $Launcher"
 
 $McpCmd = Join-Path $Home_ 'cc-haha-skin-mcp.cmd'
 $McpCmdTmp = Join-Path $Home_ ('cc-haha-skin-mcp.' + $StageNonce + '.tmp')
 $McpExeEscaped = $Exe.Replace('%', '%%')
-$McpContent = "@echo off`r`nsetlocal`r`nset `"NODE_OPTIONS=`"`r`nset `"ELECTRON_RUN_AS_NODE=1`"`r`nchcp 65001 >nul 2>&1`r`n`"$McpExeEscaped`" `"%~dp0app\apps\mcp\src\cli.ts`" %*`r`n"
+$McpContent = "@echo off`r`nsetlocal disabledelayedexpansion`r`nset `"NODE_OPTIONS=`"`r`nset `"ELECTRON_RUN_AS_NODE=1`"`r`nchcp 65001 >nul 2>&1`r`n`"$McpExeEscaped`" `"%~dp0app\apps\mcp\src\cli.ts`" %*`r`n"
 [IO.File]::WriteAllText($McpCmdTmp, $McpContent, (New-Object System.Text.UTF8Encoding($false)))
-if (Test-Path -LiteralPath $McpCmd) { Remove-TreeSafe $McpCmd }
+Clear-UnsafeTargetFile $McpCmd
+if ($null -ne (Get-Item -LiteralPath $McpCmd -Force -ErrorAction SilentlyContinue)) { Remove-TreeSafe $McpCmd }
 [IO.File]::Move($McpCmdTmp, $McpCmd)
 Log "wrote $McpCmd"
 

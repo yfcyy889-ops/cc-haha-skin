@@ -7,7 +7,7 @@ import { migrateAiGenerate } from './ai-generate.ts'
 import { migrateUserAdmin } from './user-admin.ts'
 import { migrateReviewSettings } from './review-settings.ts'
 
-export const SCHEMA_VERSION = 2026112802
+export const SCHEMA_VERSION = 2026120101
 export const STRICT_MEDIA_KEY = /^media\/[0-9a-f]{64}\.(?:webp|png|jpg)$/
 
 /** Convert a.b.c version string to a monotonic integer rank (major*100000000 + minor*10000 + patch). */
@@ -251,7 +251,8 @@ export const SCHEMA: readonly string[] = [
     blob_key TEXT PRIMARY KEY,
     reason TEXT NOT NULL,
     deferred_at TEXT NOT NULL,
-    not_before TEXT NOT NULL
+    not_before TEXT NOT NULL,
+    sweeping_until TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS blob_gc_deferred_due ON blob_gc_deferred(not_before)`,
   `CREATE TABLE IF NOT EXISTS rate (
@@ -313,9 +314,13 @@ export async function migrate(db: Db): Promise<void> {
   // Additive column upgrade & structured version_media backfill in one atomic batch
   // (never scans `pet.description` and avoids loading all versions into Worker memory).
   const vCols = await db.all<{ name: string }>('PRAGMA table_info(versions)')
+  const gcCols = await db.all<{ name: string }>('PRAGMA table_info(blob_gc_deferred)')
   const vUpgrade: Statement[] = []
   if (!vCols.some(c => c.name === 'version_rank')) {
     vUpgrade.push({ sql: 'ALTER TABLE versions ADD COLUMN version_rank INTEGER NOT NULL DEFAULT 0', params: [] })
+  }
+  if (!gcCols.some(c => c.name === 'sweeping_until')) {
+    vUpgrade.push({ sql: 'ALTER TABLE blob_gc_deferred ADD COLUMN sweeping_until TEXT', params: [] })
   }
   vUpgrade.push(
     ...VERSION_RANK_TRIGGERS.map(sql => ({ sql, params: [] })),

@@ -2,6 +2,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.14] - 2026-12-01
+
+### 安全、用户数据保护与灾备终审加固（双路独立红队复核清零）
+
+- **后端隐私保护、防误删与账号注销原子化**（`apps/api/src/{schema,account-deletion,app,auth-service,review-settings}.ts`、`apps/api/worker/worker.ts`、`apps/api/migrations/2026-11-28-version-media-and-rank.sql`）：
+  - `blob_gc_deferred` 新增两阶段租约列 `sweeping_until`（`SCHEMA_VERSION = 2026120101` 增量自动迁移），彻底封堵并发投稿与 Cron 延迟 R2 GC 之间的 TOCTOU 误删竞态，并缩短单次定时维护批量以稳居 Workers 子请求配额内。
+  - `deleteMe` 对 Firebase 远端删除进度增加重试防僵尸态；`deleteLocalAccount` 在单次 D1 事务内通过 SQL 原子入队全部 `versions`、`version_media` 与 `ai_image_jobs` 对象键，消除删号后 R2 异常导致 HTTP 500 漏发登出 Cookie 或遗留孤儿媒体。
+  - `GET /api/me/export` 严格隔离内部审核备注（`reports.comments` 恒为 `null`，`reports.themes` 仅对仍处下架状态的作品返回公开下架原因）；`GET /api/media/:key` 将 `immutable` 1 年缓存改为可吊销 `public, max-age=3600, must-revalidate` + `ETag` / `If-None-Match` `304` 并在 `HEAD` 请求中零缓冲直查元数据；全面脱敏 Worker/API 异常日志，不再输出原始 Error 对象、凭据或 Cookie。
+- **桌面换肤器、真渲染状态机与本地 MCP 桥安全加固**（`apps/manager/src/{live-bridge,library,manager}.ts`、`apps/manager/src/renderer.js`、`apps/mcp/src/{cchaha-bridge,image-ops,server,tools}.ts`）：
+  - 移除 `writeJsonAtomic` 跟随符号链接的直接写回退，全面采用 `wx`+`0o600` 与 `lstatSync` 悬空符号链接拦截、回执 16 KiB/50 条防 DoS 上限、目录型 `.json` 与孤儿 `.tmp` 清理，以及 `Library.installPet` 祖先符号链接校验与备份互换。
+  - `Manager` 升级为单飞 MCP 队列消费与全局 `#themeOpQueue` 互斥锁（核验期间自动屏蔽悬停预览与排程抢占），并行执行多窗口 `verifyRender` 并安全跳过桌宠窗口（`state.off`），杜绝部分旧响应或跳过校验被误报为 `rollback: 'verified'`，同时新增 10 秒心跳保活与内部错误脱敏回执。
+  - MCP `readLiveStatus` 严格要求 `alive && fresh`（立即识别死进程并暴露符号链接拦截），超时自动清理排队命令防幽灵执行，`install_theme_pack` 等热验证通过后才提交暂存包，`tweak_cchaha_theme` / `install_theme_pet` 在运行态由 Manager 单点落盘；拦截 Windows NTFS ADS 冒号路径及 `Claude Code Haha` / `updates/` 写路径，补齐 stdio 超大帧丢弃恢复与排队上限。
+- **Windows 安装/卸载/接入脚本、工坊与定时冷备加固**（`apps/manager/windows/{register-cchaha-mcp,install,uninstall}.ps1`、`apps/studio/src/main.js`、`apps/web/shared/i18n/en.js`、`scripts/{backup-prod.mjs,lib/deploy-safety.mjs,install-backup-schedule.ps1}`）：
+  - `register-cchaha-mcp.ps1` 改用本地 Node 无损编辑 `~/.claude.json`（兼容大小写重名项目路径与空键且零凭据输出），为 `.claude.json.bak` 设置仅当前用户可读写 ACL 与重解析点校验；`install.ps1` / `uninstall.ps1` 补齐顶层文件与 `$Home_` 重解析点守卫、回滚对称性、`disabledelayedexpansion` 及卸载期自动反注册 MCP 与残留清理。
+  - 修复工坊 `/studio/` 英文模式 5 个按钮翻译缺口与 CSS 报错双语透出，补齐草稿异步切换竞态守卫、DOM 构造草稿列表及即时草稿保存。
+  - `backup-prod.mjs` 改为直接从 T0 SQLite 校验快照提取权威 R2 键消除快照漂移，扩展全核心表行数核验，新增原子 `latest.json`、`--keep` 保留轮转清理及 Windows 定时冷备脚本 `scripts/install-backup-schedule.ps1`；`deploy-safety.mjs` 纳入 `AUTH_SCHEMA`/`REVIEW_SETTINGS_SCHEMA` 与无 `WHERE` 的 `UPDATE` 静态拦截。
+
 ## [0.1.13] - 2026-12-01
 
 ### 体验升级、真渲染回滚验证与 cc-haha 专属本地 MCP 特供改良

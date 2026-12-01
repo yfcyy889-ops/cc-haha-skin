@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   ATMOSPHERE_PRESETS,
   BUBBLE_STYLES,
@@ -37,7 +37,9 @@ import {
   parseCustomThemeVersion,
   parsePresentation,
   parseSkinTheme,
+  parseSkinTweaks,
   parseUiProfile,
+  petFolderName,
   presentationForProfile,
   readThemePack,
   readZip,
@@ -167,6 +169,10 @@ async function buildCcHahaStatus(ctx: McpContext): Promise<Record<string, unknow
   const env = inspectCcHahaEnvironment(ctx.dataDir, lib.petsRoot, settings.pets)
   return {
     liveRunning: env.liveRunning,
+    liveStatusSymlinkBlocked: env.liveStatusSymlinkBlocked,
+    ...(env.liveStatusSymlinkBlocked
+      ? { warning: 'Refused symlinked live-status.json; live bridge disabled for safety.' }
+      : {}),
     ccHahaVersion: env.liveStatus?.ccHahaVersion ?? env.ccHahaInstallation.version ?? null,
     managerVersion: env.liveStatus?.managerVersion ?? ctx.version,
     mcpVersion: ctx.version,
@@ -210,11 +216,77 @@ function slugifyId(name: string): string {
 
 const UNSAFE_PACK_ENTRY = /[\u0000-\u001f\u007f\\:*?"<>|]/
 
+function normalizePathForPrefixCheck(p: string): string {
+  const resolved = resolve(p).replace(/[\\/]+$/, '')
+  return process.platform === 'win32' ? resolved.replace(/\//g, '\\').toLowerCase() : resolved
+}
+
+function isWithinOrEqualPath(candidate: string, root: string): boolean {
+  const normCandidate = normalizePathForPrefixCheck(candidate)
+  const normRoot = normalizePathForPrefixCheck(root)
+  if (!normRoot) return false
+  const slash = process.platform === 'win32' ? '\\' : sep
+  return normCandidate === normRoot || normCandidate.startsWith(normRoot + slash)
+}
+
+function assertNotForbiddenOutputPath(absPath: string, dataDir: string, buildsDir: string): void {
+  const safeDataDir = assertSafeLocalPath(dataDir)
+  const updatesDir = join(safeDataDir, 'updates')
+  if (isWithinOrEqualPath(absPath, updatesDir)) {
+    throw new Error(`Refusing to write pack into manager updates directory: ${absPath}`)
+  }
+
+  for (const seg of absPath.split(/[\\/]+/)) {
+    const lower = seg.trim().toLowerCase()
+    if (lower === 'claude code haha' || lower === 'claude code haha.app') {
+      throw new Error(`Refusing to write pack into Claude Code Haha installation path: ${absPath}`)
+    }
+  }
+
+  const forbiddenRoots: string[] = []
+  if (process.platform === 'win32') {
+    forbiddenRoots.push('C:\\Program Files\\Claude Code Haha')
+    for (const base of [
+      process.env.ProgramFiles,
+      process.env['ProgramFiles(x86)'],
+      process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Programs') : undefined,
+    ]) {
+      if (base && base.trim()) forbiddenRoots.push(join(base, 'Claude Code Haha'))
+    }
+  } else if (process.platform === 'darwin') {
+    forbiddenRoots.push('/Applications/Claude Code Haha.app')
+  }
+
+  // Also block the recorded cc-haha installation folder from <dataDir>/cc-haha-path.txt
+  try {
+    const pathTxt = join(safeDataDir, 'cc-haha-path.txt')
+    const st = lstatSync(pathTxt)
+    if (!st.isSymbolicLink() && st.isFile() && st.size > 0 && st.size <= 4096) {
+      const firstLine = readFileSync(pathTxt, 'utf8').trim().split(/\r?\n/, 1)[0]?.trim() ?? ''
+      if (firstLine && !firstLine.includes('\0')) {
+        const installDir = dirname(resolve(firstLine))
+        if (installDir && dirname(installDir) !== installDir && !isWithinOrEqualPath(buildsDir, installDir)) {
+          forbiddenRoots.push(installDir)
+        }
+      }
+    }
+  } catch {
+    /* ignore missing or unreadable cc-haha-path.txt */
+  }
+
+  for (const root of forbiddenRoots) {
+    if (isWithinOrEqualPath(absPath, root)) {
+      throw new Error(`Refusing to write pack into Claude Code Haha installation path: ${absPath}`)
+    }
+  }
+}
+
 function resolveSafeOutputZipPath(
   rawOutput: string | undefined,
   defaultFileName: string,
   buildsDir: string,
   overwrite: boolean,
+  dataDir: string,
 ): string {
   const safeBuildsDir = assertSafeLocalPath(buildsDir)
   let candidate: string
@@ -239,6 +311,7 @@ function resolveSafeOutputZipPath(
   if (!abs.toLowerCase().endsWith('.zip') || basename(abs).length <= 4) {
     throw new Error(`outputPath must end with .zip: ${abs}`)
   }
+  assertNotForbiddenOutputPath(abs, dataDir, safeBuildsDir)
   let existing: ReturnType<typeof lstatSync> | null = null
   try {
     existing = lstatSync(abs)
@@ -274,8 +347,45 @@ function atomicWriteZip(filePath: string, data: Uint8Array, overwrite: boolean):
   mkdirSync(dirname(abs), { recursive: true })
   assertSafeLocalPath(abs)
   const tmp = `${abs}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
+  if (!overwrite) {
+    let wroteTmp = false
+    try {
+      writeFileSync(tmp, data, { flag: 'wx', mode: 0o600 })
+      wroteTmp = true
+      linkSync(tmp, abs)
+      return
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code
+      if (code === 'EEXIST') {
+        throw new Error(`Output file already exists: ${abs}. Pass overwrite=true to replace it.`)
+      }
+      if (wroteTmp && (code === 'EXDEV' || code === 'ENOTSUP' || code === 'ENOSYS' || code === 'EPERM')) {
+        try {
+          writeFileSync(abs, data, { flag: 'wx', mode: 0o600 })
+          return
+        } catch (wxErr) {
+          if ((wxErr as NodeJS.ErrnoException)?.code === 'EEXIST') {
+            throw new Error(`Output file already exists: ${abs}. Pass overwrite=true to replace it.`)
+          }
+          throw wxErr
+        }
+      }
+      throw err
+    } finally {
+      if (wroteTmp) {
+        try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
+      }
+    }
+  }
   try {
-    writeFileSync(tmp, data, { flag: 'wx' })
+    writeFileSync(tmp, data, { flag: 'wx', mode: 0o600 })
+    try {
+      const latest = lstatSync(abs)
+      if (latest.isSymbolicLink()) throw new Error(`Refusing to overwrite symbolic link: ${abs}`)
+      if (!latest.isFile()) throw new Error(`Refusing to overwrite non-file path: ${abs}`)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err
+    }
     renameSync(tmp, abs)
   } catch (err) {
     try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
@@ -284,8 +394,9 @@ function atomicWriteZip(filePath: string, data: Uint8Array, overwrite: boolean):
 }
 
 function createLibrary(ctx: McpContext): Library {
+  const safeDataDir = assertSafeLocalPath(ctx.dataDir)
   return new Library({
-    dataDir: ctx.dataDir,
+    dataDir: safeDataDir,
     officialDir: ctx.officialDir,
     officialNames: ctx.officialNames,
     ...(ctx.petsRoot ? { petsRoot: ctx.petsRoot } : {}),
@@ -805,7 +916,7 @@ export function createMcpRegistry(ctx: McpContext): {
         const readBack = await readThemePack(verifiedFiles)
 
         const overwrite = args.overwrite === true
-        const outPath = resolveSafeOutputZipPath(asString(args.outputPath), `${id}.zip`, join(ctx.dataDir, 'mcp-builds'), overwrite)
+        const outPath = resolveSafeOutputZipPath(asString(args.outputPath), `${id}.zip`, join(ctx.dataDir, 'mcp-builds'), overwrite, ctx.dataDir)
         atomicWriteZip(outPath, zipBytes, overwrite)
 
         return {
@@ -978,7 +1089,7 @@ export function createMcpRegistry(ctx: McpContext): {
         const rawBase = basename(absPath).replace(/\.zip$/i, '') || 'pack'
         const safeBase = rawBase.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'pack'
         const overwrite = args.overwrite === true
-        const outPath = resolveSafeOutputZipPath(asString(args.outputPath), `${safeBase}-repaired.zip`, join(ctx.dataDir, 'mcp-builds'), overwrite)
+        const outPath = resolveSafeOutputZipPath(asString(args.outputPath), `${safeBase}-repaired.zip`, join(ctx.dataDir, 'mcp-builds'), overwrite, ctx.dataDir)
         atomicWriteZip(outPath, zipBytes, overwrite)
 
         return {
@@ -1054,15 +1165,16 @@ export function createMcpRegistry(ctx: McpContext): {
       handler: async args => {
         const packPath = asString(args.packPath)
         if (!packPath) throw new Error('packPath is required.')
+        const activate = args.activate === true
+        const waitMs = activate ? resolveWaitMs(args.waitMs) : DEFAULT_LIVE_WAIT_MS
         const { absPath, bytes } = readSafeLocalFile(packPath)
         const lib = createLibrary(ctx)
         const staged = await lib.beginImport(bytes)
         if (!staged.ok) {
           throw new Error(`Import rejected (${staged.code}): ${staged.message}`)
         }
-        staged.commit()
-        const activate = args.activate === true
         if (!activate) {
+          staged.commit()
           return {
             ok: true,
             sourcePackPath: absPath,
@@ -1079,28 +1191,58 @@ export function createMcpRegistry(ctx: McpContext): {
 
         const live = readLiveStatus(ctx.dataDir)
         if (live.liveRunning) {
-          const waitMs = resolveWaitMs(args.waitMs)
-          const liveRes = await sendLiveCommand(ctx.dataDir, { action: 'apply-theme', themeId: staged.entry.id }, { waitMs })
-          if (liveRes.receipt) {
-            const ok = liveRes.receipt.ok
+          let liveRes: SendLiveCommandResult
+          try {
+            liveRes = await sendLiveCommand(ctx.dataDir, { action: 'apply-theme', themeId: staged.entry.id }, { waitMs })
+          } catch (err) {
+            staged.rollback()
+            throw err
+          }
+          if (liveRes.delivered && liveRes.receipt?.ok === true) {
+            staged.commit()
             return {
-              ok,
+              ok: true,
               sourcePackPath: absPath,
               dataDir: lib.dataDir,
               id: staged.entry.id,
               name: staged.entry.name,
               version: staged.entry.version,
               replaced: staged.replaced,
-              activated: ok,
+              activated: true,
               mode: 'live',
               commandId: liveRes.commandId,
               renderVerified: liveRes.receipt.renderVerified,
               rollback: liveRes.receipt.rollback,
               receipt: liveRes.receipt,
-              currentThemeId: ok ? (liveRes.receipt.themeId ?? lib.current() ?? staged.entry.id) : lib.current(),
-              note: liveRes.receipt.message || (ok
-                ? 'Theme imported and applied live in cc-haha with render verification.'
-                : 'Theme imported into library, but live activation failed or rolled back in cc-haha.'),
+              currentThemeId: liveRes.receipt.themeId ?? lib.current() ?? staged.entry.id,
+              note: liveRes.receipt.message || 'Theme imported and applied live in cc-haha with render verification.',
+            }
+          }
+
+          staged.rollback()
+          if (staged.replaced && live.status?.currentThemeId === staged.entry.id && liveRes.receipt && !liveRes.receipt.ok) {
+            try {
+              await sendLiveCommand(ctx.dataDir, { action: 'apply-theme', themeId: staged.entry.id }, { waitMs: Math.min(waitMs, 3000) })
+            } catch { /* best-effort restore of previous version in live manager */ }
+          }
+          if (liveRes.receipt) {
+            return {
+              ok: false,
+              sourcePackPath: absPath,
+              dataDir: lib.dataDir,
+              id: staged.entry.id,
+              name: staged.entry.name,
+              version: staged.entry.version,
+              replaced: staged.replaced,
+              activated: false,
+              importRolledBack: true,
+              mode: 'live',
+              commandId: liveRes.commandId,
+              renderVerified: liveRes.receipt.renderVerified,
+              rollback: liveRes.receipt.rollback,
+              receipt: liveRes.receipt,
+              currentThemeId: lib.current(),
+              note: liveRes.receipt.message || 'Live activation failed or rolled back in cc-haha; staged library import was rolled back.',
             }
           }
           return {
@@ -1112,6 +1254,7 @@ export function createMcpRegistry(ctx: McpContext): {
             version: staged.entry.version,
             replaced: staged.replaced,
             activated: false,
+            importRolledBack: true,
             mode: 'live',
             timedOut: true,
             commandId: liveRes.commandId,
@@ -1119,10 +1262,11 @@ export function createMcpRegistry(ctx: McpContext): {
             rollback: null,
             receipt: null,
             currentThemeId: lib.current(),
-            note: 'Theme imported into library, but waiting for live render verification receipt from cc-haha timed out.',
+            note: 'Waiting for live render verification receipt from cc-haha timed out; staged library import was rolled back.',
           }
         }
 
+        staged.commit()
         lib.setCurrent(staged.entry.id)
         return {
           ok: true,
@@ -1136,6 +1280,7 @@ export function createMcpRegistry(ctx: McpContext): {
           mode: 'offline-saved',
           renderVerified: false,
           currentThemeId: lib.current(),
+          ...(live.symlinkBlocked ? { liveStatusSymlinkBlocked: true, warning: 'Refused symlinked live-status.json; treated as offline.' } : {}),
           note: 'Theme imported and set as active in cc-haha-skin. Open or reload cc-haha via the cc-haha-skin manager to see it live.',
         }
       },
@@ -1249,6 +1394,7 @@ export function createMcpRegistry(ctx: McpContext): {
             renderVerified: false,
             rollback: null,
             receipt: null,
+            ...(live.symlinkBlocked ? { liveStatusSymlinkBlocked: true, warning: 'Refused symlinked live-status.json; treated as offline.' } : {}),
             message: 'cc-haha（主题版）未在运行，无法临时预览。请先通过桌面「cc-haha（主题版）」启动。',
           }
         }
@@ -1262,6 +1408,7 @@ export function createMcpRegistry(ctx: McpContext): {
           renderVerified: false,
           rollback: null,
           receipt: null,
+          ...(live.symlinkBlocked ? { liveStatusSymlinkBlocked: true, warning: 'Refused symlinked live-status.json; treated as offline.' } : {}),
           message: '已保存为默认主题；下次打开「cc-haha（主题版）」即生效。',
         }
       },
@@ -1483,45 +1630,60 @@ export function createMcpRegistry(ctx: McpContext): {
           nextSchedule = merged
         }
 
-        const savedTweaks = nextTweaks && targetThemeId ? lib.setTweaks(targetThemeId, nextTweaks) : null
-        const savedSchedule = nextSchedule ? lib.setSchedule(nextSchedule) : null
+        const normalizedTweaks = nextTweaks ? parseSkinTweaks(nextTweaks) : null
+        const normalizedSchedule = nextSchedule
 
+        let savedTweaks: SkinTweaks | null = normalizedTweaks
+        let savedSchedule: Schedule | null = normalizedSchedule
         let liveTweaksRes: SendLiveCommandResult | null = null
         let liveScheduleRes: SendLiveCommandResult | null = null
 
         if (live.liveRunning) {
-          if (savedTweaks && targetThemeId) {
+          // Live Manager is the single writer to settings.json; share one waitMs deadline across both commands.
+          const deadline = Date.now() + waitMs
+          if (normalizedTweaks && targetThemeId) {
             const plainTweaks: Record<string, unknown> =
               args.reset === true && !hasExplicitTweakFields
                 ? {}
                 : {
-                    surface: savedTweaks.surface,
-                    glass: savedTweaks.glass,
-                    effects: savedTweaks.effects,
-                    smooth: savedTweaks.smooth,
-                    motion: savedTweaks.motion,
-                    stickers: savedTweaks.stickers,
-                    ...(savedTweaks.accent ? { accent: savedTweaks.accent } : {}),
-                    ...(savedTweaks.profile ? { profile: savedTweaks.profile } : {}),
+                    surface: normalizedTweaks.surface,
+                    glass: normalizedTweaks.glass,
+                    effects: normalizedTweaks.effects,
+                    smooth: normalizedTweaks.smooth,
+                    motion: normalizedTweaks.motion,
+                    stickers: normalizedTweaks.stickers,
+                    ...(normalizedTweaks.accent ? { accent: normalizedTweaks.accent } : {}),
+                    ...(normalizedTweaks.profile
+                      ? { profile: normalizedTweaks.profile }
+                      : (args.reset === true || args.profile === null ? { profile: null } : {})),
                   }
+            const remaining = Math.max(0, deadline - Date.now())
             liveTweaksRes = await sendLiveCommand(
               ctx.dataDir,
               { action: 'set-tweaks', themeId: targetThemeId, tweaks: plainTweaks },
-              { waitMs },
+              { waitMs: remaining },
             )
           }
-          if (savedSchedule) {
-            liveScheduleRes = await sendLiveCommand(
-              ctx.dataDir,
-              { action: 'set-schedule', schedule: savedSchedule },
-              { waitMs },
-            )
+          if (normalizedSchedule) {
+            const remaining = Math.max(0, deadline - Date.now())
+            if (liveTweaksRes?.timedOut && remaining <= 0) {
+              liveScheduleRes = { delivered: false, timedOut: true, commandId: '', receipt: null }
+            } else {
+              liveScheduleRes = await sendLiveCommand(
+                ctx.dataDir,
+                { action: 'set-schedule', schedule: normalizedSchedule },
+                { waitMs: remaining },
+              )
+            }
           }
+        } else {
+          savedTweaks = nextTweaks && targetThemeId ? lib.setTweaks(targetThemeId, nextTweaks) : null
+          savedSchedule = nextSchedule ? lib.setSchedule(nextSchedule) : null
         }
 
         const liveResults = [liveTweaksRes, liveScheduleRes].filter((r): r is SendLiveCommandResult => r !== null)
-        const liveNotified = liveResults.length > 0 && liveResults.every(r => r.delivered)
-        const liveOk = liveResults.every(r => r.delivered && r.receipt?.ok === true)
+        const liveOk = liveResults.length > 0 && liveResults.every(r => r.delivered && r.receipt?.ok === true)
+        const liveNotified = liveOk
         const ok = live.liveRunning ? liveOk : true
 
         return {
@@ -1531,12 +1693,13 @@ export function createMcpRegistry(ctx: McpContext): {
           tweaks: savedTweaks,
           schedule: savedSchedule,
           liveNotified,
+          ...(live.symlinkBlocked ? { liveStatusSymlinkBlocked: true, warning: 'Refused symlinked live-status.json; treated as offline.' } : {}),
           receipts: {
             ...(liveTweaksRes ? { tweaks: liveTweaksRes.receipt, tweaksTimedOut: liveTweaksRes.timedOut } : {}),
             ...(liveScheduleRes ? { schedule: liveScheduleRes.receipt, scheduleTimedOut: liveScheduleRes.timedOut } : {}),
           },
           message: live.liveRunning
-            ? (ok ? '微调设置已保存并在运行中的 cc-haha 窗口实时生效。' : '本地微调已保存，但实时推送到 cc-haha 未确认或超时。')
+            ? (ok ? '微调设置已通过运行中的 cc-haha 管理器保存并实时生效。' : '实时推送微调设置到 cc-haha 未确认或超时，未覆盖本地配置。')
             : '微调设置已保存到本机配置；下次打开「cc-haha（主题版）」即生效。',
         }
       },
@@ -1574,16 +1737,61 @@ export function createMcpRegistry(ctx: McpContext): {
           throw new Error(`Theme "${themeId}" not found in local library. Call list_local_themes to see available themes.`)
         }
 
-        const res = await lib.installPet(themeId)
-        if (!res.ok) {
-          const reasonMap: Record<string, string> = {
-            'no-pet': '该主题未附带桌宠素材。',
-            'pet-exists': 'cc-haha 桌宠目录中已存在同名手动桌宠目录，为避免覆盖已跳过。',
-            'pet-folder': 'cc-haha 桌宠目录路径不安全（符号链接），已拒绝写入。',
-            'pet-write': '写入 cc-haha 桌宠目录失败，请检查文件权限。',
-          }
+        const reasonMap: Record<string, string> = {
+          'no-pet': '该主题未附带桌宠素材。',
+          'pet-exists': 'cc-haha 桌宠目录中已存在同名手动桌宠目录，为避免覆盖已跳过。',
+          'pet-folder': 'cc-haha 桌宠目录路径不安全（符号链接），已拒绝写入。',
+          'pet-write': '写入 cc-haha 桌宠目录失败，请检查文件权限。',
+        }
+        if (!loaded.pet || !loaded.theme.pet) {
           return {
             ok: false,
+            code: 'no-pet',
+            themeId,
+            petName: null,
+            petDir: null,
+            liveNotified: false,
+            note: reasonMap['no-pet'],
+          }
+        }
+
+        const petFolder = petFolderName(themeId)
+        const petDir = join(lib.petsRoot, petFolder)
+        const petName = loaded.theme.pet.name
+        const live = readLiveStatus(ctx.dataDir)
+        if (live.liveRunning) {
+          // Live Manager is the single writer to petsRoot and settings.json.
+          const liveRes = await sendLiveCommand(ctx.dataDir, { action: 'install-pet', themeId }, { waitMs })
+          const liveOk = Boolean(liveRes.delivered && liveRes.receipt?.ok === true)
+          const code = liveOk ? null : (liveRes.receipt?.code ?? (liveRes.timedOut ? 'live-timeout' : 'live-failed'))
+          const failNote =
+            (code && reasonMap[code]) ||
+            liveRes.receipt?.message ||
+            (liveRes.timedOut
+              ? '等待运行中的 cc-haha 桌宠安装回执超时，未写入桌宠目录。'
+              : `运行中的 cc-haha 桌宠安装失败（${code ?? 'unknown'}）。`)
+          return {
+            ok: liveOk,
+            mode: 'live',
+            ...(code ? { code } : {}),
+            themeId,
+            petName: liveOk ? petName : null,
+            petFolder: liveOk ? petFolder : null,
+            petDir: liveOk ? petDir : null,
+            liveNotified: liveOk,
+            receipt: liveRes.receipt,
+            timedOut: liveRes.timedOut,
+            note: liveOk
+              ? `桌宠「${petName}」已通过运行中的 cc-haha 管理器安装到桌宠目录并刷新。`
+              : failNote,
+          }
+        }
+
+        const res = await lib.installPet(themeId)
+        if (!res.ok) {
+          return {
+            ok: false,
+            mode: 'offline',
             code: res.code,
             themeId,
             petName: null,
@@ -1593,24 +1801,17 @@ export function createMcpRegistry(ctx: McpContext): {
           }
         }
 
-        const petDir = join(lib.petsRoot, res.folder)
-        const live = readLiveStatus(ctx.dataDir)
-        let liveRes: SendLiveCommandResult | null = null
-        if (live.liveRunning) {
-          liveRes = await sendLiveCommand(ctx.dataDir, { action: 'install-pet', themeId }, { waitMs })
-        }
-
+        const installedPetDir = join(lib.petsRoot, res.folder)
         return {
           ok: true,
+          mode: 'offline-saved',
           themeId,
           petName: res.name,
           petFolder: res.folder,
-          petDir,
-          liveNotified: Boolean(liveRes?.delivered),
-          ...(liveRes ? { receipt: liveRes.receipt, timedOut: liveRes.timedOut } : {}),
-          note: liveRes?.delivered
-            ? `桌宠「${res.name}」已安装到 cc-haha 桌宠目录并通知运行中的 cc-haha 刷新。`
-            : `桌宠「${res.name}」已安装到 cc-haha 桌宠目录（${petDir}）；在 cc-haha 桌宠设置中即可启用。`,
+          petDir: installedPetDir,
+          liveNotified: false,
+          ...(live.symlinkBlocked ? { liveStatusSymlinkBlocked: true, warning: 'Refused symlinked live-status.json; treated as offline.' } : {}),
+          note: `桌宠「${res.name}」已安装到 cc-haha 桌宠目录（${installedPetDir}）；在 cc-haha 桌宠设置中即可启用。`,
         }
       },
     },

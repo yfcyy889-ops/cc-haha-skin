@@ -69,8 +69,67 @@ const DESTRUCTIVE_PATTERNS = [
   { re: /\bALTER\s+TABLE\b[^;]*?\bDROP\s+COLUMN\b/i, reason: 'ALTER TABLE ... DROP COLUMN is forbidden in production migrations.' },
   { re: /\bALTER\s+TABLE\b[^;]*?\bRENAME\s+TO\b/i, reason: 'ALTER TABLE ... RENAME TO is forbidden in production migrations.' },
   { re: new RegExp(`\\bDELETE\\s+FROM\\s+${TABLE_REF}\\s*(?:;|$)`, 'i'), reason: 'Unguarded DELETE FROM without WHERE is forbidden in production migrations.' },
-  { re: new RegExp(`\\bDELETE\\s+FROM\\s+${TABLE_REF}\\s+WHERE\\s+\\(?\\s*(?:1\\s*=\\s*1|true)\\s*\\)?\\s*(?:;|$)`, 'i'), reason: 'Tautological DELETE FROM ... WHERE 1=1/TRUE is forbidden in production migrations.' },
+  { re: new RegExp(`\\bDELETE\\s+FROM\\s+${TABLE_REF}\\s+WHERE\\s+\\(*\\s*(?:1\\s*=\\s*1|1|true)\\s*\\)*\\s*(?:;|$)`, 'i'), reason: 'Tautological DELETE FROM ... WHERE 1/1=1/TRUE is forbidden in production migrations.' },
+  { re: new RegExp(`\\bDELETE\\s+FROM\\s+${TABLE_REF}\\s+WHERE\\s+\\(*\\s*${TABLE_REF}\\s+IS\\s+NOT\\s+NULL\\s*\\)*\\s*(?:;|$)`, 'i'), reason: 'Tautological DELETE FROM ... WHERE <col> IS NOT NULL is forbidden in production migrations.' },
 ]
+
+const UPDATE_STMT_RE = new RegExp(
+  `(?:^|[\\s;(])UPDATE\\s+(?:OR\\s+(?:ABORT|FAIL|IGNORE|REPLACE|ROLLBACK)\\s+)?(?!SET\\b)${TABLE_REF}(?:\\s+(?:AS\\s+)?(?!SET\\b)${IDENT})?\\s+SET\\b`,
+  'gi',
+)
+
+function hasTopLevelWhere(tail) {
+  let depth = 0
+  let i = 0
+  const n = tail.length
+  while (i < n) {
+    const ch = tail[i]
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const q = ch
+      i++
+      while (i < n) {
+        if (tail[i] === q) {
+          if (tail[i + 1] === q) { i += 2; continue }
+          i++
+          break
+        }
+        i++
+      }
+      continue
+    }
+    if (ch === '[') {
+      i++
+      while (i < n && tail[i] !== ']') i++
+      i++
+      continue
+    }
+    if (ch === '(') { depth++; i++; continue }
+    if (ch === ')') { if (depth > 0) depth--; i++; continue }
+    if (depth === 0 && /[A-Za-z_]/.test(ch)) {
+      let j = i + 1
+      while (j < n && /[A-Za-z0-9_]/.test(tail[j])) j++
+      if (tail.slice(i, j).toUpperCase() === 'WHERE') return true
+      i = j
+      continue
+    }
+    i++
+  }
+  return false
+}
+
+function hasUnguardedUpdate(cleanSql) {
+  for (const segment of cleanSql.split(';')) {
+    UPDATE_STMT_RE.lastIndex = 0
+    let match
+    while ((match = UPDATE_STMT_RE.exec(segment)) !== null) {
+      const prefix = segment.slice(0, match.index + 1)
+      if (/\bDO\s*$/i.test(prefix)) continue
+      const tail = segment.slice(UPDATE_STMT_RE.lastIndex)
+      if (!hasTopLevelWhere(tail)) return true
+    }
+  }
+  return false
+}
 
 /** Assert that a migration SQL script is strictly additive and non-destructive. */
 export function assertAdditiveSql(sql, label = '<inline>') {
@@ -78,6 +137,9 @@ export function assertAdditiveSql(sql, label = '<inline>') {
   const violations = []
   for (const { re, reason } of DESTRUCTIVE_PATTERNS) {
     if (re.test(clean)) violations.push(`${label}: ${reason}`)
+  }
+  if (hasUnguardedUpdate(clean)) {
+    violations.push(`${label}: Unguarded UPDATE ... SET without WHERE is forbidden in production migrations.`)
   }
   return { ok: violations.length === 0, violations }
 }
@@ -97,6 +159,8 @@ export function auditMigrationsDir(migrationsDir) {
 
 const RUNTIME_SCHEMA_MODULES = [
   ['schema.ts', ['SCHEMA', 'VERSION_RANK_TRIGGERS']],
+  ['auth-service.ts', ['AUTH_SCHEMA']],
+  ['review-settings.ts', ['REVIEW_SETTINGS_SCHEMA']],
   ['community-content.ts', ['CONTENT_SCHEMA']],
   ['community-metrics.ts', ['METRICS_SCHEMA']],
   ['ai-review.ts', ['AI_REVIEW_SCHEMA']],
@@ -151,7 +215,8 @@ export function verifyWranglerConfig(tomlText, lock = PRODUCTION_LOCK) {
  * When `strictExactCounts` is false (default, appropriate for live traffic between the T0 D1
  * export and T1 count query), minor live deltas emit warnings instead of failing, while empty
  * tables (live > 0, dump === 0) or suspicious drops (`got < Math.floor(expected * 0.8)` when
- * `expected >= 5`) still fail closed. Set `strictExactCounts: true` for exact count assertions.
+ * `expected >= 5`, or `expected - got > 1` when `2 <= expected < 5`) still fail closed. Set
+ * `strictExactCounts: true` for exact count assertions.
  */
 const COUNT_SQL_BY_TABLE = Object.freeze({
   users: 'SELECT COUNT(*) AS n FROM "users"',
@@ -235,7 +300,10 @@ export function verifySqlDumpWithSqlite(
             errors.push(`Restored table "${tbl}" row count mismatch: dump=${got}, live=${expected}.`)
           } else if (CORE_NONEMPTY_TABLES.has(tbl) && expected > 0 && got === 0) {
             errors.push(`Restored table "${tbl}" row count mismatch: dump=0 while live=${expected}.`)
-          } else if (CORE_NONEMPTY_TABLES.has(tbl) && expected >= 5 && got < Math.floor(expected * 0.8)) {
+          } else if (
+            CORE_NONEMPTY_TABLES.has(tbl)
+            && ((expected >= 5 && got < Math.floor(expected * 0.8)) || (expected >= 2 && expected < 5 && expected - got > 1))
+          ) {
             errors.push(`Restored table "${tbl}" row count dropped suspiciously: dump=${got}, live=${expected}.`)
           } else {
             warnings.push(`Restored table "${tbl}" minor live-traffic delta between export and count query: dump=${got}, live=${expected}.`)

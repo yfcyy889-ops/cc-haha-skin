@@ -140,7 +140,12 @@ describe('renderer.js verifyRender and render state tracking', () => {
     className = ''
     dataset: Record<string, string> = {}
     attrs: Record<string, string> = {}
-    style: Record<string, unknown> = { setProperty() {}, removeProperty() {} }
+    cssProps = new Map<string, string>()
+    style: Record<string, unknown> = {
+      setProperty: (k: string, v: string) => { this.cssProps.set(k, v) },
+      removeProperty: (k: string) => { this.cssProps.delete(k) },
+      getPropertyValue: (k: string) => this.cssProps.get(k) ?? '',
+    }
     children: StubNode[] = []
     parentElement: StubNode | null = null
     constructor(tag: string) { this.tagName = tag.toUpperCase() }
@@ -430,6 +435,269 @@ describe('renderer.js verifyRender and render state tracking', () => {
     assert.equal(en.toasts[0]?.text, 'Installed, applied and render-verified “Starlight”')
     assert.match(en.toasts[1]?.text ?? '', /rolled back and verified/)
     assert.match(en.toasts[2]?.text ?? '', /automatic rollback could not be confirmed/)
+  })
+
+  it('returns skipped: pet-window on pet windows, checks data-skin/data-skin-look/--skin-wall, and prefers ownStyle over DOM spoofing', async () => {
+    // 1. Pet window returns { ok: true, skipped: 'pet-window' } immediately.
+    const petRoot = new StubNode('html')
+    petRoot.dataset.windowKind = 'pet'
+    const petWin: Record<string, unknown> = { innerWidth: 400, innerHeight: 400, addEventListener() {}, removeEventListener() {} }
+    petWin.top = petWin
+    const petCtx: Record<string, unknown> = {
+      window: petWin,
+      HTMLStyleElement: StubStyle,
+      setTimeout, clearTimeout, TextEncoder,
+      document: {
+        documentElement: petRoot, body: new StubNode('body'), head: { appendChild: (n: unknown) => n },
+        getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
+        addEventListener() {}, createElement: (t: string) => t === 'style' ? new StubStyle() : new StubNode(t),
+      },
+      location: { href: 'https://main.invalid/#pet' },
+      navigator: { language: 'en-US' },
+      MutationObserver: class { observe() {} disconnect() {} },
+      __ccHahaSkinSend: () => {},
+      URL: { createObjectURL: () => 'blob:pet', revokeObjectURL: () => {} },
+      Blob, atob,
+    }
+    runInNewContext(rendererSource(null), petCtx)
+    const petApi = petCtx.__ccHahaSkin as { verifyRender: (e: unknown) => Promise<Record<string, unknown>> }
+    const petRes = await petApi.verifyRender({ id: 'official-dawn', expectCss: true })
+    assert.equal(petRes.ok, true)
+    assert.equal(petRes.skipped, 'pet-window')
+
+    // 2. Stricter verifyRender: data-skin, data-skin-look, --skin-wall, and ownStyle preference.
+    const h = makeRendererHarness({ withImage: true, imageMode: 'ok' })
+    const picSha = 'c'.repeat(64)
+    h.api.receive({ t: 'theme', id: 'official-dawn', css: ':root{--cc-bg:#111;}', picture: { sha256: picSha, mimeType: 'image/webp' } })
+    h.api.receive({ t: 'picture', sha256: picSha, mimeType: 'image/webp', data: Buffer.from(WEBP).toString('base64') })
+    const okBefore = await h.api.verifyRender({ id: 'official-dawn', expectCss: true, pictureSha256: picSha, timeoutMs: 500 })
+    assert.equal(okBefore.ok, true)
+
+    // Spoofing document.getElementById(STYLE_ID) with an empty impostor <style> must NOT fool verifyRender when ownStyle is mounted.
+    const impostorStyle = new StubStyle()
+    impostorStyle.id = 'cc-haha-skin-style'
+    impostorStyle.textContent = ''
+    const realStyle = h.styles.get('cc-haha-skin-style')!
+    h.styles.set('cc-haha-skin-style', impostorStyle)
+    const stillOk = await h.api.verifyRender({ id: 'official-dawn', expectCss: true, pictureSha256: picSha, timeoutMs: 500 })
+    assert.equal(stillOk.ok, true, 'ownStyle must take precedence over impostor getElementById')
+    h.styles.set('cc-haha-skin-style', realStyle)
+
+    // Missing data-skin attribute must fail root-attr-mismatch.
+    h.root.removeAttribute('data-skin')
+    const missingDataSkin = await h.api.verifyRender({ id: 'official-dawn', expectCss: true, pictureSha256: picSha, timeoutMs: 500 })
+    assert.equal(missingDataSkin.ok, false)
+    assert.equal(missingDataSkin.reason, 'root-attr-mismatch')
+    h.root.setAttribute('data-skin', '')
+
+    // Missing data-skin-look or --skin-wall when picture is expected must fail picture-load-failed.
+    h.root.removeAttribute('data-skin-look')
+    const missingLook = await h.api.verifyRender({ id: 'official-dawn', expectCss: true, pictureSha256: picSha, timeoutMs: 500 })
+    assert.equal(missingLook.ok, false)
+    assert.equal(missingLook.reason, 'picture-load-failed')
+    h.root.setAttribute('data-skin-look', '')
+
+    ;(h.root.style as { removeProperty: (k: string) => void }).removeProperty('--skin-wall')
+    const missingWall = await h.api.verifyRender({ id: 'official-dawn', expectCss: true, pictureSha256: picSha, timeoutMs: 500 })
+    assert.equal(missingWall.ok, false)
+    assert.equal(missingWall.reason, 'picture-load-failed')
+
+    // Restore original: leftover data-skin or --skin-wall must fail root-attr-not-cleared.
+    h.api.receive({ t: 'theme', id: null, css: '', picture: null })
+    h.root.setAttribute('data-skin', '')
+    const staleSkin = await h.api.verifyRender({ id: null })
+    assert.equal(staleSkin.ok, false)
+    assert.equal(staleSkin.reason, 'root-attr-not-cleared')
+    h.root.removeAttribute('data-skin')
+    ;(h.root.style as { setProperty: (k: string, v: string) => void }).setProperty('--skin-wall', 'url("blob:stale")')
+    const staleWall = await h.api.verifyRender({ id: null })
+    assert.equal(staleWall.ok, false)
+    assert.equal(staleWall.reason, 'root-attr-not-cleared')
+  })
+
+  it('evicts failed decodePicture entries (no permanent poison), times out stalled decodes, guards toast after teardown, evicts on panel close, and handles prototype error codes', async () => {
+    // 1. Transient decode failure must NOT permanently poison pictureDecodeCache.
+    let mode: 'error' | 'ok' | 'hang' = 'error'
+    let decodeCount = 0
+    const timers: Array<() => void> = []
+    let htmlObserverCb: (() => void) | null = null
+    const revoked: string[] = []
+    const toasts: string[] = []
+    let blobSeq = 0
+    let createdBtn: StubNode | null = null
+    const root = new StubNode('html')
+    root.dataset.theme = 'white'
+    ;(root as unknown as { lang: string }).lang = 'en'
+    const body = new StubNode('body')
+    const styles = new Map<string, StubStyle>()
+    const winObj: Record<string, unknown> = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} }
+    winObj.top = winObj
+
+    class ToggleImage {
+      src = ''
+      naturalWidth = 0
+      naturalHeight = 0
+      complete = false
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor() {
+        decodeCount++
+        const cur = mode
+        if (cur === 'ok') {
+          queueMicrotask(() => { this.naturalWidth = 800; this.naturalHeight = 600; this.complete = true; this.onload?.() })
+        } else if (cur === 'error') {
+          queueMicrotask(() => { this.onerror?.() })
+        }
+        // 'hang': never fires onload/onerror -> relies on internal decode timeout
+      }
+    }
+
+    const mkEl = (tag: string): StubNode => {
+      const n = new StubNode(tag)
+      const origSet = n.setAttribute.bind(n)
+      n.setAttribute = (k: string, v: string) => {
+        origSet(k, v)
+        if (k === 'class' && v.startsWith('toast')) queueMicrotask(() => toasts.push(n.textContent))
+      }
+      ;(n as unknown as { listeners: Record<string, Array<() => void>> }).listeners = {}
+      n.addEventListener = ((type: string, fn: () => void) => {
+        const l = (n as unknown as { listeners: Record<string, Array<() => void>> }).listeners
+        ;(l[type] ||= []).push(fn)
+      }) as never
+      ;(n as unknown as { classList: { add: () => void; remove: () => void; contains: () => boolean } }).classList = { add() {}, remove() {}, contains: () => false }
+      ;(n as unknown as { toggleAttribute: (k: string, f?: boolean) => void }).toggleAttribute = (k: string, f?: boolean) => { if (f === false) n.removeAttribute(k); else n.setAttribute(k, '') }
+      ;(n as unknown as { replaceWith: () => void }).replaceWith = () => {}
+      ;(n as unknown as { getBoundingClientRect: () => Record<string, number> }).getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 })
+      const walkImgs = (node: StubNode, acc: StubNode[]) => {
+        for (const ch of node.children) {
+          if (ch.tagName === 'IMG' && ch.dataset.sha) acc.push(ch)
+          walkImgs(ch, acc)
+        }
+      }
+      n.querySelectorAll = ((sel: string) => {
+        if (sel === 'img[data-sha]') {
+          const out: StubNode[] = []
+          walkImgs(n, out)
+          return out
+        }
+        return []
+      }) as never
+      if (tag === 'button' && !createdBtn) createdBtn = n
+      return n
+    }
+
+    const ctx: Record<string, unknown> = {
+      window: winObj,
+      HTMLStyleElement: StubStyle,
+      HTMLInputElement: class {},
+      Image: ToggleImage,
+      TextEncoder,
+      setTimeout: (fn: () => void, ms?: number) => {
+        if (ms && ms >= 3000) {
+          timers.push(fn)
+          return timers.length
+        }
+        return setTimeout(fn, ms)
+      },
+      clearTimeout,
+      requestAnimationFrame: (fn: () => void) => { fn(); return 1 },
+      document: {
+        documentElement: root, body,
+        head: { appendChild: (s: StubStyle) => { if (s.id) styles.set(s.id, s); return s } },
+        hidden: false, hasFocus: () => true,
+        getElementById: (id: string) => styles.get(id) ?? null,
+        querySelector: (sel: string) => sel === 'style#cc-haha-skin-style' ? (styles.get('cc-haha-skin-style') ?? null) : null,
+        querySelectorAll: () => [],
+        addEventListener() {}, removeEventListener() {},
+        createElement: (tag: string) => tag === 'style' ? new StubStyle() : mkEl(tag),
+      },
+      location: { href: 'https://main.invalid/' },
+      navigator: { language: 'en-US' },
+      MutationObserver: class {
+        cb: () => void
+        constructor(cb: () => void) { this.cb = cb }
+        observe(target: unknown) { if (target === root) htmlObserverCb = this.cb }
+        disconnect() {}
+      },
+      __ccHahaSkinSend: () => {},
+      URL: {
+        createObjectURL: () => `blob:hard-${++blobSeq}`,
+        revokeObjectURL: (u: string) => revoked.push(u),
+      },
+      Blob, atob,
+    }
+    runInNewContext(rendererSource(null), ctx)
+    const api = ctx.__ccHahaSkin as {
+      receive: (m: unknown) => void
+      verifyRender: (e: unknown) => Promise<{ ok: boolean; pictureOk: boolean; reason: string | null }>
+    }
+
+    // Attempt 1 fails transiently.
+    const shaA = 'a'.repeat(64)
+    api.receive({ t: 'theme', id: 'hs-retry', css: ':root{--x:1}', picture: { sha256: shaA, mimeType: 'image/webp' } })
+    api.receive({ t: 'picture', sha256: shaA, mimeType: 'image/webp', data: Buffer.from(WEBP).toString('base64') })
+    const rFail = await api.verifyRender({ id: 'hs-retry', pictureSha256: shaA, timeoutMs: 200 })
+    assert.equal(rFail.ok, false)
+    assert.equal(decodeCount, 1)
+
+    // Switch away to original, then retry same shaA with Image now succeeding -> MUST decode again and pass!
+    api.receive({ t: 'theme', id: null, css: '', picture: null })
+    mode = 'ok'
+    api.receive({ t: 'theme', id: 'hs-retry', css: ':root{--x:1}', picture: { sha256: shaA, mimeType: 'image/webp' } })
+    const rRecover = await api.verifyRender({ id: 'hs-retry', pictureSha256: shaA, timeoutMs: 500 })
+    assert.equal(rRecover.ok, true, 'failed decodePicture must be evicted so retries recover')
+    assert.equal(decodeCount, 2)
+
+    // 2. Stalled decode hits internal 8000ms timeout and resolves failed without leaking.
+    mode = 'hang'
+    const shaHang = 'b'.repeat(64)
+    api.receive({ t: 'theme', id: 'hs-hang', css: ':root{--x:1}', picture: { sha256: shaHang, mimeType: 'image/webp' } })
+    api.receive({ t: 'picture', sha256: shaHang, mimeType: 'image/webp', data: Buffer.from(WEBP).toString('base64') })
+    await new Promise(r => setTimeout(r, 15))
+    const hangVerify = api.verifyRender({ id: 'hs-hang', pictureSha256: shaHang, timeoutMs: 500 })
+    // Fire the captured 8000ms decode timeout callback immediately.
+    const pendingDecodeTimers = timers.splice(0)
+    assert.ok(pendingDecodeTimers.length >= 1, 'decodePicture must arm an internal timeout')
+    for (const fn of pendingDecodeTimers) fn()
+    const rHang = await hangVerify
+    assert.equal(rHang.ok, false)
+    assert.equal(rHang.reason, 'picture-load-failed')
+
+    // 3. Prototype property error codes in w() never crash with raw.replace is not a function.
+    for (const protoCode of ['toString', 'constructor', '__proto__', 'valueOf']) {
+      assert.doesNotThrow(() => api.receive({ t: 'result', op: 'import', ok: false, code: protoCode }))
+    }
+    await new Promise(r => setTimeout(r, 10))
+    assert.ok(toasts.length >= 4)
+    assert.ok(toasts.every(t => t === 'The pack could not be read.'), 'prototype error codes must fall back to unreadable message')
+
+    // 4. togglePanel(false) immediately evicts unpinned gallery thumbnail Blob URLs (> 24).
+    const btnListeners = (createdBtn as unknown as { listeners: Record<string, Array<() => void>> }).listeners
+    btnListeners.click[0]() // open panel
+    const galleryShas = Array.from({ length: 28 }, (_, i) => (i + 1).toString(16).padStart(64, '0'))
+    api.receive({
+      t: 'library',
+      current: null,
+      themes: galleryShas.map((sha, i) => ({
+        id: `official-g-${i}`, name: `G${i}`, source: 'official', author: 'o', license: 'CC0',
+        hasPicture: true, pictureSha: sha, defaultVariant: 'light',
+        swatches: { light: ['#fff', '#eee', '#c64', '#222'], dark: ['#111', '#222', '#c64', '#eee'] },
+      })),
+    })
+    for (const sha of galleryShas) api.receive({ t: 'picture', sha256: sha, mimeType: 'image/png', data: 'AA==' })
+    const revokedBeforeClose = revoked.length
+    btnListeners.click[0]() // togglePanel(false) -> closes panel and calls evictPictures()
+    assert.ok(revoked.length >= revokedBeforeClose + 4, 'closing panel must immediately evict excess gallery Blob URLs')
+
+    // 5. Toast timer firing after teardown() sets ui = null must NOT throw TypeError.
+    api.receive({ t: 'result', op: 'import', ok: false, code: 'not-a-zip' })
+    const toastTimers = timers.splice(0)
+    assert.ok(toastTimers.length >= 1)
+    root.dataset.windowKind = 'pet'
+    htmlObserverCb!() // triggers teardown() -> ui = null
+    for (const fn of toastTimers) {
+      assert.doesNotThrow(() => fn(), 'toast timer callback must guard ui !== null after teardown')
+    }
   })
 })
 
@@ -980,10 +1248,15 @@ describe('live-bridge contract and MCP command queue', () => {
       isConnected = true
     }
     const styles = new Map<string, VmStyle>()
+    const rootCssProps = new Map<string, string>()
     const root: Record<string, unknown> = {
       dataset: { theme: 'white' } as Record<string, string>,
       lang: 'zh',
-      style: { setProperty() {}, removeProperty() {} },
+      style: {
+        setProperty: (k: string, v: string) => { rootCssProps.set(k, v) },
+        removeProperty: (k: string) => { rootCssProps.delete(k) },
+        getPropertyValue: (k: string) => rootCssProps.get(k) ?? '',
+      },
       attrs: {} as Record<string, string>,
       setAttribute(k: string, v: string) { (this.attrs as Record<string, string>)[k] = v },
       getAttribute(k: string) { return (this.attrs as Record<string, string>)[k] ?? null },

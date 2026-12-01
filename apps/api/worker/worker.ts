@@ -7,7 +7,7 @@
  * in apps/api/test against an emulation of the D1 and R2 APIs.
  * Setup: apps/api/README.md and wrangler.example.toml.
  */
-import { createApp } from '../src/app.ts'
+import { createApp, sanitizeErrorForLog } from '../src/app.ts'
 import { runScheduledMaintenance } from '../src/account-deletion.ts'
 import { parseAiImageConfig } from '../src/ai-generate.ts'
 import { HttpError, errorResponse, withHsts } from '../src/http.ts'
@@ -25,10 +25,12 @@ export interface D1Database {
   prepare(sql: string): D1PreparedStatement
   batch(statements: D1PreparedStatement[]): Promise<unknown[]>
 }
-export interface R2ObjectBody { arrayBuffer(): Promise<ArrayBuffer>; httpMetadata?: { contentType?: string } }
+export interface R2ObjectHead { size?: number; httpMetadata?: { contentType?: string } }
+export interface R2ObjectBody extends R2ObjectHead { arrayBuffer(): Promise<ArrayBuffer> }
 export interface R2Bucket {
   put(key: string, value: Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>
   get(key: string): Promise<R2ObjectBody | null>
+  head?(key: string): Promise<R2ObjectHead | null>
   delete(key: string): Promise<void>
 }
 export interface Fetcher { fetch(request: Request): Promise<Response> }
@@ -114,13 +116,19 @@ export function d1(db: D1Database): Db {
   }
 }
 
-export function r2(bucket: R2Bucket): Blobs {
+export function r2(bucket: R2Bucket): Blobs & { head?: (key: string) => Promise<{ contentType: string; size?: number } | null> } {
   return {
     async put(key, data, contentType) { await bucket.put(key, data, { httpMetadata: { contentType } }) },
     async get(key) {
       const obj = await bucket.get(key)
       return obj ? { data: new Uint8Array(await obj.arrayBuffer()), contentType: obj.httpMetadata?.contentType ?? 'application/octet-stream' } : null
     },
+    ...(typeof bucket.head === 'function' ? {
+      async head(key: string) {
+        const obj = await bucket.head!(key)
+        return obj ? { contentType: obj.httpMetadata?.contentType ?? 'application/octet-stream', ...(typeof obj.size === 'number' ? { size: obj.size } : {}) } : null
+      },
+    } : {}),
     async delete(key) { await bucket.delete(key) },
   }
 }
@@ -160,7 +168,7 @@ export default {
     if (!cached || cached.env !== env) {
       let config: Config
       try { config = workerConfig(env) } catch (error) {
-        console.error('worker config error', error)
+        console.error('worker config error', sanitizeErrorForLog(error))
         return withHsts(
           errorResponse(new HttpError(500, 'server-config', '服务器配置异常，请联系管理员。')),
           url.protocol === 'https:',
@@ -192,7 +200,7 @@ export default {
     const at = new Date(controller?.scheduledTime ?? Date.now()).toISOString()
     const job = (async () => {
       await migrate(db)
-      return runScheduledMaintenance({ db, blobs, config }, at, { deletionLimit: 3, blobLimit: 15 })
+      return runScheduledMaintenance({ db, blobs, config }, at, { deletionLimit: 2, blobLimit: 8 })
     })()
     ctx?.waitUntil?.(job)
     return job
