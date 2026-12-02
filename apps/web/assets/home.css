@@ -3,8 +3,12 @@
 .home-page { --maxw: 1320px; --gutter: max(28px, env(safe-area-inset-left, 0px)); }
 
 /* ── The showroom (first screen) ──────────────────────────── */
-/* Colours come from the theme on show (home.js sets them); these are Astral Study's, dark. */
-.home-page { --show-bg: #191D27; --show-bg-rgb: 25, 29, 39; --show-t1: #ECF2FF; --show-t2: #A7B4D4; --show-ac: #AB905E; --show-on-ac: #191D27; }
+/* Colours come from the theme on show (home.js sets them); match Vermilion Pavilion (light) on first paint to avoid a dark flash. */
+.home-page { --show-bg: #FCFAF6; --show-bg-rgb: 252, 250, 246; --show-t1: #1B170F; --show-t2: #4E4739; --show-ac: #9E4639; --show-on-ac: #FEFDFB; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .home-page { --show-bg: #191D27; --show-bg-rgb: 25, 29, 39; --show-t1: #ECF2FF; --show-t2: #A7B4D4; --show-ac: #AB905E; --show-on-ac: #191D27; }
+}
+:root[data-theme="dark"] .home-page { --show-bg: #191D27; --show-bg-rgb: 25, 29, 39; --show-t1: #ECF2FF; --show-t2: #A7B4D4; --show-ac: #AB905E; --show-on-ac: #191D27; }
 .showroom {
   position: relative; isolation: isolate; overflow: hidden; color: var(--show-t1); background: var(--show-bg);
   padding-block: clamp(40px, 6vh, 72px) 0; transition: background-color .5s var(--ease), color .5s var(--ease);
@@ -62,7 +66,7 @@
 .showroom .seg button { color: var(--show-t2); }
 .showroom .seg button:hover { color: var(--show-t1); }
 .showroom .seg button[aria-pressed="true"] { background: var(--show-t1); color: var(--show-bg); box-shadow: none; }
-.frame { position: relative; width: 100%; aspect-ratio: 1200 / 760; border-radius: 12px; overflow: hidden; background: #121a2b;
+.frame { position: relative; width: 100%; aspect-ratio: 1200 / 760; border-radius: 12px; overflow: hidden; background: var(--show-bg);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--show-t1) 18%, transparent), 0 2px 6px rgba(0,0,0,.18), 0 30px 80px -10px rgba(0,0,0,.5); }
 .frame .cc { position: absolute; left: 0; top: 0; border-radius: 0; box-shadow: none; }
 .hero-poster { display: block; width: 100%; height: 100%; object-fit: cover; }

@@ -13,12 +13,32 @@
 
 import { LANG, t, translatePage } from './i18n.js'
 // Source imports also support the engine's Node-only consistency checks.
-const { applyUiProfile, profileCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/profiles.ts' : '../engine/profiles.js')
-const { parseSkinStyle } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/style.ts' : '../engine/style.js')
-const { parsePresentation, presentationForProfile, buildPresentationCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/presentation.ts' : '../engine/presentation.js')
-const { buildCompositionCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/composition.ts' : '../engine/composition.js')
-const { compileComponentCss } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/component-css.ts' : '../engine/component-css.js')
-const { analyzeBackgroundFocus } = await import(typeof window === 'undefined' ? '../../../packages/engine/src/background-focus.ts' : '../engine/background-focus.js')
+const [
+  { applyUiProfile, profileCss },
+  { parseSkinStyle },
+  { parsePresentation, presentationForProfile, buildPresentationCss },
+  { buildCompositionCss },
+  { compileComponentCss },
+  { analyzeBackgroundFocus },
+] = await Promise.all(
+  typeof window === 'undefined'
+    ? [
+        import('../../../packages/engine/src/profiles.ts'),
+        import('../../../packages/engine/src/style.ts'),
+        import('../../../packages/engine/src/presentation.ts'),
+        import('../../../packages/engine/src/composition.ts'),
+        import('../../../packages/engine/src/component-css.ts'),
+        import('../../../packages/engine/src/background-focus.ts'),
+      ]
+    : [
+        import('../engine/profiles.js'),
+        import('../engine/style.js'),
+        import('../engine/presentation.js'),
+        import('../engine/composition.js'),
+        import('../engine/component-css.js'),
+        import('../engine/background-focus.js'),
+      ],
+)
 
 export const W = 1200
 export const H = 760

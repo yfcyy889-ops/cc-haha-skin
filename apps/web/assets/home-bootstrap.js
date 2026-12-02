@@ -23,7 +23,7 @@ function unavailable() {
   retry.disabled = false
   retry.onclick = () => location.reload()
 }
-const timer = setTimeout(unavailable, 8000)
+const timer = setTimeout(unavailable, 9500)
 import('./home.js').then(() => {
   if (status?.dataset.stage === 'module') status.hidden = true
 }).catch(error => {

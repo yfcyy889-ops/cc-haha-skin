@@ -250,6 +250,7 @@ const health: Handler = async ctx => json({
   publicOrigin: ctx.env.config.publicOrigin ?? null,
   aiGenerate: !!ctx.env.config.aiImage,
   limits: { uploadBytes: MAX_UPLOAD_BYTES },
+  user: ctx.user ? ctx.auth.userJson(ctx.user) : null,
 })
 
 const me: Handler = async ctx => {

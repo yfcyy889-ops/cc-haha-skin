@@ -139,15 +139,16 @@ export async function api(base, path, { method = 'GET', json, form } = {}) {
     // A failed deletion can mean a wrong reauthentication password. Keep the
     // current session so the person can correct it without losing their place.
     if (r.status === 401 && !path.startsWith('api/auth/') && !(path === 'api/me' && method === 'DELETE')) {
-      clearEmailAuth(); mePromise = null; lastMeTransientError = null
+      clearEmailAuth(); mePromise = null; healthUserConsumed = true; lastMeTransientError = null
     }
     throw new ApiError(r.status, body)
   }
-  if (path === 'api/auth/logout' || (path === 'api/me' && method === 'DELETE')) { clearEmailAuth(); mePromise = null; lastMeTransientError = null }
+  if (path === 'api/auth/logout' || (path === 'api/me' && method === 'DELETE')) { clearEmailAuth(); mePromise = null; healthUserConsumed = true; lastMeTransientError = null }
   return body
 }
 
 let mePromise = null
+let healthUserConsumed = false
 let lastMeTransientError = null
 export function getMeTransientError() { return lastMeTransientError }
 export function getMe(base) {
@@ -160,6 +161,11 @@ export function getMe(base) {
           if (mePromise === pending) mePromise = null
         }
         return null
+      }
+      if (!healthUserConsumed && Object.hasOwn(h, 'user')) {
+        healthUserConsumed = true
+        if (!h.user?.providers?.includes('firebase')) clearEmailAuth()
+        return h.user
       }
       return api(base, 'api/me').then(b => {
         if (!b.user?.providers?.includes('firebase')) clearEmailAuth()
@@ -465,7 +471,7 @@ let communityCatalogPromise = null
  */
 export function loadCatalog(base, { community = true } = {}) {
   catalogPromise ??= (async () => {
-    const r = await fetch(base + 'data/catalog.json', { cache: 'no-store' })
+    const r = await fetch(base + 'data/catalog.json', { credentials: 'same-origin' })
     if (!r.ok) throw new Error(t('主题目录读取失败（{status}）', { status: r.status }))
     const c = await r.json()
     return { ...c, mode: 'static' }
@@ -672,11 +678,10 @@ export function themeCard(entry, { base, order, lazy = false }) {
     sizer.observe(shot)
     return cc
   }
+  if (entry.stickers != null && !Array.isArray(entry.stickers)) throw new TypeError('Invalid theme stickers')
   if (lazy && lazyObserver) {
     lazyMounts.set(shot, ensureMounted)
     lazyObserver.observe(shot)
-    // Gentle background warmup so tall full-page renders never show empty placeholders.
-    setTimeout(() => { if (shot.isConnected && !cc) ensureMounted() }, 140)
   } else {
     ensureMounted()
   }

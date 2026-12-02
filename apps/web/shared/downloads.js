@@ -16,7 +16,7 @@ export function detectPlatform() {
 export function loadDownloadsManifest(base = './') {
   const key = base + 'downloads/manifest.json'
   if (!manifestCache.has(key)) {
-    manifestCache.set(key, fetch(key, { cache: 'no-store' })
+    manifestCache.set(key, fetch(key, { credentials: 'same-origin' })
       .then(r => (r.ok ? r.json() : null))
       .catch(() => null))
   }
@@ -86,7 +86,7 @@ export async function mountDownloadCard(container, { base = './', onLoaded } = {
 
   card.innerHTML = `
     <div class="dl-head">
-      <img class="dl-app-icon" src="${esc(base)}assets/installer-icon.png" width="60" height="60" alt="" decoding="async">
+      <img class="dl-app-icon" src="${esc(base)}assets/installer-icon.png" width="60" height="60" alt="" loading="lazy" decoding="async">
       <div class="dl-title-box">
         <div class="dl-title-row">
           <h3>${esc(c('cc-haha-skin 桌面换肤器', 'cc-haha-skin Desktop Manager'))}</h3>

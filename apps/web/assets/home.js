@@ -114,7 +114,7 @@ function renderCatalog(catalog) {
   // comparison listeners. A partial catalog can then be retried as one unit.
   const cards = []
   try {
-    for (const entry of official) cards.push(themeCard(entry, { base: BASE, order: catalog.tokenOrder }))
+    for (const entry of official) cards.push(themeCard(entry, { base: BASE, order: catalog.tokenOrder, lazy: true }))
   } catch (error) {
     for (const card of cards) for (const preview of card.querySelectorAll('.cc')) destroyPreview(preview)
     throw error
@@ -138,7 +138,7 @@ function renderCatalog(catalog) {
       const remixable = entry.license?.remix !== false
       const actionHref = remixable ? `${BASE}studio/?${params}` : `${BASE}theme/?id=${encodeURIComponent(entry.id)}`
       const actionLabel = remixable ? `${t('以此制作')} <span aria-hidden="true">↗</span>` : `${t('查看主题')} <span aria-hidden="true">→</span>`
-      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${esc(originLabel)} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${actionHref}">${actionLabel}</a></div>`
+      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" decoding="async" fetchpriority="low" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${esc(originLabel)} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${actionHref}">${actionLabel}</a></div>`
       return card
     }))
     $('#illustrated').hidden = !illustrated.length
@@ -173,10 +173,12 @@ function renderCatalog(catalog) {
     }
     $('#cap').innerHTML = `${t('界面示意（已适配 cc-haha v0.7.3–0.9.0）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
   }
-  picker.innerHTML = official.map(e => {
+  picker.innerHTML = official.map((e, idx) => {
     const T = e.tokens[e.defaultVariant]
-    const thumb = e.picture?.url
-      ? `<img class="pick-image" src="${esc(BASE + e.picture.url)}" alt="" width="112" height="70">`
+    const thumbSrc = e.picture?.thumbUrl || e.picture?.url
+    const lazyAttr = idx >= 10 ? ' loading="lazy"' : ''
+    const thumb = thumbSrc
+      ? `<img class="pick-image" src="${esc(BASE + thumbSrc)}" alt="" width="112" height="70" decoding="async"${lazyAttr} style="background:${esc(T.bg)}">`
       : `<span class="pick-image pick-plain" aria-hidden="true" style="--p-bg:${esc(T.bg)};--p-s0:${esc(T.s0)};--p-s1:${esc(T.s1)};--p-bd:${esc(T.bd)};--p-t1:${esc(T.t1)};--p-t2:${esc(T.t2)};--p-ac:${esc(T.ac)}"><span class="pick-plain-side"><i></i><i></i><i></i></span><span class="pick-plain-main"><span class="pick-plain-line"></span><span class="pick-plain-comp"><b></b></span></span></span>`
     return `<button type="button" class="pick" data-id="${esc(e.id)}" aria-pressed="false">${thumb}<span class="sw" aria-hidden="true"><i style="background:${esc(T.bg)}"></i><i style="background:${esc(T.ac)}"></i></span><span class="pick-name">${esc(themeName(e))}</span></button>`
   }).join('') + `<a class="more" href="${BASE}themes/">${t('更多主题 →')}</a>`
@@ -237,9 +239,8 @@ function renderCatalog(catalog) {
         if (!e.isIntersecting) return
         io.disconnect()
         loadCraft()
-      }, { rootMargin: '1600px 0px' })
+      }, { rootMargin: '1200px 0px' })
       io.observe(craft)
-      setTimeout(() => { io.disconnect(); loadCraft() }, 600)
     } else {
       loadCraft()
     }
@@ -363,14 +364,18 @@ if (wall) {
   if (wall.complete && wall.naturalWidth) ready(); else wall.addEventListener('load', ready, { once: true })
 }
 
-async function loadHomepage() {
+async function loadHomepage(isRetry = false) {
   clearStatus('catalog')
   if ($('#homeRetry')) $('#homeRetry').disabled = true
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 8000)
   try {
     // The first preview stays independent of community health and moderation.
-    const response = await fetch(BASE + 'data/catalog.json', { cache: 'no-store', signal: controller.signal })
+    const response = await fetch(BASE + 'data/catalog.json', {
+      credentials: 'same-origin',
+      ...(isRetry ? { cache: 'reload' } : {}),
+      signal: controller.signal,
+    })
     if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`)
     const catalog = await response.json()
     if (!Array.isArray(catalog?.themes) || !Array.isArray(catalog.tokenOrder)) throw new Error('Invalid theme catalog')
@@ -379,7 +384,7 @@ async function loadHomepage() {
     clearStatus('catalog')
   } catch (error) {
     console.warn('Home catalog unavailable:', error)
-    homeStatus('catalog', t('主题加载失败，可重试或直接进入主题库。'), loadHomepage)
+    homeStatus('catalog', t('主题加载失败，可重试或直接进入主题库。'), () => loadHomepage(true))
   } finally {
     clearTimeout(timer)
   }
@@ -438,7 +443,7 @@ async function loadCommunity(catalog) {
       wrap.append(head, bar)
       if (result.themes.length) {
         const cards = node('div', '', { class: 'cards community-grid' })
-        cards.append(...result.themes.map(entry => themeCard(entry, { base: BASE, order: catalog.tokenOrder })))
+        cards.append(...result.themes.map(entry => themeCard(entry, { base: BASE, order: catalog.tokenOrder, lazy: true })))
         wrap.append(cards)
       } else {
         const launch = node('div', '', { class: 'community-launch' })

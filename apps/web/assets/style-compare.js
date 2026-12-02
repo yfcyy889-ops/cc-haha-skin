@@ -131,8 +131,10 @@ export function initStyleCompare(host, catalog, base = './') {
     if (value <= 0 || value >= 100) $('#compareSplit').focus()
   })
 
+  let compareIo = null
   function mount() {
     if (before || disposed) return
+    compareIo?.disconnect(); compareIo = null
     before = mountPreview($('#compareBefore'), { scene, label: t('基础界面') })
     after = mountPreview($('#compareAfter'), { scene, label: t('所选风格界面') })
     // Both drawings use exactly the same canvas and scale. No reflow on drag.
@@ -145,11 +147,19 @@ export function initStyleCompare(host, catalog, base = './') {
     host.dataset.compareReady = 'true'
     paint()
   }
-  mount()
+  if ('IntersectionObserver' in window) {
+    compareIo = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      mount()
+    }, { rootMargin: '800px 0px' })
+    compareIo.observe(host)
+  } else {
+    mount()
+  }
   renderSelection(); setSplit(50)
   const dispose = () => {
     if (disposed) return
-    disposed = true; sizeObserver?.disconnect(); removed.disconnect()
+    disposed = true; compareIo?.disconnect(); sizeObserver?.disconnect(); removed.disconnect()
     if (before) destroyPreview(before)
     if (after) destroyPreview(after)
     removeEventListener('pagehide', onPageHide)

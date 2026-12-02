@@ -14,10 +14,31 @@
 <link rel="stylesheet" href="shared/preview.css">
 <link rel="stylesheet" href="assets/home.css">
 <link rel="stylesheet" href="assets/style-compare.css">
+<link rel="preload" as="fetch" href="data/catalog.json" crossorigin="anonymous">
+<link rel="modulepreload" href="assets/home-bootstrap.js">
+<link rel="modulepreload" href="assets/home.js">
+<link rel="modulepreload" href="assets/site.js">
+<link rel="modulepreload" href="assets/community-i18n.js">
+<link rel="modulepreload" href="assets/firebase-client.js">
+<link rel="modulepreload" href="shared/preview.js">
+<link rel="modulepreload" href="shared/i18n.js">
+<link rel="modulepreload" href="shared/downloads.js">
+<link rel="modulepreload" href="shared/drafts.js">
+<link rel="modulepreload" href="shared/provider-icons.js">
+<link rel="modulepreload" href="shared/theme-toggle.js">
+<link rel="modulepreload" href="engine/profiles.js">
+<link rel="modulepreload" href="engine/style.js">
+<link rel="modulepreload" href="engine/color.js">
+<link rel="modulepreload" href="engine/presentation.js">
+<link rel="modulepreload" href="engine/ornaments.js">
+<link rel="modulepreload" href="engine/composition.js">
+<link rel="modulepreload" href="engine/component-css.js">
+<link rel="modulepreload" href="engine/background-focus.js">
+<link rel="modulepreload" href="engine/ambient.js">
 </head>
 <body class="home-page">
 <a class="skip" href="#main" data-fallback-en="Skip to content">跳到正文</a>
-<header data-site-top class="site-top"><div class="wrap"><a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a><nav class="site-nav" aria-label="主导航" data-fallback-aria-en="Main navigation"><a href="themes/" data-fallback-en="Browse themes">发现主题</a><a href="studio/" data-fallback-en="Make a theme">制作主题</a><a href="#ai-mcp">AI / MCP</a><a href="help/" data-fallback-en="Help">帮助</a></nav></div></header>
+<header data-site-top class="site-top floating"><div class="wrap"><a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a><nav class="site-nav" aria-label="主导航" data-fallback-aria-en="Main navigation"><a href="themes/" data-fallback-en="Browse themes">发现主题</a><a href="studio/" data-fallback-en="Make a theme">制作主题</a><a href="#ai-mcp">AI / MCP</a><a href="help/" data-fallback-en="Help">帮助</a></nav></div></header>
 <main id="main">
   <section class="showroom" id="showroom" data-tone="light" aria-labelledby="homeTitle">
     <div class="showroom-wall" aria-hidden="true"><img id="heroWall" src="media/official-vermilion/background.webp" width="1600" height="1000" alt="" decoding="async"><canvas id="heroFx" class="showroom-fx" hidden></canvas></div>
@@ -32,7 +53,7 @@
           <a class="btn big hero-dl" id="heroDownload" href="#install" hidden></a>
         </div>
         <p class="try"><button type="button" id="pickImg" disabled data-fallback-en="Choose a picture">选择图片</button><span data-fallback-en="or drop it on the preview. Images are processed locally.">或拖入预览区。图片仅在本地处理。</span></p>
-        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/gallery/vermilion.jpg" width="1200" height="760" alt=""><img src="assets/gallery/hakimi.jpg" width="1200" height="760" alt=""></span><span><b data-fallback-en="Vermilion Pavilion &amp; AI Mascots">朱砂纸阁 &amp; AI 拟人主题</b><small data-fallback-en="Vermilion Pavilion, Skyport, Claude, Gemini &amp; more">朱砂纸阁 / 云海星港 / Claude 娘 / Gemini 等 9 套</small></span><span class="go" aria-hidden="true">↘</span></a>
+        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/thumbs/official-vermilion.webp" width="224" height="140" decoding="async" alt=""><img src="assets/thumbs/official-hakimi.webp" width="224" height="140" decoding="async" alt=""></span><span><b data-fallback-en="Vermilion Pavilion &amp; AI Mascots">朱砂纸阁 &amp; AI 拟人主题</b><small data-fallback-en="Vermilion Pavilion, Skyport, Claude, Gemini &amp; more">朱砂纸阁 / 云海星港 / Claude 娘 / Gemini 等 9 套</small></span><span class="go" aria-hidden="true">↘</span></a>
         <input type="file" id="file" accept="image/*" hidden>
       </div>
       <div class="show" aria-label="主题预览" data-fallback-aria-en="Theme preview">

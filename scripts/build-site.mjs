@@ -10,7 +10,7 @@
 // Official themes come from themes/; demo works from apps/web/data/demo-works.json.
 // Every pack is read back with the same reader the studio uses and must pass
 // every readability rule, or the build stops.
-import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -70,7 +70,7 @@ function injectSocialMeta(relPath) {
     `<meta name="twitter:image" content="${ogImg}">`,
   ].join('\n')
   if (!html.includes('property="og:image"')) html = html.replace('</head>', `${block}\n</head>`)
-  if (relPath === 'index.html') html = html.replace('src="assets/gallery/modern.jpg" width="1200" height="760" loading="lazy"', 'src="assets/gallery/modern.jpg" width="1200" height="760" decoding="async"')
+  if (relPath === 'index.html') html = html.replace('src="assets/gallery/modern.jpg" width="1200" height="760" loading="lazy"', 'src="assets/gallery/modern.jpg" width="1200" height="760" loading="lazy" decoding="async"')
   writeFileSync(full, html)
 }
 for (const rel of [
@@ -133,7 +133,12 @@ async function addTheme(kind, files, extra) {
   if (picture) {
     mkdirSync(join(out, 'media', info.id), { recursive: true })
     writeFileSync(join(out, 'media', info.id, picture.file), picture.data)
-    pic = { url: `media/${info.id}/${picture.file}`, ...(pictureSize(picture.data) ?? {}) }
+    const thumbFile = `assets/thumbs/${info.id}.webp`
+    pic = {
+      url: `media/${info.id}/${picture.file}`,
+      ...(existsSync(join(root, 'apps/web', thumbFile)) ? { thumbUrl: thumbFile } : {}),
+      ...(pictureSize(picture.data) ?? {}),
+    }
   }
   // Stickers, pet, custom particle sprites and custom frame images go next to the picture, for the previews.
   const media = f => { mkdirSync(join(out, 'media', info.id), { recursive: true }); writeFileSync(join(out, 'media', info.id, f.file), f.data); return { url: `media/${info.id}/${f.file}`, ...(pictureSize(f.data) ?? {}) } }
