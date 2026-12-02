@@ -11,7 +11,7 @@ import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PAYLOAD, ZIP_EXTRAS, packWindows } from './pack-windows.mjs'
 import { UNIX_PAYLOAD, packUnix } from './pack-unix.mjs'
-import { parseSha256Sidecar, verifyLocalReleaseDir } from './verify-release-assets.mjs'
+import { expectedReleaseAssets, verifyLocalReleaseDir } from './verify-release-assets.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const SUPPORTED_CC_HAHA = '0.7.3–0.9.3'
@@ -89,21 +89,12 @@ function verifyCache(cacheDir, expectedHash, version, requireExe) {
   try {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
     if (manifest.version !== version || manifest.sourceHash !== expectedHash || manifest.supportedCcHaha !== SUPPORTED_CC_HAHA) return null
-    if (requireExe && !manifest.windowsExe) return null
-    if (!manifest.windowsZip || !manifest.unixZip) return null
-    for (const key of ['windowsExe', 'windowsZip', 'unixZip']) {
-      const entry = manifest[key]
-      if (!entry) continue
-      const filePath = join(cacheDir, entry.file)
-      const sumPath = join(cacheDir, `${entry.file}.sha256`)
-      if (!existsSync(filePath) || !existsSync(sumPath)) return null
-      const buf = readFileSync(filePath)
-      if (buf.length !== entry.bytes || sha256(buf) !== entry.sha256) return null
-      const parsed = parseSha256Sidecar(readFileSync(sumPath, 'utf8'), entry.file)
-      if (!parsed.ok || parsed.hash !== entry.sha256) return null
-    }
-    const localCheck = verifyLocalReleaseDir(cacheDir, version, { requireExe: Boolean(manifest.windowsExe), manifestPath })
+    if (Boolean(manifest.windowsExe) !== requireExe) return null
+    const localCheck = verifyLocalReleaseDir(cacheDir, version, { requireExe, manifestPath })
     if (!localCheck.ok) return null
+    for (const entry of [manifest.windowsExe, manifest.windowsZip, manifest.unixZip].filter(Boolean)) {
+      if (entry.url !== `downloads/${entry.file}` || entry.sha256Url !== `downloads/${entry.file}.sha256`) return null
+    }
     return manifest
   } catch {
     return null
@@ -198,15 +189,7 @@ export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe =
           cleanupSourceDir = true
         }
       }
-      // Keep cache root tidy (prune stale older hashes, leaving active .tmp-* staging dirs untouched).
-      if (existsSync(resolvedCacheRoot)) {
-        for (const name of readdirSync(resolvedCacheRoot)) {
-          if (name.startsWith('.tmp-')) continue
-          if (join(resolvedCacheRoot, name) !== cacheDir) {
-            try { rmSync(join(resolvedCacheRoot, name), { recursive: true, force: true }) } catch { /* concurrent reader */ }
-          }
-        }
-      }
+      // Other builders may still be reading older content-addressed entries.
     } catch (err) {
       rmSync(stageDir, { recursive: true, force: true })
       throw err
@@ -214,10 +197,10 @@ export function syncSiteDownloads({ siteDir, repo = ROOT, makensis, requireExe =
   }
 
   try {
-    for (const name of readdirSync(sourceDir)) {
-      const src = join(sourceDir, name)
-      if (lstatSync(src).isFile()) copyFileSync(src, join(outDir, name))
+    for (const { name } of expectedReleaseAssets(version, { requireExe: hasExe })) {
+      copyFileSync(join(sourceDir, name), join(outDir, name))
     }
+    copyFileSync(join(sourceDir, 'manifest.json'), join(outDir, 'manifest.json'))
   } finally {
     if (cleanupSourceDir) rmSync(sourceDir, { recursive: true, force: true })
   }

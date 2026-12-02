@@ -219,8 +219,8 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
       <h2>装进 cc-haha</h2>
       <p>主题由 cc-haha-skin 换肤器装进 cc-haha。它借 cc-haha 自己的运行环境打开 cc-haha，把主题的颜色、背景、动效和挂件放进窗口，并在左下角加一个“主题”按钮（也可以按 Alt+Shift+T）：鼠标停在主题上能预览，“我的微调”按自己的口味调，“按时间切换”白天夜晚各用一个。cc-haha 的程序文件、设置和会话都不动。</p>
       <ol>
-        <li>在 <a href="https://github.com/yfcyy889-ops/cc-haha-skin/releases" rel="noopener">GitHub Releases</a> 下载 <code>cc-haha-skin-Setup.exe</code>，双击运行。它会找到你装的 cc-haha，在桌面和开始菜单放一个“cc-haha（主题版）”。只装在你自己的用户目录，不需要管理员权限，不联网。</li>
-        <li>Windows 可能提示“Windows 已保护你的电脑”：这是因为安装程序还没有代码签名。点“更多信息”→“仍要运行”即可；不放心的话，可以用同一页上的 <code>cc-haha-skin-windows.zip</code>，解压后双击 <code>cc-haha-skin-setup.cmd</code>，效果相同。</li>
+        <li>下载本页的 <a href="/downloads/cc-haha-skin-Setup-v0.1.17.exe">Windows 安装程序</a>，双击运行。它会找到你装的 cc-haha，在桌面和开始菜单放一个“cc-haha（主题版）”。只装在你自己的用户目录，不需要管理员权限，不联网。</li>
+        <li>Windows 可能提示“Windows 已保护你的电脑”：这是因为安装程序还没有代码签名。点“更多信息”→“仍要运行”即可；不放心的话，可以用同一页上的 <code>cc-haha-skin-windows-v0.1.17.zip</code>，解压后双击 <code>cc-haha-skin-setup.cmd</code>，效果相同。</li>
         <li>以后点“cc-haha（主题版）”打开 cc-haha，在左下角“主题”里选一个主题、选“导入主题包…”，或者直接在网站上点“装进 cc-haha”一键传入换肤器确认安装。</li>
       </ol>
       <p>Windows 安装脚本会为当前用户注册 <code>cc-haha-skin://</code> 协议（<code>HKCU\Software\Classes\cc-haha-skin</code>），并在卸载时移除。协议链接只传递主题编号与版本号，绝不接受任意下载网址；换肤器只从固定官方站点拉取、核对 SHA-256 并走完整安全校验，且必须由你在面板里点击“安装并启用”后才会切换主题。</p>
@@ -290,7 +290,7 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
           <tr><td>网站和工坊</td><td><span class="st ok">已上线</span></td><td>中文和英文；在 Chromium 内核浏览器上测过（1440、1024、390 三种宽度）；Firefox 和 Safari 还没测</td></tr>
           <tr><td>主题包格式 v1</td><td><span class="st ok">可用</span></td><td>导出 → 打开 → 再导出得到同一个包</td></tr>
           <tr><td><span lang="zh-CN" class="bi-zh">三十五套官方主题</span><span lang="en" translate="no" class="bi-en">Thirty-five official themes</span></td><td><span class="st ok">可用</span></td><td><span lang="zh-CN" class="bi-zh">30 套 CC0 1.0 官方主题（23 套原创无人物风景/插画含《朱砂纸阁》《雨窗书桌》《近地轨道》等 + 7 套无图极简程序员纯配色）+ 5 套“仅限个人使用”AI 拟人/萌猫主题（银杏书廊、紫藤云阶、深海研究舱、双子星殿、午后猫咖，不可改作或再发布），浅色与深色各有配色</span><span lang="en" translate="no" class="bi-en">30 CC0 1.0 official themes (23 original character-free scenery &amp; illustrated works + 7 picture-free coder palettes) + 5 Personal Use Only AI mascot/cat themes (Claude Muse, GPT Dragon, DeepSeek Whale, Gemini Neko, Desk Cats Café; no remix or redistribution), each with light and dark palettes</span></td></tr>
-          <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st ok">可用（v0.1.16）</span></td><td>已在官方 cc-haha 0.7.3–0.7.5（Linux）与 0.7.8–0.9.3（Windows 11 实机，含 v0.9.3 内置 DIY 工坊和平共存与内置本地 MCP 实测）上完成验证；macOS 真机待测</td></tr>
+          <tr><td>在 cc-haha 里换主题（换肤器）</td><td><span class="st ok">可用（v0.1.17）</span></td><td>v0.1.17 已在隔离的 Windows cc-haha 0.9.3 环境通过 17 项桌面回归。此前版本已在官方 cc-haha 0.7.3–0.7.5（Linux）与 0.7.8–0.9.3（Windows 11）实测。本版日用环境安装与 macOS 真机验收待完成。</td></tr>
           <tr><td>cc-haha 原生支持</td><td><span class="st wip">提议</span></td><td>原型补丁，未合并；能不能合并由 cc-haha 的维护者决定</td></tr>
           <tr><td>投稿、审核、收藏、账号</td><td><span class="st ok">已上线</span></td><td>后端已部署至 Cloudflare（D1 + R2），支持邮箱密码、Google、GitHub、X 登录与审核流程（线上实际可用方式以登录弹窗为准）；本地运行 <code>npm run dev</code> 可完整体验</td></tr>
           <tr><td>一键从网站装进 cc-haha</td><td><span class="st ok">可用</span></td><td>网站上点“装进 cc-haha”，通过 <code>cc-haha-skin://</code> 协议由换肤器从官方站点拉取、校验 SHA-256 并在面板确认后安装</td></tr>

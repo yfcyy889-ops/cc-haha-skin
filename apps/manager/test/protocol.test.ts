@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -808,34 +808,44 @@ describe('Manager one-click install flow (confirm, cancel, never silent)', () =>
         const protoPath = join(ROOT, 'apps', 'manager', 'src', 'protocol.ts')
         const raceWorker = join(raceDir, 'race-worker.mjs')
         writeFileSync(raceWorker, `
-          import { appendFileSync } from 'node:fs';
+          import { once } from 'node:events';
           import { pathToFileURL } from 'node:url';
           const { acquireManagerLock } = await import(pathToFileURL(${JSON.stringify(mainPath)}).href);
           const { parseInstallUri, enqueueInstallRequest } = await import(pathToFileURL(${JSON.stringify(protoPath)}).href);
-          const [dataDir, uri, outLog] = process.argv.slice(2);
+          const [dataDir, uri] = process.argv.slice(2);
           const parsed = parseInstallUri(uri);
           if (parsed.ok) enqueueInstallRequest(dataDir, parsed.request);
+          const start = once(process, 'message');
+          process.send('ready');
+          if ((await start)[0] !== 'acquire') throw new Error('expected acquire');
           const lock = acquireManagerLock(dataDir);
-          appendFileSync(outLog, JSON.stringify({ pid: process.pid, ours: lock.ours, uri }) + '\\n');
-          if (lock.ours) {
-            await new Promise(r => setTimeout(r, 900));
-            lock.release();
-          }
+          const finish = once(process, 'message');
+          process.send({ ours: lock.ours });
+          if ((await finish)[0] !== 'release') throw new Error('expected release');
+          lock.release();
+          process.disconnect();
         `)
-        const raceLog = join(raceDir, 'race.jsonl')
-        const runWorker = (uri: string) => new Promise<number>(resolve => {
-          const c = spawn(process.execPath, [raceWorker, raceDir, uri, raceLog], { stdio: 'ignore', windowsHide: true })
-          c.once('exit', code => resolve(code ?? 1))
-        })
-        const [c1, c2] = await Promise.all([
-          runWorker('cc-haha-skin://install?id=official-dawn&v=1.7.0'),
-          runWorker('cc-haha-skin://install?id=official-skyport&v=1.7.0'),
-        ])
-        assert.equal(c1, 0)
-        assert.equal(c2, 0)
-        const entries = readFileSync(raceLog, 'utf8').trim().split('\n').map(l => JSON.parse(l) as { ours: boolean })
-        assert.equal(entries.length, 2)
-        assert.equal(entries.filter(e => e.ours).length, 1, 'simultaneous cold starts must produce exactly one lock winner')
+        const workers = ['official-dawn', 'official-skyport'].map(id =>
+          spawn(process.execPath, [raceWorker, raceDir, `cc-haha-skin://install?id=${id}&v=1.7.0`], {
+            stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true,
+          }))
+        const exits = Promise.all(workers.map(worker => once(worker, 'exit')))
+        const signal = AbortSignal.timeout(30_000)
+        const messages = () => Promise.all(workers.map(async worker => (await once(worker, 'message', { signal }))[0]))
+        try {
+          assert.deepEqual(await messages(), ['ready', 'ready'])
+          const decisions = messages()
+          for (const worker of workers) worker.send('acquire')
+          // Hold the winning lock until even a slow process identity lookup has returned.
+          const entries = await decisions
+          assert.equal(entries.length, 2)
+          assert.equal(entries.filter(e => e.ours).length, 1, 'simultaneous cold starts must produce exactly one lock winner')
+          for (const worker of workers) worker.send('release')
+          for (const [code] of await exits) assert.equal(code, 0)
+        } finally {
+          for (const worker of workers) if (worker.exitCode === null && worker.signalCode === null) worker.kill()
+          await exits
+        }
 
         // Both valid protocol requests are queued in inbox and processed sequentially by the single Manager.
         const queued = readInbox(raceDir)

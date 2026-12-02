@@ -516,7 +516,8 @@ describe('library cache, prototype safety, and renderer hardening', () => {
     assert.match(rawRenderer, /for \(const c of \[g\[0\], g\[1\], g\[2\]\]\)/)
   })
 
-  it('pins open gallery thumbnail Blob URLs against LRU eviction and revokes all picture URLs on teardown()', async () => {
+  it('renders gallery genre counts and MCP actions, pins open thumbnails and revokes URLs on teardown', async () => {
+    const sent: Array<Record<string, unknown>> = []
     const revoked: string[] = []
     const created: string[] = []
     let blobSeq = 0
@@ -652,7 +653,7 @@ describe('library cache, prototype safety, and renderer hardening', () => {
         observe(target: unknown) { if (target === root) htmlObserverCb = this.cb }
         disconnect() {}
       },
-      __ccHahaSkinSend: () => {},
+      __ccHahaSkinSend: (raw: string) => sent.push(JSON.parse(raw)),
       URL: {
         createObjectURL: () => {
           const url = `blob:thumb-${++blobSeq}`
@@ -675,9 +676,10 @@ describe('library cache, prototype safety, and renderer hardening', () => {
       t: 'library',
       current: null,
       themes: galleryShas.map((sha, i) => ({
-        id: `official-t-${i}`,
+        id: i === 0 ? 'official-orbit' : i === 1 ? 'hs-garden' : `official-t-${i}`,
         name: `Theme ${i}`,
-        source: 'official',
+        source: i === 1 ? 'imported' : 'official',
+        tags: i <= 1 ? ['scenery'] : [],
         author: 'official',
         license: 'CC0',
         hasPicture: true,
@@ -687,6 +689,16 @@ describe('library cache, prototype safety, and renderer hardening', () => {
       })),
     })
 
+    const buttons = createdBtn!.parentElement!.parentElement!.querySelectorAll('button')
+    const control = (name: string) => {
+      const button = buttons.find(b => b.getAttribute('data-control') === name)
+      assert.ok(button, name)
+      return button
+    }
+    assert.equal(control('genre-scenery').querySelector('b')?.textContent, '1', 'imported tags apply; official-orbit stays in sci-fi')
+    control('mcp-tip-help').listeners.click[0]()
+    control('mcp-tip-studio').listeners.click[0]()
+    assert.deepEqual(sent.slice(-2), [{ t: 'open', what: 'mcp-help' }, { t: 'open', what: 'mcp-studio' }])
     for (const sha of galleryShas) {
       api.receive({ t: 'picture', sha256: sha, mimeType: 'image/png', data: 'AA==' })
     }

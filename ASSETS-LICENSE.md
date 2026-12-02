@@ -7,7 +7,7 @@
 | `packages/engine/`、`apps/manager/`、`apps/mcp/`、`scripts/` 代码与文档 | [MIT](LICENSE-MIT) |
 | `apps/web/`、`apps/studio/`、`apps/api/` 网站前端、主题工坊与社区后端 | [GNU AGPL-3.0-or-later](LICENSE-AGPL-3.0)（网络运行需向用户提供完整对应源码） |
 | 站点品牌名称、`cc-haha-skin.com` 域名与官方标识 | 保留所有权利，详见 [TRADEMARK.md](TRADEMARK.md) |
-| `themes/` 下的内置主题（配色和背景图） | 按各目录的 `manifest.json` 和 `LICENSE.txt` 使用。共 23 套：18 套标记为 CC0 1.0（含 2026-11-27 新增的首页看板《朱砂纸阁 · 暖昼工坊》及《云海星港 · 晨曦浮岛》）；5 套 AI 拟人/萌猫主题（Claude 娘 · 银杏书廊、GPT 龙娘 · 紫藤云阶、DeepSeek 鲸鱼娘 · 深海研究舱、Gemini 猫娘 · 双子星殿、桌沿萌猫 · 午后猫咖）标记为仅个人使用。 |
+| `themes/` 下的内置主题（配色和背景图） | 按各目录的 `manifest.json` 和 `LICENSE.txt` 使用。共 35 套，其中 30 套标记为 CC0 1.0（含 2026-11-27 新增的首页看板《朱砂纸阁 · 暖昼工坊》及《云海星港 · 晨曦浮岛》）；5 套 AI 拟人/萌猫主题（Claude 娘 · 银杏书廊、GPT 龙娘 · 紫藤云阶、DeepSeek 鲸鱼娘 · 深海研究舱、Gemini 猫娘 · 双子星殿、桌沿萌猫 · 午后猫咖）标记为仅个人使用。 |
 | `apps/web/assets/gallery/` 里的主题预览 | 由本项目皮肤引擎、官方主题与合成界面内容生成；其中背景图沿用对应主题的素材许可 |
 | `apps/web/assets/fonts/` 里的字体 | [SIL Open Font License 1.1](https://openfontlicense.org)：Bricolage Grotesque（Copyright 2022 The Bricolage Grotesque Project Authors）、JetBrains Mono（Copyright 2020 The JetBrains Mono Project Authors），只保留了拉丁字符；Noto Serif SC（Copyright 2012 Google Inc.），取 SemiBold 并只保留网站用到的字（`scripts/fonts/subset-serif.py`）。许可全文在同一文件夹 |
 | 主题工坊程序画出的背景图 | 生成器代码属于 `apps/studio/`（[GNU AGPL-3.0-or-later](LICENSE-AGPL-3.0)）；你在工坊中按自己配色导出的背景图片与主题包，许可由你自己在主题包里填写 |
@@ -37,7 +37,7 @@
 社区投稿时，每个主题须在 `manifest.json` 的 `license` 中四选一：
 
 - **CC0 1.0**（`cc0`）：任何人可以自由使用、改作、再发布，无需署名。
-- **CC BY 4.0**（`cc-by`）：可以使用、改作、再发布，但须署原作者名。
+- **允许改作，需署名**（`remix`）：可以按主题声明改作和分享，须保留原作者署名。
 - **仅个人使用**（`personal`）：可以下载自用，不允许改作和再发布。
 - **保留所有权利**（`reserved`）：可以下载自用，不允许改作、再发布或商用。
 

@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-rainydesk",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "name": "雨窗书桌",
   "author": "cc-haha-skin",
   "license": {
@@ -24,8 +24,8 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 8091,
-      "sha256": "b15c353821d18ed2509dc45548ab00fb362b2bd6eb231e8f45dd016e6114fa8a"
+      "bytes": 8090,
+      "sha256": "7ce5e29e77b3d26fe0b0d0d7345b913caf881b14217468af06af110b23765f8c"
     },
     {
       "path": "background.webp",

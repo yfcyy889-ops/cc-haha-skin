@@ -5,6 +5,7 @@ import { LANG, fmtDate as fmtDateIn, langSwitch, pick, t, translatePage } from '
 import { c } from './community-i18n.js'
 import { clearEmailAuth, emailAuthHeaders, saveEmailAuth } from './firebase-client.js'
 import { providerIcon } from '../shared/provider-icons.js'
+import { copyToClipboard } from '../shared/clipboard.js'
 import { createThemeToggle } from '../shared/theme-toggle.js'
 
 export { LANG, pick, t }
@@ -81,8 +82,9 @@ export function toast(msg, { persistent = false } = {}) {
 }
 
 export async function copy(text, done) {
-  try { await navigator.clipboard.writeText(text); toast(done) }
-  catch { toast(t('浏览器不允许直接复制。请手动选中复制：') + (text.length > 60 ? text.slice(0, 60) + '…' : text)) }
+  const copied = await copyToClipboard(text)
+  toast(copied ? done : t('浏览器不允许直接复制。请手动选中复制：') + (text.length > 60 ? text.slice(0, 60) + '…' : text))
+  return copied
 }
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])

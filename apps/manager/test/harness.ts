@@ -69,7 +69,14 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
       `--user-data-dir=${join(home, 'electron')}`,
       '--no-sandbox',
       `--lang=${opts.lang === 'en' ? 'en-US' : 'zh-CN'}`,
-      ...(process.env.CC_HAHA_OFFSCREEN === '1' ? ['--window-position=-32000,-32000'] : []),
+      // Keep animations and hit testing live even when Windows fully occludes the test window.
+      ...(process.env.CC_HAHA_OFFSCREEN === '1' ? [
+        '--window-position=-32000,-32000',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+        '--disable-background-timer-throttling',
+        '--disable-features=CalculateNativeWinOcclusion',
+      ] : []),
     ],
   })
   const done = manager.run()

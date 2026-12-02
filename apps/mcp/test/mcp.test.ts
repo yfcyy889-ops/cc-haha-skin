@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { PACK_LIMITS, buildThemePack, petFolderName, readThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
+import { DEFAULT_PRESENTATION, PACK_LIMITS, buildThemePack, petFolderName, readThemePack, readZip, writeZip, type ThemeDesign } from '../../../packages/engine/src/index.ts'
 import { png } from '../../../packages/engine/test/fixtures/png.ts'
 import {
   LIVE_COMMAND_MAX_QUEUE,
@@ -32,11 +32,11 @@ function makeTempDir(prefix = 'cc-haha-mcp-test-') {
   return mkdtempSync(join(tmpdir(), prefix))
 }
 
-function makeServer(dataDir: string) {
+function makeServer(dataDir: string, officialDir = OFFICIAL_DIR) {
   return new McpServer({
     repoRoot: REPO_ROOT,
     dataDir,
-    officialDir: OFFICIAL_DIR,
+    officialDir,
     officialNames: { 'official-vermilion': 'Vermilion Pavilion · Warm Atelier' },
     version: '0.1.8',
     petsRoot: join(dataDir, 'pets'),
@@ -1191,7 +1191,7 @@ describe('cc-haha-skin local MCP server', () => {
       assert.equal(purePack.picture, null)
       assert.equal(purePack.design.effects?.particles ?? null, null)
 
-      // 3. Rejects non-remixable personal official theme unless allowPersonalEdit=true
+      // 3. Rejects a non-remixable official theme
       const blocked = await callTool(server, 'build_theme_pack', {
         name: '试图改自用包',
         id: 'mcp-blocked-remix',
@@ -1223,4 +1223,134 @@ describe('cc-haha-skin local MCP server', () => {
       rmSync(tmp, { recursive: true, force: true })
     }
   })
+
+  it('refuses personal-edit overrides for licensed official IDs, folders and copied official packs', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+      for (const slug of ['claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats']) {
+        for (const remixFrom of [`official-${slug}`, join(OFFICIAL_DIR, slug)]) {
+          const result = await callTool(server, 'build_theme_pack', { name: 'Official edit', remixFrom, allowPersonalEdit: true })
+          assert.equal(result.isError, true)
+          assert.match(result.content[0].text, /Official themes do not allow a personal-edit override/)
+        }
+      }
+      const copied = join(tmp, 'copied.zip')
+      writeFileSync(copied, writeZip(readdirSync(join(OFFICIAL_DIR, 'hakimi')).map(path => ({
+        path, data: readFileSync(join(OFFICIAL_DIR, 'hakimi', path)),
+      }))))
+      const repair = await callTool(server, 'repair_theme_pack', { packPath: copied, allowPersonalEdit: true })
+      assert.equal(repair.isError, true)
+      assert.match(repair.content[0].text, /Official themes/)
+
+      const custom = await callTool(server, 'build_theme_pack', { name: 'Owner pack', license: 'personal' })
+      assert.notEqual(custom.isError, true, custom.content[0].text)
+      const path = String(custom.structuredContent!.outputPath)
+      const officialPathServer = makeServer(tmp, dirname(path))
+      const byLocation = await callTool(officialPathServer, 'build_theme_pack', { name: 'Located in officialDir', remixFrom: path, allowPersonalEdit: true })
+      assert.equal(byLocation.isError, true)
+      assert.match(byLocation.content[0].text, /Official themes/)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('allows a broader license only after every restricted image has been removed or replaced', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+      const asset = { data: png(240, 128), ext: 'png' as const }
+      const sourceFile = join(tmp, 'old.png')
+      const replacement = join(tmp, 'new.png')
+      writeFileSync(sourceFile, asset.data)
+      writeFileSync(replacement, png(256, 128))
+      const particle = { kind: 'custom', sprite: 'particle-2.png', habit: 'fall', density: 0.2, speed: 0.2, size: 0.2, opacity: 0.8, where: 'home', color: null } as const
+      const cases: Array<{ slot: string; design: Partial<ThemeDesign>; replace: Record<string, unknown> }> = [
+        { slot: 'wallpaper', design: { background: { fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.8, dark: 0.8 } } }, replace: { clearBackground: true } },
+        { slot: 'frame', design: { presentation: { ...DEFAULT_PRESENTATION, frame: 'custom', frameImage: 'frame.png' } }, replace: { frame: 'none' } },
+        { slot: 'particle', design: { effects: { particles: particle, motion: null } }, replace: { preset: 'minimal' } },
+        { slot: 'second', design: { effects: { particles: { ...particle, kind: 'stars' }, second: particle, motion: null } }, replace: { secondParticles: 'none' } },
+        { slot: 'sticker', design: { stickers: [{ ext: 'png', anchor: 'corner', layer: 'front', size: 60, x: 0, y: 0, where: 'home', opacity: 1, flip: false }] }, replace: { stickerPaths: [] } },
+        { slot: 'pet', design: { pet: { name: 'Pet', description: null, ext: 'png' } }, replace: { petImagePath: replacement } },
+      ]
+      for (const [index, { slot, design, replace }] of cases.entries()) {
+        const base: ThemeDesign = {
+          mode: 'light', nh: 40, nc: 0.01, ah: 45, acc: 0.1, radius: 1,
+          name: slot, author: 'test', license: index % 2 ? 'reserved' : 'personal', version: '1.0.0',
+          overrides: { light: {}, dark: {} }, background: null, remixOf: null, ...design,
+        }
+        const pack = await buildThemePack(base, asset, {
+          id: `user-${slot}`, createdAt: '2026-01-01T00:00:00Z', frameImage: asset, pet: asset, stickers: [asset], particleSprites: { 'particle-2.png': asset },
+        })
+        const path = join(tmp, `${slot}.zip`)
+        writeFileSync(path, writeZip(pack))
+        const outputPath = join(tmp, `${slot}-new.zip`)
+        const args = { name: 'Owner remix', remixFrom: path, allowPersonalEdit: true, outputPath }
+        for (const license of ['cc0', 'remix']) {
+          const refused = await callTool(server, 'build_theme_pack', { ...args, license })
+          assert.equal(refused.isError, true, slot)
+          assert.match(refused.content[0].text, /retaining assets/, slot)
+          assert.equal(existsSync(outputPath), false, slot)
+        }
+        if (slot === 'wallpaper') {
+          const same = await callTool(server, 'build_theme_pack', { ...args, license: 'cc0', backgroundPath: sourceFile })
+          assert.equal(same.isError, true)
+          assert.match(same.content[0].text, /retaining assets/)
+        }
+        const permitted = await callTool(server, 'build_theme_pack', { ...args, license: 'cc0', ...replace })
+        assert.notEqual(permitted.isError, true, permitted.content[0].text)
+        assert.equal((await readThemePack(await readZip(readFileSync(outputPath)))).info?.license, 'cc0')
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('preserves a remix layout and inherits token overrides only while the palette is unchanged', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+      const path = join(tmp, 'base.zip')
+      const source: ThemeDesign = {
+        mode: 'light', nh: 40, nc: 0.01, ah: 30, acc: 0.1, radius: 1, name: 'Source', author: 'test', license: 'cc0',
+        version: '1.0.0', remixOf: null, overrides: { light: { ac: '#123456' }, dark: { ac: '#ABCDEF' } },
+        background: { fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.8, dark: 0.8 }, lift: { dark: { side: 0.96 } } },
+        style: { profile: 'quiet', bubble: 'plain', glow: 0, customize: { radius: true }, details: false, accentActive: false, syntax: false, terminal: false },
+        effects: { particles: { kind: 'stars', where: 'home', density: 0.2, speed: 0.2, size: 0.2, opacity: 0.8, color: null }, wind: { strength: 0.25, direction: 0.5 }, motion: null },
+      }
+      writeFileSync(path, writeZip(await buildThemePack(source, { data: png(240, 128), ext: 'png' }, { id: 'user-base', createdAt: '2026-01-01T00:00:00Z' })))
+      const reloaded = await readThemePack(await readZip(readFileSync(path)))
+      async function remix(args: Record<string, unknown>) {
+        const result = await callTool(server, 'build_theme_pack', { name: 'Remix', remixFrom: path, overwrite: true, ...args })
+        assert.notEqual(result.isError, true, result.content[0].text)
+        return (await readThemePack(await readZip(readFileSync(String(result.structuredContent!.outputPath))))).design
+      }
+      const kept = await remix({})
+      assert.deepEqual(kept.style, reloaded.design.style)
+      assert.deepEqual(kept.effects, reloaded.design.effects)
+      assert.deepEqual(kept.background?.lift, source.background?.lift)
+      assert.deepEqual(kept.overrides, source.overrides)
+      const wallpaper = join(tmp, 'wall.png')
+      writeFileSync(wallpaper, png(320, 180))
+      for (const change of [{ nh: 0 }, { nc: 0 }, { ah: 0 }, { acc: 0.16 }, { candidate: 'vivid' }, { backgroundPath: wallpaper }]) {
+        const changed = await remix({ ...change, overrides: { dark: { ac: '#A1B2C3' } } })
+        assert.equal(changed.overrides.light.ac, undefined)
+        assert.equal(changed.overrides.dark.ac, '#A1B2C3')
+      }
+      for (const [input, expected] of [[0, 0.4], [2, 1.6]]) {
+        const result = await callTool(server, 'build_theme_pack', { name: 'Radius', radius: input, overwrite: true, bubble: 'plain' })
+        assert.notEqual(result.isError, true, result.content[0].text)
+        const files = await readZip(readFileSync(String(result.structuredContent!.outputPath)))
+        const json = JSON.parse(new TextDecoder().decode(files.get('theme.json')))
+        assert.equal(json.shape.radiusScale, expected)
+        assert.equal(json.style.customize.radius, true)
+      }
+      const typo = await callTool(server, 'build_theme_pack', { name: 'Misspelled', remix_from: path })
+      assert.equal(typo.isError, true)
+      assert.match(typo.content[0].text, /Unknown field.*remix_from/)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
 })

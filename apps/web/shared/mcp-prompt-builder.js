@@ -2,6 +2,8 @@
 // Studio (AI / MCP drawer), and Help (/help/#mcp). Pure DOM construction; user
 // inputs are never interpolated into HTML.
 
+import { copyToClipboard } from './clipboard.js'
+
 const PRESETS = [
   {
     id: 'cyber-study',
@@ -212,6 +214,7 @@ function ensureBuilderStyles() {
 .mcp-b-adv { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); gap: 8px 10px; }
 .mcp-b-out-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .mcp-b-out-lbl { font-size: 11.5px; font-weight: 600; color: var(--brass-ink, var(--ink-2, inherit)); }
+.mcp-b-out-head [role=status]:empty { display: none; }
 .mcp-b-out-actions { display: flex; align-items: center; gap: 8px; }
 .mcp-b-copy { min-height: 34px; padding: 5px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--brass, #b5893a); background: var(--ink, #1e1d1b); color: var(--paper, #fff); transition: opacity .16s ease, transform .12s ease; }
 .mcp-b-copy:hover { opacity: .9; }
@@ -255,8 +258,8 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
         assetPrompts.push(`16:10 wallpaper (assetType: "background", subject: "${idea}")`)
         buildParams.push('backgroundPath')
       }
-    } else if (remixFrom) {
-      buildParams.push('clearBackground: true')
+    } else {
+      buildParams.push(remixFrom ? 'clearBackground: true' : 'omit backgroundPath')
     }
     if (s.wantFrame) {
       if (frameDesc) {
@@ -293,6 +296,8 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
     ]
     if (assetPrompts.length) {
       lines.push(`2. Call get_asset_prompt for ${assetPrompts.join('; ')} — generate/save the artwork locally (or ask me for local image paths).`)
+    } else if (remixFrom && s.wantBg) {
+      lines.push('2. Keep the original wallpaper and use list_design_options to choose matching styles.')
     } else {
       lines.push('2. Call list_design_options and build a crisp pure-palette theme (no wallpaper or heavy clutter).')
     }
@@ -310,8 +315,8 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
   const profileMap = Object.fromEntries(PROFILE_OPTIONS.map(([k, zh]) => [k, zh]))
   const profileNote = profile ? `、界面风格选「${profileMap[profile]}」（profile: "${profile}"）` : ''
   const basePart = remixFrom
-    ? `请基于现有主题「${remixFrom}」做增量改造（给 build_theme_pack 传 remixFrom: "${remixFrom}"，未改动的壁纸与素材自动继承）`
-    : `从零定制一套「${idea}」主题`
+    ? `请基于现有主题「${remixFrom}」用 cc-haha-skin 本地 MCP 做增量改造（给 build_theme_pack 传 remixFrom: "${remixFrom}"，未改动的壁纸与素材自动继承）`
+    : `请用 cc-haha-skin 本地 MCP 从零定制一套「${idea}」主题`
 
   const assetPrompts = []
   const buildParams = []
@@ -321,7 +326,7 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
       buildParams.push('backgroundPath')
     }
   } else {
-    buildParams.push(remixFrom ? 'clearBackground: true（改为无壁纸纯配色版）' : '不传 backgroundPath（做无壁纸纯配色主题）')
+    buildParams.push(remixFrom ? 'clearBackground: true（移除原壁纸）' : '不传 backgroundPath（不添加壁纸）')
   }
   if (s.wantFrame) {
     if (frameDesc) {
@@ -353,11 +358,13 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
   }
 
   const lines = [
-    `用 cc-haha-skin 本地 MCP 帮我${basePart}（名称：「${idea}」，${modeNote}${profileNote}）：`,
+    `${basePart}（名称：「${idea}」，${modeNote}${profileNote}）：`,
     '1. 先调用 get_cchaha_status 检查运行中的 cc-haha（主题版）状态和本机 Pillow 自动抠图能力。',
   ]
   if (assetPrompts.length) {
     lines.push(`2. 调用 get_asset_prompt 分别生成构图与抠图提示词：${assetPrompts.join('；')}——若你有生图能力请直接出图保存到本地，否则把提示词给我由我提供本地图片路径。`)
+  } else if (remixFrom && s.wantBg) {
+    lines.push('2. 沿用原主题壁纸，调用 list_design_options 挑选与它搭配的配色、字体、气泡与边框参数。')
   } else {
     lines.push('2. 调用 list_design_options 挑选最契合的配色、字体、气泡与边框参数（无需生成壁纸，专注高对比纯配色）。')
   }
@@ -379,14 +386,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   const bi = (zh, en) => (isEn ? en : zh)
   const copyFn = typeof opts.onCopy === 'function'
     ? opts.onCopy
-    : async text => {
-        try {
-          await navigator.clipboard.writeText(text)
-          return true
-        } catch {
-          return false
-        }
-      }
+    : copyToClipboard
 
   const state = { ...(isEn ? PRESETS[0].en : PRESETS[0].zh) }
   let activePreset = PRESETS[0].id
@@ -489,7 +489,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
 
   const bgHint = document.createElement('span')
   bgHint.className = 'mcp-b-presets-lbl'
-  bgHint.textContent = bi('自动按 16:10 构图留白防遮字；取消勾选则生成纯色主题', '16:10 layout-safe prompt; uncheck for pure-colour pack')
+  bgHint.textContent = bi('新主题生成壁纸，微调时沿用原壁纸；取消勾选可移除壁纸', 'Generate a new wallpaper or keep the original when remixing. Uncheck to omit wallpaper.')
   const wantBgCb = makeCheckRow(bi('16:10 专属壁纸', '16:10 wallpaper'), bgHint)
 
   const frameInput = document.createElement('input')
@@ -536,7 +536,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   remixInput.type = 'text'
   remixInput.className = 'mcp-b-input'
   remixInput.maxLength = 48
-  remixInput.placeholder = bi('如 official-rainydesk（留空从零新建）', 'e.g. official-rainydesk (blank = new)')
+  remixInput.placeholder = 'official-bamboo'
   const extraInput = document.createElement('input')
   extraInput.type = 'text'
   extraInput.className = 'mcp-b-input'
@@ -558,13 +558,16 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   copyBtn.className = 'mcp-b-copy'
   copyBtn.dataset.mcpBuilderCopy = 'true'
   copyBtn.textContent = bi('复制完整指令', 'Copy full prompt')
-  outHead.append(outLbl, copyBtn)
+  const copyStatus = document.createElement('span')
+  copyStatus.setAttribute('role', 'status')
+  outHead.append(outLbl, copyBtn, copyStatus)
 
   const pre = document.createElement('pre')
   pre.className = 'mcp-b-out'
   pre.dataset.mcpBuilderOutput = 'true'
 
   function updateOutput() {
+    copyStatus.textContent = ''
     frameInput.disabled = !state.wantFrame
     particleInput.disabled = !state.wantParticle
     habitSelect.disabled = !state.wantParticle
@@ -617,10 +620,18 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   remixInput.addEventListener('input', onEdit(() => { state.remixFrom = remixInput.value }))
   extraInput.addEventListener('input', onEdit(() => { state.extra = extraInput.value }))
 
-  copyBtn.addEventListener('click', () => {
+  copyBtn.addEventListener('click', async () => {
     const text = pre.textContent || ''
     if (!text) return
-    void copyFn(text)
+    let copied
+    try { copied = await copyFn(text) } catch { copied = false }
+    if (copied === false) {
+      copyStatus.textContent = bi('复制失败，请选中下方完整指令手动复制。', 'Copy failed. Select the full prompt below and copy it manually.')
+    } else if (copyFn === copyToClipboard) {
+      copyStatus.textContent = bi('已复制完整指令。', 'Full prompt copied.')
+    } else {
+      copyStatus.textContent = ''
+    }
   })
 
   root.append(presetBar, grid, assetsBox, adv, outHead, pre)

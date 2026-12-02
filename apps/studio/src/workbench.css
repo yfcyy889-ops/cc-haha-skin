@@ -986,7 +986,7 @@ input[type="range"].hue:hover::-webkit-slider-thumb { transform: scale(1.1); }
 .ai-mcp-card { display: grid; gap: 7px; padding: 10px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); }
 .ai-mcp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ai-mcp-head b { font-size: 12.5px; color: var(--ink); }
-.ai-mcp-copy { padding: 3px 10px; font-size: 11.5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--brass) 55%, var(--line)); background: var(--panel); color: var(--brass-ink); font-weight: 600; }
+.ai-mcp-copy { white-space: nowrap; flex-shrink: 0; padding: 3px 10px; font-size: 11.5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--brass) 55%, var(--line)); background: var(--panel); color: var(--brass-ink); font-weight: 600; }
 .ai-mcp-copy:hover { border-color: var(--brass); color: var(--ink); background: color-mix(in srgb, var(--brass) 14%, var(--panel)); }
 .ai-mcp-pre { margin: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 12px/1.6 var(--f-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-mcp-pre.is-cmd { font: 11.5px/1.55 var(--f-mono); }

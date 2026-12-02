@@ -109,7 +109,9 @@ export function isAuxiliaryTargetUrl(url: string | null | undefined): boolean {
   if (typeof url !== 'string' || !url.trim()) return false
   const u = url.trim()
   if (/^data:/i.test(u)) return true
-  return /(?:[?#&])(?:petWindow|usageWidgetWindow|themeDiyWindow)=1(?:[&#]|$)/i.test(u)
+  const route = u.match(/[?#].*$/)?.[0] || ''
+  return /[?#&](?:petWindow|usageWidgetWindow|themeDiyWindow)=1(?:[&#]|$)/i.test(route)
+    || /(?:[?#&]pet|#\/pet)(?:=1)?(?:[&#/?]|$)/i.test(route)
 }
 
 /** The script registered in every new document of cc-haha's windows, with the theme's stylesheet already inside. */
@@ -195,7 +197,7 @@ export type PageMessage =
   | { t: 'remove'; id: string }
   | { t: 'picture'; sha256: string }
   | { t: 'import'; data: string }
-  | { t: 'open'; what: 'folder' | 'site' | 'help' | 'github' }
+  | { t: 'open'; what: 'folder' | 'site' | 'help' | 'github' | 'mcp-help' | 'mcp-studio' }
   | { t: 'open'; what: 'studio'; id: string | null }
   | { t: 'settings-export' }
   | { t: 'settings-import'; json: string }
@@ -259,7 +261,7 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
     case 'import':
       return typeof m.data === 'string' && m.data.length <= MAX_IMPORT_BASE64 && /^[A-Za-z0-9+/]*={0,2}$/.test(m.data) ? { t: 'import', data: m.data } : null
     case 'open':
-      if ((m.what === 'folder' || m.what === 'site' || m.what === 'help' || m.what === 'github') && Object.keys(m).length === 2) {
+      if ((m.what === 'folder' || m.what === 'site' || m.what === 'help' || m.what === 'github' || m.what === 'mcp-help' || m.what === 'mcp-studio') && Object.keys(m).length === 2) {
         return { t: 'open', what: m.what }
       }
       if (m.what === 'studio') {
@@ -284,6 +286,8 @@ export function parsePageMessage(payload: unknown): PageMessage | null {
 }
 
 /* ── The manager ──────────────────────────────────────────────────── */
+
+type Frame = { id?: string; parentId?: string; url?: string; urlFragment?: string }
 
 type Page = {
   sessionId: string
@@ -891,8 +895,8 @@ export class Manager {
         }
       } else if (e.method === 'Page.frameNavigated' && e.sessionId) {
         const page = this.#pages.get(e.sessionId)
-        const frame = (e.params as { frame?: { id?: string; parentId?: string } })?.frame
-        if (page && frame?.id && !frame.parentId) page.mainFrameId = frame.id
+        const frame = (e.params as { frame?: Frame }).frame
+        if (page && frame) this.#trackMainFrame(page, frame)
       } else if (e.method === 'Runtime.bindingCalled' && e.sessionId) {
         const p = e.params as { name: string; payload: string; executionContextId: number }
         if (p.name !== BINDING) return
@@ -925,6 +929,16 @@ export class Manager {
     }
   }
 
+  #trackMainFrame(page: Page, frame: Frame) {
+    if (!frame.id || frame.parentId || this.#pages.get(page.sessionId) !== page) return
+    if (isAuxiliaryTargetUrl((frame.url || '') + (frame.urlFragment || ''))) {
+      this.#pages.delete(page.sessionId)
+      this.#publishLiveStatus()
+    } else {
+      page.mainFrameId = frame.id
+    }
+  }
+
   /**
    * A window paused at its start (auto-attach waits for us) answers nothing
    * until it is told to run, so every set-up command is sent first and the
@@ -940,8 +954,8 @@ export class Manager {
       cdp.send('Runtime.addBinding', { name: BINDING, executionContextName: WORLD }, sessionId),
       cdp.send('Runtime.enable', {}, sessionId),
       cdp.send('Page.enable', {}, sessionId),
-      cdp.send<{ frameTree?: { frame?: { id?: string } } }>('Page.getFrameTree', {}, sessionId)
-        .then(r => { if (r?.frameTree?.frame?.id) page.mainFrameId = r.frameTree.frame.id })
+      cdp.send<{ frameTree?: { frame?: Frame } }>('Page.getFrameTree', {}, sessionId)
+        .then(r => { if (!page.mainFrameId && r?.frameTree?.frame) this.#trackMainFrame(page, r.frameTree.frame) })
         .catch(() => {}),
       this.#register(page, initial).then(id => { page.scriptId = id }),
     ]
@@ -1347,6 +1361,10 @@ export class Manager {
           this.#o.openUrl?.(`${origin}/`)
         } else if (msg.what === 'help') {
           this.#o.openUrl?.(`${origin}/help/`)
+        } else if (msg.what === 'mcp-help') {
+          this.#o.openUrl?.(`${origin}/help/#mcp`)
+        } else if (msg.what === 'mcp-studio') {
+          this.#o.openUrl?.(`${origin}/studio/?ai=mcp`)
         } else if (msg.what === 'github') {
           this.#o.openUrl?.(GITHUB_REPO_URL)
         } else {

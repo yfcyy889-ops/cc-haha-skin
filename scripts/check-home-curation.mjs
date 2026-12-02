@@ -54,18 +54,51 @@ try {
     page.on('pageerror', error => errors.push(`${mode}: ${error.message}`))
     await page.goto(base + (mode === 'mobile-en' ? '/?lang=en' : '/?lang=zh'))
     await page.waitForSelector('#frame[data-ready="true"]')
+    await check(`${mode}: genre tabs select their panel by keyboard and preserve the palette controls`, async () => {
+      const panel = page.getByRole('tabpanel', { name: mode === 'mobile-en' ? /Featured mix/ : /精选混排/ })
+      assert.equal(await panel.locator('.illustrated-work').count(), 7)
+      await page.locator('#genre-featured').focus()
+      for (const [key, genre] of [['ArrowLeft', 'scifi'], ['ArrowRight', 'featured'], ['End', 'scifi'], ['Home', 'featured'], ['ArrowRight', 'scenery'], ['ArrowRight', 'palette']]) {
+        await page.keyboard.press(key)
+        const tab = page.locator(`#genre-${genre}`)
+        assert.equal(await tab.evaluate(el => el === document.activeElement), true)
+        assert.equal(await tab.getAttribute('aria-controls'), 'illustratedCollection')
+        assert.equal(await tab.getAttribute('aria-selected'), 'true')
+        assert.equal(await page.locator('#genreTabs [role="tab"][tabindex="0"]').count(), 1)
+        assert.equal(await page.locator('#illustratedCollection').getAttribute('aria-labelledby'), `genre-${genre}`)
+        assert.equal(await page.locator('#illustratedCollection .illustrated-work').count(), Number(await tab.locator('b').textContent()))
+        if (genre === 'scenery') {
+          assert.equal(await tab.locator('b').textContent(), '12')
+          assert.equal(await page.locator('#illustratedCollection [data-illustrated="official-orbit"]').count(), 0)
+        }
+      }
+      const plates = page.locator('#illustratedCollection .palette-plate')
+      assert.ok(await plates.count() > 0)
+      assert.ok(await plates.evaluateAll(nodes => nodes.every(plate => {
+        const dot = plate.querySelector('.pp-send').getBoundingClientRect()
+        const badge = plate.nextElementSibling.getBoundingClientRect()
+        return dot.width > 0 && dot.height > 0 && dot.bottom <= badge.top
+      })))
+    })
     await check(`${mode}: all catalog themes, illustrated links and images`, async () => {
       assert.equal(await page.locator('#picker .pick').count(), official.length)
-      const expectedHero = mode === 'dark' ? 'official-hakimi' : 'official-vermilion'
+      const expectedHero = mode === 'dark' ? 'official-astral' : 'official-vermilion'
       assert.equal(await page.locator('#heroMake').evaluate(el => new URL(el.href).searchParams.get('theme')), expectedHero)
+      await page.locator('#genre-acg').focus()
+      await page.keyboard.press('Enter')
       const illustrated = page.locator('#illustratedCollection .illustrated-work')
-      assert.equal(await illustrated.count(), official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag))).length)
-      assert.ok(await illustrated.count() >= 9)
-      for (const id of ['official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura']) {
+      const acg = ['vermilion', 'skyport', 'claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats', 'astral', 'sakura', 'tactical', 'celadon', 'neonstreet', 'rooftop', 'flowerfield'].map(name => 'official-' + name)
+      assert.deepEqual((await illustrated.evaluateAll(cards => cards.map(card => card.dataset.illustrated))).sort(), [...acg].sort())
+      for (const id of acg) {
         const card = page.locator(`[data-illustrated="${id}"]`)
         await card.scrollIntoViewIfNeeded()
         await card.locator('img').evaluate(img => img.decode())
         assert.equal(await card.locator('.illustrated-shot').evaluate(el => new URL(el.href).searchParams.get('id')), id)
+      }
+      for (const id of ['official-claudette', 'official-hakimi']) {
+        const action = new URL(await page.locator(`[data-illustrated="${id}"] .work-create`).evaluate(el => el.href))
+        assert.equal(action.pathname, '/theme/')
+        assert.equal(action.searchParams.get('id'), id)
       }
       for (const id of ['official-astral', 'official-sakura']) {
         const card = page.locator(`[data-illustrated="${id}"]`)

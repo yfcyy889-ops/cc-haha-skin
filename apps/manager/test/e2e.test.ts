@@ -23,15 +23,15 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
   let r: Run
   const html = (attr: string) => r.evaluate<boolean>(`document.documentElement.hasAttribute(${JSON.stringify(attr)})`)
   const openPanel = async () => {
+    if ((await r.find('panel')).length) return
     const [btn] = await r.find('btn')
-    if ((await r.find('panel')).length || btn?.attrs['aria-expanded'] === 'true') {
-      for (let i = 0; i < 20 && !(await r.find('panel')).length; i++) await r.sleep(50)
-      return
+    assert.ok(btn, 'theme button is present')
+    if (btn.attrs['aria-expanded'] !== 'true') await r.clickNode(btn.backendNodeId)
+    for (let i = 0; i < 40; i++) {
+      if ((await r.find('panel')).length) return
+      await r.sleep(100)
     }
-    await r.click(btn.x, btn.y)
-    // The list is complete once the library has arrived: the original look and every theme.
-    for (let i = 0; i < 40 && (await r.find('row')).length < 8; i++) await r.sleep(100)
-    await r.sleep(150)
+    assert.fail('the theme panel did not open')
   }
   const openTab = async (name: string) => {
     await openPanel()
@@ -44,29 +44,31 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
     await r.click(tab.x, tab.y)
     await r.sleep(200)
   }
-  const pick = async (pattern: RegExp) => {
-    await openTab('themes')
+  const themeRow = async (pattern: RegExp) => {
     for (let i = 0; i < 30; i++) {
       const row = (await r.find('row')).find(x => pattern.test(x.text))
-      if (row) { await r.clickNode(row.backendNodeId); return }
+      if (row) return row
       await r.sleep(100)
     }
     throw new Error(`no row matching ${pattern}`)
+  }
+  const pick = async (pattern: RegExp) => {
+    await openTab('themes')
+    const row = await themeRow(pattern)
+    await r.clickNode(row.backendNodeId)
   }
   async function chooseFile(bytes: Uint8Array) {
     const dir = mkdtempSync(join(tmpdir(), 'skin-file-'))
     const file = join(dir, 'theme.zip')
     writeFileSync(file, bytes)
     await openPanel()
-    const { root } = await r.send<{ root: { nodeName: string; attributes?: string[]; backendNodeId: number; children?: unknown[]; shadowRoots?: unknown[] } }>('DOM.getDocument', { depth: -1, pierce: true })
-    let input: number | null = null
-    const walk = (n: { nodeName: string; attributes?: string[]; backendNodeId: number; children?: unknown[]; shadowRoots?: unknown[] }) => {
-      if (n.nodeName === 'INPUT' && (n.attributes ?? []).includes('file')) input = n.backendNodeId
-      for (const c of [...(n.children ?? []), ...(n.shadowRoots ?? [])]) walk(c as typeof n)
-    }
-    walk(root)
-    assert.ok(input, 'the panel has a file input')
-    await r.send('DOM.setFileInputFiles', { files: [file], backendNodeId: input })
+    const [footer] = await r.find('foot-actions')
+    assert.ok(footer, 'the theme panel has an import action')
+    type Child = { nodeName: string; attributes?: string[]; backendNodeId: number }
+    const { node } = await r.send<{ node: { children: Child[] } }>('DOM.describeNode', { backendNodeId: footer.backendNodeId, depth: 1 })
+    const inputs = node.children.filter(child => child.nodeName === 'INPUT' && child.attributes?.includes('.zip,application/zip'))
+    assert.equal(inputs.length, 1, 'exactly one ZIP input belongs to the theme import action')
+    await r.send('DOM.setFileInputFiles', { files: [file], backendNodeId: inputs[0].backendNodeId })
   }
   const toast = async () => {
     for (let i = 0; i < 50; i++) {
@@ -280,7 +282,7 @@ describe('the manager in a real cc-haha', { skip: runnable ? false : 'set CC_HAH
   it('previews a theme while the pointer is on it, and puts the chosen one back after', async () => {
     await openPanel()
     const before = await cssVar('--cc-bg')
-    const row = (await r.find('row')).find(x => /极光/.test(x.text))!
+    const row = await themeRow(/极光/)
     await r.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: row.backendNodeId }).catch(() => {})
     const { model } = await r.send<{ model: { content: number[] } }>('DOM.getBoxModel', { backendNodeId: row.backendNodeId })
     const rx = (model.content[0] + model.content[2]) / 2, ry = (model.content[1] + model.content[5]) / 2

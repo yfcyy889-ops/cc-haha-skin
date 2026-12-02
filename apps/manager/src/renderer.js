@@ -281,6 +281,8 @@
     // A palette this version does not know: check color-scheme first, then measure cc-haha's own ground colour.
     const had = h.hasAttribute('data-skin')
     h.removeAttribute('data-skin')
+    // Measure the host's custom palette even on subsequent renders while its sheet is paused.
+    syncBuiltinCustomThemeStyle(false)
     const cs = getComputedStyle(h)
     const scheme = (cs.colorScheme || '').trim().toLowerCase()
     const bg = cs.getPropertyValue('--cc-bg').trim()
@@ -297,7 +299,7 @@
   const MAX_PICTURES = 24
   const BUILTIN_CUSTOM_THEME_STYLE_ID = 'cc-haha-custom-theme'
   let ownStyle = null
-  const suppressedBuiltinStyles = new WeakSet()
+  const suppressedBuiltinStyles = new WeakMap()
 
   function isStyleElement(node) {
     if (!node) return false
@@ -313,14 +315,16 @@
   function syncBuiltinCustomThemeStyle(suppress) {
     const el = typeof document.getElementById === 'function' ? document.getElementById(BUILTIN_CUSTOM_THEME_STYLE_ID) : null
     if (!isStyleElement(el)) return
+    const saved = suppressedBuiltinStyles.get(el)
     if (suppress) {
-      if (!suppressedBuiltinStyles.has(el)) suppressedBuiltinStyles.add(el)
-      if (el.media !== 'not all') el.media = 'not all'
-      if ('disabled' in el && !el.disabled) el.disabled = true
-    } else if (suppressedBuiltinStyles.has(el)) {
+      const original = saved || { media: el.media, disabled: el.disabled }
+      if (el.media !== 'not all') { original.media = el.media; el.media = 'not all' }
+      if ('disabled' in el && !el.disabled) { original.disabled = false; el.disabled = true }
+      if (!saved) suppressedBuiltinStyles.set(el, original)
+    } else if (saved) {
       suppressedBuiltinStyles.delete(el)
-      if (el.media === 'not all') el.media = ''
-      if ('disabled' in el && el.disabled) el.disabled = false
+      if (el.media === 'not all' && el.media !== saved.media) el.media = saved.media
+      if ('disabled' in el && el.disabled && !saved.disabled) el.disabled = false
     }
   }
 
@@ -342,9 +346,12 @@
   function render() {
     const h = html()
     if (!h) return
+    if (!state.off) observeBuiltinStyle()
+    const active = Boolean(!state.off && state.id)
+    const ground = ui || active ? groundOf() : null
     if (ui) {
-      ui.wrap.dataset.ground = groundOf()
-      ui.btn.dataset.active = String(Boolean(!state.off && state.id))
+      ui.wrap.dataset.ground = ground
+      ui.btn.dataset.active = String(active)
     }
     if (state.off || !state.id) {
       syncBuiltinCustomThemeStyle(false)
@@ -369,7 +376,7 @@
     h.setAttribute('data-skin', '')
     if (h.dataset) h.dataset.skinTheme = state.id
     h.setAttribute('data-skin-theme', state.id)
-    h.setAttribute('data-skin-ground', groundOf())
+    h.setAttribute('data-skin-ground', ground)
     const url = state.picture && state.pictures.get(state.picture.sha256)
     if (url) {
       h.style.setProperty('--skin-wall', `url("${url}")`)
@@ -1311,7 +1318,6 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     root.append(style, wrap)
     document.body.appendChild(host)
     ui = { root, wrap, btn, panel: null, toast: null, confirm: null, file: null }
-    wrap.dataset.ground = groundOf()
     placeButton()
   }
 
@@ -1878,7 +1884,7 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       const GUOFENG_IDS = new Set(['official-vermilion', 'official-bamboo', 'official-celadon', 'official-ink', 'official-kyotorain'])
       const SCIFI_IDS = new Set(['official-orbit', 'official-forge', 'official-obsidian', 'official-neonstreet', 'official-tactical'])
       const ACG_IDS = new Set(['official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'])
-      const hasTag = (t, re) => Array.isArray(t.tags) && t.tags.some(tag => re.test(tag))
+      const hasTag = (t, re) => t.source === 'imported' && Array.isArray(t.tags) && t.tags.some(tag => re.test(tag))
       const GENRE_DEFS = [
         { id: 'all', key: 'genreAll', match: () => true },
         { id: 'scenery', key: 'genreScenery', match: t => SCENERY_IDS.has(t.id) || hasTag(t, /^(风景|居家|自然|书桌|山景|海景|雪景|scenery|cozy|nature|mountains|seascape|snow)$/i) },
@@ -1915,8 +1921,8 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
         el('div', { class: 'box' }, [
           el('p', { class: 'hint', text: w('mcpTipBody') }),
           el('div', { class: 'mcp-tip-actions' }, [
-            el('button', { class: 'chip primary', type: 'button', 'data-control': 'mcp-tip-help', text: w('mcpTipGuide'), onclick: () => send({ t: 'open', what: 'help' }) }),
-            el('button', { class: 'chip', type: 'button', 'data-control': 'mcp-tip-studio', text: w('mcpTipStudio'), onclick: () => send({ t: 'open', what: 'studio', id: null }) }),
+            el('button', { class: 'chip primary', type: 'button', 'data-control': 'mcp-tip-help', text: w('mcpTipGuide'), onclick: () => send({ t: 'open', what: 'mcp-help' }) }),
+            el('button', { class: 'chip', type: 'button', 'data-control': 'mcp-tip-studio', text: w('mcpTipStudio'), onclick: () => send({ t: 'open', what: 'mcp-studio' }) }),
           ]),
         ]),
       ])
@@ -2357,19 +2363,49 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     if (kind === 'pet' || kind === 'usage-widget') return true
     const href = typeof location !== 'undefined' && typeof location.href === 'string' ? location.href : ''
     if (/^data:/i.test(href)) return true
-    if (/(?:[?#&])(?:petWindow|usageWidgetWindow|themeDiyWindow)=1(?:[&#]|$)/i.test(href)) return true
-    return /[#?&/]pet\b/.test(href)
+    const route = href.match(/[?#].*$/)?.[0] || ''
+    return /[?#&](?:petWindow|usageWidgetWindow|themeDiyWindow)=1(?:[&#]|$)/i.test(route)
+      || /(?:[?#&]pet|#\/pet)(?:=1)?(?:[&#/?]|$)/i.test(route)
   }
 
   let htmlObserver = null
   let headObserver = null
+  let observedHead = null
   let bodyObserver = null
   const cleanupListeners = []
+
+  // At document-start <html> may exist before <head>. Watch its immediate children
+  // for head insertion/replacement; only the head needs subtree observation.
+  function observeBuiltinStyle() {
+    if (headObserver && observedHead === document.head) return
+    headObserver?.disconnect()
+    observedHead = document.head
+    headObserver = new MutationObserver(records => {
+      if (observedHead !== document.head) {
+        observeBuiltinStyle()
+        if (state.id && !state.off) render()
+        return
+      }
+      if (!state.id || state.off) return
+      const sheet = document.getElementById(BUILTIN_CUSTOM_THEME_STYLE_ID)
+      if (!sheet || !records.some(r => r.target === sheet || r.target.parentElement === sheet
+        || Array.from(r.addedNodes || []).some(n => n === sheet || n.contains?.(sheet)))) return
+      // Attribute mutations from our own suppression already have the desired state.
+      if (sheet.media === 'not all' && sheet.disabled && records.every(r => r.type === 'attributes')) return
+      const palette = html().dataset.theme
+      if (DARK_PALETTES.includes(palette) || LIGHT_PALETTES.includes(palette)) syncBuiltinCustomThemeStyle(true)
+      else render()
+    })
+    headObserver.observe(html(), { childList: true })
+    if (observedHead) headObserver.observe(observedHead, {
+      childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['media', 'disabled'],
+    })
+  }
 
   function teardown() {
     syncBuiltinCustomThemeStyle(false)
     htmlObserver?.disconnect(); htmlObserver = null
-    headObserver?.disconnect(); headObserver = null
+    headObserver?.disconnect(); headObserver = null; observedHead = null
     bodyObserver?.disconnect(); bodyObserver = null
     thumbObserver?.disconnect(); thumbObserver = null
     for (const off of cleanupListeners.splice(0)) {
@@ -2421,12 +2457,6 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       }
     })
     htmlObserver.observe(html(), { attributes: true, attributeFilter: ['data-theme', 'data-window-kind', 'data-custom-theme', 'data-custom-wallpaper', 'lang'] })
-    if (document.head && typeof MutationObserver === 'function') {
-      headObserver = new MutationObserver(() => {
-        if (!state.off && state.id) syncBuiltinCustomThemeStyle(true)
-      })
-      headObserver.observe(document.head, { childList: true })
-    }
     const listen = (target, type, fn, opts) => {
       target.addEventListener(type, fn, opts)
       cleanupListeners.push(() => target.removeEventListener(type, fn, opts))

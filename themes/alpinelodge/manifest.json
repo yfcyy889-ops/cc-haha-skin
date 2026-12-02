@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-alpinelodge",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "name": "雪岭暖屋",
   "author": "cc-haha-skin",
   "license": {
@@ -25,7 +25,7 @@
     {
       "path": "theme.json",
       "bytes": 7914,
-      "sha256": "dd86259d09b570cd424911b37de2442c53110e78e63f711f846a55d80f71c773"
+      "sha256": "1f29ccd27c0740f61277544086cf7838476d8488888baa373601e8fa32881f0f"
     },
     {
       "path": "background.webp",

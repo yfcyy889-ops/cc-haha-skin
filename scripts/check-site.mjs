@@ -152,6 +152,66 @@ console.log('Theme pages')
 
 /* ── 4. remix → export → reopen → export ─────────────────────── */
 console.log('Studio flows')
+for (const lang of ['zh', 'en']) {
+  const studioContext = await browser.newContext({ locale: lang === 'en' ? 'en-US' : 'zh-CN' })
+  await studioContext.route(/^https?:\/\/(?!127\.0\.0\.1)/, refuseOtherSites)
+  const page = await studioContext.newPage()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const catalogReady = Promise.withResolvers()
+  await page.route('**/data/catalog.json', async route => {
+    await catalogReady.promise
+    await route.continue()
+  })
+  try {
+    await page.goto(BASE + `studio/?ai=mcp&lang=${lang}`, { waitUntil: 'domcontentloaded' })
+    await page.locator('#promptMcpPanel').waitFor({ state: 'visible', timeout: 5000 })
+    const firstCopy = page.locator('.ai-mcp-copy').first()
+    const singleLine = await firstCopy.evaluate(el => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects().length === 1 && getComputedStyle(el).flexShrink === '0'
+    })
+    ok(singleLine, `MCP copy button fits one line at 390px (${lang})`)
+  } finally {
+    catalogReady.resolve()
+  }
+  await page.waitForURL(/draft=/)
+  ok(await page.locator('#promptModeSeg [data-mode="mcp"]').getAttribute('aria-selected') === 'true'
+    && await page.locator('#promptMcpPanel').isVisible(), `MCP deep link stays open after draft initialization (${lang})`)
+  const eligible = catalog.themes.filter(e => e.kind === 'official' && e.license.id === 'cc0')
+  const expected = eligible.map(e => e.id.slice('official-'.length)).sort()
+  const actual = await page.locator('#tpls [data-tpl]:not([data-tpl="plain"])').evaluateAll(els => els.map(el => el.dataset.tpl).sort())
+  const count = lang === 'en' ? `${eligible.length} official CC0 templates` : `${eligible.length} 套 CC0 官方模板`
+  ok(JSON.stringify(actual) === JSON.stringify(expected) && await page.locator('#templateCount').textContent() === count,
+    `official template picker and its count match all remixable CC0 catalog entries (${lang})`)
+  await page.click('#promptClose')
+  if (lang === 'zh') {
+    await page.click('.tpl[data-tpl="orbit"]')
+    await page.waitForFunction(() => window.__ccHahaStudioCacheStats().currentImg === 'tpl:orbit')
+    const nordic = byId('official-nordic')
+    await page.click('.tpl[data-tpl="nordic"]')
+    await page.waitForFunction(() => document.querySelector('.tpl[data-tpl="nordic"]').getAttribute('aria-pressed') === 'true')
+    ok(await page.locator('#cc .cc-wall').isHidden()
+      && await page.locator('#cc').evaluate(el => el.style.getPropertyValue('--cc-ac')) === nordic.tokens[nordic.defaultVariant].ac,
+      'a new illustrated template loads its own picture and a new palette-only template restores its authored colour without wallpaper')
+    await page.click('#bgSourceSeg [data-bg-src="pattern"]')
+    await page.locator('#pats .pat').first().click()
+    await page.locator('#pats .pat[aria-pressed="true"]').waitFor()
+    await page.keyboard.press('Control+z')
+    ok(await page.locator('#bgSourceSeg [data-bg-src="tpl"]').getAttribute('aria-selected') === 'true',
+      'undoing a pattern restores the template source tab')
+    await page.keyboard.press('Control+Shift+z')
+    ok(await page.locator('#bgSourceSeg [data-bg-src="pattern"]').getAttribute('aria-selected') === 'true',
+      'redoing a pattern selects the pattern source tab again')
+    await page.unroute('**/data/catalog.json')
+    await page.route('**/data/catalog.json', route => route.fulfill({ status: 503 }))
+    await page.goto(BASE + 'studio/?ai=mcp', { waitUntil: 'networkidle' })
+    const offline = await page.locator('#tpls [data-tpl]:not([data-tpl="plain"])').evaluateAll(els => els.map(el => el.dataset.tpl).sort())
+    ok(JSON.stringify(offline) === JSON.stringify(expected) && await page.locator('#promptMcpPanel').isVisible(),
+      'a temporarily unavailable catalog preserves the bundled CC0 starters and MCP entry')
+  }
+  await studioContext.close()
+}
 {
   // Every official theme, opened in the studio over its own picture, passes every readability check —
   // the same numbers the manager paints on cc-haha (lifted sidebar and title backing included).

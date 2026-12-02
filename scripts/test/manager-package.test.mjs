@@ -23,10 +23,11 @@ it('prepares a real manager package for a local update test without publishing',
     assert.ok(pack.files.has('themes/ink/theme.json'))
     assert.ok(pack.files.size > 32, 'program packaging does not inherit the 32-file theme limit')
 
-    // Opt-in includeMcp: true bundles apps/mcp/* for future v0.1.13+ updates.
-    const withMcp = feature.makeManagerPackage({ version: '0.1.0-test.2', out, includeMcp: true })
+    // Current update packages carry the same MCP implementation as full installers.
+    const withMcp = feature.makeManagerPackage({ version: '0.1.17', out })
     assert.equal(withMcp.includeMcp, true)
-    const mcpPack = await readManagerUpdate(readFileSync(withMcp.file), { expectedHash: withMcp.sha256, expectedVersion: '0.1.0-test.2' })
+    const mcpPack = await readManagerUpdate(readFileSync(withMcp.file), { expectedHash: withMcp.sha256, expectedVersion: '0.1.17' })
+    assert.deepEqual(Buffer.from(mcpPack.files.get('apps/mcp/src/tools.ts')), readFileSync(new URL('../../apps/mcp/src/tools.ts', import.meta.url)))
     assert.ok(mcpPack.files.has('apps/mcp/src/cli.ts'))
     assert.ok(mcpPack.files.has('apps/mcp/src/server.ts'))
     assert.ok(mcpPack.files.has('apps/mcp/README.md'))

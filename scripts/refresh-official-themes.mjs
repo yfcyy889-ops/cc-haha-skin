@@ -39,13 +39,13 @@ export const LOOK = {
   neonstreet: { read: { light: 0.94, dark: 0.86 }, lift: { light: { side: 0.94, scrim: 0.84 }, dark: { side: 0.86, scrim: 0.72 } }, glass: 18, workBlur: 10, blur: 0 },
   rooftop: { read: { light: 0.88, dark: 0.94 }, lift: { light: { side: 0.84, scrim: 0.66 }, dark: { side: 0.94, scrim: 0.88 } }, glass: 14, workBlur: 8, blur: 0 },
   flowerfield: { read: { light: 0.94, dark: 0.88 }, lift: { light: { side: 0.94, scrim: 0.84 }, dark: { side: 0.86, scrim: 0.74 } }, glass: 16, workBlur: 10, blur: 0 },
-  rainydesk: { fx: 0.78, fy: 0.5, read: { light: 0.9, dark: 0.76 }, lift: { light: { side: 0.86, scrim: 0.8 }, dark: { side: 0.74, scrim: 0.68 } }, glass: 14, workBlur: 8, blur: 0 },
+  rainydesk: { fx: 0.78, fy: 0.5, read: { light: 0.9, dark: 0.84 }, lift: { light: { side: 0.86, scrim: 0.8 }, dark: { side: 0.74, scrim: 0.68 } }, glass: 14, workBlur: 8, blur: 0 },
   meadow: { fx: 0.78, fy: 0.5, read: { light: 0.88, dark: 0.92 }, lift: { light: { side: 0.86, scrim: 0.72 }, dark: { side: 0.9, scrim: 0.86 } }, glass: 14, workBlur: 8, blur: 0 },
-  orbit: { fx: 0.8, fy: 0.5, read: { light: 0.92, dark: 0.7 }, lift: { light: { side: 0.88, scrim: 0.84 }, dark: { side: 0.7, scrim: 0.64 } }, glass: 16, workBlur: 8, blur: 0 },
+  orbit: { fx: 0.8, fy: 0.5, read: { light: 0.92, dark: 0.88 }, lift: { light: { side: 0.88, scrim: 0.84 }, dark: { side: 0.7, scrim: 0.82 } }, glass: 16, workBlur: 8, blur: 0 },
   bamboo: { fx: 0.8, fy: 0.5, read: { light: 0.76, dark: 0.9 }, lift: { light: { side: 0.72, scrim: 0.64 }, dark: { side: 0.88, scrim: 0.84 } }, glass: 12, workBlur: 6, blur: 0 },
   forge: { fx: 0.8, fy: 0.5, read: { light: 0.92, dark: 0.7 }, lift: { light: { side: 0.88, scrim: 0.84 }, dark: { side: 0.7, scrim: 0.64 } }, glass: 14, workBlur: 8, blur: 0 },
-  kyotorain: { fx: 0.8, fy: 0.5, read: { light: 0.92, dark: 0.74 }, lift: { light: { side: 0.88, scrim: 0.82 }, dark: { side: 0.74, scrim: 0.66 } }, glass: 16, workBlur: 8, blur: 0 },
-  alpinelodge: { fx: 0.78, fy: 0.5, read: { light: 0.92, dark: 0.74 }, lift: { light: { side: 0.88, scrim: 0.82 }, dark: { side: 0.74, scrim: 0.68 } }, glass: 14, workBlur: 8, blur: 0 },
+  kyotorain: { fx: 0.8, fy: 0.5, read: { light: 0.92, dark: 0.74 }, lift: { light: { side: 0.88, scrim: 0.82 }, dark: { side: 0.74, scrim: 0.86 } }, glass: 16, workBlur: 8, blur: 0 },
+  alpinelodge: { fx: 0.78, fy: 0.5, read: { light: 0.92, dark: 0.84 }, lift: { light: { side: 0.88, scrim: 0.82 }, dark: { side: 0.74, scrim: 0.76 } }, glass: 14, workBlur: 8, blur: 0 },
 }
 
 /**
@@ -290,16 +290,16 @@ export const NEW = {
   gruv: { name: '复古暖木', mode: 'dark', nh: 72, nc: 0.014, ah: 68, acc: 0.125, noBackground: true, createdAt: '2026-12-02T03:00:00Z' },
   nordic: { name: '北欧霜蓝', mode: 'dark', nh: 248, nc: 0.018, ah: 218, acc: 0.095, noBackground: true, createdAt: '2026-12-02T03:00:00Z' },
   obsidian: { name: '黑曜终端', mode: 'dark', nh: 156, nc: 0.008, ah: 150, acc: 0.135, noBackground: true, createdAt: '2026-12-02T03:00:00Z' },
-  rainydesk: { name: '雨窗书桌', mode: 'dark', nh: 255, nc: 0.016, ah: 64, acc: 0.115, createdAt: '2026-12-02T03:00:00Z' },
+  rainydesk: { version: '1.7.1', name: '雨窗书桌', mode: 'dark', nh: 255, nc: 0.016, ah: 64, acc: 0.115, createdAt: '2026-12-02T03:00:00Z' },
   meadow: { name: '晴空原野', mode: 'light', nh: 220, nc: 0.014, ah: 148, acc: 0.105, createdAt: '2026-12-02T03:00:00Z' },
-  orbit: { name: '近地轨道', mode: 'dark', nh: 252, nc: 0.022, ah: 214, acc: 0.12, createdAt: '2026-12-02T03:00:00Z' },
+  orbit: { version: '1.7.1', name: '近地轨道', mode: 'dark', nh: 252, nc: 0.022, ah: 214, acc: 0.12, createdAt: '2026-12-02T03:00:00Z' },
   bamboo: { name: '烟雨竹林', mode: 'light', nh: 112, nc: 0.012, ah: 158, acc: 0.095, createdAt: '2026-12-02T03:00:00Z' },
   forge: { name: '曜石锻炉', mode: 'dark', nh: 48, nc: 0.008, ah: 44, acc: 0.13, createdAt: '2026-12-02T03:00:00Z' },
-  kyotorain: { name: '雨夜古巷', mode: 'dark', nh: 258, nc: 0.018, ah: 58, acc: 0.12, createdAt: '2026-12-02T03:00:00Z' },
-  alpinelodge: { name: '雪岭暖屋', mode: 'dark', nh: 244, nc: 0.02, ah: 54, acc: 0.11, createdAt: '2026-12-02T03:00:00Z' },
+  kyotorain: { version: '1.7.1', name: '雨夜古巷', mode: 'dark', nh: 258, nc: 0.018, ah: 58, acc: 0.12, createdAt: '2026-12-02T03:00:00Z' },
+  alpinelodge: { version: '1.7.1', name: '雪岭暖屋', mode: 'dark', nh: 244, nc: 0.02, ah: 54, acc: 0.11, createdAt: '2026-12-02T03:00:00Z' },
 }
 
-/** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */
+/** Baseline for official packs; NEW can specify a patch version for an individual theme. */
 export const VERSION = '1.7.0'
 
 const json = v => JSON.stringify(v, null, 2) + '\n'
@@ -309,7 +309,7 @@ export async function create(dir, id, spec) {
   const design = {
     mode: spec.mode, nh: spec.nh, nc: spec.nc, ah: spec.ah, acc: spec.acc, radius: 1, overrides: { light: {}, dark: {} },
     background: spec.noBackground ? null : { fx: 0.5, fy: 0.5, zoom: 1, blur: 0, read: { light: 0.9, dark: 0.8 } },
-    name: spec.name, author: 'cc-haha-skin', license: 'cc0', version: VERSION, remixOf: null,
+    name: spec.name, author: 'cc-haha-skin', license: 'cc0', version: spec.version ?? VERSION, remixOf: null,
   }
   const picture = spec.noBackground ? null : { data: new Uint8Array(readFileSync(join(dir, 'background.webp'))), ext: 'webp' }
   const files = await E.buildThemePack(design, picture, { createdAt: spec.createdAt ?? '2026-10-16T00:00:00Z', id })
@@ -350,7 +350,7 @@ export async function refresh(dir, look, decor = null) {
   // The manifest's checksums describe the old files; read the theme without them.
   const { design } = await E.readThemePack(new Map([...files].filter(([n]) => n !== 'manifest.json')))
   Object.assign(design, ART_DIRECTION[manifest.id.replace(/^official-/, '')] ?? {})
-  design.version = VERSION
+  design.version = NEW[manifest.id.replace(/^official-/, '')]?.version ?? VERSION
   if (look && design.background) Object.assign(design.background, look)
   applyDecor(design, decor)
   const profile = PROFILES[manifest.id.replace(/^official-/, '')]
@@ -381,7 +381,7 @@ export async function refresh(dir, look, decor = null) {
   }
   const next = {
     ...manifest,
-    version: VERSION,
+    version: design.version,
     requires: { colors: 'cc-haha 0.7 起的 61 个颜色变量', background: 'cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）' },
     files: await E.describeFiles(content),
   }

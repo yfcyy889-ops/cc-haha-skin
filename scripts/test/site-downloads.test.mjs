@@ -34,7 +34,16 @@ describe('web-bundled desktop installers and multi-platform icons', () => {
     const version = JSON.parse(readFileSync(join(ROOT, 'apps', 'manager', 'version.json'), 'utf8')).version
     const tmpSite = mkdtempSync(join(tmpdir(), 'site-dl-'))
     try {
-      const { manifest, outDir } = syncSiteDownloads({ siteDir: tmpSite, repo: ROOT, cacheRoot: join(tmpSite, '.cache') })
+      const cacheRoot = join(tmpSite, '.cache')
+      const previous = join(cacheRoot, 'previous')
+      mkdirSync(previous, { recursive: true })
+      const options = { siteDir: tmpSite, repo: ROOT, cacheRoot }
+      const { manifest, outDir } = syncSiteDownloads(options)
+      assert.ok(existsSync(previous), 'another build may still use an older cache entry')
+      const entry = join(cacheRoot, `${version}-${manifest.sourceHash.slice(0, 16)}`)
+      writeFileSync(join(entry, 'build-notes.txt'), 'local build note')
+      assert.equal(syncSiteDownloads(options).cacheHit, true)
+      assert.equal(existsSync(join(outDir, 'build-notes.txt')), false)
       assert.equal(manifest.version, version)
       if (resolveMakensis(undefined, ROOT)) {
         assert.ok(manifest.windowsExe, 'Setup .exe must be synced into dist/site/downloads/ when makensis is available')

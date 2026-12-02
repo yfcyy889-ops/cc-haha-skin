@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-orbit",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "name": "近地轨道",
   "author": "cc-haha-skin",
   "license": {
@@ -24,8 +24,8 @@
   "files": [
     {
       "path": "theme.json",
-      "bytes": 7943,
-      "sha256": "f8efe2e40320a249d9721187d7c98bbdd9e04969664e1f677a10fd63e9c4a345"
+      "bytes": 7948,
+      "sha256": "8c22d0448786c305aeb82d6541b1d9be0f0c58899b5a530bcaa11305928bd05b"
     },
     {
       "path": "background.webp",

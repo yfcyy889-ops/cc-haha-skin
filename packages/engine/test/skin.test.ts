@@ -238,6 +238,8 @@ describe('the look the manager applies', () => {
     // Top-right Windows window-controls (— / □ / ×) keep crisp primary ink, stroke weight and right-edge contrast fade over wallpapers.
     assert.ok(lookCss.includes(`body:not(:has(${onScreen(CC_HAHA_PARTS.workPage)})) ${CC_HAHA_PARTS.tabBar} [data-testid="window-controls"] {`))
     assert.match(lookCss, /\[data-testid="window-controls"\] button:not\(:hover\) \{\n {2}color: var\(--cc-t1\);/)
+    assert.match(lookCss, /\[data-testid="window-controls"\] button:not\(:hover\) svg \{\n {2}filter: drop-shadow\(/)
+    assert.doesNotMatch(lookCss, /\[data-testid="window-controls"\] button svg \{[^}]*drop-shadow/)
     assert.match(lookCss, /\[data-testid="window-controls"\] button svg\[stroke="currentColor"\] \{\n {2}stroke-width: 1\.35;/)
   })
 })

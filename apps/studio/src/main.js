@@ -13,6 +13,7 @@ import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, s
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 import { createThemeToggle } from '../../shared/theme-toggle.js';
 import { renderThemePoster } from '../../shared/poster.js';
+import { copyToClipboard } from '../../shared/clipboard.js';
 import { mountMcpPromptBuilder } from '../../shared/mcp-prompt-builder.js';
 import { collectLiveResourceKeys, pruneResourceMaps, stableResourceKey, usedAssetsOf } from './resource-lifecycle.js';
 
@@ -107,7 +108,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const REGIONS = { side: { x0: 0, x1: 27, y0: 5, y1: 95 }, tabs: { x0: 27, x1: 100, y0: 1, y1: 5 }, chat: { x0: 43, x1: 133, y0: 7, y1: 80 }, home: { x0: 56, x1: 119, y0: 31, y1: 52 } };
   const LICENSES = Object.fromEntries(Object.entries(E.LICENSES).map(([id, l]) => [id, t(l.label)]));
   const PLAIN_HUES = [25, 60, 150, 196, 250, 300];
-  const TEMPLATES = [
+  // These built-in starters remain available when catalog.json cannot be loaded.
+  const officialTemplates = new Map([
     { id: 'vermilion', label: t('朱砂纸阁') },
     { id: 'skyport', label: t('云海星港') },
     { id: 'astral', label: t('星穹书房') }, { id: 'sakura', label: t('樱庭画室') },
@@ -117,10 +119,21 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     { id: 'moss', label: t('苔原') }, { id: 'aurora', label: t('极光') }, { id: 'stardust', label: t('星河') }, { id: 'sunset', label: t('落日') },
     { id: 'press', label: 'Letterpress', officialPlain: { mode: 'light', nh: 78, nc: 0.012, ah: 28, acc: 0.095 } },
     { id: 'slate', label: 'Slate Focus', officialPlain: { mode: 'dark', nh: 245, nc: 0.01, ah: 176, acc: 0.09 } },
-    { id: 'plain', label: t('纯色'), plain: { mode: 'light', nh: 200, nc: 0.012, ah: 196, acc: 0.095 } },
-  ];
-  const TEMPLATE_IDS = new Set(TEMPLATES.filter(x => !x.plain && !x.officialPlain).map(x => x.id));
-  const OFFICIAL_TEMPLATE_IDS = new Set(TEMPLATES.filter(x => !x.plain).map(x => x.id));
+    { id: 'alpinelodge', label: pick('雪岭暖屋', 'Alpine Hearth') },
+    { id: 'bamboo', label: pick('烟雨竹林', 'Misty Bamboo') },
+    { id: 'forge', label: pick('曜石锻炉', 'Obsidian Forge') },
+    { id: 'kyotorain', label: pick('雨夜古巷', 'Rainy Lantern Alley') },
+    { id: 'meadow', label: pick('晴空原野', 'Meadow Breeze') },
+    { id: 'orbit', label: pick('近地轨道', 'Orbital Blue') },
+    { id: 'rainydesk', label: pick('雨窗书桌', 'Rainy Desk') },
+    { id: 'gruv', label: pick('复古暖木', 'Warm Gruv'), officialPlain: { mode: 'dark', nh: 72, nc: 0.014, ah: 68, acc: 0.125 } },
+    { id: 'midnight', label: pick('午夜霓虹', 'Tokyo Midnight'), officialPlain: { mode: 'dark', nh: 262, nc: 0.022, ah: 256, acc: 0.135 } },
+    { id: 'mocha', label: pick('摩卡奶油', 'Mocha Pastel'), officialPlain: { mode: 'dark', nh: 282, nc: 0.018, ah: 295, acc: 0.105 } },
+    { id: 'nordic', label: pick('北欧霜蓝', 'Nordic Frost'), officialPlain: { mode: 'dark', nh: 248, nc: 0.018, ah: 218, acc: 0.095 } },
+    { id: 'obsidian', label: pick('黑曜终端', 'Obsidian Terminal'), officialPlain: { mode: 'dark', nh: 156, nc: 0.008, ah: 150, acc: 0.135 } },
+  ].map(tpl => [tpl.id, tpl]));
+  const plainTemplate = { id: 'plain', label: t('纯色'), plain: { mode: 'light', nh: 200, nc: 0.012, ah: 196, acc: 0.095 } };
+  const isPictureTemplate = id => officialTemplates.has(id) && !officialTemplates.get(id).officialPlain;
   /** The official themes' own pictures (scripts/art/paint.py), loaded once at start; see preloadTemplates. */
   const TPL_PICS = new Map();
   /** The official themes' decorations (from the catalog), with their pictures in ASSETS. */
@@ -273,9 +286,17 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   async function preloadDecor() {
     let catalog;
     try { const res = await fetch('../data/catalog.json'); if (!res.ok) return; catalog = await res.json(); } catch { return; }
-    for (const e of catalog.themes.filter(x => x.kind === 'official')) {
-      const id = e.id.replace(/^official-/, '');
-      if (!OFFICIAL_TEMPLATE_IDS.has(id)) continue;
+    const eligible = catalog.themes.filter(e => e.kind === 'official' && e.license?.id === 'cc0');
+    const available = new Set(eligible.map(e => e.id.slice('official-'.length)));
+    for (const id of officialTemplates.keys()) {
+      if (!available.has(id)) officialTemplates.delete(id);
+    }
+    for (const e of eligible) {
+      const id = e.id.slice('official-'.length);
+      officialTemplates.set(id, {
+        id, label: (LANG === 'en' && e.en?.name) || e.name,
+        ...(!e.picture ? { officialPlain: { ...e.inputs, mode: e.defaultVariant } } : {}),
+      });
       const stickers = (e.stickers || []).map((st, i) => ({
         asset: `tpl:${id}:sticker-${i + 1}`,
         url: st.url,
@@ -308,10 +329,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
         assetsLoaded: !stickers.length && !e.pet && !hasCustomFx,
       });
     }
+    $('#tpls').replaceChildren();
   }
   /** Fetch and decode a single official template's background image on demand. */
   async function ensureTemplatePic(id) {
-    if (!TEMPLATE_IDS.has(id)) return null;
+    if (!isPictureTemplate(id)) return null;
     if (TPL_PICS.has(id)) return TPL_PICS.get(id);
     if (TPL_PIC_LOADING.has(id)) return TPL_PIC_LOADING.get(id);
     const pending = (async () => {
@@ -536,7 +558,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function candidatesNow() {
     const img = currentImg();
     if (img) return img.cands;
-    const plain = TEMPLATES.find(x => x.id === 'plain').plain;
+    const plain = plainTemplate.plain;
     const base = { mode: S.mode, nh: S.tpl === 'plain' ? plain.nh : S.nh, ah: S.tpl === 'plain' ? plain.ah : S.ah };
     return [
       { id: 'soft', label: '柔和', ...base, nc: 0.012, acc: 0.095 },
@@ -598,8 +620,8 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     }
     render();
   }
-  function undo() { if (hist.i > 0) { draftOpenSeq++; hist.i--; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast(t('已撤销')); } }
-  function redo() { if (hist.i < hist.stack.length - 1) { draftOpenSeq++; hist.i++; S = JSON.parse(hist.stack[hist.i]); render(); scheduleSave(); toast(t('已重做')); } }
+  function undo() { if (hist.i > 0) { draftOpenSeq++; hist.i--; S = JSON.parse(hist.stack[hist.i]); syncBgSourceFromState(); render(); scheduleSave(); toast(t('已撤销')); } }
+  function redo() { if (hist.i < hist.stack.length - 1) { draftOpenSeq++; hist.i++; S = JSON.parse(hist.stack[hist.i]); syncBgSourceFromState(); render(); scheduleSave(); toast(t('已重做')); } }
 
   /* ── drafts (IndexedDB, this browser only: shared/drafts.js) ── */
   const STATE_NUMBERS = ['nh', 'nc', 'ah', 'acc', 'blur', 'radius', 'fx', 'fy', 'zoom'];
@@ -645,14 +667,14 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       }
     } else if (st.img && st.img.startsWith('tpl:')) {
       const id = st.img.slice(4);
-      if (TEMPLATE_IDS.has(id)) await ensureTemplate(id); else { st.img = null; st.useImage = false; }
+      if (isPictureTemplate(id)) await ensureTemplate(id); else { st.img = null; st.useImage = false; }
     }
     const tplDecorIds = new Set();
-    if (st.tpl && OFFICIAL_TEMPLATE_IDS.has(st.tpl)) tplDecorIds.add(st.tpl);
+    if (st.tpl && officialTemplates.has(st.tpl)) tplDecorIds.add(st.tpl);
     const collectTplDecor = asset => {
       if (typeof asset !== 'string') return;
       const m = /^tpl:([^:]+):/.exec(asset);
-      if (m && OFFICIAL_TEMPLATE_IDS.has(m[1])) tplDecorIds.add(m[1]);
+      if (m && officialTemplates.has(m[1])) tplDecorIds.add(m[1]);
     };
     for (const s of (Array.isArray(st.stickers) ? st.stickers : [])) collectTplDecor(s?.asset);
     collectTplDecor(st.pet?.asset);
@@ -1077,11 +1099,11 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   function renderTemplates() {
     const box = $('#tpls');
     if (!box.childElementCount) {
-      for (const tpl of TEMPLATES) {
+      $('#templateCount').textContent = t('{n} 套 CC0 官方模板', { n: officialTemplates.size });
+      for (const tpl of [...officialTemplates.values(), plainTemplate]) {
         const b = document.createElement('button'); b.className = 'tpl'; b.dataset.tpl = tpl.id;
         const plainSpec = tpl.officialPlain || tpl.plain;
         const plainT = plainSpec ? HS.generate(plainSpec, plainSpec.mode) : null;
-        const label = TPL_DECOR.get(tpl.id)?.name || tpl.label;
         const span = document.createElement('span');
         if (plainSpec) {
           span.style.background = `linear-gradient(115deg, ${plainT.s0} 0 28%, ${plainT.bg} 28% 76%, ${plainT.ac} 76% 100%)`;
@@ -1097,7 +1119,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
           span.appendChild(imgEl);
         }
         const small = document.createElement('small');
-        small.textContent = label + (tpl.plain ? ' · ' + t('不用图') : '');
+        small.textContent = tpl.label + (tpl.plain ? ' · ' + t('不用图') : '');
         b.append(span, small);
         b.onclick = async () => {
           const seq = ++tplClickSeq;
@@ -2765,6 +2787,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       const b = e.target.closest('button[data-idx]'); if (!b) return;
       const item = aiSessionHistory[Number(b.dataset.idx)]; if (!item) return;
       useImage(item.img, null);
+      syncBgSourceFromState();
       commit();
       renderAiHistory();
       toast(aiStudioText.historySwitched());
@@ -2878,26 +2901,9 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     intro.innerHTML = aiMcpUi.intro();
     box.appendChild(intro);
     const copyText = async text => {
-      let copied = false;
-      try {
-        await navigator.clipboard.writeText(text);
-        copied = true;
-      } catch {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;';
-        document.body.appendChild(ta);
-        try {
-          ta.select();
-          copied = Boolean(document.execCommand?.('copy'));
-        } catch {
-          copied = false;
-        } finally {
-          ta.remove();
-        }
-      }
+      const copied = await copyToClipboard(text);
       toast(copied ? aiMcpUi.copiedToast() : aiMcpUi.copyFailedToast());
+      return copied;
     };
     for (const card of cards) {
       const art = document.createElement('article');
@@ -3499,10 +3505,13 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   // (a picture from the home page), ?draft=<id>. Anything that brings a theme in
   // starts a new draft; otherwise the most recent draft opens.
   (async () => {
+    // Capture the entry URL before draft initialization replaces it with ?draft=.
+    const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+    const aiParam = q.get('ai');
+    if (aiParam === 'mcp') openPrompt(true, 'mcp');
     await preloadTemplates();
     dbOk = await D.available();
     if (dbOk) { try { await migrateLegacyDraft(); } catch { /* keep going */ } }
-    const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
     const requestedProfile = E.parseUiProfile(q.get('profile'));
     const patParam = q.get('pattern');
     const validPattern = patParam && PATTERNS.some(p => p.id === patParam) ? patParam : null;
@@ -3539,8 +3548,6 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       await usePattern(validPattern, false);
     }
     render(); fit(); refreshDraftCount();
-    const aiParam = q.get('ai');
-    if (aiParam === 'mcp') openPrompt(true, 'mcp');
-    else if (aiParam) openPrompt(true, AI_ASSET_TYPES.some(x => x.id === aiParam) ? aiParam : 'background');
+    if (aiParam && aiParam !== 'mcp') openPrompt(true, AI_ASSET_TYPES.some(x => x.id === aiParam) ? aiParam : 'background');
   })();
 })();

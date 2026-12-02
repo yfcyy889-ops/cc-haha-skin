@@ -487,7 +487,7 @@ ${LOOK} body:not(:has(${onScreen(P.workPage)})) ${P.tabBar} [data-testid="window
 ${LOOK} ${P.tabBar} [data-testid="window-controls"] button:not(:hover) {
   color: var(--cc-t1);
 }
-${LOOK} ${P.tabBar} [data-testid="window-controls"] button svg {
+${LOOK} ${P.tabBar} [data-testid="window-controls"] button:not(:hover) svg {
   filter: drop-shadow(0 0 1.5px rgba(var(--skin-side-rgb), 0.94));
 }
 ${LOOK} ${P.tabBar} [data-testid="window-controls"] button svg[stroke="currentColor"] {

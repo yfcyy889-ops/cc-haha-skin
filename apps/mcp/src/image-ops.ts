@@ -339,9 +339,10 @@ print(json.dumps({"w": im.width, "h": im.height, "didCutout": did_cut}))
  */
 export function prepareBackgroundImage(
   filePath: string,
-  opts: { focus?: 'left' | 'center' | 'right'; cropTopRatio?: number; quality?: number; usePillow?: boolean } = {},
+  opts: { focus?: 'left' | 'center' | 'right'; cropTopRatio?: number; quality?: number; usePillow?: boolean; checkSource?: (bytes: Uint8Array) => void } = {},
 ): PreparedBackground {
   const { absPath, bytes } = readSafeLocalFile(filePath, MAX_RAW_INPUT_BYTES)
+  opts.checkSource?.(bytes)
   const py = opts.usePillow === false ? null : detectPillowPython()
   if (py) {
     const tmp = mkdtempSync(join(tmpdir(), 'cc-haha-mcp-bg-'))
@@ -415,9 +416,10 @@ export function prepareBackgroundImage(
 export function prepareDecorImage(
   filePath: string,
   kind: DecorAssetKind,
-  opts: { autoCutout?: boolean; usePillow?: boolean } = {},
+  opts: { autoCutout?: boolean; usePillow?: boolean; checkSource?: (bytes: Uint8Array) => void } = {},
 ): PreparedDecor {
   const { absPath, bytes } = readSafeLocalFile(filePath, MAX_RAW_INPUT_BYTES)
+  opts.checkSource?.(bytes)
   const limits = DECOR_LIMITS[kind]
   const py = opts.usePillow === false ? null : detectPillowPython()
   if (py) {

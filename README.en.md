@@ -46,7 +46,7 @@ Thirty-five official themes ship with the project: thirty under `CC0 1.0` — in
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
 <details open>
-<summary><b>Real Windows screenshots</b> (official cc-haha v0.9.3 / v0.9.0 / v0.8.0 on Windows 11, opened through the manager; latest release v0.1.16)</summary>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.9.3 / v0.9.0 / v0.8.0 on Windows 11, opened through the manager)</summary>
 
 | Vermilion Pavilion · Warm Atelier (light · home) | Claude Muse · Ginkgo Cloister (light · home) |
 | --- | --- |
@@ -124,11 +124,13 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 
 ## Install
 
+Manager `v0.1.17` includes desktop window compatibility fixes, MCP asset licence checks and 30 CC0 Studio templates. This release passed 17 desktop checks in an isolated Windows environment running cc-haha 0.9.3. Installation and upgrade checks in a daily-use environment are pending.
+
 The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (`v0.1.16` verified end-to-end on Windows 11 with official cc-haha v0.8.0, v0.9.0 and v0.9.3 — setup, theme switching, clean coexistence with v0.9.3's built-in DIY Theme Workshop, `cc-haha-skin://` one-click install, bundled 11-tool local MCP live hot-swap with render verification/rollback and restore — plus Linux core flow; native macOS testing is still pending).
 
 Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0, 0.9.0, 0.9.3).
 
-1. Download the latest release directly from the **[site download page](https://cc-haha-skin.com/help/?lang=en#install)** or **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** (byte-identical SHA-256 across both):
+1. Download the latest package for your platform and its SHA-256 checksum from the **[site download page](https://cc-haha-skin.com/help/?lang=en#install)**.
    - Windows: `cc-haha-skin-Setup-v*.exe` (recommended) or the portable `cc-haha-skin-windows-v*.zip` (extract and double-click `cc-haha-skin-setup.cmd`)
    - macOS / Linux: `cc-haha-skin-unix-v*.zip` (per-user `install.sh`)
 2. Quit cc-haha completely (including its tray icon), then run the installer and follow the prompts. It installs into your own user folder, without administrator rights or a network connection during setup.
@@ -213,7 +215,7 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 
 | Feature | Status |
 | --- | --- |
-| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the 11-tool local MCP server (with live hot-swap & render verification/rollback) and goes back to the original look; no cc-haha file is changed | Available (v0.1.16 released): verified on Windows 11 (official cc-haha v0.8.0 / v0.9.0 / v0.9.3) and Linux; native macOS pending |
+| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the 11-tool local MCP server (with live hot-swap & render verification/rollback) and goes back to the original look; no cc-haha file is changed | Available (v0.1.17). This release passed isolated desktop checks with cc-haha 0.9.3 on Windows. Earlier releases were tested on Windows 11 and Linux. Native macOS testing is pending. |
 | Thirty-five official themes: thirty under `CC0 1.0` (7 picture-free coder palettes: Tokyo Midnight, Mocha Pastel, Warm Gruv, Nordic Frost, Obsidian Terminal, Letterpress, Slate Focus; 14 character-free scenery/cozy/space/industrial wallpapers: Rainy Desk, Meadow Breeze, Orbital Blue, Misty Bamboo, Obsidian Forge, Rainy Lantern Alley, Alpine Hearth, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea; 9 original illustrations: Vermilion Pavilion · Warm Atelier, Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield) and five `personal`-use AI mascot/cat themes (Claude Muse · Ginkgo Cloister, GPT Dragon · Wisteria Cloud Stairs, DeepSeek Whale · Abyssal Cabin, Gemini Neko · Twin-Star Sanctuary, Desk Cats Café). Vermilion Pavilion, Night Harbour, Paper & Ink and Stardust carry stickers, Vermilion Pavilion and Paper & Ink include desktop pets, and Vermilion Pavilion bundles a bespoke maple leaf particle sprite | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |

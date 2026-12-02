@@ -142,21 +142,22 @@ function renderCatalog(catalog) {
     { id: 'featured', zh: '精选混排', en: 'Featured mix', match: list => FEATURED_MIX_IDS.map(id => list.find(e => e.id === id)).filter(Boolean) },
     { id: 'scenery', zh: '风景 & 居家', en: 'Scenery & Cozy', match: list => list.filter(e => SCENERY_IDS.has(e.id)) },
     { id: 'palette', zh: '程序员纯配色', en: 'Coder Palettes', match: list => list.filter(e => !e.picture) },
-    { id: 'acg', zh: 'ACG & 拟人', en: 'ACG & Mascots', match: list => list.filter(e => ACG_IDS.has(e.id) || e.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag))) },
+    { id: 'acg', zh: 'ACG & 拟人', en: 'ACG & Mascots', match: list => list.filter(e => ACG_IDS.has(e.id)) },
     { id: 'guofeng', zh: '国风 & 水墨', en: 'Guofeng & Ink', match: list => list.filter(e => GUOFENG_IDS.has(e.id)) },
     { id: 'scifi', zh: '科幻 & 终端', en: 'Sci-Fi & Terminal', match: list => list.filter(e => SCIFI_IDS.has(e.id)) },
   ]
   const illustratedHost = $('#illustratedCollection')
   const genreTabs = $('#genreTabs')
   if (illustratedHost) {
-    let activeGenre = 'featured'
     const renderGenre = genreId => {
-      activeGenre = genreId
       const def = GENRE_DEFS.find(g => g.id === genreId) || GENRE_DEFS[0]
       const list = def.match(official)
       if (genreTabs) {
         genreTabs.querySelectorAll('button[data-genre]').forEach(btn => {
-          btn.setAttribute('aria-selected', String(btn.dataset.genre === activeGenre))
+          const selected = btn.dataset.genre === def.id
+          btn.setAttribute('aria-selected', String(selected))
+          btn.tabIndex = selected ? 0 : -1
+          if (selected) illustratedHost.setAttribute('aria-labelledby', btn.id)
         })
       }
       illustratedHost.replaceChildren(...list.map(entry => {
@@ -192,13 +193,25 @@ function renderCatalog(catalog) {
     if (genreTabs) {
       genreTabs.innerHTML = GENRE_DEFS.map(g => {
         const count = g.match(official).length
-        return `<button type="button" class="genre-tab" role="tab" data-genre="${g.id}" aria-selected="${g.id === activeGenre}"><span>${esc(LANG === 'en' ? g.en : g.zh)}</span><b class="mono">${count}</b></button>`
+        return `<button type="button" class="genre-tab" role="tab" id="genre-${g.id}" data-genre="${g.id}" aria-controls="illustratedCollection"><span>${esc(LANG === 'en' ? g.en : g.zh)}</span><b class="mono">${count}</b></button>`
       }).join('')
-      genreTabs.onclick = e => {
-        const btn = e.target.closest('button[data-genre]')
-        if (!btn) return
-        renderGenre(btn.dataset.genre)
-      }
+      const tabs = [...genreTabs.querySelectorAll('button[data-genre]')]
+      tabs.forEach((tab, index) => {
+        tab.onclick = () => renderGenre(tab.dataset.genre)
+        tab.onkeydown = event => {
+          let next
+          switch (event.key) {
+            case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break
+            case 'ArrowRight': next = (index + 1) % tabs.length; break
+            case 'Home': next = 0; break
+            case 'End': next = tabs.length - 1; break
+            default: return
+          }
+          event.preventDefault()
+          tabs[next].focus()
+          renderGenre(tabs[next].dataset.genre)
+        }
+      })
     }
     renderGenre('featured')
     $('#illustrated').hidden = !official.length

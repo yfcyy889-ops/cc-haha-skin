@@ -157,7 +157,7 @@
     "blur": 0,
     "readingSurface": {
       "light": 0.92,
-      "dark": 0.74
+      "dark": 0.84
     },
     "surfaceAlpha": {
       "light": {
@@ -169,12 +169,12 @@
         "scrim": 0.82
       },
       "dark": {
-        "col": 0.74,
-        "amb": 0.22,
+        "col": 0.84,
+        "amb": 0.32,
         "side": 0.74,
-        "home": 0.04,
-        "comp": 0.7,
-        "scrim": 0.68
+        "home": 0.14,
+        "comp": 0.8,
+        "scrim": 0.76
       }
     },
     "glass": 14,

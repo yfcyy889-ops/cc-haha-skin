@@ -57,7 +57,7 @@ type VerifyResponse =
   | Record<string, never>
 
 /** Fake cc-haha DevTools host that supports modern Runtime.evaluate verifyRender responses. */
-function fakeVerifyHost(onVerify: (expected: VerifyPayload, callIndex: number) => VerifyResponse) {
+function fakeVerifyHost(onVerify: (expected: VerifyPayload, callIndex: number) => VerifyResponse, initialFrameUrl?: string) {
   const child = new EventEmitter() as EventEmitter & { stdio: unknown[]; kill: () => void }
   const toApp = new PassThrough()
   const fromApp = new PassThrough()
@@ -76,9 +76,11 @@ function fakeVerifyHost(onVerify: (expected: VerifyPayload, callIndex: number) =
       if (msg.method === 'Browser.getVersion') {
         fromApp.write(JSON.stringify({ id: msg.id, result: { userAgent: 'Claude Code Haha/0.9.0 Chrome/150.0.0.0' } }) + '\0')
       } else if (msg.method === 'Target.getTargets') {
-        fromApp.write(JSON.stringify({ id: msg.id, result: { targetInfos: [{ targetId: 'T1', type: 'page', attached: false }] } }) + '\0')
+        fromApp.write(JSON.stringify({ id: msg.id, result: { targetInfos: [{ targetId: 'T1', type: 'page', url: 'about:blank', attached: false }] } }) + '\0')
       } else if (msg.method === 'Target.attachToTarget') {
         fromApp.write(JSON.stringify({ id: msg.id, result: { sessionId: 'S1' } }) + '\0')
+      } else if (msg.method === 'Page.getFrameTree' && initialFrameUrl) {
+        fromApp.write(JSON.stringify({ id: msg.id, result: { frameTree: { frame: { id: 'main', url: initialFrameUrl } } } }) + '\0')
       } else if (msg.method === 'Page.addScriptToEvaluateOnNewDocument') {
         fromApp.write(JSON.stringify({ id: msg.id, result: { identifier: String(nextScript++) } }) + '\0')
       } else if (msg.method === 'Runtime.evaluate') {
@@ -109,7 +111,10 @@ function fakeVerifyHost(onVerify: (expected: VerifyPayload, callIndex: number) =
       params: { name: '__ccHahaSkinSend', payload: JSON.stringify(payload), executionContextId: 10 },
     }) + '\0')
   }
-  return { child, received, verifyCalls, sendFromPage, close: () => child.emit('exit', 0) }
+  const navigate = (frame: { id: string; url: string; parentId?: string }) => {
+    fromApp.write(JSON.stringify({ method: 'Page.frameNavigated', sessionId: 'S1', params: { frame } }) + '\0')
+  }
+  return { child, received, verifyCalls, sendFromPage, navigate, close: () => child.emit('exit', 0) }
 }
 
 async function waitUntil<T>(fn: () => T | undefined, timeoutMs = 3000): Promise<T> {
@@ -159,6 +164,7 @@ describe('renderer.js verifyRender and render state tracking', () => {
     getAttribute(k: string) { return this.attrs[k] ?? null }
     removeAttribute(k: string) { delete this.attrs[k] }
     hasAttribute(k: string) { return k in this.attrs }
+    toggleAttribute(k: string, force: boolean) { if (force) this.setAttribute(k, ''); else this.removeAttribute(k) }
     append(...nodes: unknown[]) {
       for (const n of nodes) {
         if (n instanceof StubNode) { n.parentElement = this; this.children.push(n) }
@@ -178,7 +184,7 @@ describe('renderer.js verifyRender and render state tracking', () => {
     querySelector() { return null }
   }
 
-  function makeRendererHarness(opts: { lang?: 'zh' | 'en'; withImage?: boolean; imageMode?: 'ok' | 'error' | 'zero-dim' | 'manual'; href?: string; windowKind?: string; builtinCustomStyleCss?: string } = {}) {
+  function makeRendererHarness(opts: { lang?: 'zh' | 'en'; withImage?: boolean; imageMode?: 'ok' | 'error' | 'zero-dim' | 'manual'; href?: string; windowKind?: string; builtinCustomStyleCss?: string; coldStart?: boolean } = {}) {
     const styles = new Map<string, StubStyle>()
     if (opts.builtinCustomStyleCss) {
       const builtin = new StubStyle()
@@ -190,6 +196,19 @@ describe('renderer.js verifyRender and render state tracking', () => {
     const images: Array<{ src: string; naturalWidth: number; naturalHeight: number; complete: boolean; onload: (() => void) | null; onerror: (() => void) | null }> = []
     const sent: unknown[] = []
     let blobSeq = 0
+    let headReady = !opts.coldStart
+    let bodyReady = !opts.coldStart
+    let onDomReady: (() => void) | undefined
+    type RecordStub = { type: 'attributes' | 'childList' | 'characterData'; target: unknown; attributeName?: string; addedNodes?: unknown[] }
+    const watches = new Set<{ node: unknown; options: MutationObserverInit; callback: (records: RecordStub[]) => void }>()
+    function deliver(node: unknown, record: RecordStub) {
+      for (const watch of [...watches]) {
+        if (watch.node !== node || !watch.options[record.type]) continue
+        if (node !== record.target && !watch.options.subtree) continue
+        if (record.attributeName && !watch.options.attributeFilter?.includes(record.attributeName)) continue
+        watch.callback([record])
+      }
+    }
 
     const root = new StubNode('html')
     root.dataset.theme = 'white'
@@ -245,14 +264,14 @@ describe('renderer.js verifyRender and render state tracking', () => {
       requestAnimationFrame: (fn: () => void) => { fn(); return 1 },
       document: {
         documentElement: root,
-        body,
-        head,
+        get body() { return bodyReady ? body : null },
+        get head() { return headReady ? head : null },
         hidden: false,
         hasFocus: () => true,
         getElementById: (id: string) => styles.get(id) ?? null,
         querySelector: (sel: string) => sel === 'style#cc-haha-skin-style' ? (styles.get('cc-haha-skin-style') ?? null) : null,
         querySelectorAll: () => [],
-        addEventListener() {},
+        addEventListener(type: string, fn: () => void) { if (type === 'DOMContentLoaded') onDomReady = fn },
         removeEventListener() {},
         createElement: (tag: string) => {
           if (tag === 'style') return new StubStyle()
@@ -269,7 +288,16 @@ describe('renderer.js verifyRender and render state tracking', () => {
       },
       location: { href: opts.href ?? 'https://main.invalid/' },
       navigator: { language: opts.lang === 'zh' ? 'zh-CN' : 'en-US' },
-      MutationObserver: class { observe() {} disconnect() {} },
+      getComputedStyle: () => ({
+        colorScheme: styles.get('cc-haha-custom-theme')?.media === 'screen' ? 'dark' : 'light',
+        getPropertyValue: () => '',
+      }),
+      MutationObserver: class {
+        callback: (records: RecordStub[]) => void
+        constructor(callback: (records: RecordStub[]) => void) { this.callback = callback }
+        observe(node: unknown, options: MutationObserverInit) { watches.add({ node, options, callback: this.callback }) }
+        disconnect() { for (const w of watches) if (w.callback === this.callback) watches.delete(w) }
+      },
       __ccHahaSkinSend: (raw: string) => sent.push(JSON.parse(raw)),
       URL: {
         createObjectURL: () => `blob:pic-${++blobSeq}`,
@@ -291,7 +319,11 @@ describe('renderer.js verifyRender and render state tracking', () => {
         reason: string | null
       }>
     }
-    return { api, root, styles, images, toasts, sent }
+    return {
+      api, root, head, styles, images, toasts, sent, deliver,
+      mountHead() { headReady = true; deliver(root, { type: 'childList', target: root, addedNodes: [head] }) },
+      boot() { bodyReady = true; onDomReady?.() },
+    }
   }
 
   it('verifies active theme render (root data-skin-theme, mounted CSS, and decoded picture)', async () => {
@@ -327,6 +359,7 @@ describe('renderer.js verifyRender and render state tracking', () => {
       { href: 'file:///app/dist/index.html?usageWidgetWindow=1' },
       { href: 'file:///app/dist/index.html?themeDiyWindow=1' },
       { href: 'data:text/html;charset=utf-8,hello' },
+      { href: 'file:///app/index.html#/pet' },
       { windowKind: 'usage-widget' },
     ]) {
       const aux = makeRendererHarness(opts)
@@ -348,6 +381,53 @@ describe('renderer.js verifyRender and render state tracking', () => {
     main.api.receive({ t: 'theme', id: null, css: '', picture: null })
     assert.equal(builtin.disabled, false)
     assert.equal(builtin.media, '')
+  })
+
+  it('skins a main window installed in a pet directory while recognizing query/hash pet routes', () => {
+    for (const url of ['file:///pet/app/index.html', 'file:///app/desk&petWindow=1/index.html', 'file:///app/index.html?name=pet']) {
+      assert.equal(isAuxiliaryTargetUrl(url), false)
+      const main = makeRendererHarness({ href: url })
+      main.api.receive({ t: 'theme', id: 'official-dawn', css: 'html{}' })
+      assert.equal(main.root.dataset.skinTheme, 'official-dawn')
+    }
+    for (const route of ['?pet', '#/pet', '#pet', '?petWindow=1']) {
+      assert.equal(isAuxiliaryTargetUrl('file:///app/index.html' + route), true)
+    }
+  })
+
+  it('observes a late head and suppresses in-place DIY style changes until the user selects Original', () => {
+    const main = makeRendererHarness({ coldStart: true })
+    main.root.dataset.theme = 'custom'
+    main.api.receive({ t: 'theme', id: 'official-dawn', css: 'html{}' })
+    main.mountHead()
+    main.boot()
+    const sheet = new StubStyle()
+    sheet.id = 'cc-haha-custom-theme'
+    sheet.media = 'screen'
+    main.styles.set(sheet.id, sheet)
+    main.deliver(main.head, { type: 'childList', target: main.head, addedNodes: [sheet] })
+    assert.equal(sheet.media, 'not all')
+    assert.equal(sheet.disabled, true)
+    assert.equal(main.root.getAttribute('data-skin-ground'), 'dark', 'a late sheet supplies the custom ground')
+    for (const record of [
+      { type: 'attributes', target: sheet, attributeName: 'media' },
+      { type: 'attributes', target: sheet, attributeName: 'disabled' },
+      { type: 'childList', target: sheet },
+      { type: 'characterData', target: { parentElement: sheet } },
+    ] as const) {
+      sheet.media = 'screen'
+      sheet.disabled = false
+      main.deliver(main.head, record)
+      assert.equal(sheet.media, 'not all', record.type)
+      assert.equal(sheet.disabled, true, record.type)
+    }
+    main.api.receive({ t: 'theme', id: 'official-dawn', css: 'html{}' })
+    assert.equal(main.root.getAttribute('data-skin-ground'), 'dark', 'measure the native custom palette before suppression')
+    main.api.receive({ t: 'theme', id: null, css: '' })
+    assert.equal(sheet.media, 'screen', 'restore the native media condition')
+    assert.equal(sheet.disabled, false)
+    main.deliver(main.head, { type: 'attributes', target: sheet, attributeName: 'media' })
+    assert.equal(sheet.media, 'screen')
   })
 
   it('detects missing/detached style element and mismatched root attribute', async () => {
@@ -747,6 +827,55 @@ describe('renderer.js verifyRender and render state tracking', () => {
 /* ── 2. Protocol install & local import live render verification ──── */
 
 describe('Manager live render verification and verified rollback', () => {
+  it('keeps a main page on subframe navigation and drops a blank target once its main frame becomes auxiliary', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'skin-rv-navigation-'))
+    const library = new Library({ dataDir, officialDir: join(ROOT, 'themes') })
+    const host = fakeVerifyHost(() => ({}))
+    const opened: string[] = []
+    const mgr = new Manager({ app: 'fixture', library, log: () => {}, openFolder: () => {}, openUrl: url => opened.push(url), spawnImpl: (() => host.child) as never })
+    const running = mgr.run()
+    try {
+      const pages = () => existsSync(liveStatusPath(dataDir)) ? (JSON.parse(readFileSync(liveStatusPath(dataDir), 'utf8')) as LiveStatus).pages : null
+      await waitUntil(() => pages() === 1 ? true : undefined)
+      const url = 'file:///app/index.html?themeDiyWindow=1'
+      host.navigate({ id: 'frame-main', url: 'file:///pet/app/index.html' })
+      host.navigate({ id: 'frame-child', parentId: 'frame-main', url })
+      host.sendFromPage({ t: 'open', what: 'mcp-help', url: 'https://invalid.test/' })
+      host.sendFromPage({ t: 'open', what: 'mcp-studio', id: 'official-dawn' })
+      host.sendFromPage({ t: 'open', what: 'mcp-help' })
+      host.sendFromPage({ t: 'open', what: 'mcp-studio' })
+      await waitUntil(() => opened.length >= 2 ? true : undefined)
+      assert.deepEqual(opened, [ORIGIN + '/help/#mcp', ORIGIN + '/studio/?ai=mcp'])
+      assert.deepEqual(mgr.connection.sessions, ['S1'])
+      host.navigate({ id: 'frame-main', url })
+      await waitUntil(() => pages() === 0 ? true : undefined)
+      assert.deepEqual(mgr.connection.sessions, [])
+    } finally {
+      host.close()
+      await running
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
+  it('drops a blank target that already navigated to the usage widget before Page.enable', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'skin-rv-frame-tree-'))
+    const library = new Library({ dataDir, officialDir: join(ROOT, 'themes') })
+    const host = fakeVerifyHost(() => ({}), 'file:///app/index.html?usageWidgetWindow=1')
+    const mgr = new Manager({ app: 'fixture', library, log: () => {}, openFolder: () => {}, spawnImpl: (() => host.child) as never })
+    const running = mgr.run()
+    try {
+      await waitUntil(() => existsSync(liveStatusPath(dataDir)) ? true : undefined)
+      const status = JSON.parse(readFileSync(liveStatusPath(dataDir), 'utf8')) as LiveStatus
+      assert.equal(status.running, true)
+      assert.equal(status.pages, 0)
+      assert.deepEqual(mgr.connection.sessions, [])
+    } finally {
+      host.close()
+      await running
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  })
+
   it('protocol install happy path passes render verification and replies with verified: true', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'skin-rv-ok-'))
     const zip = await makePack({ name: '流光验证' }, 'hs-rv-ok')

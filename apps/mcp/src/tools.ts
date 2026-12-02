@@ -22,6 +22,7 @@ import {
   SKIN_LIMITS,
   STICKER_ANCHORS,
   STICKER_MAX_SIZE,
+  STYLE_LIMITS,
   UI_PROFILES,
   UI_PROFILE_GROUPS,
   allowsRemix,
@@ -59,6 +60,7 @@ import {
   type ParticleHabit,
   type Particles,
   type Presentation,
+  type ReadPack,
   type PromptAssetType,
   type PromptLang,
   type PromptMood,
@@ -505,6 +507,26 @@ async function readPackOrFolder(inputPath: string): Promise<{ files: Map<string,
   return { files: await readZip(bytes), absPath, sourceType: 'zip' }
 }
 
+function assertCanEditPack(pack: ReadPack, path: string, ctx: McpContext, allowPersonalEdit: unknown, sourceId?: string): void {
+  if (pack.remixAllowed) return
+  const name = pack.info?.id ?? sourceId ?? path
+  const reason = `Base theme "${name}" has non-remixable license "${pack.design.license}".`
+  if (sourceId?.startsWith('official-') || pack.info?.id?.startsWith('official-') || (ctx.officialDir && isWithinOrEqualPath(path, ctx.officialDir))) {
+    throw new Error(`${reason} Official themes do not allow a personal-edit override.`)
+  }
+  if (allowPersonalEdit !== true) throw new Error(`${reason} Pass allowPersonalEdit=true only if you own this theme.`)
+}
+
+function restrictedAssetCheck(base: ReadPack, outputLicense: string): (bytes: Uint8Array) => void {
+  const assets = [base.picture, base.frameImage, ...Object.values(base.particleSprites), ...base.stickers, base.pet]
+  const hashes = new Set(assets.flatMap(asset => asset ? [sha256Hex(asset.data)] : []))
+  return bytes => {
+    if (hashes.has(sha256Hex(bytes))) {
+      throw new Error(`Cannot use license "${outputLicense}" while retaining assets from a "${base.design.license}" theme. Remove or replace all restricted images first.`)
+    }
+  }
+}
+
 function parseFrameSliceArg(raw: unknown): FrameSlice {
   if (Array.isArray(raw) && raw.length === 4 && raw.every(v => typeof v === 'number' && Number.isFinite(v))) {
     return raw.map(v => clamp(Math.round(v as number), FRAME_SLICE_LIMITS.min, FRAME_SLICE_LIMITS.max)) as FrameSlice
@@ -536,6 +558,94 @@ export function createMcpRegistry(ctx: McpContext): {
   resources: McpResourceDef[]
   prompts: McpPromptDef[]
 } {
+  const buildThemeSchema = {
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: 'Display name of the theme (1-60 chars).' },
+      remixFrom: {
+        type: 'string',
+        description:
+          'Optional base theme to remix incrementally: pass an existing local theme ID (e.g. "official-rainydesk" or an imported ID from list_local_themes) or a local .zip / theme folder path. Unspecified assets carry over. Token overrides carry over only when the wallpaper and palette inputs are unchanged.',
+      },
+      allowPersonalEdit: {
+        type: 'boolean',
+        description: 'Set true only for your own non-remixable pack. Unavailable for non-remixable official themes (default: false).',
+      },
+      clearBackground: {
+        type: 'boolean',
+        description: 'When remixFrom is set, set true to drop the base wallpaper and build a pure-palette remix (default: false).',
+      },
+      author: { type: 'string', description: 'Author name (default: "local").' },
+      id: { type: 'string', description: 'Optional lowercase theme ID slug (letters, digits, hyphens; must not collide with official-*).' },
+      license: { type: 'string', enum: Object.keys(LICENSES), description: 'License ID (default: personal). Reused personal/reserved images cannot be relicensed as cc0 or remix.' },
+      version: { type: 'string', description: 'Semver version (default: 1.0.0).' },
+      backgroundPath: { type: 'string', description: 'Optional local path to a wallpaper image (PNG/WebP/JPG). Omit for a pure-palette theme.' },
+      focus: { type: 'string', enum: ['left', 'center', 'right'], description: 'Horizontal crop anchor when wallpaper is wider than 16:10 (default: center).' },
+      cropTopRatio: { type: 'number', minimum: 0, maximum: 1, description: 'Vertical crop position 0 (top) to 1 (bottom) when wallpaper is taller than 16:10.' },
+      mode: { type: 'string', enum: ['auto', 'light', 'dark'], description: 'Default theme variant (default: auto from wallpaper luminance, or preset default).' },
+      candidate: { type: 'string', enum: ['soft', 'vivid', 'quiet'], description: 'Palette extraction style (default: soft).' },
+      preset: { type: 'string', enum: [...THEME_PRESET_IDS], description: 'Optional curated style/ornament/effect preset.' },
+      profile: { type: 'string', enum: [...UI_PROFILES], description: 'Optional UI profile override.' },
+      frame: { type: 'string', enum: [...FRAMES, 'custom'], description: 'Optional ornament frame family (16 built-in including origami, or custom when frameImagePath is given).' },
+      ornamentFinish: { type: 'string', enum: [...FINISHES], description: 'Ornament finish: metallic, glow, or flat.' },
+      ornamentColor: { type: 'string', description: 'Optional #RRGGBB ornament tint.' },
+      material: { type: 'string', enum: [...MATERIALS], description: 'Surface texture material.' },
+      font: { type: 'string', enum: [...FONTS], description: 'Typography family.' },
+      bubble: { type: 'string', enum: [...BUBBLE_STYLES], description: 'Optional message bubble style (tint, outline, glass, accent, plain).' },
+      glow: { type: 'number', minimum: 0, maximum: 1, description: 'Optional composer glow intensity (0-1).' },
+      radius: { type: 'number', minimum: STYLE_LIMITS.radiusMin, maximum: STYLE_LIMITS.radiusMax, description: 'Optional corner radius scale (0.4=sharp, 1=default, 1.6=rounded).' },
+      overrides: {
+        type: 'object',
+        properties: {
+          light: { type: 'object', additionalProperties: { type: 'string' } },
+          dark: { type: 'object', additionalProperties: { type: 'string' } },
+        },
+        additionalProperties: false,
+        description: 'Optional exact #RRGGBB token overrides per variant (accepts short token keys like "ac", "bg", "t1" or "--cc-ac").',
+      },
+      particles: { type: 'string', description: 'Built-in particle kind (e.g. petals, leaves, stars, rain, dandelion) or "none". Overridden if particleImagePath is provided.' },
+      secondParticles: { type: 'string', description: 'Optional second-layer built-in particle kind or "none".' },
+      frameImagePath: { type: 'string', description: 'Optional local path to a custom 9-slice composer border PNG/WebP.' },
+      frameSlice: { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4, description: 'Optional [top, right, bottom, left] slice px (4-64, default [24,24,24,24]).' },
+      particleImagePath: { type: 'string', description: 'Optional local path to a custom particle sprite image (auto-cutout supported).' },
+      particleHabit: { type: 'string', enum: [...PARTICLE_HABITS], description: 'Motion habit for custom particle sprite (fall, rise, float; default: fall).' },
+      stickerPaths: {
+        type: 'array',
+        maxItems: MAX_STICKERS,
+        items: {
+          type: 'object',
+          properties: {
+            path: { type: 'string' },
+            anchor: { type: 'string', enum: [...STICKER_ANCHORS] },
+            size: { type: 'number' },
+            x: { type: 'number' },
+            y: { type: 'number' },
+            layer: { type: 'string', enum: ['front', 'back'] },
+            where: { type: 'string', enum: ['home', 'always'] },
+            autoCutout: { type: 'boolean' },
+          },
+          required: ['path'],
+          additionalProperties: false,
+        },
+        description: 'Optional up to 4 local sticker images placed on composer/corner/sidebar.',
+      },
+      petImagePath: { type: 'string', description: 'Optional local path to a desktop pet mascot image.' },
+      petName: { type: 'string', description: 'Display name for the desktop pet (defaults to theme name).' },
+      autoCutout: { type: 'boolean', description: 'Automatically remove flat white/solid backdrops on decor assets & inner center on custom frames (default: true).' },
+      readLight: { type: 'number', minimum: 0.5, maximum: 1, description: 'Reading surface opacity for light variant (0.5-1, default 0.88).' },
+      readDark: { type: 'number', minimum: 0.5, maximum: 1, description: 'Reading surface opacity for dark variant (0.5-1, default 0.84).' },
+      nh: { type: 'number', minimum: 0, maximum: 360, description: 'Optional manual neutral hue (0-360).' },
+      nc: { type: 'number', minimum: 0, maximum: 0.04, description: 'Optional manual neutral chroma (0-0.04).' },
+      ah: { type: 'number', minimum: 0, maximum: 360, description: 'Optional manual accent hue (0-360).' },
+      acc: { type: 'number', minimum: 0.02, maximum: 0.2, description: 'Optional manual accent chroma (0.02-0.2).' },
+      outputPath: { type: 'string', description: 'Optional target .zip file path. Omitted or relative paths are confined to <dataDir>/mcp-builds/.' },
+      overwrite: { type: 'boolean', description: 'Allow replacing an existing .zip file at outputPath (default: false).' },
+      lang: { type: 'string', enum: ['zh', 'en'], description: 'Pack README/license label language (default: zh).' },
+    },
+    required: ['name'],
+    additionalProperties: false,
+  }
+
   const tools: McpToolDef[] = [
     {
       name: 'get_asset_prompt',
@@ -628,94 +738,9 @@ export function createMcpRegistry(ctx: McpContext): {
       description:
         'Build a verified cc-haha-skin .zip theme pack (format v1) from local image files or pure-palette parameters. Automatically crops wallpapers to 16:10 WebP, extracts OKLCH palettes, performs solid-backdrop / 9-slice-frame cutouts (when Pillow is available), enforces all 54 readability contrast rules for light & dark variants, and verifies the resulting .zip by reading it back.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        type: 'object',
-        properties: {
-          name: { type: 'string', description: 'Display name of the theme (1-60 chars).' },
-          remixFrom: {
-            type: 'string',
-            description:
-              'Optional base theme to remix incrementally: pass an existing local theme ID (e.g. "official-rainydesk" or an imported ID from list_local_themes) or a local .zip / theme folder path. Unspecified tokens, wallpaper, border, particles, stickers and pet carry over.',
-          },
-          allowPersonalEdit: {
-            type: 'boolean',
-            description: 'Must be true only if you own a non-remixable personal theme referenced by remixFrom (default: false).',
-          },
-          clearBackground: {
-            type: 'boolean',
-            description: 'When remixFrom is set, set true to drop the base wallpaper and build a pure-palette remix (default: false).',
-          },
-          author: { type: 'string', description: 'Author name (default: "local").' },
-          id: { type: 'string', description: 'Optional lowercase theme ID slug (letters, digits, hyphens; must not collide with official-*).' },
-          license: { type: 'string', enum: Object.keys(LICENSES), description: 'License ID (default: personal).' },
-          version: { type: 'string', description: 'Semver version (default: 1.0.0).' },
-          backgroundPath: { type: 'string', description: 'Optional local path to a wallpaper image (PNG/WebP/JPG). Omit for a pure-palette theme.' },
-          focus: { type: 'string', enum: ['left', 'center', 'right'], description: 'Horizontal crop anchor when wallpaper is wider than 16:10 (default: center).' },
-          cropTopRatio: { type: 'number', minimum: 0, maximum: 1, description: 'Vertical crop position 0 (top) to 1 (bottom) when wallpaper is taller than 16:10.' },
-          mode: { type: 'string', enum: ['auto', 'light', 'dark'], description: 'Default theme variant (default: auto from wallpaper luminance, or preset default).' },
-          candidate: { type: 'string', enum: ['soft', 'vivid', 'quiet'], description: 'Palette extraction style (default: soft).' },
-          preset: { type: 'string', enum: [...THEME_PRESET_IDS], description: 'Optional curated style/ornament/effect preset.' },
-          profile: { type: 'string', enum: [...UI_PROFILES], description: 'Optional UI profile override.' },
-          frame: { type: 'string', enum: [...FRAMES, 'custom'], description: 'Optional ornament frame family (16 built-in including origami, or custom when frameImagePath is given).' },
-          ornamentFinish: { type: 'string', enum: [...FINISHES], description: 'Ornament finish: metallic, glow, or flat.' },
-          ornamentColor: { type: 'string', description: 'Optional #RRGGBB ornament tint.' },
-          material: { type: 'string', enum: [...MATERIALS], description: 'Surface texture material.' },
-          font: { type: 'string', enum: [...FONTS], description: 'Typography family.' },
-          bubble: { type: 'string', enum: [...BUBBLE_STYLES], description: 'Optional message bubble style (tint, outline, glass, accent, flat).' },
-          glow: { type: 'number', minimum: 0, maximum: 1, description: 'Optional composer glow intensity (0-1).' },
-          radius: { type: 'number', minimum: 0, maximum: 2, description: 'Optional corner radius scale (0=sharp, 1=default, 2=rounded).' },
-          overrides: {
-            type: 'object',
-            properties: {
-              light: { type: 'object', additionalProperties: { type: 'string' } },
-              dark: { type: 'object', additionalProperties: { type: 'string' } },
-            },
-            additionalProperties: false,
-            description: 'Optional exact #RRGGBB token overrides per variant (accepts short token keys like "ac", "bg", "t1" or "--cc-ac").',
-          },
-          particles: { type: 'string', description: 'Built-in particle kind (e.g. petals, leaves, stars, rain, dandelion) or "none". Overridden if particleImagePath is provided.' },
-          secondParticles: { type: 'string', description: 'Optional second-layer built-in particle kind or "none".' },
-          frameImagePath: { type: 'string', description: 'Optional local path to a custom 9-slice composer border PNG/WebP.' },
-          frameSlice: { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4, description: 'Optional [top, right, bottom, left] slice px (4-64, default [24,24,24,24]).' },
-          particleImagePath: { type: 'string', description: 'Optional local path to a custom particle sprite image (auto-cutout supported).' },
-          particleHabit: { type: 'string', enum: [...PARTICLE_HABITS], description: 'Motion habit for custom particle sprite (fall, rise, float; default: fall).' },
-          stickerPaths: {
-            type: 'array',
-            maxItems: MAX_STICKERS,
-            items: {
-              type: 'object',
-              properties: {
-                path: { type: 'string' },
-                anchor: { type: 'string', enum: [...STICKER_ANCHORS] },
-                size: { type: 'number' },
-                x: { type: 'number' },
-                y: { type: 'number' },
-                layer: { type: 'string', enum: ['front', 'back'] },
-                where: { type: 'string', enum: ['home', 'always'] },
-                autoCutout: { type: 'boolean' },
-              },
-              required: ['path'],
-              additionalProperties: false,
-            },
-            description: 'Optional up to 4 local sticker images placed on composer/corner/sidebar.',
-          },
-          petImagePath: { type: 'string', description: 'Optional local path to a desktop pet mascot image.' },
-          petName: { type: 'string', description: 'Display name for the desktop pet (defaults to theme name).' },
-          autoCutout: { type: 'boolean', description: 'Automatically remove flat white/solid backdrops on decor assets & inner center on custom frames (default: true).' },
-          readLight: { type: 'number', minimum: 0.5, maximum: 1, description: 'Reading surface opacity for light variant (0.5-1, default 0.88).' },
-          readDark: { type: 'number', minimum: 0.5, maximum: 1, description: 'Reading surface opacity for dark variant (0.5-1, default 0.84).' },
-          nh: { type: 'number', minimum: 0, maximum: 360, description: 'Optional manual neutral hue (0-360).' },
-          nc: { type: 'number', minimum: 0, maximum: 0.04, description: 'Optional manual neutral chroma (0-0.04).' },
-          ah: { type: 'number', minimum: 0, maximum: 360, description: 'Optional manual accent hue (0-360).' },
-          acc: { type: 'number', minimum: 0.02, maximum: 0.2, description: 'Optional manual accent chroma (0.02-0.2).' },
-          outputPath: { type: 'string', description: 'Optional target .zip file path. Omitted or relative paths are confined to <dataDir>/mcp-builds/.' },
-          overwrite: { type: 'boolean', description: 'Allow replacing an existing .zip file at outputPath (default: false).' },
-          lang: { type: 'string', enum: ['zh', 'en'], description: 'Pack README/license label language (default: zh).' },
-        },
-        required: ['name'],
-        additionalProperties: false,
-      },
+      inputSchema: buildThemeSchema,
       handler: async args => {
+        assertAllowedKeys(args, Object.keys(buildThemeSchema.properties), 'build_theme_pack')
         const name = sanitizeCustomThemeText(args.name, 60)
         if (!name) throw new Error('Theme name is required (1-60 visible characters).')
         const author = sanitizeCustomThemeText(args.author, 60) ?? 'local'
@@ -755,15 +780,11 @@ export function createMcpRegistry(ctx: McpContext): {
           }
           const { files: baseFiles, absPath: baseAbsPath } = await readPackOrFolder(sourcePath)
           basePack = await readThemePack(baseFiles)
-          const baseLic = basePack.info?.license ?? basePack.design.license
-          if (!allowsRemix(baseLic) && args.allowPersonalEdit !== true) {
-            throw new Error(
-              `Base theme "${basePack.info?.id ?? remixFrom}" has non-remixable license "${baseLic}". Pass allowPersonalEdit=true only if you own this theme.`,
-            )
-          }
-          baseId = basePack.info?.id ?? (isCustomThemeId(remixFrom) ? remixFrom : basename(baseAbsPath, '.zip'))
+          assertCanEditPack(basePack, baseAbsPath, ctx, args.allowPersonalEdit, isCustomThemeId(remixFrom) ? remixFrom : undefined)
+          baseId = basePack.info?.id ?? (isCustomThemeId(remixFrom) ? remixFrom : 'hs-' + sha256Hex(baseFiles.get('theme.json')!).slice(0, 12))
         }
         const baseDesign = basePack?.design ?? null
+        const checkAsset = basePack && !basePack.remixAllowed && allowsRemix(lic) ? restrictedAssetCheck(basePack, lic) : undefined
 
         // 1. Background image + OKLCH palette extraction
         const bgPath = asString(args.backgroundPath)
@@ -773,6 +794,7 @@ export function createMcpRegistry(ctx: McpContext): {
           ? prepareBackgroundImage(bgPath, {
               focus: focusArg,
               cropTopRatio: asNumber(args.cropTopRatio),
+              checkSource: checkAsset,
             })
           : null
         const effectiveBg: { data: Uint8Array; ext: 'webp' | 'png' | 'jpg' } | null = preparedBg
@@ -810,11 +832,11 @@ export function createMcpRegistry(ctx: McpContext): {
         // 2. Decor assets (frame, custom particle, stickers, pet)
         const cutoutReport: Record<string, boolean> = {}
         const frameImagePath = asString(args.frameImagePath)
-        const preparedFrame = frameImagePath ? prepareDecorImage(frameImagePath, 'frame', { autoCutout }) : null
+        const preparedFrame = frameImagePath ? prepareDecorImage(frameImagePath, 'frame', { autoCutout, checkSource: checkAsset }) : null
         if (preparedFrame) cutoutReport.frame = preparedFrame.didCutout
 
         const particleImagePath = asString(args.particleImagePath)
-        const preparedParticle = particleImagePath ? prepareDecorImage(particleImagePath, 'particle', { autoCutout }) : null
+        const preparedParticle = particleImagePath ? prepareDecorImage(particleImagePath, 'particle', { autoCutout, checkSource: checkAsset }) : null
         if (preparedParticle) cutoutReport.particle = preparedParticle.didCutout
 
         const designStickers: DesignSticker[] = []
@@ -827,7 +849,7 @@ export function createMcpRegistry(ctx: McpContext): {
             const raw = args.stickerPaths[i] as Record<string, unknown>
             const sp = asString(raw?.path)
             if (!sp) throw new Error(`stickerPaths[${i}].path is required.`)
-            const prep = prepareDecorImage(sp, 'sticker', { autoCutout: asBoolean(raw.autoCutout) ?? autoCutout })
+            const prep = prepareDecorImage(sp, 'sticker', { autoCutout: asBoolean(raw.autoCutout) ?? autoCutout, checkSource: checkAsset })
             cutoutReport[`sticker-${i + 1}`] = prep.didCutout
             const anchorRaw = asString(raw.anchor)
             const anchor: StickerAnchor = (STICKER_ANCHORS as readonly string[]).includes(anchorRaw ?? '')
@@ -857,7 +879,7 @@ export function createMcpRegistry(ctx: McpContext): {
         }
 
         const petImagePath = asString(args.petImagePath)
-        const preparedPet = petImagePath ? prepareDecorImage(petImagePath, 'pet', { autoCutout }) : null
+        const preparedPet = petImagePath ? prepareDecorImage(petImagePath, 'pet', { autoCutout, checkSource: checkAsset }) : null
         if (preparedPet) cutoutReport.pet = preparedPet.didCutout
         const carriedPet = !preparedPet && basePack?.pet && baseDesign?.pet ? { design: baseDesign.pet, data: basePack.pet.data } : null
         const designPet: DesignPet | null = preparedPet
@@ -934,16 +956,9 @@ export function createMcpRegistry(ctx: McpContext): {
         }
         const presentation = parsePresentation(basePres)
 
-        let particles: Particles | null = preset?.effects.particles
-          ? { ...preset.effects.particles }
-          : baseDesign?.effects?.particles
-            ? { ...baseDesign.effects.particles }
-            : null
-        let second: Particles | null = preset?.effects.second
-          ? { ...preset.effects.second }
-          : baseDesign?.effects?.second
-            ? { ...baseDesign.effects.second }
-            : null
+        const baseEffects = preset?.effects ?? baseDesign?.effects
+        let particles: Particles | null = baseEffects?.particles ? { ...baseEffects.particles } : null
+        let second: Particles | null = baseEffects?.second ? { ...baseEffects.second } : null
         const particleSprites: Record<string, { data: Uint8Array }> = {}
         if (!preset && basePack?.particleSprites) {
           for (const [k, v] of Object.entries(basePack.particleSprites)) {
@@ -982,11 +997,10 @@ export function createMcpRegistry(ctx: McpContext): {
         }
         if (!particles) second = null
         // Prune any inherited custom particle sprites no longer referenced by either layer.
-        const usedSprites = new Set<string>(
-          [particles, second]
-            .filter((layer): layer is Extract<Particles, { kind: 'custom' }> => Boolean(layer && layer.kind === 'custom'))
-            .map(layer => layer.sprite),
-        )
+        const usedSprites = new Set<string>()
+        for (const layer of [particles, second]) {
+          if (layer?.kind === 'custom' && layer.sprite) usedSprites.add(layer.sprite)
+        }
         for (const key of Object.keys(particleSprites)) {
           if (!usedSprites.has(key)) delete particleSprites[key]
         }
@@ -994,7 +1008,8 @@ export function createMcpRegistry(ctx: McpContext): {
         const effects: SkinEffects = {
           particles,
           ...(second ? { second } : {}),
-          motion: preset?.effects.motion ?? baseDesign?.effects?.motion ?? null,
+          ...(baseEffects?.wind ? { wind: baseEffects.wind } : {}),
+          motion: baseEffects?.motion ?? null,
         }
 
         const bubbleArg = asString(args.bubble)
@@ -1002,28 +1017,33 @@ export function createMcpRegistry(ctx: McpContext): {
           ? (bubbleArg as BubbleStyle)
           : preset?.style.bubble ?? baseDesign?.style?.bubble ?? (effectiveBg ? 'tint' : 'outline')
         const glowVal = asNumber(args.glow) !== undefined ? clamp(asNumber(args.glow)!, 0, 1) : (preset?.style.glow ?? baseDesign?.style?.glow ?? (effectiveBg ? 0.2 : 0))
-        const radiusVal = asNumber(args.radius) !== undefined ? clamp(asNumber(args.radius)!, 0, 2) : (baseDesign?.radius ?? 1)
+        const radiusVal = asNumber(args.radius) !== undefined ? clamp(asNumber(args.radius)!, STYLE_LIMITS.radiusMin, STYLE_LIMITS.radiusMax) : (baseDesign?.radius ?? 1)
         const parsedOverrides = parseOverridesArg(args.overrides)
+        const newPalette = bgPath || ['nh', 'nc', 'ah', 'acc', 'candidate'].some(key => Object.hasOwn(args, key))
+        const inheritedOverrides = newPalette ? undefined : baseDesign?.overrides
         const overrides: Record<Variant, TokenOverrides> = {
-          light: { ...(baseDesign?.overrides?.light ?? {}), ...parsedOverrides.light },
-          dark: { ...(baseDesign?.overrides?.dark ?? {}), ...parsedOverrides.dark },
+          light: { ...inheritedOverrides?.light, ...parsedOverrides.light },
+          dark: { ...inheritedOverrides?.dark, ...parsedOverrides.dark },
         }
 
+        const inheritedStyle = preset ? undefined : baseDesign?.style
+        const customize: NonNullable<DesignStyle['customize']> = { ...inheritedStyle?.customize }
+        if (!inheritedStyle || args.bubble !== undefined) customize.bubble = true
+        if (!inheritedStyle || args.glow !== undefined) customize.glow = true
+        if (!inheritedStyle || bgPath || args.readLight !== undefined || args.readDark !== undefined) customize.surface = true
+        if (args.radius !== undefined) customize.radius = true
+        if ((!inheritedStyle && effects.particles) || preparedParticle || args.particles !== undefined || args.secondParticles !== undefined || args.particleHabit !== undefined) customize.effects = true
+        if ((!inheritedStyle && designStickers.length) || Array.isArray(args.stickerPaths)) customize.stickers = true
+        const baseStyle = preset?.style ?? inheritedStyle
         const style: DesignStyle = {
-          profile,
+          profile: inheritedStyle && !explicitProfile ? inheritedStyle.profile : profile,
           bubble,
           glow: glowVal,
-          customize: {
-            bubble: true,
-            glow: true,
-            surface: true,
-            ...(effects.particles ? { effects: true as const } : {}),
-            ...(designStickers.length > 0 ? { stickers: true as const } : {}),
-          },
-          accentActive: true,
-          details: true,
-          syntax: true,
-          terminal: true,
+          customize,
+          accentActive: baseStyle?.accentActive ?? true,
+          details: baseStyle?.details ?? true,
+          syntax: baseStyle?.syntax ?? true,
+          terminal: baseStyle?.terminal ?? true,
         }
 
         const fxVal = args.focus ? (focusArg === 'left' ? 0.22 : focusArg === 'right' ? 0.78 : 0.5) : (baseDesign?.background?.fx ?? 0.5)
@@ -1037,6 +1057,7 @@ export function createMcpRegistry(ctx: McpContext): {
           overrides,
           background: effectiveBg
             ? {
+                ...baseDesign?.background,
                 fx: fxVal,
                 fy: baseDesign?.background?.fy ?? 0.5,
                 zoom: baseDesign?.background?.zoom ?? 1,
@@ -1053,12 +1074,11 @@ export function createMcpRegistry(ctx: McpContext): {
           author,
           license: lic,
           version,
-          remixOf: basePack
+          remixOf: basePack && baseId
             ? {
                 id: baseId,
-                name: basePack.info?.name ?? baseDesign!.name,
-                author: basePack.info?.author ?? baseDesign!.author,
-                version: basePack.info?.version ?? baseDesign!.version,
+                name: basePack.info?.name || basePack.design.name || baseId,
+                author: basePack.info?.author ?? (basePack.design.author || null),
               }
             : null,
           presentation,
@@ -1083,6 +1103,11 @@ export function createMcpRegistry(ctx: McpContext): {
             ...(effectiveFrameImage ? { frameImage: effectiveFrameImage } : {}),
           },
         )
+        if (checkAsset) {
+          for (const file of packFiles) {
+            if (/\.(?:webp|png|jpe?g)$/i.test(file.path)) checkAsset(file.data)
+          }
+        }
         const zipBytes = writeZip(packFiles)
 
         // Read-back verification using the exact same engine validator the manager runs.
@@ -1208,11 +1233,7 @@ export function createMcpRegistry(ctx: McpContext): {
         if (!packPath) throw new Error('packPath is required.')
         const { files, absPath } = await readPackOrFolder(packPath)
         const pack = await readThemePack(files)
-        if (!allowsRemix(pack.info?.license ?? pack.design.license) && args.allowPersonalEdit !== true) {
-          throw new Error(
-            `Pack "${pack.info?.id ?? absPath}" has non-remixable license "${pack.info?.license ?? pack.design.license}". Pass allowPersonalEdit=true only if you own this pack.`,
-          )
-        }
+        assertCanEditPack(pack, absPath, ctx, args.allowPersonalEdit)
 
         const beforeAudit = auditTokens(pack.design)
         const nextOverrides: Record<Variant, TokenOverrides> = {

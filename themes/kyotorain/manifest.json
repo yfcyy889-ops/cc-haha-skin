@@ -2,7 +2,7 @@
   "format": "cc-haha-skin-theme",
   "formatVersion": 1,
   "id": "official-kyotorain",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "name": "雨夜古巷",
   "author": "cc-haha-skin",
   "license": {
@@ -25,7 +25,7 @@
     {
       "path": "theme.json",
       "bytes": 8133,
-      "sha256": "2555fdc58d786b1f35bbfbbb1712f77b89c9ee3c857a036dcf11a1e4a2c490c9"
+      "sha256": "c9a933ca10e7dbd4033b0b2a0c1cb887b311943181fbebe205d1324d4dfb1b56"
     },
     {
       "path": "background.webp",
