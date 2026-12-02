@@ -393,7 +393,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   const state = { ...(isEn ? PRESETS[0].en : PRESETS[0].zh) }
   let activePreset = PRESETS[0].id
   let previewExample = PRESETS[0]
-  let previewPart = 'window'
+  let previewPart = 'frame'
   const preview = createBuilderPreview(bi)
 
   const root = document.createElement('div')
@@ -415,7 +415,6 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     b.dataset.preset = p.id
     b.textContent = isEn ? p.enLabel : p.zhLabel
     b.setAttribute('aria-pressed', String(p.id === activePreset))
-    b.dataset.previewTarget = 'window'
     b.onclick = () => applyPreset(p)
     presetBtns.set(p.id, b)
     presetBar.appendChild(b)
@@ -581,16 +580,18 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   for (const [part, controls] of Object.entries(targets)) {
     for (const control of controls) control.dataset.previewTarget = part
   }
+  modeSelect.dataset.previewField = 'mode'
+  for (const control of [ideaInput, profileSelect, remixInput]) control.dataset.previewField = 'style'
   function selectPart(event) {
     const part = event.target.closest('[data-preview-target]')?.dataset.previewTarget
-    if (!part || part === previewPart) return
+    if (!part) return
     previewPart = part
-    preview.update(state, previewPart, previewExample)
+    preview.update(state, previewPart, previewExample, true, event.target.dataset.previewField)
   }
   root.addEventListener('focusin', selectPart)
   root.addEventListener('click', selectPart)
 
-  function updateOutput() {
+  function updateOutput(resetPreview = false) {
     copyStatus.textContent = ''
     frameInput.disabled = !state.wantFrame
     particleInput.disabled = !state.wantParticle
@@ -601,10 +602,10 @@ export function mountMcpPromptBuilder(container, opts = {}) {
       btn.setAttribute('aria-pressed', String(id === activePreset))
     }
     pre.textContent = buildCustomMcpPrompt(state, lang)
-    preview.update(state, previewPart, previewExample)
+    preview.update(state, previewPart, previewExample, resetPreview ? 'preset' : false)
   }
 
-  function syncFromState() {
+  function syncFromState(resetPreview = false) {
     ideaInput.value = state.idea
     modeSelect.value = state.mode
     profileSelect.value = state.profile
@@ -620,15 +621,15 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     petInput.value = state.petDesc
     remixInput.value = state.remixFrom
     extraInput.value = state.extra
-    updateOutput()
+    updateOutput(resetPreview)
   }
 
   function applyPreset(preset) {
     activePreset = preset.id
     previewExample = preset
-    previewPart = 'window'
+    previewPart = 'frame'
     Object.assign(state, isEn ? preset.en : preset.zh)
-    syncFromState()
+    syncFromState(true)
   }
 
   const onEdit = fn => event => {
