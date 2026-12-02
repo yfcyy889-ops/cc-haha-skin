@@ -379,7 +379,8 @@ export const aiMcpUi = {
     },
     {
       id: 'craft',
-      title: pick('2. 接入后示例：让 AI 定制独一无二的壁纸、九宫格边框、动态粒子与桌宠并热换肤', '2. Connected example: craft bespoke wallpaper, 9-slice border, custom particles & hot-apply'),
+      title: pick('2. 填空生成专属指令：勾好要 AI 定制的壁纸、边框、粒子与风格，一键复制', '2. Fill-in-the-blank MCP builder: pick wallpaper, border, particles & style, then copy'),
+      builder: true,
       cmd: false,
       text: pick(
         '用 cc-haha-skin 本地 MCP 帮我做一套「雨夜赛博书房」主题：先调 get_cchaha_status 检查环境，再调 get_asset_prompt 分别生成 16:10 背景图（background）、专属九宫格边框花纹（frame）、专属动态粒子图（particle，支持 fall/rise/float 轨迹）与挂件/桌宠（sticker/pet）的构图/抠图提示词（也可调 list_design_options 选内置花纹与动效）；拿到图后传给 build_theme_pack 的 backgroundPath / frameImagePath / particleImagePath / petImagePath 自动抠白底并打包，经 audit_theme_pack 跑满 54 项体检（不达标用 repair_theme_pack 修好），再用 install_theme_pack（activate: true）零重启热更新 cc-haha。',

@@ -5,6 +5,7 @@ import { UI_PROFILE_GROUPS } from '../engine/profiles.js'
 import { c, node } from './community-i18n.js'
 import { mountDownloadCard, primaryDownloadFor } from '../shared/downloads.js'
 import { effectiveShellTheme } from '../shared/theme-toggle.js'
+import { mountMcpPromptBuilder } from '../shared/mcp-prompt-builder.js'
 
 const BASE = './'
 renderChrome({ base: BASE, active: 'home' })
@@ -43,6 +44,14 @@ document.querySelectorAll('[data-copy-target]').forEach(btn => {
     copy(text, c('已复制到剪贴板，可直接发给 AI 助手或粘贴到终端。', 'Copied to clipboard — paste straight into your AI assistant or terminal.'))
   })
 })
+
+const homeMcpBuilderHost = $('#homeMcpBuilder')
+if (homeMcpBuilderHost) {
+  mountMcpPromptBuilder(homeMcpBuilderHost, {
+    lang: LANG,
+    onCopy: text => copy(text, c('已复制专属 MCP 指令，直接粘贴发给你的 AI 助手即可！', 'Copied your custom MCP prompt — paste straight into your AI assistant!')),
+  })
+}
 
 const frame = $('#frame')
 const cc = mountPreview(frame, { scene: 'home', label: t('套上主题的 cc-haha 界面示意图') })
@@ -122,29 +131,78 @@ function renderCatalog(catalog) {
     throw error
   }
   const first = official.find(e => e.id === 'official-vermilion') || official.find(e => e.id === 'official-skyport') || official.find(e => e.id === 'official-claudette') || official.find(e => e.id === 'official-astral') || official[0]
-  // The collection is artwork-led, but every action still resolves to a real
-  // catalog entry. New illustrated works join without changing a theme count.
-  const illustrated = official.filter(entry => entry.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag)))
+  // N°01 multi-genre collection tabs: lets visitors browse scenery, coder palettes, guofeng, sci-fi and ACG right on the homepage.
+  const KNOWN_POSTERS = new Set(['official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'])
+  const FEATURED_MIX_IDS = ['official-vermilion', 'official-rainydesk', 'official-midnight', 'official-meadow', 'official-orbit', 'official-claudette', 'official-kyotorain']
+  const SCENERY_IDS = new Set(['official-rainydesk', 'official-meadow', 'official-alpinelodge', 'official-kyotorain', 'official-bamboo', 'official-dawn', 'official-harbor', 'official-ink', 'official-moss', 'official-aurora', 'official-stardust', 'official-sunset'])
+  const GUOFENG_IDS = new Set(['official-vermilion', 'official-bamboo', 'official-celadon', 'official-ink', 'official-kyotorain'])
+  const SCIFI_IDS = new Set(['official-orbit', 'official-forge', 'official-obsidian', 'official-neonstreet', 'official-tactical'])
+  const ACG_IDS = new Set(['official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'])
+  const GENRE_DEFS = [
+    { id: 'featured', zh: '精选混排', en: 'Featured mix', match: list => FEATURED_MIX_IDS.map(id => list.find(e => e.id === id)).filter(Boolean) },
+    { id: 'scenery', zh: '风景 & 居家', en: 'Scenery & Cozy', match: list => list.filter(e => SCENERY_IDS.has(e.id)) },
+    { id: 'palette', zh: '程序员纯配色', en: 'Coder Palettes', match: list => list.filter(e => !e.picture) },
+    { id: 'acg', zh: 'ACG & 拟人', en: 'ACG & Mascots', match: list => list.filter(e => ACG_IDS.has(e.id) || e.tags?.some(tag => /^(acg|anime|二次元)$/i.test(tag))) },
+    { id: 'guofeng', zh: '国风 & 水墨', en: 'Guofeng & Ink', match: list => list.filter(e => GUOFENG_IDS.has(e.id)) },
+    { id: 'scifi', zh: '科幻 & 终端', en: 'Sci-Fi & Terminal', match: list => list.filter(e => SCIFI_IDS.has(e.id)) },
+  ]
   const illustratedHost = $('#illustratedCollection')
+  const genreTabs = $('#genreTabs')
   if (illustratedHost) {
-    const existing = new Map([...illustratedHost.children].map(el => [el.dataset.illustrated, el]))
-    illustratedHost.replaceChildren(...illustrated.map(entry => {
-      const card = existing.get(entry.id) || document.createElement('article')
-      card.className = 'illustrated-work'; card.dataset.illustrated = entry.id
-      const params = new URLSearchParams({ theme: entry.id })
-      if (LANG === 'en') params.set('lang', LANG)
-      const knownPoster = ['official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'].includes(entry.id)
-      const src = knownPoster ? `${BASE}assets/gallery/${entry.id.slice(9)}.jpg` : `${BASE}${entry.picture?.url || ''}`
-      const artworkLabel = knownPoster ? t('界面示意') : t('背景图片')
-      const originLabel = entry.aiGenerated ? (entry.license?.id === 'personal' ? c('AI 辅助插画', 'AI-assisted art') : c('AI 原创插画', 'AI original art')) : t('插画')
-      const remixable = entry.license?.remix !== false
-      const actionHref = remixable ? `${BASE}studio/?${params}` : `${BASE}theme/?id=${encodeURIComponent(entry.id)}`
-      const actionLabel = remixable ? `${t('以此制作')} <span aria-hidden="true">↗</span>` : `${t('查看主题')} <span aria-hidden="true">→</span>`
-      card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}"><img src="${esc(src)}" width="1200" height="760" loading="lazy" decoding="async" fetchpriority="low" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span></a><div class="illustrated-meta"><div><span class="work-type">${esc(originLabel)} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${actionHref}">${actionLabel}</a></div>`
-      return card
-    }))
-    $('#illustrated').hidden = !illustrated.length
-    $('.hero-collection').hidden = !illustrated.length
+    let activeGenre = 'featured'
+    const renderGenre = genreId => {
+      activeGenre = genreId
+      const def = GENRE_DEFS.find(g => g.id === genreId) || GENRE_DEFS[0]
+      const list = def.match(official)
+      if (genreTabs) {
+        genreTabs.querySelectorAll('button[data-genre]').forEach(btn => {
+          btn.setAttribute('aria-selected', String(btn.dataset.genre === activeGenre))
+        })
+      }
+      illustratedHost.replaceChildren(...list.map(entry => {
+        const card = document.createElement('article')
+        card.className = 'illustrated-work'
+        card.dataset.illustrated = entry.id
+        const params = new URLSearchParams({ theme: entry.id })
+        if (LANG === 'en') params.set('lang', LANG)
+        const hasPicture = Boolean(entry.picture?.url)
+        const knownPoster = KNOWN_POSTERS.has(entry.id)
+        const T = entry.tokens[entry.defaultVariant]
+        let shotInner
+        if (hasPicture) {
+          const src = knownPoster ? `${BASE}assets/gallery/${entry.id.slice(9)}.jpg` : `${BASE}${entry.picture.url}`
+          const artworkLabel = knownPoster ? t('界面示意') : c('无人物场景', 'Scenery backdrop')
+          shotInner = `<img src="${esc(src)}" width="1200" height="760" loading="lazy" decoding="async" fetchpriority="low" alt="${esc(themeName(entry))} · ${artworkLabel}"><span class="work-caption">${artworkLabel}</span>`
+        } else {
+          const swatches = [T.bg, T.s0, T.s1, T.ac, T.t1].map(hex => `<i style="background:${esc(hex)}"></i>`).join('')
+          shotInner = `<div class="palette-plate" style="--pp-bg:${esc(T.bg)};--pp-s0:${esc(T.s0)};--pp-s1:${esc(T.s1)};--pp-bd:${esc(T.bd)};--pp-t1:${esc(T.t1)};--pp-t2:${esc(T.t2)};--pp-ac:${esc(T.ac)};--pp-on-ac:${esc(T['on-ac'])}"><div class="pp-side"><span class="pp-brand">cc-<em>haha</em></span><span class="pp-nav is-act"></span><span class="pp-nav"></span><span class="pp-nav"></span></div><div class="pp-main"><div class="pp-head"><span></span><em></em></div><div class="pp-msg-user"></div><div class="pp-code"><span></span><span></span><span></span></div><div class="pp-comp"><span class="pp-swatches">${swatches}</span><b class="pp-send"></b></div></div></div><span class="work-caption">${c('零壁纸纯配色', 'Pure coder palette')}</span>`
+        }
+        const originLabel = !hasPicture
+          ? c('纯配色主题', 'Pure palette')
+          : entry.aiGenerated
+            ? (entry.license?.id === 'personal' ? c('AI 辅助插画', 'AI-assisted art') : c('CC0 原创视觉', 'CC0 original art'))
+            : t('插画')
+        const remixable = entry.license?.remix !== false
+        const actionHref = remixable ? `${BASE}studio/?${params}` : `${BASE}theme/?id=${encodeURIComponent(entry.id)}`
+        const actionLabel = remixable ? `${t('以此制作')} <span aria-hidden="true">↗</span>` : `${t('查看主题')} <span aria-hidden="true">→</span>`
+        card.innerHTML = `<a class="illustrated-shot" href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${shotInner}</a><div class="illustrated-meta"><div><span class="work-type">${esc(originLabel)} · ${t(entry.defaultVariant === 'light' ? '浅色' : '深色')}</span><h3>${esc(themeName(entry))}</h3></div><a class="work-create" href="${actionHref}">${actionLabel}</a></div>`
+        return card
+      }))
+    }
+    if (genreTabs) {
+      genreTabs.innerHTML = GENRE_DEFS.map(g => {
+        const count = g.match(official).length
+        return `<button type="button" class="genre-tab" role="tab" data-genre="${g.id}" aria-selected="${g.id === activeGenre}"><span>${esc(LANG === 'en' ? g.en : g.zh)}</span><b class="mono">${count}</b></button>`
+      }).join('')
+      genreTabs.onclick = e => {
+        const btn = e.target.closest('button[data-genre]')
+        if (!btn) return
+        renderGenre(btn.dataset.genre)
+      }
+    }
+    renderGenre('featured')
+    $('#illustrated').hidden = !official.length
+    $('.hero-collection').hidden = !official.length
   }
   const picker = $('#picker')
   const shellTheme = effectiveShellTheme()
@@ -173,7 +231,7 @@ function renderCatalog(catalog) {
       heroMake.href = remixable ? `${BASE}studio/?${params}` : `${BASE}theme/?id=${encodeURIComponent(entry.id)}`
       heroMake.innerHTML = remixable ? `${t('以此制作')}<span aria-hidden="true"> ↗</span>` : `${t('查看主题')}<span aria-hidden="true"> →</span>`
     }
-    $('#cap').innerHTML = `${t('界面示意（已适配 cc-haha v0.7.3–0.9.0）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
+    $('#cap').innerHTML = `${t('界面示意（已适配 cc-haha v0.7.3–0.9.3）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
   }
   picker.innerHTML = official.map((e, idx) => {
     const T = e.tokens[e.defaultVariant]

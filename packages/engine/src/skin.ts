@@ -253,7 +253,7 @@ export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationP
     nav: `${p.sidebar} [data-sidebar-session-id] > button, ${p.sidebar} button[class~="group/nav"]`,
     button: `${p.composer} button${safe}, ${p.homeComposer} button${safe}, ${p.sessionHeader} button${safe}`,
     popover: `[role="menu"]${safe}, [data-radix-popper-content-wrapper] > div${safe}, [data-testid*="popover"]${safe}`,
-    tab: `${p.tabBar} [role="tab"]${safe}, ${p.tabBar} button${safe}, [role="tablist"] [role="tab"]${safe}`,
+    tab: `${p.tabBar} .tab-strip-item${safe}, ${p.tabBar} [role="tab"]${safe}, ${p.tabBar} button${safe}, [role="tablist"] [role="tab"]${safe}`,
     scrollbar: `${p.scrollArea}${safe}, ${p.sidebar} .projects${safe}, ${p.sidebar} [data-testid="sidebar-session-scroll-area"]${safe}, ${p.sidebar} [class*="overflow-y"]${safe}`,
     banner: p.sessionHeader,
     greeting: p.heroSubtitle,
@@ -261,7 +261,7 @@ export function presentationParts(p: CcHahaParts = CC_HAHA_PARTS): PresentationP
 }
 
 /** Official cc-haha releases the look was checked against, by screenshot and computed style. */
-export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5', '0.7.8', '0.7.9', '0.8.0', '0.9.0']
+export const SKIN_VERIFIED_VERSIONS: readonly string[] = ['0.7.3', '0.7.4', '0.7.5', '0.7.8', '0.7.9', '0.8.0', '0.9.0', '0.9.3']
 
 /** cc-haha's built-in palettes that sit on a dark ground. Others are found by measuring (see the manager). */
 export const CC_HAHA_DARK_PALETTES: readonly string[] = DARK_PALETTE_NAMES
@@ -320,6 +320,8 @@ function v090Declarations(tokens: CustomThemeTokens, v: Variant): string {
     `  --color-surface-composer-glass: rgba(${dark ? s1Rgb : bgRgb}, 0.96);`,
     `  --color-sidebar-glass: rgba(${s0Rgb}, 0.92);`,
     '  --color-surface-glass-border: rgba(var(--cc-t1-rgb), 0.10);',
+    '  --app-scrollbar-thumb: rgba(var(--cc-t1-rgb), 0.16);',
+    '  --app-scrollbar-thumb-hover: rgba(var(--cc-t1-rgb), 0.28);',
   ].join('\n')
 }
 
@@ -357,6 +359,14 @@ export function buildSkinCss(theme: SkinTheme, parts: CcHahaParts = CC_HAHA_PART
     const body = [declarations(theme.variants[v]), v090Declarations(theme.variants[v], v)].filter(Boolean).join('\n')
     out.push(`${ROOT}${ground(v)} {\n${body}\n}`)
   }
+  // Hide cc-haha v0.9.3 built-in DIY wallpaper & mascot DOM layers while a cc-haha-skin theme is active
+  // so built-in skins ("Claude 大小姐" / "Claude 妹妹" / custom DIY) never collide with the active theme.
+  out.push(`/* Coexist cleanly with cc-haha v0.9.3 built-in DIY skins. */
+${ROOT} [data-testid^="theme-wallpaper-"],
+${ROOT} [data-testid="theme-mascot-corner"],
+${ROOT} [data-testid="theme-mascot-hero"] {
+  display: none !important;
+}`)
   const style = theme.style ? buildStyleCss(theme.style, { userBubble: parts.userBubble, composer: parts.composer, homeComposer: parts.homeComposer }, ROOT, ground) : ''
   if (style) out.push(style)
   const profile = profileCss(theme.style.profile, ROOT, parts)
@@ -463,9 +473,10 @@ ${LOOK} ${P.sidebarDock} {
   background-color: rgba(var(--skin-side-rgb), calc(var(--skin-side) * 0.6));
   background-image: none;
 }
-/* With no conversation open the tab bar has nothing to hold: let the picture run to the top. */
+/* With no conversation open the tab bar keeps the picture glowing while preserving crisp contrast for tabs & window controls. */
 ${LOOK} body:not(:has(${onScreen(P.workPage)})) ${P.tabBar} {
-  background-color: rgba(var(--skin-side-rgb), calc(var(--skin-home) * 0.5));
+  background-color: rgba(var(--skin-side-rgb), max(0.46, calc(var(--skin-home) * 0.7)));
+  background-image: linear-gradient(180deg, rgba(var(--skin-side-rgb), max(0.62, var(--skin-home))) 0%, rgba(var(--skin-side-rgb), max(0.3, calc(var(--skin-home) * 0.55))) 100%);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -474,7 +485,9 @@ ${LOOK} ${P.sessionHeader} {
   ${frost}
 }`)
 
-  out.push(`/* New-session page. */
+  const contentArea = P.contentArea ?? '#content-area'
+  out.push(`/* New-session page (prefixed with ${contentArea} to outrank v0.9.3 html[data-custom-wallpaper=true] #content-area .v6c-main-canvas). */
+${LOOK} ${contentArea} ${P.home},
 ${LOOK} ${P.home} {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-home));
   background-image: none;
@@ -514,11 +527,18 @@ ${LOOK} ${P.starters} {
 }`)
 
   out.push(`/* Conversation page: the margins let the picture through, the reading column keeps a surface. */
+${LOOK} ${contentArea} ${P.chatSurface},
 ${LOOK} ${P.chatSurface} {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-amb));
   background-image: none;
 }
+/* Clear opaque compact split-pane chat-column surface in cc-haha v0.9.3+ so Workspace split keeps the wallpaper. */
+${LOOK} ${P.workPage} {
+  background-color: transparent;
+  background-image: none;
+}
 /* A new session in a tab, before its first message: as open as the new-session page. */
+${LOOK} ${contentArea} ${P.chatSurface}:has(${P.emptyHero}),
 ${LOOK} ${P.chatSurface}:has(${P.emptyHero}) {
   background-color: rgba(var(--cc-bg-rgb), var(--skin-home));
   background-image: none;

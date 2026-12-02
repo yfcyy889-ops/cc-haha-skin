@@ -1147,4 +1147,80 @@ describe('cc-haha-skin local MCP server', () => {
       rmSync(tmp, { recursive: true, force: true })
     }
   })
+
+  it('supports incremental build_theme_pack via remixFrom while enforcing remix licenses', async () => {
+    const tmp = makeTempDir()
+    try {
+      const server = makeServer(tmp)
+
+      // 1. Remix a CC0 official wallpaper theme, changing only frame, particles, bubble & overrides
+      const remixed = await callTool(server, 'build_theme_pack', {
+        name: '雨窗霓虹改版',
+        id: 'mcp-rainydesk-remix',
+        remixFrom: 'official-rainydesk',
+        frame: 'circuit',
+        particles: 'stars',
+        bubble: 'glass',
+        glow: 0.45,
+        overrides: { dark: { ac: '#64D2FF' } },
+      })
+      assert.notEqual(remixed.isError, true, remixed.content[0].text)
+      const data = remixed.structuredContent!
+      assert.equal(data.remixedFrom, 'official-rainydesk')
+      const imgProc = data.imageProcessing as { background?: { reusedFrom?: string } }
+      assert.equal(imgProc.background?.reusedFrom, 'official-rainydesk')
+      const files = await readZip(readFileSync(String(data.outputPath)))
+      const pack = await readThemePack(files)
+      assert.ok(pack.picture, 'base wallpaper should carry over automatically')
+      assert.equal(pack.design.presentation?.frame, 'circuit')
+      assert.equal(pack.design.effects?.particles?.kind, 'stars')
+      assert.equal(pack.design.style?.bubble, 'glass')
+      assert.equal(pack.design.overrides.dark.ac, '#64D2FF')
+      assert.equal(pack.design.remixOf?.id, 'official-rainydesk')
+
+      // 2. clearBackground drops wallpaper for a pure-palette remix
+      const pureRemix = await callTool(server, 'build_theme_pack', {
+        name: '雨窗纯色版',
+        id: 'mcp-rainydesk-pure',
+        remixFrom: 'official-rainydesk',
+        clearBackground: true,
+        particles: 'none',
+      })
+      assert.notEqual(pureRemix.isError, true, pureRemix.content[0].text)
+      const purePack = await readThemePack(await readZip(readFileSync(String(pureRemix.structuredContent!.outputPath))))
+      assert.equal(purePack.picture, null)
+      assert.equal(purePack.design.effects?.particles ?? null, null)
+
+      // 3. Rejects non-remixable personal official theme unless allowPersonalEdit=true
+      const blocked = await callTool(server, 'build_theme_pack', {
+        name: '试图改自用包',
+        id: 'mcp-blocked-remix',
+        remixFrom: 'official-hakimi',
+      })
+      assert.equal(blocked.isError, true)
+      assert.match(blocked.content[0].text, /non-remixable license/i)
+
+      // 4. Owner editing own personal pack with allowPersonalEdit=true succeeds
+      const ownPersonal = await callTool(server, 'build_theme_pack', {
+        name: '我的私人主题',
+        id: 'mcp-own-personal',
+        license: 'personal',
+        mode: 'dark',
+        frame: 'deco',
+      })
+      assert.notEqual(ownPersonal.isError, true, ownPersonal.content[0].text)
+      const ownEdit = await callTool(server, 'build_theme_pack', {
+        name: '我的私人主题 v2',
+        id: 'mcp-own-personal-v2',
+        remixFrom: String(ownPersonal.structuredContent!.outputPath),
+        allowPersonalEdit: true,
+        frame: 'celestial',
+      })
+      assert.notEqual(ownEdit.isError, true, ownEdit.content[0].text)
+      const editedPack = await readThemePack(await readZip(readFileSync(String(ownEdit.structuredContent!.outputPath))))
+      assert.equal(editedPack.design.presentation?.frame, 'celestial')
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
 })

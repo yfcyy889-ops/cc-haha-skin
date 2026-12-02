@@ -59,7 +59,7 @@ export async function mountDownloadCard(container, { base = './', onLoaded } = {
   card.id = container.dataset.cardId || 'directDownloadCard'
 
   const ver = manifest?.version ? `v${manifest.version}` : ''
-  const compat = manifest?.supportedCcHaha || '0.7.3–0.9.0'
+  const compat = manifest?.supportedCcHaha || '0.7.3–0.9.3'
   const winExe = manifest?.windowsExe || null
   const winZip = manifest?.windowsZip || null
   const unixZip = manifest?.unixZip || null

@@ -192,8 +192,8 @@ export function terminalColors(T: ThemeTokens, variant: Variant): TerminalColors
 
 /* ── The stylesheet ────────────────────────────────────────────────── */
 
-/** cc-haha's corner sizes (theme/globals.css `@theme`), px. */
-export const CC_HAHA_RADII: Readonly<Record<string, number>> = { xs: 4, sm: 6, md: 8, lg: 12, xl: 16, '2xl': 16, '3xl': 20 }
+/** cc-haha's corner sizes (theme/globals.css `@theme`), px. Includes v0.9.3 control/card-inner/key semantic radii. */
+export const CC_HAHA_RADII: Readonly<Record<string, number>> = { xs: 4, sm: 6, md: 8, control: 9, 'card-inner': 10, key: 11, lg: 12, xl: 16, '2xl': 16, '3xl': 20 }
 
 export type StyleTargets = { userBubble: string; composer: string; homeComposer: string }
 
@@ -219,7 +219,8 @@ export function buildStyleCss(style: SkinStyle, targets: StyleTargets, root: str
     plain: null, tint: 'var(--cc-ac-soft)', accent: 'var(--cc-ac2)', glass: 'rgba(var(--cc-bg-rgb), 0.55)', outline: 'transparent',
   }
   if (Object.hasOwn(bubbleFill, style.bubble) && bubbleFill[style.bubble]) vars.push(`  --color-surface-user-msg: ${bubbleFill[style.bubble]};`)
-  if (vars.length) out.push(`${root} {\n${vars.join('\n')}\n}`)
+  // Raise specificity to (0,3,0) when ground is present so style tokens beat cc-haha v0.9.3's html[data-theme][data-custom-theme] (0,2,1).
+  if (vars.length) out.push(`${root},\n${root}[data-skin-ground] {\n${vars.join('\n')}\n}`)
 
   for (const v of ['light', 'dark'] as const) {
     const lines: string[] = []

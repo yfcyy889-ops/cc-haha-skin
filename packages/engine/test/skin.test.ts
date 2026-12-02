@@ -211,4 +211,29 @@ describe('the look the manager applies', () => {
     assert.match(lookCss, /:root\[data-skin\]\[data-skin-look\] \[data-testid="sidebar-glass-backdrop"\] \{\n {2}background: transparent;\n {2}backdrop-filter: none;\n {2}-webkit-backdrop-filter: none;\n\}/)
     assert.match(lookCss, /:root\[data-skin\]\[data-skin-look\] \[data-testid="session-chat-surface"\] \{\n {2}background-color: rgba\(var\(--cc-bg-rgb\), var\(--skin-amb\)\);\n {2}background-image: none;\n\}/)
   })
+
+  it('supports cc-haha 0.9.3 built-in DIY skin coexistence, compact split-pane clearing, semantic radii, and tab-strip-item targeting', () => {
+    assert.ok(SKIN_VERIFIED_VERSIONS.includes('0.9.3'))
+    const plain = parseSkinTheme({ ...harbor(), background: null })
+    assert.ok(plain.ok)
+    const plainCss = buildSkinCss(plain.theme)
+    // Built-in v0.9.3 DIY wallpaper & mascot layers are hidden even for colour-only themes.
+    assert.match(plainCss, /:root\[data-skin\] \[data-testid\^="theme-wallpaper-"\],\n:root\[data-skin\] \[data-testid="theme-mascot-corner"\],\n:root\[data-skin\] \[data-testid="theme-mascot-hero"\] \{\n {2}display: none !important;\n\}/)
+    // Derived scrollbar thumb tokens follow theme text ink.
+    assert.match(plainCss, /--app-scrollbar-thumb: rgba\(var\(--cc-t1-rgb\), 0\.16\);/)
+
+    // Picture themes outrank v0.9.3's html[data-custom-wallpaper=true] #content-area .v6c-main-canvas (1,2,1)
+    // and clear opaque compact split-pane chat-column backgrounds.
+    const pictured = parseSkinTheme({ ...harbor(), shape: { radiusScale: 0.5 } })
+    assert.ok(pictured.ok)
+    const lookCss = buildSkinCss(pictured.theme)
+    assert.ok(lookCss.includes(':root[data-skin][data-skin-look] #content-area [data-testid="session-chat-surface"],'))
+    assert.match(lookCss, /:root\[data-skin\]\[data-skin-look\] \[data-testid="active-session-chat-column"\] \{\n {2}background-color: transparent;\n {2}background-image: none;\n\}/)
+    // Semantic v0.9.3 radii scale with radiusScale and outrank html[data-theme][data-custom-theme] (0,2,1).
+    assert.match(lookCss, /:root\[data-skin\]\[data-skin-ground\] \{[\s\S]*--radius-control: 4\.5px;[\s\S]*--radius-card-inner: 5px;[\s\S]*--radius-key: 5\.5px;/)
+    // Component CSS `tab` targets v0.9.3 .tab-strip-item tabs.
+    const withTabCss = parseSkinTheme({ ...harbor(), presentation: { css: 'tab { border-color: var(--cc-ac); }' } })
+    assert.ok(withTabCss.ok)
+    assert.match(buildSkinCss(withTabCss.theme), /\[data-testid="tab-bar"\] \.tab-strip-item/)
+  })
 })

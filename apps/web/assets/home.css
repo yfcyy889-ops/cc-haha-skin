@@ -157,8 +157,13 @@
 .home-sec .kicker { margin-bottom: 14px; }
 .home-sec .sec-h { margin-bottom: 40px; }
 
-/* Illustrated ACG gallery: 2 large hero plates, 3 mid plates, 2 finale plates on desktop. */
+/* Multi-genre showcase gallery (N°01): interactive category pills + salon plate grid. */
 .illustrated-section { scroll-margin-top: 90px; }
+.genre-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: -12px 0 28px; }
+.genre-tab { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink-2); font-size: 13.5px; font-weight: 500; cursor: pointer; transition: border-color .2s var(--ease), background-color .2s var(--ease), color .2s var(--ease); }
+.genre-tab:hover { border-color: color-mix(in srgb, var(--brass) 58%, var(--line)); color: var(--ink); }
+.genre-tab[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.genre-tab b { font-size: 11px; font-weight: 500; opacity: .72; }
 .illustrated-collection { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; gap: clamp(24px, 3vw, 40px) clamp(20px, 2.6vw, 34px); }
 .illustrated-work { min-width: 0; grid-column: span 2; }
 .illustrated-work:nth-child(1), .illustrated-work:nth-child(2), .illustrated-work:nth-child(6), .illustrated-work:nth-child(7) { grid-column: span 3; }
@@ -173,6 +178,27 @@
 .illustrated-shot::before { content: ""; position: absolute; inset: 5px; border: 1px solid color-mix(in srgb, var(--brass) 35%, transparent); border-radius: 2px; pointer-events: none; }
 .illustrated-shot:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--brass) 50%, var(--line)), var(--shadow-lift); }
 .illustrated-shot img { display: block; width: 100%; height: auto; border-radius: 2px; }
+/* Crisp pure-palette UI plate for wallpaper-free coder themes in N°01. */
+.palette-plate { aspect-ratio: 16 / 10; width: 100%; border-radius: 3px; overflow: hidden; display: grid; grid-template-columns: 28% minmax(0, 1fr); background: var(--pp-bg); border: 1px solid var(--pp-bd); }
+.pp-side { background: var(--pp-s0); border-right: 1px solid var(--pp-bd); padding: 12% 10%; display: flex; flex-direction: column; gap: 9%; }
+.pp-brand { font: 700 12px/1 var(--f-brand); color: var(--pp-t1); margin-bottom: 6%; }
+.pp-brand em { font-style: normal; color: var(--pp-ac); }
+.pp-nav { height: 10%; border-radius: 4px; background: color-mix(in srgb, var(--pp-t2) 18%, transparent); }
+.pp-nav.is-act { background: color-mix(in srgb, var(--pp-ac) 24%, transparent); border-left: 2px solid var(--pp-ac); }
+.pp-main { padding: 8% 9%; display: flex; flex-direction: column; gap: 10%; }
+.pp-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6%; border-bottom: 1px solid var(--pp-bd); }
+.pp-head span { width: 38%; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--pp-t1) 70%, transparent); }
+.pp-head em { width: 14%; height: 8px; border-radius: 99px; background: var(--pp-ac); font-style: normal; }
+.pp-msg-user { align-self: flex-end; width: 54%; height: 15%; border-radius: 8px; background: var(--pp-s1); border: 1px solid var(--pp-bd); }
+.pp-code { flex: 1; border-radius: 8px; background: var(--pp-s0); border: 1px solid var(--pp-bd); padding: 8% 9%; display: flex; flex-direction: column; justify-content: center; gap: 16%; }
+.pp-code span { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--pp-t2) 45%, transparent); }
+.pp-code span:nth-child(1) { width: 62%; background: var(--pp-ac); opacity: .85; }
+.pp-code span:nth-child(2) { width: 84%; }
+.pp-code span:nth-child(3) { width: 48%; }
+.pp-comp { height: 22%; border-radius: 9px; background: var(--pp-s1); border: 1px solid var(--pp-bd); padding: 0 7%; display: flex; align-items: center; justify-content: space-between; }
+.pp-swatches { display: inline-flex; gap: 5px; }
+.pp-swatches i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--pp-bd); }
+.pp-send { width: 16px; height: 16px; border-radius: 50%; background: var(--pp-ac); }
 .work-caption { position: absolute; right: calc(clamp(10px, 1.2vw, 16px) + 10px); bottom: calc(clamp(10px, 1.2vw, 16px) + 10px); background: rgba(18, 20, 28, .78); color: #fff; font-size: 11px; padding: 4px 9px; border-radius: 99px; backdrop-filter: blur(6px); }
 .illustrated-meta { display: flex; align-items: end; justify-content: space-between; gap: 16px; padding: 20px 4px 0; }
 .work-type { font: 500 11px/1.4 var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--brass-ink); }

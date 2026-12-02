@@ -14,7 +14,7 @@ import {
   liveStatusPath, mcpCommandsDir, mcpReceiptsDir, parseMcpCommand, readMcpCommands, writeCommandReceipt,
   type LiveCommandReceipt, type LiveStatus,
 } from '../src/live-bridge.ts'
-import { Manager, rendererSource } from '../src/manager.ts'
+import { Manager, isAuxiliaryTargetUrl, rendererSource } from '../src/manager.ts'
 import { enqueueInstallRequest } from '../src/protocol.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
@@ -129,6 +129,8 @@ describe('renderer.js verifyRender and render state tracking', () => {
     tagName = 'STYLE'
     id = ''
     textContent = ''
+    media = ''
+    disabled = false
     isConnected = true
   }
 
@@ -176,8 +178,14 @@ describe('renderer.js verifyRender and render state tracking', () => {
     querySelector() { return null }
   }
 
-  function makeRendererHarness(opts: { lang?: 'zh' | 'en'; withImage?: boolean; imageMode?: 'ok' | 'error' | 'zero-dim' | 'manual' } = {}) {
+  function makeRendererHarness(opts: { lang?: 'zh' | 'en'; withImage?: boolean; imageMode?: 'ok' | 'error' | 'zero-dim' | 'manual'; href?: string; windowKind?: string; builtinCustomStyleCss?: string } = {}) {
     const styles = new Map<string, StubStyle>()
+    if (opts.builtinCustomStyleCss) {
+      const builtin = new StubStyle()
+      builtin.id = 'cc-haha-custom-theme'
+      builtin.textContent = opts.builtinCustomStyleCss
+      styles.set(builtin.id, builtin)
+    }
     const toasts: Array<{ text: string; isErr: boolean }> = []
     const images: Array<{ src: string; naturalWidth: number; naturalHeight: number; complete: boolean; onload: (() => void) | null; onerror: (() => void) | null }> = []
     const sent: unknown[] = []
@@ -185,6 +193,7 @@ describe('renderer.js verifyRender and render state tracking', () => {
 
     const root = new StubNode('html')
     root.dataset.theme = 'white'
+    if (opts.windowKind) root.dataset.windowKind = opts.windowKind
     ;(root as unknown as { lang: string }).lang = opts.lang ?? 'en'
     const body = new StubNode('body')
     const head = {
@@ -258,7 +267,7 @@ describe('renderer.js verifyRender and render state tracking', () => {
           return node
         },
       },
-      location: { href: 'https://main.invalid/' },
+      location: { href: opts.href ?? 'https://main.invalid/' },
       navigator: { language: opts.lang === 'zh' ? 'zh-CN' : 'en-US' },
       MutationObserver: class { observe() {} disconnect() {} },
       __ccHahaSkinSend: (raw: string) => sent.push(JSON.parse(raw)),
@@ -305,6 +314,40 @@ describe('renderer.js verifyRender and render state tracking', () => {
     assert.equal(res.rootMatched, true)
     assert.equal(res.pictureOk, true)
     assert.equal(res.reason, null)
+  })
+
+  it('opts out of cc-haha v0.9.3 auxiliary windows (usage widget, Theme DIY popup, data: P2P host) and suppresses built-in DIY style non-destructively', async () => {
+    assert.equal(isAuxiliaryTargetUrl('file:///app/dist/index.html'), false)
+    assert.equal(isAuxiliaryTargetUrl('file:///app/dist/index.html?usageWidgetWindow=1'), true)
+    assert.equal(isAuxiliaryTargetUrl('file:///app/dist/index.html?themeDiyWindow=1'), true)
+    assert.equal(isAuxiliaryTargetUrl('file:///app/dist/index.html?petWindow=1'), true)
+    assert.equal(isAuxiliaryTargetUrl('data:text/html;charset=utf-8,%3Cscript%3E'), true)
+
+    for (const opts of [
+      { href: 'file:///app/dist/index.html?usageWidgetWindow=1' },
+      { href: 'file:///app/dist/index.html?themeDiyWindow=1' },
+      { href: 'data:text/html;charset=utf-8,hello' },
+      { windowKind: 'usage-widget' },
+    ]) {
+      const aux = makeRendererHarness(opts)
+      aux.api.receive({ t: 'theme', id: 'official-dawn', css: ':root{--cc-bg:#faf8f5;}', picture: null })
+      assert.equal(aux.root.hasAttribute('data-skin'), false)
+      const res = await aux.api.verifyRender({ id: 'official-dawn', expectCss: true, pictureSha256: null, timeoutMs: 200 })
+      assert.equal(res.ok, true)
+      assert.equal((res as { skipped?: string }).skipped, 'pet-window')
+    }
+
+    // Main window with cc-haha v0.9.3 built-in <style id="cc-haha-custom-theme"> pauses it while skinned and restores on original.
+    const main = makeRendererHarness({ builtinCustomStyleCss: 'html[data-theme="dark"][data-custom-theme]{--radius-control:2px;}' })
+    const builtin = main.styles.get('cc-haha-custom-theme')!
+    assert.equal(builtin.disabled, false)
+    assert.equal(builtin.media, '')
+    main.api.receive({ t: 'theme', id: 'official-dawn', css: ':root{--cc-bg:#faf8f5;}', picture: null })
+    assert.equal(builtin.disabled, true)
+    assert.equal(builtin.media, 'not all')
+    main.api.receive({ t: 'theme', id: null, css: '', picture: null })
+    assert.equal(builtin.disabled, false)
+    assert.equal(builtin.media, '')
   })
 
   it('detects missing/detached style element and mismatched root attribute', async () => {

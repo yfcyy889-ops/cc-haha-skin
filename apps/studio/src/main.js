@@ -13,6 +13,7 @@ import { ORNAMENT_FINISH_OPTIONS, ORNAMENT_COLOR_SWATCHES, ornText, atmosText, s
 import { emailAuthHeaders } from '../../assets/firebase-client.js';
 import { createThemeToggle } from '../../shared/theme-toggle.js';
 import { renderThemePoster } from '../../shared/poster.js';
+import { mountMcpPromptBuilder } from '../../shared/mcp-prompt-builder.js';
 import { collectLiveResourceKeys, pruneResourceMaps, stableResourceKey, usedAssetsOf } from './resource-lifecycle.js';
 
 /** The site is running on this computer, so its links only open here. */
@@ -37,7 +38,7 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   translatePage();
-  const stageNoteText = pick('示意界面，颜色对应 cc-haha 0.7.3–0.9.0 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.3–0.9.0's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
+  const stageNoteText = pick('示意界面，颜色对应 cc-haha 0.7.3–0.9.3 的 61 个颜色变量，背景透出的程度、动效和挂件的位置和 cc-haha 里一致。图片只在你的浏览器里处理，不会上传。', "A mock of the interface: its colours are cc-haha 0.7.3–0.9.3's 61 colour variables, and the picture, effects and stickers show exactly as in cc-haha. Pictures are processed in your browser only and never uploaded.");
   if ($('#stageNote')) {
     $('#stageNote').textContent = stageNoteText;
     $('#stageNote').title = stageNoteText;
@@ -2876,6 +2877,28 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
     intro.className = 'ai-mcp-intro';
     intro.innerHTML = aiMcpUi.intro();
     box.appendChild(intro);
+    const copyText = async text => {
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;';
+        document.body.appendChild(ta);
+        try {
+          ta.select();
+          copied = Boolean(document.execCommand?.('copy'));
+        } catch {
+          copied = false;
+        } finally {
+          ta.remove();
+        }
+      }
+      toast(copied ? aiMcpUi.copiedToast() : aiMcpUi.copyFailedToast());
+    };
     for (const card of cards) {
       const art = document.createElement('article');
       art.className = 'ai-mcp-card';
@@ -2883,37 +2906,23 @@ const packMessage = e => (e && e.code && PACK_MESSAGES[e.code] ? t(PACK_MESSAGES
       head.className = 'ai-mcp-head';
       const title = document.createElement('b');
       title.textContent = card.title;
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'ai-mcp-copy';
-      copyBtn.textContent = aiMcpUi.copyLabel();
-      copyBtn.onclick = async () => {
-        let copied = false;
-        try {
-          await navigator.clipboard.writeText(card.text);
-          copied = true;
-        } catch {
-          const ta = document.createElement('textarea');
-          ta.value = card.text;
-          ta.setAttribute('readonly', '');
-          ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;';
-          document.body.appendChild(ta);
-          try {
-            ta.select();
-            copied = Boolean(document.execCommand?.('copy'));
-          } catch {
-            copied = false;
-          } finally {
-            ta.remove();
-          }
-        }
-        toast(copied ? aiMcpUi.copiedToast() : aiMcpUi.copyFailedToast());
-      };
-      head.append(title, copyBtn);
-      const pre = document.createElement('pre');
-      pre.className = card.cmd ? 'ai-mcp-pre is-cmd' : 'ai-mcp-pre';
-      pre.textContent = card.text;
-      art.append(head, pre);
+      if (card.builder) {
+        head.append(title);
+        const host = document.createElement('div');
+        art.append(head, host);
+        mountMcpPromptBuilder(host, { lang: LANG, compact: true, onCopy: copyText });
+      } else {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'ai-mcp-copy';
+        copyBtn.textContent = aiMcpUi.copyLabel();
+        copyBtn.onclick = () => copyText(card.text);
+        head.append(title, copyBtn);
+        const pre = document.createElement('pre');
+        pre.className = card.cmd ? 'ai-mcp-pre is-cmd' : 'ai-mcp-pre';
+        pre.textContent = card.text;
+        art.append(head, pre);
+      }
       box.appendChild(art);
     }
     const foot = document.createElement('div');

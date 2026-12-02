@@ -101,6 +101,17 @@ export function versionFromUserAgent(ua: string): string | null {
   return m ? m[1] : null
 }
 
+/**
+ * Auxiliary/background cc-haha targets (v0.9.3+ Usage Widget, Theme DIY workshop popup,
+ * Pet window, and hidden P2P data: host) that must not be skinned or participate in render verification.
+ */
+export function isAuxiliaryTargetUrl(url: string | null | undefined): boolean {
+  if (typeof url !== 'string' || !url.trim()) return false
+  const u = url.trim()
+  if (/^data:/i.test(u)) return true
+  return /(?:[?#&])(?:petWindow|usageWidgetWindow|themeDiyWindow)=1(?:[&#]|$)/i.test(u)
+}
+
 /** The script registered in every new document of cc-haha's windows, with the theme's stylesheet already inside. */
 export function rendererSource(initial: { id: string; css: string; hero?: string; picture: { sha256: string; mimeType: string } | null; presentation?: Presentation | null } | null): string {
   // JSON is valid JavaScript; </script> cannot matter here (not HTML), but U+2028/9 are escaped for older engines.
@@ -373,9 +384,9 @@ export class Manager {
 
     await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true })
     // Windows that existed before auto-attach was on.
-    const { targetInfos } = await cdp.send<{ targetInfos: Array<{ targetId: string; type: string; attached: boolean }> }>('Target.getTargets')
+    const { targetInfos } = await cdp.send<{ targetInfos: Array<{ targetId: string; type: string; url?: string; attached: boolean }> }>('Target.getTargets')
     for (const t of targetInfos) {
-      if (t.type === 'page' && !t.attached) {
+      if (t.type === 'page' && !t.attached && !isAuxiliaryTargetUrl(t.url)) {
         const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: t.targetId, flatten: true })
         await this.#setupPage(sessionId, false)
       }
@@ -857,7 +868,7 @@ export class Manager {
     try {
       if (e.method === 'Target.attachedToTarget') {
         const p = e.params as { sessionId: string; targetInfo: { type: string; url: string }; waitingForDebugger: boolean }
-        if (p.targetInfo.type === 'page') {
+        if (p.targetInfo.type === 'page' && !isAuxiliaryTargetUrl(p.targetInfo.url)) {
           await this.#setupPage(p.sessionId, p.waitingForDebugger)
           if (this.#running) this.#writeLiveStatus(true)
         }
@@ -1074,7 +1085,7 @@ export class Manager {
             const reason = typeof val?.reason === 'string' && val.reason ? val.reason : 'render-verify-failed'
             return { kind: 'failed', reason }
           }
-          if (val.skipped === 'pet-window') {
+          if (val.skipped === 'pet-window' || val.skipped === 'aux-window') {
             return { kind: 'pet' }
           }
           return { kind: 'verified' }

@@ -1,8 +1,16 @@
 import { LANG, REPO, copy, esc, renderChrome } from './site.js'
 import { c } from './community-i18n.js'
 import { mountDownloadCard, primaryDownloadFor } from '../shared/downloads.js'
+import { mountMcpPromptBuilder } from '../shared/mcp-prompt-builder.js'
 
 renderChrome({ base: '../', active: 'help' })
+const helpMcpBuilderHost = document.getElementById('helpMcpBuilder')
+if (helpMcpBuilderHost) {
+  mountMcpPromptBuilder(helpMcpBuilderHost, {
+    lang: LANG,
+    onCopy: text => copy(text, c('已复制专属 MCP 指令，直接粘贴发给你的 AI 助手即可！', 'Copied your custom MCP prompt — paste straight into your AI assistant!')),
+  })
+}
 document.getElementById('patchLink').href = `${REPO}/tree/main/integrations/cc-haha`
 document.getElementById('managerLink').href = `${REPO}/tree/main/apps/manager`
 document.getElementById('roadmapLink').href = `${REPO}/blob/main/ROADMAP.md`

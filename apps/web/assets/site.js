@@ -62,7 +62,7 @@ export function renderChrome({ base, active }) {
         <a href="${REPO}/blob/main/ASSETS-LICENSE.md" rel="noopener">${t('素材许可')}</a>
         <a href="${REPO}/blob/main/TRADEMARK.md" rel="noopener">${t('品牌声明')}</a>
       </nav>
-      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。引擎与换肤器 MIT，网站前后端 AGPL-3.0，品牌与非 CC0 美术保留权利。')}</span><span class="mono">cc-haha 0.7.3 – 0.9.0</span></div>
+      <div class="foot-base"><span>${t('cc-haha-skin 是社区项目，不是 cc-haha 官方出品。引擎与换肤器 MIT，网站前后端 AGPL-3.0，品牌与非 CC0 美术保留权利。')}</span><span class="mono">cc-haha 0.7.3 – 0.9.3</span></div>
     </div>`
   }
   loginErrorNote()

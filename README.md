@@ -10,8 +10,8 @@
 **[在线主题库](https://cc-haha-skin.com) · [主题工坊](https://cc-haha-skin.com/studio/) · [下载安装（Windows / Unix）](#安装) · [AI / MCP 教学](#用-ai-助手安装与-mcp-制作皮肤) · [English](README.en.md)**
 
 ![许可 MIT / AGPL-3.0](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
-![cc-haha 0.7.3–0.7.5 · 0.7.8–0.9.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.9.0-20233A?style=flat-square)
-![Windows v0.1.14 已实测](https://img.shields.io/badge/Windows-v0.1.14%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
+![cc-haha 0.7.3–0.7.5 · 0.7.8–0.9.3](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.9.3-20233A?style=flat-square)
+![Windows v0.1.15 已实测](https://img.shields.io/badge/Windows-v0.1.15%20%E5%B7%B2%E5%AE%9E%E6%B5%8B-2E6F45?style=flat-square)
 ![本地 MCP 11 工具](https://img.shields.io/badge/MCP-11%20%E4%B8%AA%E6%9C%AC%E5%9C%B0%E5%B7%A5%E5%85%B7-A07B3E?style=flat-square)
 ![官方主题 35 套（30 CC0 · 5 仅自用）](https://img.shields.io/badge/%E5%AE%98%E6%96%B9%E4%B8%BB%E9%A2%98-35%20%E5%A5%97%EF%BC%8830%20CC0%20%C2%B7%205%20%E4%BB%85%E8%87%AA%E7%94%A8%EF%BC%89-7A5A26?style=flat-square)
 
@@ -46,7 +46,7 @@
 <img src="docs/images/official-themes-2026-11.webp" alt="九套官方主题的新会话示意界面对照，各自使用默认的浅色或深色" width="100%">
 
 <details open>
-<summary><b>Windows 实机截图</b>（官方 cc-haha v0.9.0 / v0.8.0，Windows 11，通过换肤器打开；最新已发布 v0.1.14）</summary>
+<summary><b>Windows 实机截图</b>（官方 cc-haha v0.9.3 / v0.9.0 / v0.8.0，Windows 11，通过换肤器打开；最新已发布 v0.1.15）</summary>
 
 | 朱砂纸阁 · 暖昼工坊（浅色 · 新会话） | Claude 娘 · 银杏书廊（浅色 · 新会话） |
 | --- | --- |
@@ -124,9 +124,9 @@
 
 ## 安装
 
-主题库和工坊在浏览器里即开即用，做好的主题导出成 `.zip`。把主题装进桌面端 cc-haha 只需安装换肤器（`v0.1.14` 已在 Windows 11 + 官方 cc-haha v0.8.0 / v0.9.0 上完成安装、切肤、`cc-haha-skin://` 网页拉起、内置 11 工具本地 MCP 零重启热换肤与渲染验收回滚全流程实测，Linux 已测核心流程，macOS 真机待测）。
+主题库和工坊在浏览器里即开即用，做好的主题导出成 `.zip`。把主题装进桌面端 cc-haha 只需安装换肤器（`v0.1.15` 已在 Windows 11 + 官方 cc-haha v0.8.0 / v0.9.0 / v0.9.3 上完成安装、切肤、v0.9.3 内置 DIY 工坊和平共存、`cc-haha-skin://` 网页拉起、内置 11 工具本地 MCP 零重启热换肤与渲染验收回滚全流程实测，Linux 已测核心流程，macOS 真机待测）。
 
-先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9、0.8.0、0.9.0）。
+先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9、0.8.0、0.9.0、0.9.3）。
 
 1. 前往**[官网下载页](https://cc-haha-skin.com/help/#install)**（本站直连）或 **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** 下载对应平台的最新版本（三方安装包 SHA-256 逐字节一致）：
    - Windows：`cc-haha-skin-Setup-v*.exe`（推荐）或免安装绿色版 `cc-haha-skin-windows-v*.zip`（解压后双击 `cc-haha-skin-setup.cmd`）
@@ -174,13 +174,13 @@ cc-haha 桌面端也可在左侧 **「技能·连接器」** 中新增 `stdio` M
 | **背景图 / 纯配色** | 可做纯色极简皮肤，也可让 AI 生 16:10 留白壁纸自动裁切、去 EXIF 并提取 OKLCH 全套浅/深 61 色 | `get_asset_prompt("background")` → `build_theme_pack(backgroundPath)` |
 | **专属边框花纹** | 既能从内置 16 套花纹挑（含纸窗折鹤、冰裂、星图、电路等，支持金属/微光/哑光与染色），也能**用 AI 生成你独一无二的 1:1 九宫格边框图**，自动抠掉中央 70% 纯白区 | `get_asset_prompt("frame")` → `build_theme_pack(frameImagePath, frameSlice)` |
 | **专属动态粒子** | 既能从内置 21 种特效挑或叠双层，也能**用 AI 生成专属动态粒子图**（花瓣、符箓、星屑、脚印等），自动去白底并指定 `fall` 飘落 / `rise` 上浮 / `float` 漂浮轨迹 | `get_asset_prompt("particle")` → `build_theme_pack(particleImagePath, particleHabit, secondParticles)` |
-| **风格、材质、字体与细节** | 12 套界面风格、5 种材质（纯色/宣纸/亚麻/拉丝金属/玻璃）、4 套字体、5 种消息气泡、输入框辉光、圆角比例，以及按浅/深色精确覆盖任意 `--cc-*` 十六进制颜色 | `list_design_options` + `build_theme_pack(profile, material, font, bubble, glow, radius, overrides)` |
+| **风格、材质、字体与增量改造** | 12 套界面风格、5 种材质（纯色/宣纸/亚麻/拉丝金属/玻璃）、4 套字体、5 种消息气泡、输入框辉光、圆角比例、精确覆盖任意 `--cc-*` 十六进制色，以及基于现有主题只改局部资产/参数（`remixFrom`） | `list_design_options` + `build_theme_pack(remixFrom, profile, material, font, bubble, glow, radius, overrides)` |
 | **挂件与 cc-haha 原生桌宠** | 最多 4 个 AI 定制挂件（贴在输入框上沿/角落/侧栏，自动抠白底）+ 1 只专属桌宠直接装进 cc-haha 原生桌宠目录（绝不覆盖手动桌宠） | `get_asset_prompt("sticker" / "pet")` → `build_theme_pack(stickerPaths, petImagePath)` → `install_theme_pet` |
 | **可读性审计与自动修复** | 离线核验浅/深双版全部对比度与代码语法高亮（最高 54 项），不达标自动求解修复并重打 SHA-256 校验包 | `audit_theme_pack` → `repair_theme_pack` |
 | **零重启热换肤与实时微调** | 在运行中的「cc-haha（主题版）」里直接热更新并返回 `renderVerified` 渲染验收回执（失败自动回滚）；对话式实时改背景通透度、毛玻璃、动效强度、60 帧丝滑、昼夜自动切肤，或传 `null` 恢复原版 | `install_theme_pack(activate: true)` / `apply_live_theme` / `tweak_cchaha_theme` |
 
 > [!NOTE]
-> `build_theme_pack` 的 `bubble`、`glow`、`radius`、`overrides` 为最新源码新增参数（开发者源码模式即刻可用，随下一版桌面安装包一并打包）；其余 11 个工具与专属边框/动态粒子/挂件/桌宠自动抠底均已在 `v0.1.14` 安装包内完整可用。自动抠白底依赖本机 Python Pillow（`get_cchaha_status` 会自动检测），未装 Pillow 时可使用透明底 PNG 或在网页工坊用浏览器 Canvas 零依赖去底。
+> 以上全部 11 个工具（含 `bubble`/`glow`/`radius`/`overrides`/`remixFrom` 增量改造与专属边框/动态粒子/挂件/桌宠自动抠底）均已随 `v0.1.15` 桌面安装包完整发布；首页 `N°06`、在线工坊 `AI / MCP` 抽屉与帮助页 `/help/#mcp` 还内置了**填空式 MCP 指令生成器**，勾选想要定制的内容即可一键拼出完整指令。自动抠白底依赖本机 Python Pillow（`get_cchaha_status` 会自动检测），未装 Pillow 时可使用透明底 PNG 或在网页工坊用浏览器 Canvas 零依赖去底。
 
 ### 3. 接入后怎么用（自然语言示例 & AI 一键代装）
 
@@ -213,7 +213,7 @@ cc-haha 桌面端也可在左侧 **「技能·连接器」** 中新增 `stdio` M
 
 | 能力 | 状态 |
 | --- | --- |
-| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、内置 11 工具本地 MCP（支持零重启实时热换肤与渲染验收回滚）与回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.14 已发布）：Windows 11（cc-haha v0.8.0 / v0.9.0）与 Linux 已实测；macOS 真机待测 |
+| 换肤器：用原版 cc-haha 打开，左下角“主题”里换主题、导入主题包、网页一键安装确认、内置 11 工具本地 MCP（支持零重启实时热换肤与渲染验收回滚）与回到原版；不改 cc-haha 的任何文件 | 可用（v0.1.15 已发布）：Windows 11（cc-haha v0.8.0 / v0.9.0 / v0.9.3）与 Linux 已实测；macOS 真机待测 |
 | 三十五套官方主题：三十套 `CC0 1.0` 原创主题（七套无背景图经典程序员纯配色：午夜霓虹、摩卡奶油、复古暖木、北欧霜蓝、黑曜终端、铅字书房、墨石护眼；十四套无人物自然/居家/太空/工业风景：雨窗书桌、晴空原野、近地轨道、烟雨竹林、曜石锻炉、雨夜古巷、雪岭暖屋、晨山、夜港、纸本、苔原、极光、星河、落日；九套原创插画主题：朱砂纸阁 · 暖昼工坊、云海星港 · 晨曦浮岛、星穹书房、樱庭画室、战术终端、青瓷仙舟、霓虹电玩街、碧空天台、苍蓝花海），以及五套 `仅限个人使用` AI 拟人/萌猫主题（Claude 娘 · 银杏书廊、GPT 龙娘 · 紫藤云阶、DeepSeek 鲸鱼娘 · 深海研究舱、Gemini 猫娘 · 双子星殿、桌沿萌猫 · 午后猫咖）。朱砂纸阁、夜港、纸本、星河带挂件，朱砂纸阁与纸本附带桌宠，朱砂纸阁另带专属红枫粒子图 | 素材来源与许可明细见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | 动效：飘雪、花瓣、落叶、细雨、羽毛、星光、流星雨、极光、光柱、光斑、闪光、萤火、薄雾、云影、涟漪、孔明灯、气泡、余烬、蒲公英、蝴蝶、纸鹤二十一种（另支持自定义粒子图与双层叠加），共用一阵风、各有各的节奏，远近分层、柔光绘制，可调数量、速度、大小、颜色与风场，可选只在新会话页；背景缓慢漂移、跟着鼠标轻微视差。系统“减少动态效果”时停下，cc-haha 在后台时暂停 | 可用 |
 | 界面细节：消息气泡五种样式、输入框发光、侧栏选中项用强调色、代码高亮和终端颜色跟着配色（每种颜色都过可读性）、滚动条和选中文字染色、圆角 | 可用 |

@@ -44,7 +44,7 @@
     <div class="showroom-wall" aria-hidden="true"><img id="heroWall" src="media/official-vermilion/background.webp" width="1600" height="1000" alt="" decoding="async"><canvas id="heroFx" class="showroom-fx" hidden></canvas></div>
     <div class="wrap hero">
       <div class="hero-copy">
-        <p class="kicker" data-fallback-en="Themes for cc-haha · Adapted for v0.7.3–0.9.0">cc-haha 主题 · 已适配 v0.7.3–0.9.0</p>
+        <p class="kicker" data-fallback-en="Themes for cc-haha · Adapted for v0.7.3–0.9.3">cc-haha 主题 · 已适配 v0.7.3–0.9.3</p>
         <h1 id="homeTitle"><span data-fallback-en="Dress up cc-haha">给 cc-haha</span><span class="h1-em" data-fallback-en="in something lovely">换一身好看的</span></h1>
         <p class="lede" data-fallback-en="Painting, colours, motion and ornament in one theme pack. Download a finished work, or make one from your own picture right here in the browser.">背景画、配色、动效和装饰，一套主题全包。下载现成的作品，或者用自己的图，在浏览器里做一套。</p>
         <div class="ctas">
@@ -53,7 +53,7 @@
           <a class="btn big hero-dl" id="heroDownload" href="#install" hidden></a>
         </div>
         <p class="try"><button type="button" id="pickImg" disabled data-fallback-en="Choose a picture">选择图片</button><span data-fallback-en="or drop it on the preview. Images are processed locally.">或拖入预览区。图片仅在本地处理。</span></p>
-        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/thumbs/official-vermilion.webp" width="224" height="140" decoding="async" alt=""><img src="assets/thumbs/official-hakimi.webp" width="224" height="140" decoding="async" alt=""></span><span><b data-fallback-en="Vermilion Pavilion &amp; AI Mascots">朱砂纸阁 &amp; AI 拟人主题</b><small data-fallback-en="Vermilion Pavilion, Skyport, Claude, Gemini &amp; more">朱砂纸阁 / 云海星港 / Claude 娘 / Gemini 等 9 套</small></span><span class="go" aria-hidden="true">↘</span></a>
+        <a class="hero-collection" href="#illustrated"><span class="collection-thumbs" aria-hidden="true"><img src="assets/thumbs/official-vermilion.webp" width="224" height="140" decoding="async" alt=""><img src="assets/thumbs/official-rainydesk.webp" width="224" height="140" decoding="async" alt=""></span><span><b data-fallback-en="35 Official Themes by Genre">35 套官方主题 · 按类型挑选</b><small data-fallback-en="Scenery, coder palettes, guofeng, sci-fi &amp; ACG">风景书房 / 程序员纯配色 / 国风 / 科幻 / ACG</small></span><span class="go" aria-hidden="true">↘</span></a>
         <input type="file" id="file" accept="image/*" hidden>
       </div>
       <div class="show" aria-label="主题预览" data-fallback-aria-en="Theme preview">
@@ -63,7 +63,7 @@
           <div class="drop" id="drop" hidden data-fallback-en="Let go to make a theme from this picture">松开，在工坊里用这张图做主题</div>
         </div>
         <div class="hero-preview-tools"><span class="tools-label" data-fallback-en="Preview scene">预览场景</span><div class="seg" id="heroScenes" role="group" aria-label="预览场景"><button type="button" disabled data-scene="home" aria-pressed="true" data-fallback-en="New session">新会话</button><button type="button" disabled data-scene="chat" aria-pressed="false" data-fallback-en="Conversation">会话</button><button type="button" disabled data-scene="review" aria-pressed="false" data-fallback-en="Review">审阅</button></div><a class="hero-make" id="heroMake" data-fallback-en="Create from this theme ↗" href="studio/?theme=official-vermilion">以此制作<span aria-hidden="true"> ↗</span></a></div>
-        <div class="preview-caption"><p class="cap" id="cap" data-fallback-en="Mock preview (adapted for cc-haha v0.7.3–0.9.0)">界面示意（已适配 cc-haha v0.7.3–0.9.0）</p></div>
+        <div class="preview-caption"><p class="cap" id="cap" data-fallback-en="Mock preview (adapted for cc-haha v0.7.3–0.9.3)">界面示意（已适配 cc-haha v0.7.3–0.9.3）</p></div>
         <div id="homeStatus" class="home-status" role="status" hidden><span id="homeStatusText"></span><button id="homeRetry" type="button" data-fallback-en="Retry">重试</button></div>
         <noscript translate="no"><p class="home-status">当前显示静态示意。启用 JavaScript 后可切换预览和制作主题。<br>Static preview. Enable JavaScript to switch previews and make themes.</p></noscript>
       </div>
@@ -73,7 +73,8 @@
 
   <section class="home-sec illustrated-section" id="illustrated" aria-labelledby="illustratedTitle">
     <div class="wrap">
-      <div class="style-intro"><div><p class="kicker"><span class="section-number" aria-hidden="true">N°01</span> ACG</p><h2 id="illustratedTitle" data-fallback-en="ACG themes">ACG 主题</h2></div><p data-fallback-en="Illustration, colours and interface details, together.">插画、配色与界面细节一起搭配。</p></div>
+      <div class="style-intro"><div><p class="kicker"><span class="section-number" aria-hidden="true">N°01</span> Collections</p><h2 id="illustratedTitle" data-fallback-en="Themes by genre">主题分类精选</h2></div><p data-fallback-en="Switch between cozy scenery, pure coder palettes, guofeng, sci-fi and ACG themes.">无人物风景、程序员纯配色、国风东方、科幻终端与 ACG 拟人，按类型切换挑选。</p></div>
+      <div class="genre-tabs" id="genreTabs" role="tablist" aria-label="主题类型" data-fallback-aria-en="Theme genres"></div>
       <div class="illustrated-collection" id="illustratedCollection">
         <article class="illustrated-work" data-illustrated="official-astral"><a class="illustrated-shot" href="theme/?id=official-astral"><img src="assets/gallery/astral.jpg" width="1200" height="760" loading="lazy" alt="星穹书房主题界面示意" data-fallback-alt-en="Astral Study theme mock preview"></a><div class="illustrated-meta"><div><span class="work-type" data-fallback-en="Illustration · Dark">插画 · 深色</span><h3 data-fallback-en="Astral Study">星穹书房</h3></div><a class="work-create" href="studio/?theme=official-astral" data-fallback-en="Create from this ↗">以此制作 ↗</a></div></article>
         <article class="illustrated-work" data-illustrated="official-sakura"><a class="illustrated-shot" href="theme/?id=official-sakura"><img src="assets/gallery/sakura.jpg" width="1200" height="760" loading="lazy" alt="樱庭画室主题界面示意" data-fallback-alt-en="Sakura Studio theme mock preview"></a><div class="illustrated-meta"><div><span class="work-type" data-fallback-en="Illustration · Light">插画 · 浅色</span><h3 data-fallback-en="Sakura Studio">樱庭画室</h3></div><a class="work-create" href="studio/?theme=official-sakura" data-fallback-en="Create from this ↗">以此制作 ↗</a></div></article>
@@ -204,10 +205,11 @@
           <article class="mcp-card">
             <div class="mcp-card-head">
               <span class="mcp-step mono">02</span>
-              <h3 data-fallback-en="Once connected: craft bespoke AI borders, custom particles &amp; hot-apply">接入后示例：一句话让 AI 定制独一无二的壁纸、边框、动态粒子并热换肤</h3>
-              <button type="button" class="btn mcp-copy-btn" data-copy-target="homePromptCraft" data-fallback-en="Copy example">复制示例指令</button>
+              <h3 data-fallback-en="Fill in your theme idea &amp; copy one complete MCP prompt">填空生成专属指令：选好你想要的壁纸、边框、粒子与风格，一键复制发给 AI</h3>
             </div>
-            <pre class="mcp-code" id="homePromptCraft"><span lang="zh-CN" class="bi-zh">用 cc-haha-skin 本地 MCP 帮我做一套「雨夜赛博书房」主题：先调 get_cchaha_status 检查运行状态；再调 get_asset_prompt 分别生成 16:10 壁纸（background）、专属九宫格边框花纹（frame）、专属动态粒子图（particle，支持 fall/rise/float 轨迹）与挂件/桌宠（sticker/pet）的构图和抠图提示词（也可调 list_design_options 选内置花纹动效，或做纯色极简版）；拿到本地图片后传给 build_theme_pack 的 backgroundPath / frameImagePath / particleImagePath / petImagePath 自动抠白底并打包，经 audit_theme_pack 跑满 54 项可读性体检（不达标用 repair_theme_pack 修复），最后用 install_theme_pack（activate: true）零重启热更新 cc-haha 并返回 renderVerified 回执。</span><span lang="en" translate="no" class="bi-en">Use the cc-haha-skin local MCP to craft a custom “Rainy Cyber Study” theme: check readiness via get_cchaha_status; call get_asset_prompt for a 16:10 background, a bespoke 9-slice border frame, a custom animated particle sprite (fall/rise/float), and optional sticker/pet prompts (or use list_design_options for built-in ornaments/effects or a pure-colour pack); pass local image paths to build_theme_pack (frameImagePath, particleImagePath, particleHabit, stickerPaths, petImagePath) for auto-cutout and packing; audit all 54 readability checks via audit_theme_pack (auto-fix with repair_theme_pack if needed); and live-apply in cc-haha using install_theme_pack (activate: true) with renderVerified receipt.</span></pre>
+            <div id="homeMcpBuilder">
+              <pre class="mcp-code" id="homePromptCraft"><span lang="zh-CN" class="bi-zh">用 cc-haha-skin 本地 MCP 帮我做一套「雨夜赛博书房」主题：先调 get_cchaha_status 检查运行状态；再调 get_asset_prompt 分别生成 16:10 壁纸（background）、专属九宫格边框花纹（frame）、专属动态粒子图（particle，支持 fall/rise/float 轨迹）与挂件/桌宠（sticker/pet）的构图和抠图提示词（也可调 list_design_options 选内置花纹动效，或做纯色极简版）；拿到本地图片后传给 build_theme_pack 的 backgroundPath / frameImagePath / particleImagePath / petImagePath 自动抠白底并打包，经 audit_theme_pack 跑满 54 项可读性体检（不达标用 repair_theme_pack 修复），最后用 install_theme_pack（activate: true）零重启热更新 cc-haha 并返回 renderVerified 回执。</span><span lang="en" translate="no" class="bi-en">Use the cc-haha-skin local MCP to craft a custom “Rainy Cyber Study” theme: check readiness via get_cchaha_status; call get_asset_prompt for a 16:10 background, a bespoke 9-slice border frame, a custom animated particle sprite (fall/rise/float), and optional sticker/pet prompts (or use list_design_options for built-in ornaments/effects or a pure-colour pack); pass local image paths to build_theme_pack (frameImagePath, particleImagePath, particleHabit, stickerPaths, petImagePath) for auto-cutout and packing; audit all 54 readability checks via audit_theme_pack (auto-fix with repair_theme_pack if needed); and live-apply in cc-haha using install_theme_pack (activate: true) with renderVerified receipt.</span></pre>
+            </div>
           </article>
         </div>
         <aside class="ai-mcp-side">

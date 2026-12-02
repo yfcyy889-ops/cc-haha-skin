@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.15] - 2026-12-02
+
+### 适配 cc-haha v0.9.3、12 套非二次元官方主题与 MCP 体验全面升级
+
+- **官方 `cc-haha v0.9.3` 深度适配与内置 DIY 工坊和平共存**（`packages/engine/src/{skin,style}.ts`、`apps/manager/src/{manager.ts,renderer.js}`）：
+  - `SKIN_VERIFIED_VERSIONS` 纳入 `0.9.3`；自动隐藏 v0.9.3 内置角色皮肤（如「Claude 大小姐」「Claude 妹妹」与自定义 DIY）的 `[data-testid^="theme-wallpaper-"]` / `[data-testid="theme-mascot-*"]` 图层，并在换肤生效期间无损暂停 `<style id="cc-haha-custom-theme">`、恢复「原版 cc-haha」时完整还原，不改动原版 `localStorage` 与设置。
+  - 提升 `#content-area` 表面选择器与样式变量特异性以压过 v0.9.3 `html[data-custom-wallpaper=true] #content-area .v6c-main-canvas`；清通工作区分栏模式下的 `[data-testid="active-session-chat-column"]` 实底遮罩；补齐 v0.9.3 语义圆角（`--radius-control` / `--radius-card-inner` / `--radius-key`）、滚动条变量与 `.tab-strip-item` 页签目标；优化未开对话时顶栏渐变衬底以保障非激活页签与右上角窗口按钮可读性。
+  - `manager.ts` 与 `renderer.js` 安全跳过 v0.9.3 新增辅助窗口（悬浮 Token 小组件 `usageWidgetWindow=1`、DIY 皮肤弹窗 `themeDiyWindow=1`、隐藏 P2P `data:` 宿主页与桌宠窗口），杜绝误注入与误触发渲染回滚。
+- **桌面端与本地 MCP 能力补齐**（`apps/mcp/src/{tools,server}.ts`、`apps/manager/src/renderer.js`）：
+  - `build_theme_pack` 正式打包并新增 `remixFrom`（支持基于已有官方 CC0 或本地主题 ID / `.zip` 做增量微调，自动继承未改动壁纸与素材并严格校验许可）、`clearBackground`、`bubble`、`glow`、`radius`、`overrides` 参数；桌面端「主题」面板新增轻量可折叠本地 MCP 入口提示条。
+- **35 套官方主题、首页 N°01 分类切换与填空式 MCP 指令生成器**（`themes/*`、`apps/web/`、`apps/studio/`）：
+  - 新增 7 套无人物高质感 16:10 CC0 场景壁纸（雨窗书桌、晴空原野、近地轨道、烟雨竹林、曜石锻炉、雨夜古巷、雪岭暖屋）与 5 套零壁纸经典程序员纯配色（午夜霓虹、摩卡奶油、复古暖木、北欧霜蓝、黑曜终端），官方主题扩充至 35 套（30 CC0 + 5 自用）。
+  - 首页 `N°01` 升级为「主题分类精选」，支持一键切换「精选混排 / 风景 & 居家 / 程序员纯配色 / ACG & 拟人 / 国风 & 水墨 / 科幻 & 终端」，纯配色主题配专属极简界面预览板。
+  - 首页 `N°06`、在线工坊 `AI / MCP` 抽屉与帮助页 `/help/#mcp` 统一上线**交互式 MCP 指令填空器**（4 组快速预设 + 壁纸/专属边框/动态粒子轨迹/贴纸/桌宠/remixFrom 勾选与填空 + 一键复制完整可执行指令）。
+
 ## [0.1.14] - 2026-12-01
 
 ### 安全、用户数据保护与灾备终审加固（双路独立红队复核清零）

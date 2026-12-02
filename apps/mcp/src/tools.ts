@@ -632,6 +632,19 @@ export function createMcpRegistry(ctx: McpContext): {
         type: 'object',
         properties: {
           name: { type: 'string', description: 'Display name of the theme (1-60 chars).' },
+          remixFrom: {
+            type: 'string',
+            description:
+              'Optional base theme to remix incrementally: pass an existing local theme ID (e.g. "official-rainydesk" or an imported ID from list_local_themes) or a local .zip / theme folder path. Unspecified tokens, wallpaper, border, particles, stickers and pet carry over.',
+          },
+          allowPersonalEdit: {
+            type: 'boolean',
+            description: 'Must be true only if you own a non-remixable personal theme referenced by remixFrom (default: false).',
+          },
+          clearBackground: {
+            type: 'boolean',
+            description: 'When remixFrom is set, set true to drop the base wallpaper and build a pure-palette remix (default: false).',
+          },
           author: { type: 'string', description: 'Author name (default: "local").' },
           id: { type: 'string', description: 'Optional lowercase theme ID slug (letters, digits, hyphens; must not collide with official-*).' },
           license: { type: 'string', enum: Object.keys(LICENSES), description: 'License ID (default: personal).' },
@@ -718,8 +731,43 @@ export function createMcpRegistry(ctx: McpContext): {
         const presetId = isThemePresetId(args.preset) ? args.preset : undefined
         const preset = presetId ? THEME_PRESETS[presetId] : undefined
 
+        // 0. Optional incremental remix base (existing local theme ID or .zip/folder path)
+        const extFromFile = (f: string): 'webp' | 'png' | 'jpg' =>
+          f.endsWith('.png') ? 'png' : f.endsWith('.jpg') || f.endsWith('.jpeg') ? 'jpg' : 'webp'
+        const remixFrom = asString(args.remixFrom)
+        let basePack: Awaited<ReturnType<typeof readThemePack>> | null = null
+        let baseId: string | null = null
+        if (remixFrom) {
+          let sourcePath = remixFrom
+          if (isCustomThemeId(remixFrom)) {
+            if (remixFrom.startsWith('official-') && ctx.officialDir) {
+              const cand = join(ctx.officialDir, remixFrom.slice('official-'.length))
+              try {
+                if (lstatSync(cand).isDirectory()) sourcePath = cand
+              } catch { /* fall through */ }
+            }
+            if (sourcePath === remixFrom) {
+              const candZip = join(assertSafeLocalPath(ctx.dataDir), 'themes', `${remixFrom}.zip`)
+              try {
+                if (lstatSync(candZip).isFile()) sourcePath = candZip
+              } catch { /* fall through */ }
+            }
+          }
+          const { files: baseFiles, absPath: baseAbsPath } = await readPackOrFolder(sourcePath)
+          basePack = await readThemePack(baseFiles)
+          const baseLic = basePack.info?.license ?? basePack.design.license
+          if (!allowsRemix(baseLic) && args.allowPersonalEdit !== true) {
+            throw new Error(
+              `Base theme "${basePack.info?.id ?? remixFrom}" has non-remixable license "${baseLic}". Pass allowPersonalEdit=true only if you own this theme.`,
+            )
+          }
+          baseId = basePack.info?.id ?? (isCustomThemeId(remixFrom) ? remixFrom : basename(baseAbsPath, '.zip'))
+        }
+        const baseDesign = basePack?.design ?? null
+
         // 1. Background image + OKLCH palette extraction
         const bgPath = asString(args.backgroundPath)
+        const clearBackground = args.clearBackground === true
         const focusArg = args.focus === 'left' || args.focus === 'right' ? args.focus : 'center'
         const preparedBg = bgPath
           ? prepareBackgroundImage(bgPath, {
@@ -727,12 +775,17 @@ export function createMcpRegistry(ctx: McpContext): {
               cropTopRatio: asNumber(args.cropTopRatio),
             })
           : null
+        const effectiveBg: { data: Uint8Array; ext: 'webp' | 'png' | 'jpg' } | null = preparedBg
+          ? { data: preparedBg.data, ext: preparedBg.ext }
+          : !clearBackground && basePack?.picture
+            ? { data: basePack.picture.data, ext: extFromFile(basePack.picture.file) }
+            : null
 
-        let extractedMode: Variant = preset?.defaultMode ?? 'light'
-        let nh = 45
-        let nc = 0.012
-        let ah = 26
-        let acc = 0.11
+        let extractedMode: Variant = preset?.defaultMode ?? baseDesign?.mode ?? 'light'
+        let nh = baseDesign?.nh ?? 45
+        let nc = baseDesign?.nc ?? 0.012
+        let ah = baseDesign?.ah ?? 26
+        let acc = baseDesign?.acc ?? 0.11
 
         if (preparedBg?.sampleRgba) {
           const clusters = extractPalette(preparedBg.sampleRgba, 6)
@@ -796,39 +849,77 @@ export function createMcpRegistry(ctx: McpContext): {
             })
             stickerFiles.push({ data: prep.data })
           }
+        } else if (basePack && baseDesign?.stickers?.length && basePack.stickers.length === baseDesign.stickers.length) {
+          for (let i = 0; i < baseDesign.stickers.length; i++) {
+            designStickers.push({ ...baseDesign.stickers[i] })
+            stickerFiles.push({ data: basePack.stickers[i].data })
+          }
         }
 
         const petImagePath = asString(args.petImagePath)
         const preparedPet = petImagePath ? prepareDecorImage(petImagePath, 'pet', { autoCutout }) : null
         if (preparedPet) cutoutReport.pet = preparedPet.didCutout
+        const carriedPet = !preparedPet && basePack?.pet && baseDesign?.pet ? { design: baseDesign.pet, data: basePack.pet.data } : null
         const designPet: DesignPet | null = preparedPet
           ? {
               name: sanitizeCustomThemeText(args.petName, 40) ?? (name.slice(0, 40).trim() || 'pet'),
               description: null,
               ext: preparedPet.ext,
             }
-          : null
+          : carriedPet
+            ? {
+                ...carriedPet.design,
+                name: sanitizeCustomThemeText(args.petName, 40) ?? carriedPet.design.name,
+              }
+            : null
+        const effectivePetFile: { data: Uint8Array } | null = preparedPet
+          ? { data: preparedPet.data }
+          : carriedPet
+            ? { data: carriedPet.data }
+            : null
 
         // 3. Presentation & effects
-        const profile = parseUiProfile(args.profile) ?? preset?.profile ?? (preparedBg ? 'paper' : 'quiet')
+        const explicitProfile = parseUiProfile(args.profile)
+        const profile = explicitProfile ?? preset?.profile ?? baseDesign?.style?.profile ?? (effectiveBg ? 'paper' : 'quiet')
         const basePres: Presentation = {
           ...DEFAULT_PRESENTATION,
           ...presentationForProfile(profile),
+          ...(!explicitProfile && !preset && baseDesign?.presentation ? baseDesign.presentation : {}),
           ...(preset?.presentation ?? {}),
         }
         const frameArg = asString(args.frame)
+        let effectiveFrameImage: { data: Uint8Array } | null = null
         if (preparedFrame) {
           basePres.frame = 'custom'
           basePres.frameImage = `frame.${preparedFrame.ext}`
           basePres.frameSlice = parseFrameSliceArg(args.frameSlice)
           if (basePres.ornamentStrength <= 0) basePres.ornamentStrength = 0.72
+          effectiveFrameImage = { data: preparedFrame.data }
         } else if (frameArg) {
-          if (frameArg === 'custom') throw new Error('frame="custom" requires frameImagePath.')
-          if (!(FRAMES as readonly string[]).includes(frameArg)) {
-            throw new Error(`Unknown frame "${frameArg}". Valid frames: ${FRAMES.join(', ')}, or "custom".`)
+          if (frameArg === 'custom') {
+            if (!basePack?.frameImage || !baseDesign?.presentation?.frameImage) {
+              throw new Error('frame="custom" requires frameImagePath.')
+            }
+            basePres.frame = 'custom'
+            basePres.frameImage = baseDesign.presentation.frameImage
+            basePres.frameSlice = args.frameSlice ? parseFrameSliceArg(args.frameSlice) : (baseDesign.presentation.frameSlice ?? [...DEFAULT_FRAME_SLICE])
+            effectiveFrameImage = { data: basePack.frameImage.data }
+          } else {
+            if (!(FRAMES as readonly string[]).includes(frameArg)) {
+              throw new Error(`Unknown frame "${frameArg}". Valid frames: ${FRAMES.join(', ')}, or "custom".`)
+            }
+            basePres.frame = frameArg as BuiltinFrame
+            delete basePres.frameImage
+            delete basePres.frameSlice
+            if (frameArg !== 'none' && basePres.ornamentStrength <= 0) basePres.ornamentStrength = 0.62
           }
-          basePres.frame = frameArg as BuiltinFrame
-          if (frameArg !== 'none' && basePres.ornamentStrength <= 0) basePres.ornamentStrength = 0.62
+        } else if (basePres.frame === 'custom' && basePack?.frameImage) {
+          if (args.frameSlice) basePres.frameSlice = parseFrameSliceArg(args.frameSlice)
+          effectiveFrameImage = { data: basePack.frameImage.data }
+        } else if (basePres.frame === 'custom' && !basePack?.frameImage) {
+          basePres.frame = 'none'
+          delete basePres.frameImage
+          delete basePres.frameSlice
         }
         if (args.ornamentFinish === 'metallic' || args.ornamentFinish === 'glow' || args.ornamentFinish === 'flat') {
           basePres.ornamentFinish = args.ornamentFinish
@@ -843,9 +934,22 @@ export function createMcpRegistry(ctx: McpContext): {
         }
         const presentation = parsePresentation(basePres)
 
-        let particles: Particles | null = preset?.effects.particles ? { ...preset.effects.particles } : null
-        let second: Particles | null = preset?.effects.second ? { ...preset.effects.second } : null
+        let particles: Particles | null = preset?.effects.particles
+          ? { ...preset.effects.particles }
+          : baseDesign?.effects?.particles
+            ? { ...baseDesign.effects.particles }
+            : null
+        let second: Particles | null = preset?.effects.second
+          ? { ...preset.effects.second }
+          : baseDesign?.effects?.second
+            ? { ...baseDesign.effects.second }
+            : null
         const particleSprites: Record<string, { data: Uint8Array }> = {}
+        if (!preset && basePack?.particleSprites) {
+          for (const [k, v] of Object.entries(basePack.particleSprites)) {
+            particleSprites[k] = { data: v.data }
+          }
+        }
 
         if (preparedParticle) {
           const spriteFile = `particle.${preparedParticle.ext}`
@@ -867,25 +971,43 @@ export function createMcpRegistry(ctx: McpContext): {
           particleSprites[spriteFile] = { data: preparedParticle.data }
         } else if ('particles' in args) {
           particles = buildParticleLayer(args.particles, particles)
+        } else if (particles?.kind === 'custom' && asString(args.particleHabit)) {
+          const habitRaw = asString(args.particleHabit)!
+          if ((PARTICLE_HABITS as readonly string[]).includes(habitRaw)) {
+            particles = { ...particles, habit: habitRaw as ParticleHabit }
+          }
         }
         if ('secondParticles' in args) {
           second = buildParticleLayer(args.secondParticles, second)
         }
         if (!particles) second = null
+        // Prune any inherited custom particle sprites no longer referenced by either layer.
+        const usedSprites = new Set<string>(
+          [particles, second]
+            .filter((layer): layer is Extract<Particles, { kind: 'custom' }> => Boolean(layer && layer.kind === 'custom'))
+            .map(layer => layer.sprite),
+        )
+        for (const key of Object.keys(particleSprites)) {
+          if (!usedSprites.has(key)) delete particleSprites[key]
+        }
 
         const effects: SkinEffects = {
           particles,
           ...(second ? { second } : {}),
-          motion: preset?.effects.motion ?? null,
+          motion: preset?.effects.motion ?? baseDesign?.effects?.motion ?? null,
         }
 
         const bubbleArg = asString(args.bubble)
         const bubble: BubbleStyle = bubbleArg && (BUBBLE_STYLES as readonly string[]).includes(bubbleArg)
           ? (bubbleArg as BubbleStyle)
-          : preset?.style.bubble ?? (preparedBg ? 'tint' : 'outline')
-        const glowVal = asNumber(args.glow) !== undefined ? clamp(asNumber(args.glow)!, 0, 1) : (preset?.style.glow ?? (preparedBg ? 0.2 : 0))
-        const radiusVal = asNumber(args.radius) !== undefined ? clamp(asNumber(args.radius)!, 0, 2) : 1
-        const overrides = parseOverridesArg(args.overrides)
+          : preset?.style.bubble ?? baseDesign?.style?.bubble ?? (effectiveBg ? 'tint' : 'outline')
+        const glowVal = asNumber(args.glow) !== undefined ? clamp(asNumber(args.glow)!, 0, 1) : (preset?.style.glow ?? baseDesign?.style?.glow ?? (effectiveBg ? 0.2 : 0))
+        const radiusVal = asNumber(args.radius) !== undefined ? clamp(asNumber(args.radius)!, 0, 2) : (baseDesign?.radius ?? 1)
+        const parsedOverrides = parseOverridesArg(args.overrides)
+        const overrides: Record<Variant, TokenOverrides> = {
+          light: { ...(baseDesign?.overrides?.light ?? {}), ...parsedOverrides.light },
+          dark: { ...(baseDesign?.overrides?.dark ?? {}), ...parsedOverrides.dark },
+        }
 
         const style: DesignStyle = {
           profile,
@@ -904,7 +1026,7 @@ export function createMcpRegistry(ctx: McpContext): {
           terminal: true,
         }
 
-        const fxVal = focusArg === 'left' ? 0.22 : focusArg === 'right' ? 0.78 : 0.5
+        const fxVal = args.focus ? (focusArg === 'left' ? 0.22 : focusArg === 'right' ? 0.78 : 0.5) : (baseDesign?.background?.fx ?? 0.5)
         const design: ThemeDesign = {
           mode,
           nh: Math.round(nh * 10) / 10,
@@ -913,25 +1035,32 @@ export function createMcpRegistry(ctx: McpContext): {
           acc: Math.round(acc * 10000) / 10000,
           radius: Math.round(radiusVal * 100) / 100,
           overrides,
-          background: preparedBg
+          background: effectiveBg
             ? {
                 fx: fxVal,
-                fy: 0.5,
-                zoom: 1,
-                blur: 0,
+                fy: baseDesign?.background?.fy ?? 0.5,
+                zoom: baseDesign?.background?.zoom ?? 1,
+                blur: baseDesign?.background?.blur ?? 0,
                 read: {
-                  light: clamp(asNumber(args.readLight) ?? 0.88, 0.5, 1),
-                  dark: clamp(asNumber(args.readDark) ?? 0.84, 0.5, 1),
+                  light: clamp(asNumber(args.readLight) ?? baseDesign?.background?.read?.light ?? 0.88, 0.5, 1),
+                  dark: clamp(asNumber(args.readDark) ?? baseDesign?.background?.read?.dark ?? 0.84, 0.5, 1),
                 },
-                glass: 14,
-                workBlur: 6,
+                glass: baseDesign?.background?.glass ?? 14,
+                workBlur: baseDesign?.background?.workBlur ?? 6,
               }
             : null,
           name,
           author,
           license: lic,
           version,
-          remixOf: null,
+          remixOf: basePack
+            ? {
+                id: baseId,
+                name: basePack.info?.name ?? baseDesign!.name,
+                author: basePack.info?.author ?? baseDesign!.author,
+                version: basePack.info?.version ?? baseDesign!.version,
+              }
+            : null,
           presentation,
           style,
           effects,
@@ -942,16 +1071,16 @@ export function createMcpRegistry(ctx: McpContext): {
         const audit = auditTokens(design)
         const packFiles = await buildThemePack(
           design,
-          preparedBg ? { data: preparedBg.data, ext: preparedBg.ext } : null,
+          effectiveBg,
           {
             id,
             lang,
             createdAt: new Date().toISOString(),
             createdWith: `cc-haha-skin MCP v${ctx.version}`,
             ...(stickerFiles.length ? { stickers: stickerFiles } : {}),
-            ...(preparedPet ? { pet: { data: preparedPet.data } } : {}),
+            ...(effectivePetFile ? { pet: effectivePetFile } : {}),
             ...(Object.keys(particleSprites).length ? { particleSprites } : {}),
-            ...(preparedFrame ? { frameImage: { data: preparedFrame.data } } : {}),
+            ...(effectiveFrameImage ? { frameImage: effectiveFrameImage } : {}),
           },
         )
         const zipBytes = writeZip(packFiles)
@@ -971,12 +1100,17 @@ export function createMcpRegistry(ctx: McpContext): {
           version,
           license: lic,
           mode,
+          ...(baseId ? { remixedFrom: baseId } : {}),
           outputPath: outPath,
           zipBytes: zipBytes.length,
           sha256: sha256Hex(zipBytes),
           files: packFiles.map(f => f.path),
           imageProcessing: {
-            background: preparedBg ? { width: preparedBg.width, height: preparedBg.height, ext: preparedBg.ext, processedBy: preparedBg.processedBy } : null,
+            background: preparedBg
+              ? { width: preparedBg.width, height: preparedBg.height, ext: preparedBg.ext, processedBy: preparedBg.processedBy }
+              : effectiveBg
+                ? { reusedFrom: baseId, ext: effectiveBg.ext }
+                : null,
             cutouts: cutoutReport,
           },
           palette: {

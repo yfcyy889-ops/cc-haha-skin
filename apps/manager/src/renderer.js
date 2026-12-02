@@ -58,8 +58,8 @@
     presentationPending: null,
     installPrompt: null,
     installBusy: false,
-    off: false, // pet window: nothing here
-    open: { tweaks: false, schedule: false, updates: false, backup: false },
+    off: false, // auxiliary window (pet / usage widget / theme DIY / data: host): nothing here
+    open: { tweaks: false, schedule: false, updates: false, backup: false, mcp: false },
   }
 
   const send = msg => {
@@ -73,12 +73,16 @@
       button: '主题', title: '主题', original: '原版 cc-haha', originalNote: '不换肤 · 恢复默认外观', official: '官方', using: '使用中',
       activeLabel: '当前主题', restoreOriginal: '恢复原版',
       siteShort: '官网', studioShort: '工坊',
-      siteLink: '官网主题库', siteDesc: '浏览 23 套官方与社区主题，一键装进 cc-haha', siteLabel: '访问官网主题库（cc-haha-skin.com）',
+      siteLink: '官网主题库', siteDesc: '浏览 35 套官方与社区主题，一键装进 cc-haha', siteLabel: '访问官网主题库（cc-haha-skin.com）',
       studioLink: '在线主题工坊', studioDesc: '上传图片自动取色、配动效与边框并导出主题包', studioLabel: '打开在线主题工坊制作或改色',
       githubLink: 'GitHub 仓库', githubDesc: '开源代码、Release 校验和与问题反馈', githubLabel: '在 GitHub 查看开源仓库',
       helpLink: '帮助与 MCP 教程', helpDesc: '安装指南、常见问题与 AI 本地 MCP 制肤教程', helpLabel: '查看安装帮助与本地 MCP 教程',
       exploreMore: '官网发现更多 ↗',
       aboutTitle: 'cc-haha-skin 官方入口', aboutNote: '主题库、在线工坊与开源仓库直达入口（点击在系统浏览器中打开）。',
+      mcpTipTitle: '✨ 本地 MCP 已内置 · 让 AI 改壁纸、边框与动态粒子',
+      mcpTipBody: '支持接入 Claude Code / Codex / Cursor 等客户端：除壁纸与纯色配色外，AI 还可生成专属九宫格边框、动态粒子、挂件与桌宠，或用 remixFrom 基于现有主题二次微调，并自动过 54 项体检后零重启热更新。',
+      mcpTipGuide: '打开 MCP 教程与填空器 ↗',
+      mcpTipStudio: '去工坊看提示词 ↗',
       tabThemes: '主题', tabAppearance: '外观', tabSettings: '设置', searchThemes: '搜索主题名称、作者或风格…', allThemes: '全部', favorites: '收藏', recent: '最近',
       favoriteAdd: '收藏「{name}」', favoriteRemove: '取消收藏「{name}」', noThemes: '没有匹配的主题。', currentTheme: '当前：{name}',
       appearanceEmpty: '先选择一个主题，再调整它的外观。', appearanceNote: '这些设置仅保存在本机。编辑后点击保存，主题包保持原样。',
@@ -160,12 +164,16 @@
       button: 'Themes', title: 'Themes', original: 'Original cc-haha', originalNote: 'Default look · no skin', official: 'Official', using: 'Active',
       activeLabel: 'Active', restoreOriginal: 'Restore',
       siteShort: 'Website', studioShort: 'Studio',
-      siteLink: 'Theme Library', siteDesc: 'Browse official & community skins with one-click install', siteLabel: 'Open theme library (cc-haha-skin.com)',
+      siteLink: 'Theme Library', siteDesc: 'Browse 35 official & community skins with one-click install', siteLabel: 'Open theme library (cc-haha-skin.com)',
       studioLink: 'Online Studio', studioDesc: 'Extract palettes from images, tune motion & export packs', studioLabel: 'Open online theme studio',
       githubLink: 'GitHub Repo', githubDesc: 'Open-source code, release checksums & issue tracker', githubLabel: 'View open-source repository on GitHub',
       helpLink: 'Help & MCP Guide', helpDesc: 'Setup guide, FAQ and local AI MCP crafting docs', helpLabel: 'Open install guide & local MCP docs',
       exploreMore: 'Explore online ↗',
       aboutTitle: 'cc-haha-skin Links', aboutNote: 'Quick links to the theme library, online studio and GitHub repository (opens in your browser).',
+      mcpTipTitle: '✨ Local MCP built-in · Ask AI to craft wallpapers, borders & particles',
+      mcpTipBody: 'Connect Claude Code, Codex, Cursor or any stdio MCP client: beyond wallpapers & pure palettes, AI can craft bespoke 9-slice borders, custom animated particles, stickers & pets (or tweak existing skins via remixFrom), pass 54 readability checks and hot-apply live.',
+      mcpTipGuide: 'Open MCP guide & builder ↗',
+      mcpTipStudio: 'Open Studio prompts ↗',
       tabThemes: 'Themes', tabAppearance: 'Appearance', tabSettings: 'Settings', searchThemes: 'Search themes, author…', allThemes: 'All', favorites: 'Favorites', recent: 'Recent',
       favoriteAdd: 'Favorite “{name}”', favoriteRemove: 'Unfavorite “{name}”', noThemes: 'No matching themes.', currentTheme: 'Current: {name}',
       appearanceEmpty: 'Choose a theme to customize its appearance.', appearanceNote: 'Saved on this computer only. Click Save after editing; the theme pack stays as made.',
@@ -285,12 +293,33 @@
   }
 
   const MAX_PICTURES = 24
+  const BUILTIN_CUSTOM_THEME_STYLE_ID = 'cc-haha-custom-theme'
   let ownStyle = null
+  const suppressedBuiltinStyles = new WeakSet()
 
   function isStyleElement(node) {
     if (!node) return false
     if (typeof HTMLStyleElement === 'function') return node instanceof HTMLStyleElement
     return !node.tagName || String(node.tagName).toUpperCase() === 'STYLE'
+  }
+
+  /**
+   * Non-destructively pause cc-haha v0.9.3's runtime `<style id="cc-haha-custom-theme">`
+   * while a cc-haha-skin theme is active so built-in DIY skins never leak surfaceOpacity/radius
+   * overrides, and restore it untouched when the user returns to Original cc-haha.
+   */
+  function syncBuiltinCustomThemeStyle(suppress) {
+    const el = typeof document.getElementById === 'function' ? document.getElementById(BUILTIN_CUSTOM_THEME_STYLE_ID) : null
+    if (!isStyleElement(el)) return
+    if (suppress) {
+      if (!suppressedBuiltinStyles.has(el)) suppressedBuiltinStyles.add(el)
+      if (el.media !== 'not all') el.media = 'not all'
+      if ('disabled' in el && !el.disabled) el.disabled = true
+    } else if (suppressedBuiltinStyles.has(el)) {
+      suppressedBuiltinStyles.delete(el)
+      if (el.media === 'not all') el.media = ''
+      if ('disabled' in el && el.disabled) el.disabled = false
+    }
   }
 
   function styleElement() {
@@ -316,6 +345,7 @@
       ui.btn.dataset.active = String(Boolean(!state.off && state.id))
     }
     if (state.off || !state.id) {
+      syncBuiltinCustomThemeStyle(false)
       h.removeAttribute('data-skin')
       if (h.dataset) delete h.dataset.skinTheme
       h.removeAttribute('data-skin-theme')
@@ -331,6 +361,7 @@
       renderStickers()
       return
     }
+    syncBuiltinCustomThemeStyle(true)
     const s = styleElement()
     if (s && s.textContent !== state.css) s.textContent = state.css
     h.setAttribute('data-skin', '')
@@ -1096,6 +1127,11 @@ input[type="search"]:focus { border-color: var(--cc-ac, #c96442); background: va
 .css-editor { display: block; width: calc(100% - 22px); min-height: 110px; resize: vertical; max-height: 220px; margin: 8px 11px; border: 1px solid var(--cc-bd, #ddd); border-radius: 8px; padding: 8px; background: var(--cc-bg, #fff); font: 12px/1.6 ui-monospace, Consolas, monospace; tab-size: 2; }
 .appearance-error { font-size: 12px; color: var(--cc-er-ink, #a11); padding: 9px 10px; background: var(--cc-er-soft, #fde8e8); border-radius: 9px; overflow-wrap: anywhere; }
 .note { margin: 0 16px 8px; padding: 9px 12px; border-radius: 10px; background: var(--cc-wn-soft, #fff4e0); color: var(--cc-wn-ink, #7a4b00); font-size: 12px; border: 1px solid rgba(var(--cc-t1-rgb, 0,0,0), 0.06); }
+.mcp-tip { margin: 0 16px 8px; border: 1px solid var(--cc-ac-border, var(--cc-bd, #e2e2e2)); border-radius: 11px; background: color-mix(in srgb, var(--cc-ac-soft, #f7f3ee) 60%, var(--cc-s0, #f7f7f7)); }
+.mcp-tip summary { padding: 8px 11px; font-size: 12px; font-weight: 600; color: var(--cc-t1, #222); }
+.mcp-tip .box { padding: 0 11px 10px; gap: 8px; }
+.mcp-tip .hint { font-size: 11.5px; color: var(--cc-t2, #555); }
+.mcp-tip-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 details { border: 1px solid var(--cc-bd, #e2e2e2); border-radius: 13px; background: var(--cc-s0, #f7f7f7); overflow: hidden; }
 .tweaks-card { margin: 0; }
@@ -1830,6 +1866,17 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
           }, [el('span', { text: w(filter === 'all' ? 'allThemes' : filter) }), counts[filter] ? el('b', { text: String(counts[filter]) }) : null]))),
         ]),
       ]))
+      const mcpTip = el('details', { class: 'mcp-tip', 'data-control': 'mcp-tip', open: state.open.mcp, ontoggle: e => { state.open.mcp = e.currentTarget.open } }, [
+        el('summary', {}, [el('span', { text: w('mcpTipTitle') })]),
+        el('div', { class: 'box' }, [
+          el('p', { class: 'hint', text: w('mcpTipBody') }),
+          el('div', { class: 'mcp-tip-actions' }, [
+            el('button', { class: 'chip primary', type: 'button', 'data-control': 'mcp-tip-help', text: w('mcpTipGuide'), onclick: () => send({ t: 'open', what: 'help' }) }),
+            el('button', { class: 'chip', type: 'button', 'data-control': 'mcp-tip-studio', text: w('mcpTipStudio'), onclick: () => send({ t: 'open', what: 'studio', id: null }) }),
+          ]),
+        ]),
+      ])
+      body.append(mcpTip)
       const list = el('div', { class: 'list', role: 'radiogroup', 'aria-label': w('tabThemes'), onmouseleave: () => endHover() })
       const origCover = originalThumb('thumb')
       if (!current) origCover.append(el('span', { class: 'active-pill', text: `✓ ${w('using')}` }))
@@ -2257,16 +2304,24 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
     state.effects = INITIAL.effects || null; state.stickers = INITIAL.stickers || []; state.pet = INITIAL.pet || null; state.parts = INITIAL.parts || null
   }
 
-  function isPet() {
-    return html()?.dataset.windowKind === 'pet' || /[#?&/]pet\b/.test(location.href)
+  function isAuxiliaryWindow() {
+    const kind = html()?.dataset?.windowKind
+    if (kind === 'pet' || kind === 'usage-widget') return true
+    const href = typeof location !== 'undefined' && typeof location.href === 'string' ? location.href : ''
+    if (/^data:/i.test(href)) return true
+    if (/(?:[?#&])(?:petWindow|usageWidgetWindow|themeDiyWindow)=1(?:[&#]|$)/i.test(href)) return true
+    return /[#?&/]pet\b/.test(href)
   }
 
   let htmlObserver = null
+  let headObserver = null
   let bodyObserver = null
   const cleanupListeners = []
 
   function teardown() {
+    syncBuiltinCustomThemeStyle(false)
     htmlObserver?.disconnect(); htmlObserver = null
+    headObserver?.disconnect(); headObserver = null
     bodyObserver?.disconnect(); bodyObserver = null
     thumbObserver?.disconnect(); thumbObserver = null
     for (const off of cleanupListeners.splice(0)) {
@@ -2305,19 +2360,25 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
   }
 
   function start() {
-    if (isPet()) { state.off = true; teardown(); render(); return }
+    if (isAuxiliaryWindow()) { state.off = true; teardown(); render(); return }
     render()
     if (state.picture) trackBackgroundPicture(state.picture)
     if (state.frameImage) pictureUrl(state.frameImage.sha256).then(url => { if (url) render() })
     htmlObserver = new MutationObserver(() => {
-      if (isPet()) { state.off = true; teardown(); render(); return }
+      if (isAuxiliaryWindow()) { state.off = true; teardown(); render(); return }
       render()
       if (ui) {
         const label = ui.btn.querySelector('span')
         if (label && label.textContent !== w('button')) label.textContent = w('button')
       }
     })
-    htmlObserver.observe(html(), { attributes: true, attributeFilter: ['data-theme', 'data-window-kind', 'lang'] })
+    htmlObserver.observe(html(), { attributes: true, attributeFilter: ['data-theme', 'data-window-kind', 'data-custom-theme', 'data-custom-wallpaper', 'lang'] })
+    if (document.head && typeof MutationObserver === 'function') {
+      headObserver = new MutationObserver(() => {
+        if (!state.off && state.id) syncBuiltinCustomThemeStyle(true)
+      })
+      headObserver.observe(document.head, { childList: true })
+    }
     const listen = (target, type, fn, opts) => {
       target.addEventListener(type, fn, opts)
       cleanupListeners.push(() => target.removeEventListener(type, fn, opts))

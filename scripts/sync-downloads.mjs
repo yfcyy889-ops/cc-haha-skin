@@ -14,7 +14,7 @@ import { UNIX_PAYLOAD, packUnix } from './pack-unix.mjs'
 import { parseSha256Sidecar, verifyLocalReleaseDir } from './verify-release-assets.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-export const SUPPORTED_CC_HAHA = '0.7.3–0.9.0'
+export const SUPPORTED_CC_HAHA = '0.7.3–0.9.3'
 
 function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex')

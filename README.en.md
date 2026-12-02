@@ -10,8 +10,8 @@ It never changes cc-haha's files and opens no network port, and every palette is
 **[Theme library](https://cc-haha-skin.com/?lang=en) · [Theme studio](https://cc-haha-skin.com/studio/?lang=en) · [Install (Windows / Unix)](#install) · [AI & MCP Guide](#install--craft-themes-with-ai--mcp) · [中文](README.md)**
 
 ![MIT / AGPL-3.0 licence](https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-2E6F45?style=flat-square)
-![cc-haha 0.7.3–0.7.5 · 0.7.8–0.9.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.9.0-20233A?style=flat-square)
-![Windows v0.1.14 verified](https://img.shields.io/badge/Windows-v0.1.14%20verified-2E6F45?style=flat-square)
+![cc-haha 0.7.3–0.7.5 · 0.7.8–0.9.3](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.9.3-20233A?style=flat-square)
+![Windows v0.1.15 verified](https://img.shields.io/badge/Windows-v0.1.15%20verified-2E6F45?style=flat-square)
 ![Local MCP 11 tools](https://img.shields.io/badge/MCP-11%20local%20tools-A07B3E?style=flat-square)
 ![35 official themes (30 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-35%20(30%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
@@ -46,7 +46,7 @@ Thirty-five official themes ship with the project: thirty under `CC0 1.0` — in
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
 <details open>
-<summary><b>Real Windows screenshots</b> (official cc-haha v0.9.0 / v0.8.0 on Windows 11, opened through the manager; latest release v0.1.14)</summary>
+<summary><b>Real Windows screenshots</b> (official cc-haha v0.9.3 / v0.9.0 / v0.8.0 on Windows 11, opened through the manager; latest release v0.1.15)</summary>
 
 | Vermilion Pavilion · Warm Atelier (light · home) | Claude Muse · Ginkgo Cloister (light · home) |
 | --- | --- |
@@ -124,9 +124,9 @@ A picture gets three palettes, a pixel-level readability check with one-click fi
 
 ## Install
 
-The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (`v0.1.14` verified end-to-end on Windows 11 with official cc-haha v0.8.0 and v0.9.0 — setup, theme switching, `cc-haha-skin://` one-click install, bundled 11-tool local MCP live hot-swap with render verification/rollback and restore — plus Linux core flow; native macOS testing is still pending).
+The library and the studio work in the browser right away, and finished themes export as `.zip` packs. Putting themes into desktop cc-haha uses the manager (`v0.1.15` verified end-to-end on Windows 11 with official cc-haha v0.8.0, v0.9.0 and v0.9.3 — setup, theme switching, clean coexistence with v0.9.3's built-in DIY Theme Workshop, `cc-haha-skin://` one-click install, bundled 11-tool local MCP live hot-swap with render verification/rollback and restore — plus Linux core flow; native macOS testing is still pending).
 
-Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0, 0.9.0).
+Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0, 0.9.0, 0.9.3).
 
 1. Download the latest release directly from the **[site download page](https://cc-haha-skin.com/help/?lang=en#install)** or **[GitHub Releases](https://github.com/yfcyy889-ops/cc-haha-skin/releases)** (byte-identical SHA-256 across both):
    - Windows: `cc-haha-skin-Setup-v*.exe` (recommended) or the portable `cc-haha-skin-windows-v*.zip` (extract and double-click `cc-haha-skin-setup.cmd`)
@@ -174,13 +174,13 @@ In desktop cc-haha you can also add the same launcher under **Skills & Connector
 | **Wallpaper or pure palette** | Build pure-colour coder palettes or generate 16:10 layout-safe wallpapers with automatic cropping, EXIF stripping and full light/dark 61-token OKLCH extraction | `get_asset_prompt("background")` → `build_theme_pack(backgroundPath)` |
 | **Bespoke border frames** | Pick from 16 built-in ornament families (metallic/glow/flat + tint) OR **generate your own unique 1:1 9-slice border frame** with automatic 70% center white cutout | `get_asset_prompt("frame")` → `build_theme_pack(frameImagePath, frameSlice)` |
 | **Custom animated particles** | Choose from 21 built-in effects (or stack two layers) OR **generate a unique 1:1 particle sprite** (petals, runes, stars, pawprints) with auto-cutout and `fall` / `rise` / `float` physics | `get_asset_prompt("particle")` → `build_theme_pack(particleImagePath, particleHabit, secondParticles)` |
-| **Profile, material, font & fine styling** | 12 UI profiles, 5 materials (plain/parchment/linen/brushed/glass), 4 font families, 5 bubble styles, composer glow, corner radius and exact `#RRGGBB` overrides for any `--cc-*` token | `list_design_options` + `build_theme_pack(profile, material, font, bubble, glow, radius, overrides)` |
+| **Profile, material, font & incremental remix** | 12 UI profiles, 5 materials (plain/parchment/linen/brushed/glass), 4 font families, 5 bubble styles, composer glow, corner radius, exact `#RRGGBB` overrides for any `--cc-*` token, plus incremental edits on top of any existing theme via `remixFrom` | `list_design_options` + `build_theme_pack(remixFrom, profile, material, font, bubble, glow, radius, overrides)` |
 | **Stickers & native cc-haha pets** | Up to 4 custom AI stickers (composer/corner/sidebar, auto white-backdrop cutout) plus a custom desktop pet installed safely into cc-haha’s native pet directory | `get_asset_prompt("sticker" / "pet")` → `build_theme_pack(stickerPaths, petImagePath)` → `install_theme_pet` |
 | **Readability audit & auto-repair** | Offline validation of up to 54 light/dark UI & syntax-contrast rules, with automatic contrast solver repair and SHA-256 verified repacking | `audit_theme_pack` → `repair_theme_pack` |
 | **Zero-restart hot-swap & live tweaks** | Hot-apply into running "cc-haha (themes)" with `renderVerified` receipts & automatic rollback; chat-tweak translucency, glass, effect strength, 60fps smooth mode, day/night scheduling, or reset to `null` | `install_theme_pack(activate: true)` / `apply_live_theme` / `tweak_cchaha_theme` |
 
 > [!NOTE]
-> `bubble`, `glow`, `radius`, and `overrides` on `build_theme_pack` are newly added in source (usable immediately in source mode and shipping in the next manager bundle); all 11 tools and custom border/particle/sticker/pet auto-cutouts are live in the `v0.1.14` bundle today. Automatic white-backdrop cutout uses local Python Pillow (`get_cchaha_status` reports availability); without Pillow, supply transparent PNGs or use the browser studio’s zero-dependency Canvas cutout.
+> All 11 tools (including `bubble`, `glow`, `radius`, `overrides`, `remixFrom` incremental editing, and custom border/particle/sticker/pet auto-cutouts) ship inside the `v0.1.15` desktop bundle. Homepage `N°06`, the Studio `AI / MCP` drawer, and `/help/#mcp` also include an interactive **fill-in-the-blank MCP prompt builder** so you can tick what you want customized and copy one ready-to-run prompt. Automatic white-backdrop cutout uses local Python Pillow (`get_cchaha_status` reports availability); without Pillow, supply transparent PNGs or use the browser studio’s zero-dependency Canvas cutout.
 
 ### 3. Connected usage examples (plus optional AI-assisted setup)
 
@@ -213,7 +213,7 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 
 | Feature | Status |
 | --- | --- |
-| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the 11-tool local MCP server (with live hot-swap & render verification/rollback) and goes back to the original look; no cc-haha file is changed | Available (v0.1.14 released): verified on Windows 11 (official cc-haha v0.8.0 / v0.9.0) and Linux; native macOS pending |
+| The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the 11-tool local MCP server (with live hot-swap & render verification/rollback) and goes back to the original look; no cc-haha file is changed | Available (v0.1.15 released): verified on Windows 11 (official cc-haha v0.8.0 / v0.9.0 / v0.9.3) and Linux; native macOS pending |
 | Thirty-five official themes: thirty under `CC0 1.0` (7 picture-free coder palettes: Tokyo Midnight, Mocha Pastel, Warm Gruv, Nordic Frost, Obsidian Terminal, Letterpress, Slate Focus; 14 character-free scenery/cozy/space/industrial wallpapers: Rainy Desk, Meadow Breeze, Orbital Blue, Misty Bamboo, Obsidian Forge, Rainy Lantern Alley, Alpine Hearth, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea; 9 original illustrations: Vermilion Pavilion · Warm Atelier, Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield) and five `personal`-use AI mascot/cat themes (Claude Muse · Ginkgo Cloister, GPT Dragon · Wisteria Cloud Stairs, DeepSeek Whale · Abyssal Cabin, Gemini Neko · Twin-Star Sanctuary, Desk Cats Café). Vermilion Pavilion, Night Harbour, Paper & Ink and Stardust carry stickers, Vermilion Pavilion and Paper & Ink include desktop pets, and Vermilion Pavilion bundles a bespoke maple leaf particle sprite | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |
