@@ -399,9 +399,16 @@ describe('B1-B6 Backend Remediation Regressions', () => {
   })
 
   it('B6: enforces strict origin, HSTS/CSP, Worker config sanitization, non-regressing version_rank, atomic withdraw/resolveReport, auth hardening, Node server guards, and GET /api/me/export', async () => {
-    // 1. Security headers & HSTS
+    // 1. Security headers, HSTS, and version-skew-safe static asset caching
     assert.match(SECURITY_HEADERS['content-security-policy'], /object-src 'none'/)
-    assert.match(headersFile(), /strict-transport-security:\s*max-age=31536000; includeSubDomains/i)
+    const hdrs = headersFile()
+    assert.match(hdrs, /strict-transport-security:\s*max-age=31536000; includeSubDomains/i)
+    assert.match(hdrs, /^\/media\/\*\n  cache-control: public, max-age=86400/m)
+    assert.match(hdrs, /^\/assets\/fonts\/\*\n  cache-control: public, max-age=604800/m)
+    assert.match(hdrs, /^\/assets\/thumbs\/\*\n  cache-control: public, max-age=86400/m)
+    for (const unhashed of ['/assets/*', '/shared/*', '/engine/*', '/studio/src/*', '/data/*', '/downloads/manifest.json']) {
+      assert.equal(hdrs.includes(`\n${unhashed}\n`), false, `unhashed code/data route ${unhashed} must stay ETag-revalidated`)
+    }
 
     // 2. assertSameOrigin never trusts spoofed request.url.origin when publicOrigin is set
     assert.throws(

@@ -22,20 +22,20 @@ export const SECURITY_HEADERS = {
 
 export const HSTS_HEADER = 'max-age=31536000; includeSubDomains'
 
-/** The same headers in Cloudflare's _headers file format (served over HTTPS), plus safe static-asset caching. */
+/** The same headers in Cloudflare's _headers file format (served over HTTPS), plus version-skew-safe media/font caching. */
 export function headersFile() {
   const globalHeaders = '/*\n' + Object.entries({
     ...SECURITY_HEADERS,
     'strict-transport-security': HSTS_HEADER,
   }).map(([k, v]) => `  ${k}: ${v}`).join('\n')
+  // Only cache static binary media & font folders long-term. Unhashed HTML, JS, CSS,
+  // catalog.json and downloads/manifest.json stay on Cloudflare Assets' default
+  // `max-age=0, must-revalidate` (ETag 304) so deployments never cause HTML/JS skew.
   const cacheRules = [
     ['/media/*', 'public, max-age=86400, stale-while-revalidate=604800'],
-    ['/assets/*', 'public, max-age=300, stale-while-revalidate=86400'],
-    ['/shared/*', 'public, max-age=300, stale-while-revalidate=86400'],
-    ['/engine/*', 'public, max-age=300, stale-while-revalidate=86400'],
-    ['/studio/src/*', 'public, max-age=300, stale-while-revalidate=86400'],
-    ['/data/*', 'public, max-age=300, stale-while-revalidate=86400'],
-    ['/downloads/manifest.json', 'public, max-age=300, stale-while-revalidate=86400'],
+    ['/assets/fonts/*', 'public, max-age=604800, stale-while-revalidate=2592000'],
+    ['/assets/gallery/*', 'public, max-age=86400, stale-while-revalidate=604800'],
+    ['/assets/thumbs/*', 'public, max-age=86400, stale-while-revalidate=604800'],
   ].map(([path, cc]) => `${path}\n  cache-control: ${cc}`).join('\n\n')
   return `${globalHeaders}\n\n${cacheRules}\n`
 }
