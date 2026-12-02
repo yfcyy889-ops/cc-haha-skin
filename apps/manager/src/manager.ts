@@ -1005,6 +1005,7 @@ export class Manager {
         id: e.id, name: e.name, nameEn: e.nameEn, author: e.author, license: e.license.short, version: e.version, source: e.source,
         defaultVariant: e.defaultVariant, swatches: e.swatches, hasPicture: e.hasPicture, pictureSha: t?.picture?.sha256 ?? null,
         profile: e.profile ?? null,
+        tags: e.tags ?? [],
         hasEffects: e.hasEffects, stickers: e.stickers, pet: e.pet, petInstalled: e.pet ? lib.petInstalled(e.id) : false,
         particles: Boolean(t?.theme.effects.particles), motion: Boolean(t?.theme.effects.motion && t?.theme.look), glass: t?.theme.look?.glass ?? null,
       }

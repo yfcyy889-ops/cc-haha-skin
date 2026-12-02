@@ -34,6 +34,8 @@ export type ThemeEntry = {
   stickers: number
   /** The name of the desktop pet the theme comes with. */
   pet: string | null
+  /** Optional genre/style tags (ZH + EN) used for search & category filtering in the desktop modal. */
+  tags?: string[]
 }
 
 export type Asset = { data: Uint8Array; mimeType: string; sha256: string }
@@ -166,7 +168,13 @@ function swatches(theme: SkinTheme) {
   return { light: pick('light'), dark: pick('dark') }
 }
 
-async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fallbackId: string, names: Record<string, string>): Promise<LoadedTheme> {
+async function loadFiles(
+  files: Map<string, Uint8Array>,
+  source: ThemeSource,
+  fallbackId: string,
+  names: Record<string, string>,
+  tagsMap: Record<string, string[]> = {},
+): Promise<LoadedTheme> {
   const read = await readThemePack(files)
   const raw = JSON.parse(new TextDecoder().decode(files.get('theme.json')))
   const parsed = parseSkinTheme(raw)
@@ -201,6 +209,7 @@ async function loadFiles(files: Map<string, Uint8Array>, source: ThemeSource, fa
       profile: parsed.theme.style.profile ?? null,
       stickers: read.stickers.length,
       pet: parsed.theme.pet?.name ?? null,
+      tags: Object.hasOwn(tagsMap, id) ? [...tagsMap[id]] : [],
     },
   }
 }
@@ -220,7 +229,14 @@ function describeError(error: unknown): { code: string; message: string } {
   return { code: 'unreadable', message: error instanceof Error ? error.message : String(error) }
 }
 
-export const FEATURED_OFFICIAL_SLUGS = ['vermilion', 'skyport', 'claudette', 'whitedragon', 'whale', 'hakimi', 'deskcats'] as const
+export const FEATURED_OFFICIAL_SLUGS = [
+  'vermilion', 'rainydesk', 'midnight',
+  'meadow', 'orbit', 'claudette',
+  'kyotorain', 'skyport', 'mocha',
+  'bamboo', 'alpinelodge', 'forge',
+  'gruv', 'whitedragon', 'whale',
+  'hakimi', 'deskcats',
+] as const
 
 function sortOfficialFolders(names: string[]): string[] {
   const rank = new Map<string, number>(FEATURED_OFFICIAL_SLUGS.map((slug, idx) => [slug, idx]))
@@ -240,15 +256,17 @@ export class Library {
   /** cc-haha's folder for custom pets (where a theme's pet goes). */
   readonly petsRoot: string
   #names: Record<string, string>
+  #tags: Record<string, string[]>
   #cache = new Map<string, LoadedTheme>()
   #assetCache = new Map<string, Asset>()
   #log: (line: string) => void
 
-  constructor(opts: { dataDir: string; officialDir?: string | null; officialNames?: Record<string, string>; log?: (line: string) => void; petsRoot?: string }) {
+  constructor(opts: { dataDir: string; officialDir?: string | null; officialNames?: Record<string, string>; officialTags?: Record<string, string[]>; log?: (line: string) => void; petsRoot?: string }) {
     this.dataDir = opts.dataDir
     this.officialDir = opts.officialDir ?? null
     this.petsRoot = opts.petsRoot ?? ccHahaPetsRoot()
     this.#names = Object.assign(Object.create(null), opts.officialNames ?? {})
+    this.#tags = Object.assign(Object.create(null), opts.officialTags ?? {})
     this.#log = opts.log ?? (() => {})
     mkdirSync(this.themesDir, { recursive: true })
   }
@@ -277,7 +295,7 @@ export class Library {
         const dir = join(this.officialDir, name)
         if (!statSync(dir).isDirectory() || !existsSync(join(dir, 'theme.json'))) continue
         try {
-          const t = await loadFiles(readFolder(dir), 'official', `official-${name}`, this.#names)
+          const t = await loadFiles(readFolder(dir), 'official', `official-${name}`, this.#names, this.#tags)
           if (nextCache.has(t.entry.id)) continue
           nextCache.set(t.entry.id, t)
           out.push(t.entry)

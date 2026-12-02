@@ -480,6 +480,22 @@ ${LOOK} body:not(:has(${onScreen(P.workPage)})) ${P.tabBar} {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+/* Keep native Windows controls (— / □ / ×) and right-side muted tab-bar icons crisp over bright or detailed wallpapers. */
+${LOOK} body:not(:has(${onScreen(P.workPage)})) ${P.tabBar} [data-testid="window-controls"] {
+  background: linear-gradient(90deg, transparent 0%, rgba(var(--skin-side-rgb), 0.44) 18%, rgba(var(--skin-side-rgb), 0.72) 100%);
+}
+${LOOK} ${P.tabBar} [data-testid="window-controls"] button:not(:hover) {
+  color: var(--cc-t1);
+}
+${LOOK} ${P.tabBar} [data-testid="window-controls"] button svg {
+  filter: drop-shadow(0 0 1.5px rgba(var(--skin-side-rgb), 0.94));
+}
+${LOOK} ${P.tabBar} [data-testid="window-controls"] button svg[stroke="currentColor"] {
+  stroke-width: 1.35;
+}
+${LOOK} ${P.tabBar} button.tab-bar-interactive:not(:hover) {
+  color: var(--cc-t1);
+}
 ${LOOK} ${P.sessionHeader} {
   background-color: rgba(var(--cc-bg-rgb), max(var(--skin-side), var(--skin-col)));
   ${frost}

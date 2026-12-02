@@ -51,7 +51,7 @@
     update: null,
     panelOpen: false,
     busy: false,
-    tab: 'themes', search: '', filter: 'all',
+    tab: 'themes', search: '', filter: 'all', genre: 'all',
     searchComposing: false, searchDrawPending: false,
     presentationDrafts: new Map(),
     presentationErrors: new Map(),
@@ -83,7 +83,8 @@
       mcpTipBody: '支持接入 Claude Code / Codex / Cursor 等客户端：除壁纸与纯色配色外，AI 还可生成专属九宫格边框、动态粒子、挂件与桌宠，或用 remixFrom 基于现有主题二次微调，并自动过 54 项体检后零重启热更新。',
       mcpTipGuide: '打开 MCP 教程与填空器 ↗',
       mcpTipStudio: '去工坊看提示词 ↗',
-      tabThemes: '主题', tabAppearance: '外观', tabSettings: '设置', searchThemes: '搜索主题名称、作者或风格…', allThemes: '全部', favorites: '收藏', recent: '最近',
+      tabThemes: '主题', tabAppearance: '外观', tabSettings: '设置', searchThemes: '搜索主题名称、标签、作者或风格…', allThemes: '全部', favorites: '收藏', recent: '最近',
+      genreLabel: '主题题材', genreAll: '全部题材', genreScenery: '风景 & 居家', genrePalette: '程序员纯配色', genreAcg: 'ACG & 拟人', genreGuofeng: '国风 & 水墨', genreScifi: '科幻 & 终端', genreImported: '已导入 / AI',
       favoriteAdd: '收藏「{name}」', favoriteRemove: '取消收藏「{name}」', noThemes: '没有匹配的主题。', currentTheme: '当前：{name}',
       appearanceEmpty: '先选择一个主题，再调整它的外观。', appearanceNote: '这些设置仅保存在本机。编辑后点击保存，主题包保持原样。',
       ornamentTitle: '装饰与材质', readingTitle: '阅读', backgroundTitle: '聊天背景', frame: '边缘装饰', ornamentStrength: '装饰强度', ornamentFinish: '纹样质感', ornamentColor: '纹样颜色', material: '材质', font: '字体',
@@ -174,7 +175,8 @@
       mcpTipBody: 'Connect Claude Code, Codex, Cursor or any stdio MCP client: beyond wallpapers & pure palettes, AI can craft bespoke 9-slice borders, custom animated particles, stickers & pets (or tweak existing skins via remixFrom), pass 54 readability checks and hot-apply live.',
       mcpTipGuide: 'Open MCP guide & builder ↗',
       mcpTipStudio: 'Open Studio prompts ↗',
-      tabThemes: 'Themes', tabAppearance: 'Appearance', tabSettings: 'Settings', searchThemes: 'Search themes, author…', allThemes: 'All', favorites: 'Favorites', recent: 'Recent',
+      tabThemes: 'Themes', tabAppearance: 'Appearance', tabSettings: 'Settings', searchThemes: 'Search themes, tags, author…', allThemes: 'All', favorites: 'Favorites', recent: 'Recent',
+      genreLabel: 'Theme genres', genreAll: 'All genres', genreScenery: 'Scenery & Cozy', genrePalette: 'Coder Palettes', genreAcg: 'ACG & Mascots', genreGuofeng: 'Guofeng & Ink', genreScifi: 'Sci-Fi & Terminal', genreImported: 'Imported / AI',
       favoriteAdd: 'Favorite “{name}”', favoriteRemove: 'Unfavorite “{name}”', noThemes: 'No matching themes.', currentTheme: 'Current: {name}',
       appearanceEmpty: 'Choose a theme to customize its appearance.', appearanceNote: 'Saved on this computer only. Click Save after editing; the theme pack stays as made.',
       ornamentTitle: 'Ornaments & material', readingTitle: 'Reading', backgroundTitle: 'Chat background', frame: 'Edge ornament', ornamentStrength: 'Ornament strength', ornamentFinish: 'Ornament finish', ornamentColor: 'Ornament colour', material: 'Material', font: 'Font',
@@ -1026,6 +1028,10 @@ input[type="search"]:focus { border-color: var(--cc-ac, #c96442); background: va
 .filters .chip { height: 30px; padding: 0 10px; border-radius: 9px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
 .filters .chip b { font-weight: 600; font-size: 11px; opacity: 0.72; }
 .filters [aria-pressed="true"] { border-color: var(--cc-ac-border, var(--cc-ac, #c96442)); background: var(--cc-ac-soft, #fbeee8); color: var(--cc-ac-ink, var(--cc-t1, #222)); font-weight: 650; }
+.genre-bar { padding: 0 16px 9px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.genre-bar .chip { height: 27px; padding: 0 10px; border-radius: 99px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 5px; background: var(--cc-s0, #f7f7f7); }
+.genre-bar .chip b { font-weight: 600; font-size: 10.5px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.genre-bar [aria-pressed="true"] { border-color: var(--cc-ac-border, var(--cc-ac, #c96442)); background: var(--cc-ac-soft, #fbeee8); color: var(--cc-ac-ink, var(--cc-t1, #222)); font-weight: 650; }
 
 /* 3-Column Visual Gallery Grid */
 .list { padding: 4px 16px 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-content: start; }
@@ -1063,16 +1069,23 @@ input[type="search"]:focus { border-color: var(--cc-ac, #c96442); background: va
 .thumb-orig .half-d .dot { background: #fafafa; }
 
 /* Pure-color Minimal Theme Schematic */
-.thumb-plain { display: grid; grid-template-columns: 32% 1fr; background: var(--p-bg, #fff); }
-.thumb-plain .pside { background: var(--p-s0, #eee); border-right: 1px solid var(--p-bd, #ddd); padding: 11px 8px; display: grid; gap: 6px; align-content: start; }
-.thumb-plain .pside i { display: block; height: 4px; border-radius: 2px; background: var(--p-t2, #888); opacity: 0.3; }
+.thumb-plain { display: grid; grid-template-columns: 30% 1fr; background: var(--p-bg, #fff); }
+.thumb-plain .pside { background: var(--p-s0, #eee); border-right: 1px solid var(--p-bd, #ddd); padding: 10px 8px; display: grid; gap: 5px; align-content: start; }
+.thumb-plain .pside i { display: block; height: 4px; border-radius: 2px; background: var(--p-t2, #888); opacity: 0.28; }
 .thumb-plain .pside i:first-child { width: 78%; background: var(--p-ac, #c96442); opacity: 0.92; }
-.thumb-plain .pmain { padding: 12px 11px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
-.thumb-plain .plines { display: grid; gap: 5px; }
-.thumb-plain .pline { height: 5px; width: 74%; border-radius: 2.5px; background: var(--p-t1, #222); opacity: 0.28; }
+.thumb-plain .pside i:nth-child(3) { width: 62%; }
+.thumb-plain .pmain { padding: 10px 10px 26px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.thumb-plain .plines { display: grid; gap: 4px; }
+.thumb-plain .pline { height: 4.5px; width: 76%; border-radius: 2.5px; background: var(--p-t1, #222); opacity: 0.3; }
 .thumb-plain .pline.s { width: 48%; opacity: 0.18; }
-.thumb-plain .pcomp { height: 26px; border-radius: 6px; border: 1px solid var(--p-bd, #ddd); background: var(--p-s1, #f5f5f5); display: flex; justify-content: flex-end; align-items: center; padding: 0 6px; }
-.thumb-plain .pcomp b { width: 10px; height: 10px; border-radius: 3px; background: var(--p-ac, #c96442); }
+.thumb-plain .pcode { padding: 5px 6px; border-radius: 5px; background: var(--p-s0, #eee); border: 1px solid var(--p-bd, #ddd); display: grid; gap: 3.5px; }
+.thumb-plain .pcode i { display: block; height: 3.5px; border-radius: 2px; background: var(--p-t1, #222); opacity: 0.28; width: 78%; }
+.thumb-plain .pcode i:first-child { width: 52%; background: var(--p-ac, #c96442); opacity: 0.85; }
+.thumb-plain .pcode i:last-child { width: 64%; opacity: 0.2; }
+.thumb-plain .pcomp { height: 22px; border-radius: 6px; border: 1px solid var(--p-bd, #ddd); background: var(--p-s1, #f5f5f5); display: flex; justify-content: flex-end; align-items: center; padding: 0 5px; }
+.thumb-plain .pcomp b { width: 9px; height: 9px; border-radius: 3px; background: var(--p-ac, #c96442); }
+.current-thumb.thumb-plain .pmain { padding: 6px; gap: 4px; }
+.current-thumb.thumb-plain .pcode { display: none; }
 
 /* Floating Cover Swatches, Active Pill, Badges & Star */
 .thumb .sw { position: absolute; bottom: 7px; left: 7px; display: inline-flex; gap: 3px; padding: 3px 5px; border-radius: 99px;
@@ -1413,10 +1426,18 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
         el('span', { class: 'pside' }, [el('i'), el('i'), el('i')]),
         el('span', { class: 'pmain' }, [
           el('span', { class: 'plines' }, [el('span', { class: 'pline' }), el('span', { class: 'pline s' })]),
+          el('span', { class: 'pcode' }, [el('i'), el('i'), el('i')]),
           el('span', { class: 'pcomp' }, [el('b')]),
         ]),
       ])
-      if (cls === 'thumb' && active) box.append(el('span', { class: 'active-pill', text: `✓ ${w('using')}` }))
+      if (cls === 'thumb') {
+        const sw = el('span', { class: 'sw' })
+        for (const c of [g[0], g[1], g[2]]) { const i = el('i'); i.style.background = c; sw.append(i) }
+        box.append(sw)
+        if (active) box.append(el('span', { class: 'active-pill', text: `✓ ${w('using')}` }))
+        const plainBadges = [w('noPicture'), ...badges]
+        box.append(el('span', { class: 'cover-badges' }, plainBadges.map(b => el('span', { class: 'cover-badge', text: b }))))
+      }
       return box
     }
     const box = el('span', { class: cls, 'aria-hidden': 'true' })
@@ -1852,7 +1873,24 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
         oncompositionend: () => { state.searchComposing = false; commitSearch() },
         oninput: event => { if (!state.searchComposing && !event.isComposing) commitSearch() },
       })
-      const allCount = (lib?.themes || []).length
+      const allThemes = lib?.themes || []
+      const SCENERY_IDS = new Set(['official-rainydesk', 'official-meadow', 'official-alpinelodge', 'official-kyotorain', 'official-bamboo', 'official-dawn', 'official-harbor', 'official-ink', 'official-moss', 'official-aurora', 'official-stardust', 'official-sunset'])
+      const GUOFENG_IDS = new Set(['official-vermilion', 'official-bamboo', 'official-celadon', 'official-ink', 'official-kyotorain'])
+      const SCIFI_IDS = new Set(['official-orbit', 'official-forge', 'official-obsidian', 'official-neonstreet', 'official-tactical'])
+      const ACG_IDS = new Set(['official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'])
+      const hasTag = (t, re) => Array.isArray(t.tags) && t.tags.some(tag => re.test(tag))
+      const GENRE_DEFS = [
+        { id: 'all', key: 'genreAll', match: () => true },
+        { id: 'scenery', key: 'genreScenery', match: t => SCENERY_IDS.has(t.id) || hasTag(t, /^(风景|居家|自然|书桌|山景|海景|雪景|scenery|cozy|nature|mountains|seascape|snow)$/i) },
+        { id: 'palette', key: 'genrePalette', match: t => !t.hasPicture },
+        { id: 'acg', key: 'genreAcg', match: t => ACG_IDS.has(t.id) || hasTag(t, /^(acg|anime|二次元|ai 拟人|ai mascot)$/i) },
+        { id: 'guofeng', key: 'genreGuofeng', match: t => GUOFENG_IDS.has(t.id) || hasTag(t, /^(国风|水墨|guofeng|ink wash)$/i) },
+        { id: 'scifi', key: 'genreScifi', match: t => SCIFI_IDS.has(t.id) || hasTag(t, /^(科幻|赛博|终端|太空|工业|sci-fi|cyberpunk|terminal|space|industrial)$/i) },
+        { id: 'imported', key: 'genreImported', match: t => t.source === 'imported', onlyWhenNonEmpty: true },
+      ]
+      const visibleGenres = GENRE_DEFS.map(g => ({ ...g, count: allThemes.filter(g.match).length })).filter(g => !g.onlyWhenNonEmpty || g.count > 0)
+      if (!visibleGenres.some(g => g.id === state.genre)) state.genre = 'all'
+      const allCount = allThemes.length
       const favCount = (lib?.favorites || []).length
       const recCount = (lib?.recent || []).length
       const counts = { all: allCount, favorites: favCount, recent: recCount }
@@ -1862,10 +1900,16 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
           el('div', { class: 'search-box' }, [el('span', { html: SEARCH_IC, 'aria-hidden': 'true' }), search]),
           el('div', { class: 'filters', role: 'group', 'aria-label': w('tabThemes') }, ['all', 'favorites', 'recent'].map(filter => el('button', {
             class: 'chip', type: 'button', 'aria-pressed': String(filter === state.filter), 'data-control': `filter-${filter}`,
-            onclick: () => { endHover(); state.filter = filter; state.scrolls.themes = 0; drawPanel() },
+            onclick: () => { endHover(); state.filter = filter; state.genre = 'all'; state.scrolls.themes = 0; drawPanel() },
           }, [el('span', { text: w(filter === 'all' ? 'allThemes' : filter) }), counts[filter] ? el('b', { text: String(counts[filter]) }) : null]))),
         ]),
       ]))
+      if (allThemes.length) {
+        body.append(el('div', { class: 'genre-bar', role: 'group', 'aria-label': w('genreLabel') }, visibleGenres.map(g => el('button', {
+          class: 'chip', type: 'button', 'aria-pressed': String(state.filter === 'all' && state.genre === g.id), 'data-control': `genre-${g.id}`,
+          onclick: () => { endHover(); state.filter = 'all'; state.genre = g.id; state.scrolls.themes = 0; drawPanel() },
+        }, [el('span', { text: w(g.key) }), el('b', { text: String(g.count) })]))))
+      }
       const mcpTip = el('details', { class: 'mcp-tip', 'data-control': 'mcp-tip', open: state.open.mcp, ontoggle: e => { state.open.mcp = e.currentTarget.open } }, [
         el('summary', {}, [el('span', { text: w('mcpTipTitle') })]),
         el('div', { class: 'box' }, [
@@ -1878,21 +1922,25 @@ select, input[type="time"] { width: 100%; height: 29px; border: 1px solid var(--
       ])
       body.append(mcpTip)
       const list = el('div', { class: 'list', role: 'radiogroup', 'aria-label': w('tabThemes'), onmouseleave: () => endHover() })
-      const origCover = originalThumb('thumb')
-      if (!current) origCover.append(el('span', { class: 'active-pill', text: `✓ ${w('using')}` }))
-      list.append(el('div', { class: 'theme-item' }, [el('button', {
-        class: 'row', type: 'button', role: 'radio', 'aria-checked': String(!current), onclick: () => choose(null), onmouseenter: () => endHover(), onfocus: () => endHover(),
-      }, [
-        origCover,
-        el('span', { class: 'row-info' }, [el('div', { class: 'name' }, [el('span', { class: 'name-text', text: w('original') })]), el('div', { class: 'meta', text: w('originalNote') })]),
-      ])]))
-      let themes = lib?.themes || []
+      const query = state.search.trim().toLocaleLowerCase()
+      if (state.filter === 'all' && state.genre === 'all' && !query) {
+        const origCover = originalThumb('thumb')
+        if (!current) origCover.append(el('span', { class: 'active-pill', text: `✓ ${w('using')}` }))
+        list.append(el('div', { class: 'theme-item' }, [el('button', {
+          class: 'row', type: 'button', role: 'radio', 'aria-checked': String(!current), onclick: () => choose(null), onmouseenter: () => endHover(), onfocus: () => endHover(),
+        }, [
+          origCover,
+          el('span', { class: 'row-info' }, [el('div', { class: 'name' }, [el('span', { class: 'name-text', text: w('original') })]), el('div', { class: 'meta', text: w('originalNote') })]),
+        ])]))
+      }
+      let themes = allThemes
       if (state.filter === 'favorites') themes = themes.filter(t => (lib.favorites || []).includes(t.id))
       if (state.filter === 'recent') themes = (lib.recent || []).map(id => themes.find(t => t.id === id)).filter(Boolean)
-      const query = state.search.trim().toLocaleLowerCase()
+      const activeGenreDef = state.filter === 'all' ? visibleGenres.find(g => g.id === state.genre) : null
+      if (activeGenreDef && activeGenreDef.id !== 'all') themes = themes.filter(activeGenreDef.match)
       if (query) themes = themes.filter(t => {
         const profile = PROFILE_GROUPS.flatMap(g => g.profiles).find(p => p.id === t.profile)
-        return [t.name, t.nameEn, t.author, t.license, t.id, t.profile, t.source, profile?.name, profile?.en].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
+        return [t.name, t.nameEn, t.author, t.license, t.id, t.profile, t.source, profile?.name, profile?.en, ...(t.tags || [])].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
       })
       themes.forEach((t, idx) => {
         const favorite = (lib.favorites || []).includes(t.id)

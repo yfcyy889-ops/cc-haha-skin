@@ -10,7 +10,7 @@ import { CdpPipe } from '../src/cdp.ts'
 import { FEATURED_OFFICIAL_SLUGS, Library, ccHahaPetsRoot, defaultDataDir, periodAt } from '../src/library.ts'
 import { png } from '../../../packages/engine/test/fixtures/png.ts'
 import { candidatePaths, isCcHahaExecutable, locateCcHaha, parseRegQuery } from '../src/locate.ts'
-import { parseArgs } from '../src/main.ts'
+import { officialTags, parseArgs } from '../src/main.ts'
 import { ambientSource, buildCcHahaArgs, cleanChildEnv, parsePageMessage, rendererSource, versionFromUserAgent } from '../src/manager.ts'
 import { runInNewContext } from 'node:vm'
 
@@ -130,10 +130,10 @@ describe('messages from the page', () => {
 describe('theme library', () => {
   const fresh = () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'skin-lib-'))
-    return new Library({ dataDir, officialDir: join(ROOT, 'themes'), officialNames: { 'official-dawn': 'Dawn Hills' } })
+    return new Library({ dataDir, officialDir: join(ROOT, 'themes'), officialNames: { 'official-dawn': 'Dawn Hills' }, officialTags: officialTags() })
   }
 
-  it('lists the official themes first (featured flagship themes at the top), with English names where known', async () => {
+  it('lists the official themes first (featured flagship themes at the top), with English names and tags where known', async () => {
     const lib = fresh()
     const list = await lib.list()
     const raw = readdirSync(join(ROOT, 'themes'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)
@@ -143,8 +143,12 @@ describe('theme library', () => {
     assert.deepEqual(list.map(t => t.id), shipped)
     assert.deepEqual(list.slice(0, featured.length).map(t => t.id), featured.map(slug => `official-${slug}`))
     assert.ok(shipped.length >= 7)
+    // First screen balances flagship illustrated, cozy scenery and pure coder palettes.
+    assert.ok(list.slice(0, 6).some(t => !t.hasPicture), 'a pure coder palette appears on the first screen')
+    assert.ok(list.slice(0, 6).some(t => t.id === 'official-rainydesk'), 'cozy non-ACG scenery appears on the first screen')
     const dawn = list.find(t => t.id === 'official-dawn')!
     assert.equal(dawn.nameEn, 'Dawn Hills')
+    assert.ok(Array.isArray(dawn.tags) && dawn.tags.includes('山景') && dawn.tags.includes('mountains'))
     assert.equal(dawn.source, 'official')
     assert.equal(dawn.license.short, 'CC0')
     assert.ok(dawn.hasPicture)

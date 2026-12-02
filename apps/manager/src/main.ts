@@ -200,6 +200,23 @@ export function officialNames(): Record<string, string> {
   } catch { return {} }
 }
 
+export function officialTags(): Record<string, string[]> {
+  try {
+    const data = JSON.parse(readFileSync(join(ROOT, 'apps', 'web', 'data', 'official.json'), 'utf8'))
+    const out: Record<string, string[]> = Object.create(null)
+    for (const [k, raw] of Object.entries(data)) {
+      if (k === '$comment' || !raw || typeof raw !== 'object') continue
+      const v = raw as { tags?: unknown; en?: { tags?: unknown } }
+      const merged = [
+        ...(Array.isArray(v.tags) ? v.tags : []),
+        ...(Array.isArray(v.en?.tags) ? v.en.tags : []),
+      ].filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      if (merged.length) out[k] = [...new Set(merged)]
+    }
+    return out
+  } catch { return {} }
+}
+
 export type ProcessIdentity = {
   alive: boolean
   execPath?: string | null
@@ -511,7 +528,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     ? normalizeAllowedOrigin(process.env.CC_HAHA_SKIN_SITE_ORIGIN, false)
     : null
   const siteOrigin = configuredOrigin ?? DEFAULT_SITE_ORIGIN
-  const library = new Library({ dataDir, officialDir: o.official ? resolve(o.official) : join(ROOT, 'themes'), officialNames: officialNames(), log })
+  const library = new Library({ dataDir, officialDir: o.official ? resolve(o.official) : join(ROOT, 'themes'), officialNames: officialNames(), officialTags: officialTags(), log })
   let manager: Manager | undefined
   const updater = new Updater({ root: ROOT, dataDir, onChange: () => { void manager?.notifyUpdates() } })
   manager = new Manager({

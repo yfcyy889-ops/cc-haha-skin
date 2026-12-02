@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { Library } from '../src/library.ts'
 import { Manager } from '../src/manager.ts'
-import { officialNames } from '../src/main.ts'
+import { officialNames, officialTags } from '../src/main.ts'
 
 export const APP = process.env.CC_HAHA_APP ?? ''
 export const ROOT = join(import.meta.dirname, '..', '..', '..')
@@ -61,7 +61,7 @@ export async function startManaged(opts: { lang?: 'zh' | 'en'; dataDir?: string;
     LANGUAGE: opts.lang === 'en' ? 'en' : 'zh_CN',
   }
   const logs: string[] = []
-  const library = new Library({ dataDir: opts.dataDir ?? join(home, 'skin'), officialDir: join(ROOT, 'themes'), officialNames: officialNames(), log: l => logs.push(l), petsRoot: join(configDir, 'cc-haha', 'pets') })
+  const library = new Library({ dataDir: opts.dataDir ?? join(home, 'skin'), officialDir: join(ROOT, 'themes'), officialNames: officialNames(), officialTags: officialTags(), log: l => logs.push(l), petsRoot: join(configDir, 'cc-haha', 'pets') })
   const opened: string[] = []
   const manager = new Manager({
     app: APP, env, library, log: l => logs.push(l), openFolder: p => opened.push(p),
