@@ -392,7 +392,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
 
   const state = { ...(isEn ? PRESETS[0].en : PRESETS[0].zh) }
   let activePreset = PRESETS[0].id
-  let previewExample = activePreset
+  let previewExample = PRESETS[0]
   let previewPart = 'window'
   const preview = createBuilderPreview(bi)
 
@@ -625,7 +625,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
 
   function applyPreset(preset) {
     activePreset = preset.id
-    previewExample = preset.id
+    previewExample = preset
     previewPart = 'window'
     Object.assign(state, isEn ? preset.en : preset.zh)
     syncFromState()
@@ -672,7 +672,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   workbench.className = 'mcp-b-workbench'
   const fields = document.createElement('div')
   fields.className = 'mcp-b-fields'
-  fields.append(grid, assetsBox, adv)
+  fields.append(preview.jump, grid, assetsBox, adv)
   workbench.append(preview.el, fields)
   root.append(presetBar, workbench, outHead, pre)
   container.replaceChildren(root)

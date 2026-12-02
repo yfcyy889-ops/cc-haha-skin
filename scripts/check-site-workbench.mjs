@@ -22,6 +22,57 @@ try {
   browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}) })
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' }), errors = []
   page.on('pageerror', e => errors.push(e.message)); mkdirSync(out, { recursive: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(base + '/?lang=en#ai-mcp')
+  const homeBuilder = page.locator('#homeMcpBuilder')
+  for (const preset of ['cyber-study', 'cat-cafe']) {
+    await homeBuilder.locator(`[data-preset="${preset}"]`).click()
+    for (const [part, previous, initial] of [['frame', 'wallpaper', true], ['sticker', 'particles', preset === 'cat-cafe']]) {
+      const checkbox = homeBuilder.locator(`input[type="checkbox"][data-preview-target="${part}"]`)
+      const artwork = homeBuilder.locator(`[data-preview-part="${part}"]`)
+      await homeBuilder.locator(`input[type="checkbox"][data-preview-target="${previous}"]`).focus()
+      assert.equal(await checkbox.isChecked(), initial)
+      for (const checked of [!initial, initial]) {
+        // Focusing a different part used to shift the checkbox between pointer down and up.
+        await checkbox.click({ delay: 60 })
+        assert.equal(await checkbox.isChecked(), checked, `390px English ${preset} ${part}: pointer must toggle once`)
+        assert.equal(await artwork.isVisible(), checked, `390px English ${preset} ${part}: preview follows checkbox`)
+      }
+    }
+  }
+  // The custom nine-slice frame follows the composer even when its preview is resized.
+  await page.goto(base + '/help/?lang=zh#mcp')
+  const builder = page.locator('#helpMcpBuilder')
+  const frameToggle = builder.locator('input[type="checkbox"][data-preview-target="frame"]')
+  await frameToggle.uncheck()
+  await frameToggle.check()
+  await builder.locator('input[type="text"][data-preview-target="frame"]').fill('青瓷回纹')
+  const assertComposerFrame = async (preview, mode) => {
+    const frame = preview.locator('[data-preview-part="frame"]')
+    assert.equal(await frame.isVisible(), true, mode + ' custom frame is visible')
+    const bounds = await preview.evaluate(el => {
+      const rect = part => el.querySelector('[data-preview-part="' + part + '"]').getBoundingClientRect()
+      const frame = rect('frame'), composer = rect('composer'), win = rect('window')
+      const edges = ['top', 'right', 'bottom', 'left']
+      return {
+        composer: edges.map(edge => Math.round((frame[edge] - composer[edge]) * 10) / 10),
+        window: edges.map(edge => Math.round((frame[edge] - win[edge]) * 10) / 10),
+      }
+    })
+    const offsets = `top/right/bottom/left offsets in px: composer [${bounds.composer}], window [${bounds.window}]`
+    // Allow the composer's own 1px border and subpixel layout rounding on each side.
+    assert.ok(bounds.composer.every(gap => Math.abs(gap) <= 2) && bounds.window.some(gap => Math.abs(gap) > 2),
+      `${mode}: custom frame must follow the composer (${offsets})`)
+    console.log(`  ✓ ${mode}: custom composer border (${offsets})`)
+  }
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+    await assertComposerFrame(builder.locator('.mcp-demo'), `${width}px inline`)
+    await builder.locator('[data-preview-expand]').click()
+    const enlarged = builder.locator('dialog[data-preview-dialog]:modal')
+    await assertComposerFrame(enlarged, `${width}px enlarged`)
+    await enlarged.locator('[data-preview-close]').click()
+  }
   await page.goto(base + '/?lang=zh'); await page.waitForSelector('#picker .pick')
   await page.screenshot({ path: join(out, 'home-viewport-zh.png') })
   await page.screenshot({ path: join(out, 'home-zh.png'), fullPage: true })
