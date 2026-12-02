@@ -3,6 +3,7 @@
 // inputs are never interpolated into HTML.
 
 import { copyToClipboard } from './clipboard.js'
+import { createBuilderPreview, previewStyles } from './mcp-builder-preview.js'
 
 const PRESETS = [
   {
@@ -229,6 +230,7 @@ function ensureBuilderStyles() {
   .mcp-b-habit { width: 100%; }
 }
 `
+  style.textContent += previewStyles
   document.head.appendChild(style)
 }
 
@@ -390,6 +392,9 @@ export function mountMcpPromptBuilder(container, opts = {}) {
 
   const state = { ...(isEn ? PRESETS[0].en : PRESETS[0].zh) }
   let activePreset = PRESETS[0].id
+  let previewExample = activePreset
+  let previewPart = 'window'
+  const preview = createBuilderPreview(bi)
 
   const root = document.createElement('div')
   root.className = opts.compact ? 'mcp-builder is-compact' : 'mcp-builder'
@@ -410,11 +415,8 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     b.dataset.preset = p.id
     b.textContent = isEn ? p.enLabel : p.zhLabel
     b.setAttribute('aria-pressed', String(p.id === activePreset))
-    b.onclick = () => {
-      activePreset = p.id
-      Object.assign(state, isEn ? p.en : p.zh)
-      syncFromState()
-    }
+    b.dataset.previewTarget = 'window'
+    b.onclick = () => applyPreset(p)
     presetBtns.set(p.id, b)
     presetBar.appendChild(b)
   }
@@ -481,7 +483,10 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     span.textContent = labelText
     lbl.append(cb, span)
     row.appendChild(lbl)
-    if (inputEl) row.appendChild(inputEl)
+    if (inputEl) {
+      if (inputEl.tagName === 'INPUT') inputEl.setAttribute('aria-label', labelText)
+      row.appendChild(inputEl)
+    }
     if (extraEl) row.appendChild(extraEl)
     assetsBox.appendChild(row)
     return cb
@@ -566,6 +571,25 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   pre.className = 'mcp-b-out'
   pre.dataset.mcpBuilderOutput = 'true'
 
+  const targets = {
+    window: [ideaInput, modeSelect, profileSelect, remixInput],
+    wallpaper: [wantBgCb], frame: [wantFrameCb, frameInput],
+    particles: [wantParticleCb, particleInput, habitSelect],
+    sticker: [wantStickerCb, stickerInput], pet: [wantPetCb, petInput],
+    composer: [extraInput],
+  }
+  for (const [part, controls] of Object.entries(targets)) {
+    for (const control of controls) control.dataset.previewTarget = part
+  }
+  function selectPart(event) {
+    const part = event.target.closest('[data-preview-target]')?.dataset.previewTarget
+    if (!part || part === previewPart) return
+    previewPart = part
+    preview.update(state, previewPart, previewExample)
+  }
+  root.addEventListener('focusin', selectPart)
+  root.addEventListener('click', selectPart)
+
   function updateOutput() {
     copyStatus.textContent = ''
     frameInput.disabled = !state.wantFrame
@@ -577,6 +601,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
       btn.setAttribute('aria-pressed', String(id === activePreset))
     }
     pre.textContent = buildCustomMcpPrompt(state, lang)
+    preview.update(state, previewPart, previewExample)
   }
 
   function syncFromState() {
@@ -598,8 +623,17 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     updateOutput()
   }
 
-  const onEdit = fn => () => {
+  function applyPreset(preset) {
+    activePreset = preset.id
+    previewExample = preset.id
+    previewPart = 'window'
+    Object.assign(state, isEn ? preset.en : preset.zh)
+    syncFromState()
+  }
+
+  const onEdit = fn => event => {
     activePreset = null
+    previewPart = event.currentTarget.dataset.previewTarget
     fn()
     updateOutput()
   }
@@ -634,7 +668,13 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     }
   })
 
-  root.append(presetBar, grid, assetsBox, adv, outHead, pre)
+  const workbench = document.createElement('div')
+  workbench.className = 'mcp-b-workbench'
+  const fields = document.createElement('div')
+  fields.className = 'mcp-b-fields'
+  fields.append(grid, assetsBox, adv)
+  workbench.append(preview.el, fields)
+  root.append(presetBar, workbench, outHead, pre)
   container.replaceChildren(root)
   syncFromState()
 
@@ -642,10 +682,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     getText: () => pre.textContent || '',
     setPreset: id => {
       const found = PRESETS.find(p => p.id === id)
-      if (!found) return
-      activePreset = found.id
-      Object.assign(state, isEn ? found.en : found.zh)
-      syncFromState()
+      if (found) applyPreset(found)
     },
   }
 }
