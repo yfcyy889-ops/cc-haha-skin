@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-bamboo",
+  "version": "1.7.0",
+  "name": "烟雨竹林",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-12-02T03:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 8101,
+      "sha256": "5f9acf5082972bf80bdfdef5f5f9a0b80fe614cedbb190ba51025102a4c00e08"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 115672,
+      "sha256": "51ff49e0f85591e34c110e63628ec3fa6bead4f333636e4897de140f10af158a"
+    }
+  ]
+}

@@ -166,7 +166,7 @@
   <section class="home-sec featured-section" aria-labelledby="featH">
     <div class="wrap">
       <p class="kicker"><span class="section-number" aria-hidden="true">N°05</span> Collection</p>
-      <div class="sec-h"><h2 id="featH" data-fallback-en="Official themes">官方主题</h2><p data-fallback-en="18 CC0 themes ready to remix, plus 5 personal-use AI mascot &amp; cat themes.">18 套 CC0 可自由改作，另含 5 套仅限自用 AI 拟人/萌猫主题。</p><a class="more" href="themes/" id="allLink" data-fallback-en="All themes →">全部主题 →</a></div>
+      <div class="sec-h"><h2 id="featH" data-fallback-en="Official themes">官方主题</h2><p data-fallback-en="30 CC0 themes ready to remix (non-ACG scenery, coder palettes &amp; originals), plus 5 personal-use AI mascot &amp; cat themes.">30 套 CC0 可自由改作（含无人物风景与程序员纯配色），另含 5 套仅限自用 AI 拟人/萌猫主题。</p><a class="more" href="themes/" id="allLink" data-fallback-en="All themes →">全部主题 →</a></div>
       <div class="cards featured-collection" id="featured"></div>
     </div>
   </section>
@@ -176,45 +176,60 @@
     <div class="wrap">
       <p class="kicker"><span class="section-number" aria-hidden="true">N°06</span> AI &amp; MCP</p>
       <div class="sec-h">
-        <h2 id="aiMcpH" data-fallback-en="Craft themes right inside your AI assistant">在 AI 助手里一句话做皮肤</h2>
-        <p data-fallback-en="Works in cc-haha, Claude Code, Codex, Cursor, Antigravity and OpenCode. Bundled zero-Node local MCP with 11 tools, zero API keys uploaded.">支持 cc-haha、Claude Code、Codex、Cursor、Antigravity 与 OpenCode。安装换肤器即自带免 Node.js 本地 MCP（11 个工具、零 API Key 上传）。</p>
-        <a class="more" href="help/#mcp" data-fallback-en="Full MCP guide &amp; 11 tools →">完整 MCP 教学与 11 个工具 →</a>
+        <h2 id="aiMcpH" data-fallback-en="Real local stdio MCP server for cc-haha">内置本地 stdio MCP 服务，专为 cc-haha 深度适配</h2>
+        <p data-fallback-en="Not just prompt templates: the desktop manager bundles a spec-compliant JSON-RPC 2.0 stdio MCP server (11 Tools, 5 Resources, 3 Prompts, zero Node.js required) with live cc-haha hot-reload and render verification.">不是简单的提示词模板：换肤器内置标准 JSON-RPC 2.0 本地 stdio MCP 服务（11 个工具、5 个只读资源、3 个原生工作流，复用 cc-haha 运行时免装 Node.js），支持 AI 直接定制专属边框/动态粒子、校验 54 项可读性并零重启热更新 cc-haha。</p>
+        <a class="more" href="help/#mcp" data-fallback-en="Full MCP spec &amp; 11 tools →">完整 MCP 协议文档与 11 个工具 →</a>
+      </div>
+      <div class="mcp-proto-strip" aria-label="MCP protocol capabilities">
+        <span class="mono">JSON-RPC 2.0 · stdio</span>
+        <span class="mono">MCP 2025-06-18</span>
+        <span class="mono">11 Tools · 5 Resources · 3 Prompts</span>
+        <span class="mono" data-fallback-en="Live hot-reload + renderVerified rollback">cc-haha 实时热更新 + renderVerified 回滚</span>
+        <span class="mono" data-fallback-en="100% local · zero API key uploads">全程本地 · 零 API Key 上传</span>
       </div>
       <div class="ai-mcp-grid">
         <div class="ai-mcp-prompts">
           <article class="mcp-card">
             <div class="mcp-card-head">
               <span class="mcp-step mono">01</span>
-              <h3 data-fallback-en="Let AI install the manager &amp; connect MCP">一句话让 AI 装好换肤器并接入本地 MCP</h3>
-              <button type="button" class="btn mcp-copy-btn" data-copy-target="homePromptInstall" data-fallback-en="Copy prompt">复制提示词</button>
+              <h3 data-fallback-en="Connect the real local MCP server (CLI / JSON)">接入真实本地 stdio MCP 服务（CLI / 通用 JSON）</h3>
+              <button type="button" class="btn mcp-copy-btn" data-copy-target="homePromptConnect" data-fallback-en="Copy command">复制接入命令</button>
             </div>
-            <pre class="mcp-code" id="homePromptInstall"><span lang="zh-CN" class="bi-zh">帮我安装 cc-haha-skin 桌面换肤器（从 https://cc-haha-skin.com/help/#install 下载适合我系统的最新版，只装用户目录、不改原版 cc-haha），并把安装包自带的本地 MCP（cc-haha-skin-mcp）配置进当前客户端，最后用 get_cchaha_status 和 list_local_themes 验证。</span><span lang="en" translate="no" class="bi-en">Please install the latest cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install (per-user install only; do not modify cc-haha), connect its bundled local MCP launcher (cc-haha-skin-mcp) in this client, and verify with get_cchaha_status and list_local_themes.</span></pre>
+            <pre class="mcp-code is-cmd" id="homePromptConnect">claude mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.cmd"
+# Codex CLI: codex mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.cmd"
+# Tools: get_cchaha_status · list_design_options · get_asset_prompt · build_theme_pack
+#        audit_theme_pack · repair_theme_pack · install_theme_pack · apply_live_theme
+#        tweak_cchaha_theme · list_local_themes · install_theme_pet</pre>
           </article>
           <article class="mcp-card">
             <div class="mcp-card-head">
               <span class="mcp-step mono">02</span>
-              <h3 data-fallback-en="Describe a skin and hot-apply it live into cc-haha">一句话让 AI 制作皮肤、体检并零重启热换肤</h3>
-              <button type="button" class="btn mcp-copy-btn" data-copy-target="homePromptCraft" data-fallback-en="Copy prompt">复制提示词</button>
+              <h3 data-fallback-en="Once connected: craft bespoke AI borders, custom particles &amp; hot-apply">接入后示例：一句话让 AI 定制独一无二的壁纸、边框、动态粒子并热换肤</h3>
+              <button type="button" class="btn mcp-copy-btn" data-copy-target="homePromptCraft" data-fallback-en="Copy example">复制示例指令</button>
             </div>
-            <pre class="mcp-code" id="homePromptCraft"><span lang="zh-CN" class="bi-zh">用 cc-haha-skin 本地 MCP 帮我做一套「雨夜霓虹书房」深色主题：先用 list_design_options 挑适合的边框与动效，再用 get_asset_prompt 给出背景图提示词（或先做纯色极简版），调用 build_theme_pack 打包、audit_theme_pack 跑满 54 项可读性体检（有未通过项自动用 repair_theme_pack 修复），最后用 install_theme_pack（activate: true）实时热换进我的 cc-haha。</span><span lang="en" translate="no" class="bi-en">Use the cc-haha-skin local MCP to create a dark “Rainy Neon Study” theme: inspect ornaments and effects with list_design_options, draft prompts with get_asset_prompt (or build a pure-colour pack first), pack with build_theme_pack, verify all 54 readability checks via audit_theme_pack (auto-fix with repair_theme_pack if needed), and live-apply it in cc-haha using install_theme_pack (activate: true).</span></pre>
+            <pre class="mcp-code" id="homePromptCraft"><span lang="zh-CN" class="bi-zh">用 cc-haha-skin 本地 MCP 帮我做一套「雨夜赛博书房」主题：先调 get_cchaha_status 检查运行状态；再调 get_asset_prompt 分别生成 16:10 壁纸（background）、专属九宫格边框花纹（frame）、专属动态粒子图（particle，支持 fall/rise/float 轨迹）与挂件/桌宠（sticker/pet）的构图和抠图提示词（也可调 list_design_options 选内置花纹动效，或做纯色极简版）；拿到本地图片后传给 build_theme_pack 的 backgroundPath / frameImagePath / particleImagePath / petImagePath 自动抠白底并打包，经 audit_theme_pack 跑满 54 项可读性体检（不达标用 repair_theme_pack 修复），最后用 install_theme_pack（activate: true）零重启热更新 cc-haha 并返回 renderVerified 回执。</span><span lang="en" translate="no" class="bi-en">Use the cc-haha-skin local MCP to craft a custom “Rainy Cyber Study” theme: check readiness via get_cchaha_status; call get_asset_prompt for a 16:10 background, a bespoke 9-slice border frame, a custom animated particle sprite (fall/rise/float), and optional sticker/pet prompts (or use list_design_options for built-in ornaments/effects or a pure-colour pack); pass local image paths to build_theme_pack (frameImagePath, particleImagePath, particleHabit, stickerPaths, petImagePath) for auto-cutout and packing; audit all 54 readability checks via audit_theme_pack (auto-fix with repair_theme_pack if needed); and live-apply in cc-haha using install_theme_pack (activate: true) with renderVerified receipt.</span></pre>
           </article>
         </div>
         <aside class="ai-mcp-side">
           <div class="mcp-side-box">
-            <h3 data-fallback-en="Two ways to create with AI">两种 AI 制作方式</h3>
+            <h3 data-fallback-en="Built specifically for cc-haha">专为 cc-haha 做的深度适配</h3>
             <ul class="mcp-ways">
               <li>
-                <b data-fallback-en="Browser 5-in-1 Prompt Studio">网页五合一 AI 提示词工坊</b>
-                <span data-fallback-en="Generate layout-safe prompts for wallpapers, 9-slice frames, particles, stickers and pets — copy into any image generator and drop back into the Studio.">自动带好 16:10 留白、九宫格切片与纯白底抠图规则，复制给任意绘图工具出图，拖回网页自动取色。</span>
+                <b data-fallback-en="Live hot-reload bridge &amp; automatic rollback">零重启热更新 + 渲染验收与自动回滚</b>
+                <span data-fallback-en="Local atomic IPC bridge talks straight to running cc-haha windows, verifies computed CSS tokens (renderVerified), rolls back on failure, and never touches original cc-haha binaries.">通过本地原子命令桥直连运行中的 cc-haha，换肤后实时校验渲染结果（renderVerified），异常自动回滚，绝不修改原版 cc-haha 程序文件。</span>
               </li>
               <li>
-                <b data-fallback-en="Local MCP inside cc-haha &amp; AI CLIs">在 cc-haha / Codex / Claude Code 中用 MCP 直接做</b>
-                <span data-fallback-en="11 built-in tools: palette extraction, white-backdrop cutout, 54-rule audit &amp; auto-repair, live hot-swap with render verification, and chat tweaking.">11 个本地工具全自动：取色抠底、打包 .zip、54 项体检与自动修复、在线实时热换肤与对话微调通透度/动效/昼夜切换。</span>
+                <b data-fallback-en="All 5 custom AI asset slots + native pets">五类 AI 原创素材 + cc-haha 原生桌宠直装</b>
+                <span data-fallback-en="Generates layout-safe prompts &amp; auto-cutouts for wallpapers, unique 9-slice borders, custom animated particle sprites, UI stickers and desktop pets (install_theme_pet).">不只是换壁纸——独一无二的九宫格边框、动态粒子图、挂件与桌宠都能用 AI 生图自动去白底打包，并通过 install_theme_pet 直装 cc-haha 桌宠目录。</span>
+              </li>
+              <li>
+                <b data-fallback-en="Browser 5-in-1 Prompt Studio (no MCP needed)">网页五合一提示词工坊（免装 MCP 也能用）</b>
+                <span data-fallback-en="Prefer visual tweaking? Generate prompts, drop artwork for OKLCH palettes and run zero-dependency browser cutout directly in the Studio.">不想配 MCP 也可直接在浏览器里生成五类提示词、拖图自动取色并用本地 Canvas 一键去底。</span>
               </li>
             </ul>
             <div class="mcp-quick-cmd">
               <div class="mcp-cmd-head">
-                <span data-fallback-en="One-line PowerShell connect (Windows / Claude Code)">一行 PowerShell 接入命令（Windows / Claude Code）</span>
+                <span data-fallback-en="Windows one-click safe register into ~/.claude.json (with .bak backup)">Windows 一行安全写入 ~/.claude.json（自动备份 .bak）</span>
                 <button type="button" class="mcp-mini-copy" data-copy-target="homeMcpCmd" data-fallback-en="Copy">复制</button>
               </div>
               <pre class="mcp-code is-cmd" id="homeMcpCmd">powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\cc-haha-skin\register-cchaha-mcp.ps1"</pre>

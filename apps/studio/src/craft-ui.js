@@ -362,36 +362,33 @@ export const aiAssetUi = {
 
 export const aiMcpUi = {
   intro: () => pick(
-    '安装桌面换肤器即自带 <b>免 Node.js 本地 MCP（11 个工具）</b>。接入 <b>cc-haha、Claude Code、Codex、Cursor、Antigravity、OpenCode</b> 后，发一句话就能让 AI 取色抠底、跑完 54 项可读性体检并零重启热换进 cc-haha。',
-    'The desktop manager ships a <b>zero-Node local MCP server (11 tools)</b>. Connect it in <b>cc-haha, Claude Code, Codex, Cursor, Antigravity or OpenCode</b> to generate palettes, run all 54 readability checks and hot-apply skins live in cc-haha from a single message.'
+    '这不是提示词外壳：桌面换肤器内置标准 <b>JSON-RPC 2.0 本地 stdio MCP 服务</b>（<b>11 个工具 · 5 个只读资源 · 3 个原生工作流 · 免 Node.js</b>）。接入 <b>cc-haha、Claude Code、Codex、Cursor、Antigravity、OpenCode</b> 后，AI 可直接调用工具生成并自动抠底<b>专属壁纸、九宫格边框花纹、自定义动态粒子、挂件与桌宠</b>，过完 54 项体检并零重启热更新 cc-haha。',
+    'Not a prompt wrapper: the desktop manager ships a spec-compliant <b>JSON-RPC 2.0 local stdio MCP server</b> (<b>11 tools · 5 resources · 3 native prompts · zero Node.js</b>). Connect it in <b>cc-haha, Claude Code, Codex, Cursor, Antigravity or OpenCode</b> to build &amp; auto-cutout <b>custom wallpapers, bespoke 9-slice borders, custom animated particle sprites, stickers and pets</b>, pass all 54 checks and hot-apply live in cc-haha.'
   ),
   copyLabel: () => pick('复制', 'Copy'),
   copiedToast: () => pick('已复制到剪贴板，可直接发给 AI 助手或粘贴到终端。', 'Copied — paste straight into your AI assistant or terminal.'),
   copyFailedToast: () => pick('浏览器阻止了自动复制，请手动选中上方文字复制。', 'Browser blocked clipboard access — please select and copy the text above.'),
-  guideBtn: () => pick('完整 11 工具与各客户端接入教程 ↗', 'Full 11-tool guide & client configs ↗'),
+  guideBtn: () => pick('完整 MCP 协议与 11 工具文档 ↗', 'Full MCP spec & 11-tool guide ↗'),
   installLink: () => pick('下载换肤器 ↗', 'Download manager ↗'),
   cards: () => [
     {
-      id: 'install',
-      title: pick('1. 一句话让 AI 安装换肤器并接入本地 MCP', '1. Ask AI to install the manager & connect MCP'),
-      cmd: false,
-      text: pick(
-        '帮我安装 cc-haha-skin 桌面换肤器（从 https://cc-haha-skin.com/help/#install 下载适合我系统的最新版，只装用户目录、不改原版 cc-haha），并把安装包自带的本地 MCP（cc-haha-skin-mcp）配置进当前客户端，最后用 get_cchaha_status 和 list_local_themes 验证。',
-        'Please install the latest cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install (per-user install only; do not modify cc-haha), connect its bundled local MCP launcher (cc-haha-skin-mcp) in this client, and verify with get_cchaha_status and list_local_themes.'
-      ),
+      id: 'register',
+      title: pick('1. 接入真实本地 stdio MCP（Windows 一行安全写入 ~/.claude.json，自动备份 .bak）', '1. Connect local stdio MCP (Windows one-line safe register, auto .bak)'),
+      cmd: true,
+      text: `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\\cc-haha-skin\\register-cchaha-mcp.ps1"`,
     },
     {
       id: 'craft',
-      title: pick('2. 一句话让 AI 制作皮肤、过 54 项体检并热换肤', '2. Ask AI to build, audit & hot-apply a skin'),
+      title: pick('2. 接入后示例：让 AI 定制独一无二的壁纸、九宫格边框、动态粒子与桌宠并热换肤', '2. Connected example: craft bespoke wallpaper, 9-slice border, custom particles & hot-apply'),
       cmd: false,
       text: pick(
-        '用 cc-haha-skin 本地 MCP 帮我做一套「雨夜霓虹书房」深色主题：先用 list_design_options 选合适的边框和动效，调用 build_theme_pack 打包、audit_theme_pack 跑 54 项可读性体检（不达标用 repair_theme_pack 修好），再用 install_theme_pack（activate: true）实时热换进 cc-haha。',
-        'Use the cc-haha-skin local MCP to create a dark “Rainy Neon Study” theme: pick ornaments and effects with list_design_options, pack via build_theme_pack, run 54 readability checks with audit_theme_pack (auto-fix via repair_theme_pack if needed), and hot-apply live in cc-haha with install_theme_pack (activate: true).'
+        '用 cc-haha-skin 本地 MCP 帮我做一套「雨夜赛博书房」主题：先调 get_cchaha_status 检查环境，再调 get_asset_prompt 分别生成 16:10 背景图（background）、专属九宫格边框花纹（frame）、专属动态粒子图（particle，支持 fall/rise/float 轨迹）与挂件/桌宠（sticker/pet）的构图/抠图提示词（也可调 list_design_options 选内置花纹与动效）；拿到图后传给 build_theme_pack 的 backgroundPath / frameImagePath / particleImagePath / petImagePath 自动抠白底并打包，经 audit_theme_pack 跑满 54 项体检（不达标用 repair_theme_pack 修好），再用 install_theme_pack（activate: true）零重启热更新 cc-haha。',
+        'Use the cc-haha-skin local MCP to craft a custom “Rainy Cyber Study” theme: check readiness with get_cchaha_status, call get_asset_prompt for a 16:10 background, a bespoke 9-slice frame, a custom animated particle sprite (fall/rise/float) and optional sticker/pet (or pick built-ins via list_design_options), pass paths to build_theme_pack (frameImagePath, particleImagePath, particleHabit, stickerPaths, petImagePath) for auto-cutout & packing, run 54 checks with audit_theme_pack (repair_theme_pack if needed), and live-apply in cc-haha via install_theme_pack (activate: true).'
       ),
     },
     {
       id: 'tweak',
-      title: pick('3. 一句话实时微调通透度、毛玻璃、动效与昼夜切肤', '3. Live-tweak opacity, glass, effects & day/night'),
+      title: pick('3. 接入后示例：实时微调通透度、毛玻璃、动效与昼夜切肤', '3. Connected example: live-tweak opacity, glass, effects & day/night'),
       cmd: false,
       text: pick(
         '用 tweak_cchaha_theme 把当前 cc-haha 主题的背景调通透一点（surface: 0.2）、开启毛玻璃、动效降到 0.4，并设置早上 07:00 自动切浅色主题、晚上 19:00 自动切深色主题。',
@@ -399,10 +396,13 @@ export const aiMcpUi = {
       ),
     },
     {
-      id: 'register',
-      title: pick('Windows 一行安全注册到 cc-haha / Claude Code（PowerShell）', 'Windows one-line safe MCP connect (PowerShell)'),
-      cmd: true,
-      text: `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\\cc-haha-skin\\register-cchaha-mcp.ps1"`,
+      id: 'install',
+      title: pick('4. 还没装换肤器？一句话让带终端权限的 AI 装好并挂载 MCP', '4. Haven’t installed yet? Let an AI with terminal access install & connect MCP'),
+      cmd: false,
+      text: pick(
+        '帮我安装 cc-haha-skin 桌面换肤器（从 https://cc-haha-skin.com/help/#install 下载适合我系统的最新版，只装用户目录、不改原版 cc-haha），并把安装包自带的本地 MCP（cc-haha-skin-mcp）配置进当前客户端，最后用 get_cchaha_status 和 list_local_themes 验证。',
+        'Please install the latest cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install (per-user install only; do not modify cc-haha), connect its bundled local MCP launcher (cc-haha-skin-mcp) in this client, and verify with get_cchaha_status and list_local_themes.'
+      ),
     },
   ],
 }

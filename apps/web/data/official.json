@@ -132,6 +132,85 @@
     "description": "无背景图、零动效的低眩光暗石配色。深蓝灰底配青碧强调色、紧凑间距与回纹细框，适合长时间写代码与夜间护眼。",
     "en": {"name": "Slate Focus", "tags": ["minimal", "eye-care", "dark", "focus"], "description": "Low-glare dark slate palette with no background picture or motion. Deep blue-grey ground, calm jade accents, compact density and subtle fretwork borders for long coding sessions."}
   },
+  "official-midnight": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "tags": ["极简", "纯配色", "编程", "深色"],
+    "description": "经典深靛蓝灰纯配色编程主题（无背景图、零动效）。清脆电光青蓝强调色配紧凑线性层级与代码语法高亮，致敬夜间 IDE 手感。",
+    "en": {"name": "Tokyo Midnight", "tags": ["minimal", "palette", "coding", "dark"], "description": "Classic deep indigo-slate pure-palette coding theme with zero background clutter or motion. Crisp electric blue accents, linear structure and full syntax highlighting for long night sessions."}
+  },
+  "official-mocha": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "tags": ["极简", "纯配色", "护眼", "深色"],
+    "description": "柔和低疲劳灰紫调纯配色主题（无背景图、零动效）。温润摩卡暗底配淡薰衣草强调色，浅色版为奶油暖白，久看代码不刺眼。",
+    "en": {"name": "Mocha Pastel", "tags": ["minimal", "palette", "eye-care", "dark"], "description": "Soothing low-fatigue muted mauve-slate pure palette with zero wallpaper or motion. Soft lavender highlights in dark mode and warm creamy latte tones in light mode."}
+  },
+  "official-gruv": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "tags": ["复古", "纯配色", "编程", "深色"],
+    "description": "经典复古暖炭编程纯配色（无背景图、零动效）。深褐炭底配琥珀金强调色、等宽字体与克制印刷细线，兼顾温暖氛围与代码对比度。",
+    "en": {"name": "Warm Gruv", "tags": ["retro", "palette", "coding", "dark"], "description": "Classic warm espresso-charcoal coding palette with zero wallpaper or motion. Burnished amber accents, monospace typography and subtle print rules built for terminal-first developers."}
+  },
+  "official-nordic": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "tags": ["极简", "纯配色", "冷色", "深色"],
+    "description": "冷静克制的北欧冰蓝灰纯配色（无背景图、零动效）。极地霜青强调色与零装饰纯粹阅读面，把全部注意力留给代码与对话。",
+    "en": {"name": "Nordic Frost", "tags": ["minimal", "palette", "cool", "dark"], "description": "Calm Scandinavian arctic-slate pure palette with zero wallpaper, ornament or motion. Glacier frost-cyan accents and clean solid reading surfaces for distraction-free coding."}
+  },
+  "official-obsidian": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "tags": ["终端", "纯配色", "极客", "深色"],
+    "description": "硬核黑曜炭底配经典磷绿荧光与细电路微框（无人物、无背景图）。方角等宽终端排版与高对比代码配色，极客专供。",
+    "en": {"name": "Obsidian Terminal", "tags": ["terminal", "palette", "geek", "dark"], "description": "Pure charcoal-obsidian terminal palette with classic phosphor emerald accents, monospace layout and subtle circuit trim — zero characters, zero clutter."}
+  },
+  "official-rainydesk": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "aiGenerated": true,
+    "tags": ["居家", "书桌", "写实", "深色"],
+    "description": "深夜雨窗旁的胡桃木书桌。暖黄银行灯、热咖啡、黑胶与蜷睡在右下角的橘猫，左侧与中央保持安静深窗影，配轻柔细雨与暖光散景。原创 AI 写实氛围图，CC0 1.0。",
+    "en": {"name": "Rainy Desk", "tags": ["cozy", "desk", "photoreal", "dark"], "description": "A midnight walnut study desk beside a rain-streaked window, with a warm brass banker's lamp, steaming coffee and a sleeping tabby cat tucked into the bottom-right corner. Original AI photography-style art, CC0 1.0."}
+  },
+  "official-meadow": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "aiGenerated": true,
+    "tags": ["自然", "晴空", "风景", "浅色"],
+    "description": "夏日晴空下的翠绿高原草坡。澄澈蔚蓝天幕与柔和远云为阅读区留白，右侧草坡、白桦与细碎蒲公英随风轻拂，清爽提神。原创 AI 风景图，CC0 1.0。",
+    "en": {"name": "Meadow Breeze", "tags": ["nature", "sky", "scenery", "light"], "description": "Sunlit emerald highland meadows beneath a clear cerulean summer sky, keeping the left and center calm for crisp dark typography while dandelion seeds drift gently past. Original AI scenery, CC0 1.0."}
+  },
+  "official-orbit": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "aiGenerated": true,
+    "tags": ["太空", "科幻", "风景", "深色"],
+    "description": "近地轨道俯瞰蓝色地球弧线。左中深邃丝绒宇宙让代码极度清晰，右侧晨昏线掠过碧蓝大气层与云涡，配极微星光。原创 AI 太空摄影风，CC0 1.0。",
+    "en": {"name": "Orbital Blue", "tags": ["space", "sci-fi", "scenery", "dark"], "description": "Low Earth orbit perspective: serene deep-space velvet across the reading column with Earth's glowing turquoise horizon and sunrise terminator sweeping the right edge. Original AI space photography style, CC0 1.0."}
+  },
+  "official-bamboo": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "aiGenerated": true,
+    "tags": ["水墨", "国风", "自然", "浅色"],
+    "description": "雨后晨雾里的宋韵青绿竹林。暖宣纸雾气铺展左中阅读区，右侧苍翠修竹、湿苔石与古石灯笼静立，配稀疏竹叶与薄雾。原创 AI 东方水墨风景，CC0 1.0。",
+    "en": {"name": "Misty Bamboo", "tags": ["ink wash", "guofeng", "nature", "light"], "description": "Song-style mineral-green misty bamboo grove on warm rice-paper tones: open morning fog across the reading column, emerald bamboo and a weathered stone lantern on the right. Original AI ink-wash landscape, CC0 1.0."}
+  },
+  "official-forge": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "aiGenerated": true,
+    "tags": ["工业", "建筑", "极简", "深色"],
+    "description": "冷峻哑光玄武岩与拉丝钛金属建筑极简风。右侧雕刻棱面掠过熔铜琥珀微光，无人物、低干扰，配缓慢升腾的铜色余烬。原创 AI 建筑光影，CC0 1.0。",
+    "en": {"name": "Obsidian Forge", "tags": ["industrial", "architecture", "minimal", "dark"], "description": "Minimalist brutalist basalt and brushed titanium monoliths kissed by warm molten-copper rim light along the right edge, paired with subtle rising embers. Original AI architectural render, CC0 1.0."}
+  },
+  "official-kyotorain": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "aiGenerated": true,
+    "tags": ["建筑", "夜景", "雨夜", "深色"],
+    "description": "午夜细雨里的无名木格古巷（无人物、无文字）。靛蓝夜檐留出沉静阅读空间，右侧暖黄纸灯笼倒映在湿润青石板上，配冰裂窗格纹与细雨光斑。原创 AI 电影摄影风，CC0 1.0。",
+    "en": {"name": "Rainy Lantern Alley", "tags": ["architecture", "night", "rain", "dark"], "description": "Quiet midnight wooden alley after rain with zero crowds or signage: moody indigo eaves over the reading zone and warm amber lanterns reflected on wet stone on the right. Original AI film photography style, CC0 1.0."}
+  },
+  "official-alpinelodge": {
+    "publishedAt": "2026-12-02T03:00:00Z",
+    "aiGenerated": true,
+    "tags": ["雪景", "冬日", "治愈", "深色"],
+    "description": "北欧雪山暮色下的原木窗景。窗外蓝调雪峰静谧低对比，右侧铜灯、霜松与热茶透出暖意，配轻缓飘雪。原创 AI 写实冬夜氛围图，CC0 1.0。",
+    "en": {"name": "Alpine Hearth", "tags": ["snow", "winter", "cozy", "dark"], "description": "A Nordic cedar cabin window overlooking blue-hour alpine peaks, with a warm brushed-copper lantern, frost-kissed pines and a stoneware cup framed on the right under calm drifting snow. Original AI photography style, CC0 1.0."}
+  },
   "official-claudette": {
     "publishedAt": "2026-11-26T02:28:00Z",
     "aiGenerated": true,

@@ -13,7 +13,7 @@ It never changes cc-haha's files and opens no network port, and every palette is
 ![cc-haha 0.7.3–0.7.5 · 0.7.8–0.9.0](https://img.shields.io/badge/cc--haha-0.7.3%E2%80%930.7.5%20%C2%B7%200.7.8%E2%80%930.9.0-20233A?style=flat-square)
 ![Windows v0.1.14 verified](https://img.shields.io/badge/Windows-v0.1.14%20verified-2E6F45?style=flat-square)
 ![Local MCP 11 tools](https://img.shields.io/badge/MCP-11%20local%20tools-A07B3E?style=flat-square)
-![23 official themes (18 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-23%20(18%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
+![35 official themes (30 CC0 · 5 personal)](https://img.shields.io/badge/official%20themes-35%20(30%20CC0%20%C2%B7%205%20personal)-7A5A26?style=flat-square)
 
 </div>
 
@@ -41,7 +41,7 @@ It never changes cc-haha's files and opens no network port, and every palette is
 </tr>
 </table>
 
-Twenty-three official themes ship with the project: eighteen under `CC0 1.0` (sixteen original, static AI illustrations whose figures stay to the right so the conversation stays clear — not Live2D — see the provenance for [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), [the five new ACG themes](docs/artwork-2026-11-25.md), and [Vermilion Pavilion & Cloud Sea Skyport](docs/artwork-2026-11-27.md), plus two picture-free, motion-free minimal themes **Letterpress** and **Slate Focus**), along with five personal-use (`personal`, no remixing or commercial redistribution) AI mascot and cat themes (**Claude Muse · Ginkgo Cloister**, **GPT Dragon · Wisteria Cloud Stairs**, **DeepSeek Whale · Abyssal Cabin**, **Gemini Neko · Twin-Star Sanctuary**, **Desk Cats Café** — see [ASSETS-LICENSE.md](ASSETS-LICENSE.md) and [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)). These are website mock previews, not real conversations.
+Thirty-five official themes ship with the project: thirty under `CC0 1.0` — including seven **picture-free, motion-free classic coder palettes** (**Tokyo Midnight**, **Mocha Pastel**, **Warm Gruv**, **Nordic Frost**, **Obsidian Terminal**, **Letterpress**, **Slate Focus**), fourteen **character-free scenery, cozy desk, space, zen & industrial wallpapers** (**Rainy Desk**, **Meadow Breeze**, **Orbital Blue**, **Misty Bamboo**, **Obsidian Forge**, **Rainy Lantern Alley**, **Alpine Hearth**, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea), and nine original static illustrations whose figures stay to the right so the conversation stays clear (not Live2D — see [Astral Study and Sakura Atelier](docs/artwork-2026-10-27.md), [the other seven new backgrounds](docs/artwork-2026-11-10.md), [the five new ACG themes](docs/artwork-2026-11-25.md), and [Vermilion Pavilion & Cloud Sea Skyport](docs/artwork-2026-11-27.md)) — along with five personal-use (`personal`, no remixing or commercial redistribution) AI mascot and cat themes (**Claude Muse · Ginkgo Cloister**, **GPT Dragon · Wisteria Cloud Stairs**, **DeepSeek Whale · Abyssal Cabin**, **Gemini Neko · Twin-Star Sanctuary**, **Desk Cats Café** — see [ASSETS-LICENSE.md](ASSETS-LICENSE.md) and [docs/ai-mascot-prompts.md](docs/ai-mascot-prompts.md)). These are website mock previews, not real conversations.
 
 <img src="docs/images/official-themes-2026-11.webp" alt="Nine official themes in the new-session mock preview, each using its default light or dark variant" width="100%">
 
@@ -148,19 +148,11 @@ macOS and Linux include a per-user setup script (`apps/manager/unix/install.sh`,
 
 ## Install & Craft Themes with AI / MCP
 
-Alongside the browser studio, you can use **cc-haha, Claude Code, OpenAI Codex, Cursor, Antigravity, or OpenCode** as your personal theme assistant: **ask your AI to install the desktop manager, or connect the bundled local MCP server (11 tools, 5 read-only resources, 3 workflow prompts) to design, audit, repair and live hot-swap themes inside cc-haha without restarting** (ships zero-Node.js in `v0.1.14` with a safe Windows registration script and **zero API key upload**).
+The desktop manager bundles a **spec-compliant JSON-RPC 2.0 local `stdio` MCP server** (protocols `2025-06-18 / 2025-03-26 / 2024-11-05`; **11 executable Tools, 5 read-only Resources, 3 native Prompts**). Powered by cc-haha’s own Electron runtime, it runs **without Node.js, 100% locally, with zero API key uploads**, and adds deep cc-haha-specific hooks: an atomic live hot-reload bridge with `renderVerified` DOM verification and automatic rollback, 61-token / 54-rule readability auditing & repair, and native cc-haha pet installation.
 
-### 1. Ask an AI assistant to install the manager & MCP in one message
+### 1. Connect the local stdio MCP server (no Node.js required)
 
-Paste this prompt into **cc-haha / Claude Code / Codex / Cursor / Antigravity**:
-
-```text
-Please install the latest cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install (per-user install only; do not modify unmodified cc-haha), register its bundled local MCP server (cc-haha-skin-mcp) in this client, and verify with get_cchaha_status and list_local_themes.
-```
-
-### 2. Connect popular AI clients (no Node.js required)
-
-Installing the `v0.1.14` manager creates a zero-Node.js local stdio launcher automatically (Windows: `%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`; macOS / Linux: `~/.local/bin/cc-haha-skin-mcp`), plus a safe Windows registration script `register-cchaha-mcp.ps1` (never modifies `~/.claude.json` silently; supports `-DryRun` preview, lossless `.bak` backup and `-Unregister`):
+Installing the `v0.1.14+` manager generates a zero-Node.js stdio launcher automatically (Windows: `%LOCALAPPDATA%\cc-haha-skin\cc-haha-skin-mcp.cmd`; macOS / Linux: `~/.local/bin/cc-haha-skin-mcp`), plus a safe Windows registration script `register-cchaha-mcp.ps1` (never edits `~/.claude.json` silently; supports `-DryRun` preview, lossless `.bak` backup and `-Unregister`):
 
 ```powershell
 # Windows PowerShell recommended: safe one-line registration for cc-haha / Claude Code (-DryRun to preview, -Unregister to remove)
@@ -175,14 +167,36 @@ codex mcp add cc-haha-skin -- "$env:LOCALAPPDATA\cc-haha-skin\cc-haha-skin-mcp.c
 
 In desktop cc-haha you can also add the same launcher under **Skills & Connectors** in the sidebar; for Cursor, Antigravity, OpenCode and other generic `mcpServers` JSON clients, see [apps/mcp/README.md](apps/mcp/README.md) or the [online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp).
 
-### 3. Four-step tutorial: build, hot-swap & tweak themes via MCP
+### 2. Everything you can customize via MCP at a glance
 
-1. **Generate prompts for all 5 asset types**: ask *"Help me design a dark Rainy Neon Study theme using `list_design_options` and `get_asset_prompt` for wallpaper, border frame, particles and sticker"*, then save the generated images locally (skip for pure-colour packs).
-2. **Extract palettes, remove white backdrops & pack `.zip` locally**: give the local image paths to your AI and ask it to run `build_theme_pack` (strips EXIF and writes a SHA-256 verified `.zip`; nothing is uploaded).
-3. **Run the 54-rule readability & safety audit**: ask your AI to run `audit_theme_pack`; if any contrast rule fails, `repair_theme_pack` fixes the tokens and repacks `.zip` automatically.
-4. **Live hot-swap, chat tweaking & pets**: call `install_theme_pack` (`activate: true`) or `apply_live_theme` (supports temporary preview or `null` to restore original) to hot-apply directly into a running "cc-haha (themes)" window with `renderVerified` receipts and automatic rollback; use `tweak_cchaha_theme` to live-adjust translucency, glass, effects and day/night scheduling, `install_theme_pet` to add a bundled pet, and `get_cchaha_status` / `list_local_themes` to inspect live state.
+| Customization area | What AI can craft or tune for you | Tool / parameter |
+| --- | --- | --- |
+| **Wallpaper or pure palette** | Build pure-colour coder palettes or generate 16:10 layout-safe wallpapers with automatic cropping, EXIF stripping and full light/dark 61-token OKLCH extraction | `get_asset_prompt("background")` → `build_theme_pack(backgroundPath)` |
+| **Bespoke border frames** | Pick from 16 built-in ornament families (metallic/glow/flat + tint) OR **generate your own unique 1:1 9-slice border frame** with automatic 70% center white cutout | `get_asset_prompt("frame")` → `build_theme_pack(frameImagePath, frameSlice)` |
+| **Custom animated particles** | Choose from 21 built-in effects (or stack two layers) OR **generate a unique 1:1 particle sprite** (petals, runes, stars, pawprints) with auto-cutout and `fall` / `rise` / `float` physics | `get_asset_prompt("particle")` → `build_theme_pack(particleImagePath, particleHabit, secondParticles)` |
+| **Profile, material, font & fine styling** | 12 UI profiles, 5 materials (plain/parchment/linen/brushed/glass), 4 font families, 5 bubble styles, composer glow, corner radius and exact `#RRGGBB` overrides for any `--cc-*` token | `list_design_options` + `build_theme_pack(profile, material, font, bubble, glow, radius, overrides)` |
+| **Stickers & native cc-haha pets** | Up to 4 custom AI stickers (composer/corner/sidebar, auto white-backdrop cutout) plus a custom desktop pet installed safely into cc-haha’s native pet directory | `get_asset_prompt("sticker" / "pet")` → `build_theme_pack(stickerPaths, petImagePath)` → `install_theme_pet` |
+| **Readability audit & auto-repair** | Offline validation of up to 54 light/dark UI & syntax-contrast rules, with automatic contrast solver repair and SHA-256 verified repacking | `audit_theme_pack` → `repair_theme_pack` |
+| **Zero-restart hot-swap & live tweaks** | Hot-apply into running "cc-haha (themes)" with `renderVerified` receipts & automatic rollback; chat-tweak translucency, glass, effect strength, 60fps smooth mode, day/night scheduling, or reset to `null` | `install_theme_pack(activate: true)` / `apply_live_theme` / `tweak_cchaha_theme` |
 
-For all **11 tools**, 5 resources, 3 workflow prompts, Codex `config.toml` / generic JSON configs and prompt recipes, see the **[full MCP tutorial (apps/mcp/README.md)](apps/mcp/README.md)** and **[online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp)**.
+> [!NOTE]
+> `bubble`, `glow`, `radius`, and `overrides` on `build_theme_pack` are newly added in source (usable immediately in source mode and shipping in the next manager bundle); all 11 tools and custom border/particle/sticker/pet auto-cutouts are live in the `v0.1.14` bundle today. Automatic white-backdrop cutout uses local Python Pillow (`get_cchaha_status` reports availability); without Pillow, supply transparent PNGs or use the browser studio’s zero-dependency Canvas cutout.
+
+### 3. Connected usage examples (plus optional AI-assisted setup)
+
+- **Craft a bespoke full-custom theme & hot-apply live** (once MCP is connected):
+
+```text
+Use the cc-haha-skin local MCP to craft a custom “Rainy Cyber Study” theme: check readiness with get_cchaha_status, call get_asset_prompt for a 16:10 background, a bespoke 9-slice frame, a custom animated particle sprite (fall/rise/float) and a pet (or pick built-ins via list_design_options / pure-colour), pass local image paths to build_theme_pack (backgroundPath, frameImagePath, particleImagePath, petImagePath with autoCutout), run all 54 checks with audit_theme_pack (auto-fix with repair_theme_pack if needed), and hot-apply live in cc-haha via install_theme_pack (activate: true).
+```
+
+- **Haven’t installed the manager yet?** Ask any terminal-capable AI assistant (cc-haha, Claude Code, Codex, Cursor, Antigravity) to install & connect it for you:
+
+```text
+Please install the latest cc-haha-skin desktop manager for my OS from https://cc-haha-skin.com/help/?lang=en#install (per-user install only; do not modify unmodified cc-haha), register its bundled local MCP server (cc-haha-skin-mcp) in this client, and verify with get_cchaha_status and list_local_themes.
+```
+
+For all **11 tools**, 5 read-only resources, 3 native prompts, Codex `config.toml` / generic JSON configs and prompt recipes, see the **[full MCP tutorial (apps/mcp/README.md)](apps/mcp/README.md)** and **[online MCP guide](https://cc-haha-skin.com/help/?lang=en#mcp)**.
 
 ## What you can do
 
@@ -200,7 +214,7 @@ The account menu supports switching accounts; cancelling or a failed sign-in kee
 | Feature | Status |
 | --- | --- |
 | The manager: opens your unmodified cc-haha; the Themes button switches themes, imports theme packs, handles confirmed one-click website installs, bundles the 11-tool local MCP server (with live hot-swap & render verification/rollback) and goes back to the original look; no cc-haha file is changed | Available (v0.1.14 released): verified on Windows 11 (official cc-haha v0.8.0 / v0.9.0) and Linux; native macOS pending |
-| Twenty-three official themes: eighteen under `CC0 1.0` (Vermilion Pavilion · Warm Atelier, Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea, plus Letterpress and Slate Focus picture-free minimal themes) and five `personal`-use AI mascot/cat themes (Claude Muse · Ginkgo Cloister, GPT Dragon · Wisteria Cloud Stairs, DeepSeek Whale · Abyssal Cabin, Gemini Neko · Twin-Star Sanctuary, Desk Cats Café). Vermilion Pavilion, Night Harbour, Paper & Ink and Stardust carry stickers, Vermilion Pavilion and Paper & Ink include desktop pets, and Vermilion Pavilion bundles a bespoke maple leaf particle sprite | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
+| Thirty-five official themes: thirty under `CC0 1.0` (7 picture-free coder palettes: Tokyo Midnight, Mocha Pastel, Warm Gruv, Nordic Frost, Obsidian Terminal, Letterpress, Slate Focus; 14 character-free scenery/cozy/space/industrial wallpapers: Rainy Desk, Meadow Breeze, Orbital Blue, Misty Bamboo, Obsidian Forge, Rainy Lantern Alley, Alpine Hearth, Dawn Hills, Night Harbour, Paper & Ink, Moss, Aurora, Stardust, Sunset Sea; 9 original illustrations: Vermilion Pavilion · Warm Atelier, Cloud Sea Skyport, Astral Study, Sakura Atelier, Tactical Ops, Celadon Pavilion, Neon Arcade, Skyline Rooftop, Azure Flowerfield) and five `personal`-use AI mascot/cat themes (Claude Muse · Ginkgo Cloister, GPT Dragon · Wisteria Cloud Stairs, DeepSeek Whale · Abyssal Cabin, Gemini Neko · Twin-Star Sanctuary, Desk Cats Café). Vermilion Pavilion, Night Harbour, Paper & Ink and Stardust carry stickers, Vermilion Pavilion and Paper & Ink include desktop pets, and Vermilion Pavilion bundles a bespoke maple leaf particle sprite | Sources and licence terms: [ASSETS-LICENSE.md](ASSETS-LICENSE.md) |
 | Effects: 21 kinds (snow, petals, leaves, drizzle, feathers, starlight, meteor shower, aurora, sunbeams, bokeh, sparkles, fireflies, mist, cloud shadows, ripples, sky lanterns, bubbles, embers, dandelion, butterflies and paper cranes), plus custom particle sprites and two-layer stacking, sharing one wind and each keeping its own time, drawn in depth with soft glows, with amount, speed, size, colour and wind controls, optionally on the new-session page only; the picture drifting slowly and leaning with the pointer. They stand still with “reduce motion” and pause while cc-haha is in the background | Works |
 | Pattern backgrounds: without a picture of your own, the studio draws one in the theme's colours: glow, damask, seigaiha waves, ice-crack lattice, deco fans, floral sprigs, clouds, star chart, mesh aura, contour lines, washi paper or terrazzo (with scale and reseed controls) | Works |
 | Interface details: five message-bubble styles, a glowing composer, the selected conversation in the accent colour, code and terminal colours that follow the theme (each one checked for readability), tinted scrollbars and selection, corner radius | Works |
@@ -311,6 +325,6 @@ Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING
 
 - Code uses layered open-source licensing (see [LICENSE](LICENSE)): `packages/engine/`, `apps/manager/`, `apps/mcp/`, and `scripts/` are [MIT](LICENSE-MIT); the website (`apps/web/`), online studio (`apps/studio/`), and community backend (`apps/api/`) are [GNU AGPL-3.0-or-later](LICENSE-AGPL-3.0) (hosted copies must offer complete Corresponding Source to network users).
 - Brand name, canonical domain `cc-haha-skin.com`, and copyright takedown channels are covered in [TRADEMARK.md](TRADEMARK.md).
-- Pictures and other assets carry their own licences: 18 official themes are CC0 1.0 (including flagship Vermilion Pavilion and Cloud Sea Skyport), and 5 AI mascot/cat official themes are personal use only (no commercial use or redistribution). See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
+- Pictures and other assets carry their own licences: 30 official themes are CC0 1.0 (7 classic coder palettes, 14 character-free scenery/lifestyle/space/industrial themes, and 9 original illustrations), and 5 AI mascot/cat official themes are personal use only (no commercial use or redistribution). See [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
 - The manager starts the cc-haha you installed yourself; it contains, changes and distributes no cc-haha files.
 - cc-haha uses Community Source License 1.0. Our code in the [prototype patch](integrations/cc-haha/) is MIT; a patched cc-haha remains subject to its own licence. This repository distributes no modified builds, and the trial script builds only on your computer.

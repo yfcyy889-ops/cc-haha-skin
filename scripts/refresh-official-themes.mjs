@@ -39,6 +39,13 @@ export const LOOK = {
   neonstreet: { read: { light: 0.94, dark: 0.86 }, lift: { light: { side: 0.94, scrim: 0.84 }, dark: { side: 0.86, scrim: 0.72 } }, glass: 18, workBlur: 10, blur: 0 },
   rooftop: { read: { light: 0.88, dark: 0.94 }, lift: { light: { side: 0.84, scrim: 0.66 }, dark: { side: 0.94, scrim: 0.88 } }, glass: 14, workBlur: 8, blur: 0 },
   flowerfield: { read: { light: 0.94, dark: 0.88 }, lift: { light: { side: 0.94, scrim: 0.84 }, dark: { side: 0.86, scrim: 0.74 } }, glass: 16, workBlur: 10, blur: 0 },
+  rainydesk: { fx: 0.78, fy: 0.5, read: { light: 0.9, dark: 0.76 }, lift: { light: { side: 0.86, scrim: 0.8 }, dark: { side: 0.74, scrim: 0.68 } }, glass: 14, workBlur: 8, blur: 0 },
+  meadow: { fx: 0.78, fy: 0.5, read: { light: 0.88, dark: 0.92 }, lift: { light: { side: 0.86, scrim: 0.72 }, dark: { side: 0.9, scrim: 0.86 } }, glass: 14, workBlur: 8, blur: 0 },
+  orbit: { fx: 0.8, fy: 0.5, read: { light: 0.92, dark: 0.7 }, lift: { light: { side: 0.88, scrim: 0.84 }, dark: { side: 0.7, scrim: 0.64 } }, glass: 16, workBlur: 8, blur: 0 },
+  bamboo: { fx: 0.8, fy: 0.5, read: { light: 0.76, dark: 0.9 }, lift: { light: { side: 0.72, scrim: 0.64 }, dark: { side: 0.88, scrim: 0.84 } }, glass: 12, workBlur: 6, blur: 0 },
+  forge: { fx: 0.8, fy: 0.5, read: { light: 0.92, dark: 0.7 }, lift: { light: { side: 0.88, scrim: 0.84 }, dark: { side: 0.7, scrim: 0.64 } }, glass: 14, workBlur: 8, blur: 0 },
+  kyotorain: { fx: 0.8, fy: 0.5, read: { light: 0.92, dark: 0.74 }, lift: { light: { side: 0.88, scrim: 0.82 }, dark: { side: 0.74, scrim: 0.66 } }, glass: 16, workBlur: 8, blur: 0 },
+  alpinelodge: { fx: 0.78, fy: 0.5, read: { light: 0.92, dark: 0.74 }, lift: { light: { side: 0.88, scrim: 0.82 }, dark: { side: 0.74, scrim: 0.68 } }, glass: 14, workBlur: 8, blur: 0 },
 }
 
 /**
@@ -48,7 +55,7 @@ export const LOOK = {
  * pet are drawn by scripts/art/decor.py.
  */
 const FULL_STYLE = { accentActive: true, details: true, syntax: true, terminal: true }
-const PROFILES = { vermilion: 'paper', skyport: 'glass', dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', tactical: 'terminal', celadon: 'retro', neonstreet: 'neon', rooftop: 'vivid', flowerfield: 'soft', press: 'paper', slate: 'line' }
+const PROFILES = { vermilion: 'paper', skyport: 'glass', dawn: 'paper', harbor: 'retro', ink: 'paper', moss: 'natural', aurora: 'glass', stardust: 'neon', sunset: 'soft', astral: 'retro', sakura: 'vivid', tactical: 'terminal', celadon: 'retro', neonstreet: 'neon', rooftop: 'vivid', flowerfield: 'soft', press: 'paper', slate: 'line', midnight: 'line', mocha: 'soft', gruv: 'paper', nordic: 'quiet', obsidian: 'terminal', rainydesk: 'soft', meadow: 'glass', orbit: 'glass', bamboo: 'paper', forge: 'line', kyotorain: 'retro', alpinelodge: 'natural' }
 // Art direction belongs to the whole work: frame placement, type and material
 // are chosen together, rather than putting the same border over every picture.
 const PRESENTATIONS = {
@@ -68,6 +75,18 @@ const PRESENTATIONS = {
   sunset: { frame: 'nouveau', ornamentStrength: 0.5 },
   press: { frame: 'print', ornamentStrength: 0.52, material: 'parchment', font: 'serif', textSize: 16, codeSize: 13, lineHeight: 1.9, density: 'comfortable' },
   slate: { frame: 'fret', ornamentStrength: 0.34, material: 'plain', font: 'humanist', textSize: 15, codeSize: 13, lineHeight: 1.8, density: 'compact' },
+  midnight: { frame: 'none', ornamentStrength: 0, material: 'plain', font: 'system', textSize: 15, codeSize: 13, lineHeight: 1.78, density: 'compact' },
+  mocha: { frame: 'none', ornamentStrength: 0, material: 'plain', font: 'humanist', textSize: 15, codeSize: 13, lineHeight: 1.82, density: 'comfortable' },
+  gruv: { frame: 'print', ornamentStrength: 0.28, material: 'parchment', font: 'mono', textSize: 15, codeSize: 13, lineHeight: 1.8, density: 'compact' },
+  nordic: { frame: 'none', ornamentStrength: 0, material: 'plain', font: 'humanist', textSize: 15, codeSize: 13, lineHeight: 1.8, density: 'comfortable' },
+  obsidian: { frame: 'circuit', ornamentStrength: 0.36, ornamentFinish: 'glow', material: 'plain', font: 'mono', textSize: 14, codeSize: 13, lineHeight: 1.74, density: 'compact' },
+  rainydesk: { frame: 'deco', ornamentStrength: 0.42, material: 'plain', font: 'humanist', textSize: 15, codeSize: 13, lineHeight: 1.82, focus: 'right' },
+  meadow: { frame: 'botanical', ornamentStrength: 0.44, material: 'glass', font: 'humanist', textSize: 15, codeSize: 13, lineHeight: 1.82, focus: 'right' },
+  orbit: { frame: 'celestial', ornamentStrength: 0.5, ornamentFinish: 'glow', material: 'glass', font: 'system', textSize: 15, codeSize: 13, lineHeight: 1.78, focus: 'right' },
+  bamboo: { frame: 'cloud', ornamentStrength: 0.46, material: 'parchment', font: 'serif', textSize: 15, codeSize: 13, lineHeight: 1.86, focus: 'right' },
+  forge: { frame: 'fret', ornamentStrength: 0.44, ornamentFinish: 'metallic', material: 'brushed', font: 'mono', textSize: 15, codeSize: 13, lineHeight: 1.78, focus: 'right' },
+  kyotorain: { frame: 'icecrack', ornamentStrength: 0.5, ornamentFinish: 'metallic', material: 'parchment', font: 'serif', textSize: 15, codeSize: 13, lineHeight: 1.82, focus: 'right' },
+  alpinelodge: { frame: 'filigree', ornamentStrength: 0.44, material: 'linen', font: 'humanist', textSize: 15, codeSize: 13, lineHeight: 1.82, focus: 'right' },
 }
 // One colour direction per work, used by every surface and semantic token.
 // Existing explicit hand-picked overrides remain intact. Pictures are unchanged.
@@ -177,6 +196,78 @@ export const DECOR = {
     style: { bubble: 'tint', glow: 0, ...FULL_STYLE },
     effects: { particles: null, motion: null },
   },
+  midnight: {
+    style: { bubble: 'tint', glow: 0.14, ...FULL_STYLE },
+    effects: { particles: null, motion: null },
+  },
+  mocha: {
+    style: { bubble: 'tint', glow: 0, ...FULL_STYLE },
+    effects: { particles: null, motion: null },
+  },
+  gruv: {
+    style: { bubble: 'outline', glow: 0, ...FULL_STYLE },
+    effects: { particles: null, motion: null },
+  },
+  nordic: {
+    style: { bubble: 'outline', glow: 0, ...FULL_STYLE },
+    effects: { particles: null, motion: null },
+  },
+  obsidian: {
+    style: { bubble: 'outline', glow: 0.24, ...FULL_STYLE },
+    effects: { particles: null, motion: null },
+  },
+  rainydesk: {
+    style: { bubble: 'tint', glow: 0.2, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'rain', density: 0.24, speed: 0.42, size: 0.36, opacity: 0.3, color: '#9EB4CC', where: 'home' },
+      second: { kind: 'bokeh', density: 0.12, speed: 0.14, size: 0.34, opacity: 0.26, color: '#E8B870', where: 'home' },
+      motion: null,
+    },
+  },
+  meadow: {
+    style: { bubble: 'glass', glow: 0.14, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'dandelion', density: 0.18, speed: 0.2, size: 0.38, opacity: 0.48, color: '#FFFFFF', where: 'home' },
+      motion: null,
+    },
+  },
+  orbit: {
+    style: { bubble: 'glass', glow: 0.26, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'stars', density: 0.16, speed: 0.12, size: 0.24, opacity: 0.42, color: '#B6E2FF', where: 'home' },
+      motion: null,
+    },
+  },
+  bamboo: {
+    style: { bubble: 'outline', glow: 0.08, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'leaves', density: 0.14, speed: 0.2, size: 0.34, opacity: 0.45, color: '#4E8F6A', where: 'home' },
+      second: { kind: 'mist', density: 0.16, speed: 0.14, size: 0.5, opacity: 0.22, color: '#EAEFE8', where: 'home' },
+      motion: null,
+    },
+  },
+  forge: {
+    style: { bubble: 'outline', glow: 0.22, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'embers', density: 0.16, speed: 0.2, size: 0.3, opacity: 0.46, color: '#E38B4F', where: 'home' },
+      motion: null,
+    },
+  },
+  kyotorain: {
+    style: { bubble: 'glass', glow: 0.24, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'rain', density: 0.26, speed: 0.44, size: 0.36, opacity: 0.32, color: '#95AEC9', where: 'home' },
+      second: { kind: 'bokeh', density: 0.14, speed: 0.16, size: 0.36, opacity: 0.32, color: '#F0BD72', where: 'home' },
+      motion: null,
+    },
+  },
+  alpinelodge: {
+    style: { bubble: 'tint', glow: 0.18, customize: { bubble: true, glow: true, surface: true, effects: true }, ...FULL_STYLE },
+    effects: {
+      particles: { kind: 'snow', density: 0.22, speed: 0.22, size: 0.36, opacity: 0.45, color: '#E8F2FF', where: 'home' },
+      motion: null,
+    },
+  },
 }
 
 /** Official themes added after the first five: created from these when their folder has no theme.json yet. */
@@ -194,6 +285,18 @@ export const NEW = {
   sunset: { name: '落日', mode: 'light', nh: 300, nc: 0.01, ah: 40, acc: 0.11 },
   press: { name: '铅字书房', mode: 'light', nh: 78, nc: 0.012, ah: 28, acc: 0.095, noBackground: true, createdAt: '2026-11-24T00:00:00Z' },
   slate: { name: '墨石护眼', mode: 'dark', nh: 245, nc: 0.01, ah: 176, acc: 0.09, noBackground: true, createdAt: '2026-11-24T00:00:00Z' },
+  midnight: { name: '午夜霓虹', mode: 'dark', nh: 262, nc: 0.022, ah: 256, acc: 0.135, noBackground: true, createdAt: '2026-12-02T03:00:00Z' },
+  mocha: { name: '摩卡奶油', mode: 'dark', nh: 282, nc: 0.018, ah: 295, acc: 0.105, noBackground: true, createdAt: '2026-12-02T03:00:00Z' },
+  gruv: { name: '复古暖木', mode: 'dark', nh: 72, nc: 0.014, ah: 68, acc: 0.125, noBackground: true, createdAt: '2026-12-02T03:00:00Z' },
+  nordic: { name: '北欧霜蓝', mode: 'dark', nh: 248, nc: 0.018, ah: 218, acc: 0.095, noBackground: true, createdAt: '2026-12-02T03:00:00Z' },
+  obsidian: { name: '黑曜终端', mode: 'dark', nh: 156, nc: 0.008, ah: 150, acc: 0.135, noBackground: true, createdAt: '2026-12-02T03:00:00Z' },
+  rainydesk: { name: '雨窗书桌', mode: 'dark', nh: 255, nc: 0.016, ah: 64, acc: 0.115, createdAt: '2026-12-02T03:00:00Z' },
+  meadow: { name: '晴空原野', mode: 'light', nh: 220, nc: 0.014, ah: 148, acc: 0.105, createdAt: '2026-12-02T03:00:00Z' },
+  orbit: { name: '近地轨道', mode: 'dark', nh: 252, nc: 0.022, ah: 214, acc: 0.12, createdAt: '2026-12-02T03:00:00Z' },
+  bamboo: { name: '烟雨竹林', mode: 'light', nh: 112, nc: 0.012, ah: 158, acc: 0.095, createdAt: '2026-12-02T03:00:00Z' },
+  forge: { name: '曜石锻炉', mode: 'dark', nh: 48, nc: 0.008, ah: 44, acc: 0.13, createdAt: '2026-12-02T03:00:00Z' },
+  kyotorain: { name: '雨夜古巷', mode: 'dark', nh: 258, nc: 0.018, ah: 58, acc: 0.12, createdAt: '2026-12-02T03:00:00Z' },
+  alpinelodge: { name: '雪岭暖屋', mode: 'dark', nh: 244, nc: 0.02, ah: 54, acc: 0.11, createdAt: '2026-12-02T03:00:00Z' },
 }
 
 /** Bumped whenever the official pictures or looks change, so an installed copy is replaced. */

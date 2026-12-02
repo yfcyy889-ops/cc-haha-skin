@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-forge",
+  "version": "1.7.0",
+  "name": "曜石锻炉",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-12-02T03:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "dark",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 7938,
+      "sha256": "d3ac14b306702aeaa02fdd538922992638bce40f0e6430d4bff20e1e29c2abba"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 19336,
+      "sha256": "b395d8fbebb98a04efc28fc0f468eff9c5ba6a0666ae47b490b8ef7cc3f06821"
+    }
+  ]
+}

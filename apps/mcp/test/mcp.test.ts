@@ -111,7 +111,7 @@ describe('cc-haha-skin local MCP server', () => {
       )?.result as { contents: Array<{ text: string }> }
       const runtimeJson = JSON.parse(runtimeRes.contents[0].text)
       assert.equal(runtimeJson.liveRunning, false)
-      assert.equal(runtimeJson.library.officialCount, 23)
+      assert.equal(runtimeJson.library.officialCount, 35)
 
       const prompts = (await server.handleMessage({ jsonrpc: '2.0', id: 6, method: 'prompts/list' }))?.result as {
         prompts: Array<{ name: string }>
@@ -268,6 +268,10 @@ describe('cc-haha-skin local MCP server', () => {
         author: 'tester',
         license: 'cc0',
         preset: 'vermilion',
+        bubble: 'glass',
+        glow: 0.35,
+        radius: 1.25,
+        overrides: { dark: { '--cc-ac': '#E59A4B' } },
         backgroundPath: join(OFFICIAL_DIR, 'vermilion', 'background.webp'),
         particleImagePath: join(OFFICIAL_DIR, 'vermilion', 'particle.png'),
         particleHabit: 'fall',
@@ -280,10 +284,18 @@ describe('cc-haha-skin local MCP server', () => {
       const fullData = full.structuredContent!
       assert.equal(fullData.id, 'mcp-atelier-qa')
       assert.equal((fullData.readability as { allPassed: boolean }).allPassed, true)
+      assert.equal(((fullData.palette as { darkSwatches: { accent: string } }).darkSwatches.accent), '#E59A4B')
       if (framePath) {
         const cutouts = (fullData.imageProcessing as { cutouts: Record<string, boolean> }).cutouts
         assert.equal(cutouts.frame, true, 'expected 9-slice white frame center cutout to trigger')
       }
+
+      const badOverride = await callTool(server, 'build_theme_pack', {
+        name: '非法覆盖检查',
+        id: 'mcp-bad-ov',
+        overrides: { light: { bg: 'not-a-hex' } },
+      })
+      assert.equal(badOverride.isError, true)
 
       // 3. Audit both the generated .zip AND unpacked official folder themes/vermilion
       const auditZip = await callTool(server, 'audit_theme_pack', { packPath: String(fullData.outputPath) })
@@ -309,7 +321,7 @@ describe('cc-haha-skin local MCP server', () => {
       const list = await callTool(server, 'list_local_themes', { source: 'all' })
       assert.notEqual(list.isError, true)
       const listData = list.structuredContent!
-      assert.equal(listData.officialCount, 23)
+      assert.equal(listData.officialCount, 35)
       assert.equal(listData.importedCount, 1)
       assert.equal(listData.currentThemeId, 'mcp-atelier-qa')
     } finally {
@@ -730,7 +742,7 @@ describe('cc-haha-skin local MCP server', () => {
       const offData = offline.structuredContent!
       assert.equal(offData.liveRunning, false)
       assert.equal(offData.pages, 0)
-      assert.equal((offData.library as { officialCount: number }).officialCount, 23)
+      assert.equal((offData.library as { officialCount: number }).officialCount, 35)
       assert.equal((offData.launcher as { mcpLauncherReady: boolean; guiLauncherReady: boolean; connectorScriptReady: boolean }).mcpLauncherReady, true)
       assert.equal((offData.launcher as { guiLauncherReady: boolean }).guiLauncherReady, true)
       assert.equal((offData.launcher as { connectorScriptReady: boolean }).connectorScriptReady, true)

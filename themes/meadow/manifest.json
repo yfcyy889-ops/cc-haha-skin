@@ -1,0 +1,36 @@
+{
+  "format": "cc-haha-skin-theme",
+  "formatVersion": 1,
+  "id": "official-meadow",
+  "version": "1.7.0",
+  "name": "晴空原野",
+  "author": "cc-haha-skin",
+  "license": {
+    "id": "cc0",
+    "label": "CC0 1.0（可自由使用、改作、再发布）"
+  },
+  "remixOf": null,
+  "createdWith": "cc-haha-skin 主题工坊",
+  "createdAt": "2026-12-02T03:00:00Z",
+  "variants": [
+    "light",
+    "dark"
+  ],
+  "defaultVariant": "light",
+  "requires": {
+    "colors": "cc-haha 0.7 起的 61 个颜色变量",
+    "background": "cc-haha-skin 换肤器，或 cc-haha 原生自定义主题支持（提议中）"
+  },
+  "files": [
+    {
+      "path": "theme.json",
+      "bytes": 7929,
+      "sha256": "45eece538bfafd3d88d213f6fb99911b2678126dc6ca95910e443b749ce62eb9"
+    },
+    {
+      "path": "background.webp",
+      "bytes": 130882,
+      "sha256": "9b13757904d7298830911bc308051981f34c83410fee96d51bb1e181cce0db7a"
+    }
+  ]
+}

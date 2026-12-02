@@ -13,5 +13,8 @@ export const OFFICIAL_WORK_IDS: readonly string[] = Object.freeze([
   'official-dawn', 'official-harbor', 'official-ink', 'official-moss',
   'official-aurora', 'official-stardust', 'official-sunset',
   'official-press', 'official-slate',
+  'official-midnight', 'official-mocha', 'official-gruv', 'official-nordic', 'official-obsidian',
+  'official-rainydesk', 'official-meadow', 'official-orbit', 'official-bamboo',
+  'official-forge', 'official-kyotorain', 'official-alpinelodge',
   ...PERSONAL_OFFICIAL_IDS,
 ])

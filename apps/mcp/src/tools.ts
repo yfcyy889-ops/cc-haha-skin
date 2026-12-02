@@ -5,6 +5,7 @@ import {
   ATMOSPHERE_PRESETS,
   BUBBLE_STYLES,
   CUSTOM_PARTICLE_DEFAULTS,
+  CUSTOM_THEME_TOKENS,
   DEFAULT_FRAME_SLICE,
   DEFAULT_PRESENTATION,
   DEFAULT_TWEAKS,
@@ -47,8 +48,10 @@ import {
   sanitizeCustomThemeText,
   syntaxColors,
   writeZip,
+  type BubbleStyle,
   type BuiltinFrame,
   type BuiltinParticleKind,
+  type CustomThemeToken,
   type DesignPet,
   type DesignSticker,
   type DesignStyle,
@@ -129,6 +132,28 @@ const MAX_STICKERS = 4
 const MATERIALS = ['plain', 'parchment', 'linen', 'brushed', 'glass'] as const
 const FONTS = ['system', 'serif', 'humanist', 'mono'] as const
 const FINISHES = ['metallic', 'glow', 'flat'] as const
+const COLOR_TOKENS = new Set<string>(CUSTOM_THEME_TOKENS.filter(k => !k.startsWith('shadow-') && !k.endsWith('-rgb')))
+
+function parseOverridesArg(raw: unknown): Record<Variant, TokenOverrides> {
+  const out: Record<Variant, TokenOverrides> = { light: {}, dark: {} }
+  if (raw === undefined || raw === null) return out
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('overrides must be an object with optional light and dark maps.')
+  const rec = raw as Record<string, unknown>
+  assertAllowedKeys(rec, ['light', 'dark'], 'overrides')
+  for (const variant of ['light', 'dark'] as const) {
+    const map = rec[variant]
+    if (map === undefined || map === null) continue
+    if (typeof map !== 'object' || Array.isArray(map)) throw new Error(`overrides.${variant} must be an object mapping token names to #RRGGBB hex colours.`)
+    for (const [rawKey, rawVal] of Object.entries(map as Record<string, unknown>)) {
+      const key = rawKey.replace(/^--cc-/, '')
+      if (!COLOR_TOKENS.has(key)) throw new Error(`Unknown or non-colour token "${rawKey}" in overrides.${variant}.`)
+      const val = asString(rawVal)
+      if (!val || !HEX_COLOR.test(val)) throw new Error(`overrides.${variant}.${rawKey} must be a #RRGGBB hex colour.`)
+      out[variant][key as CustomThemeToken] = val.toUpperCase()
+    }
+  }
+  return out
+}
 
 function sha256Hex(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
@@ -623,6 +648,18 @@ export function createMcpRegistry(ctx: McpContext): {
           ornamentColor: { type: 'string', description: 'Optional #RRGGBB ornament tint.' },
           material: { type: 'string', enum: [...MATERIALS], description: 'Surface texture material.' },
           font: { type: 'string', enum: [...FONTS], description: 'Typography family.' },
+          bubble: { type: 'string', enum: [...BUBBLE_STYLES], description: 'Optional message bubble style (tint, outline, glass, accent, flat).' },
+          glow: { type: 'number', minimum: 0, maximum: 1, description: 'Optional composer glow intensity (0-1).' },
+          radius: { type: 'number', minimum: 0, maximum: 2, description: 'Optional corner radius scale (0=sharp, 1=default, 2=rounded).' },
+          overrides: {
+            type: 'object',
+            properties: {
+              light: { type: 'object', additionalProperties: { type: 'string' } },
+              dark: { type: 'object', additionalProperties: { type: 'string' } },
+            },
+            additionalProperties: false,
+            description: 'Optional exact #RRGGBB token overrides per variant (accepts short token keys like "ac", "bg", "t1" or "--cc-ac").',
+          },
           particles: { type: 'string', description: 'Built-in particle kind (e.g. petals, leaves, stars, rain, dandelion) or "none". Overridden if particleImagePath is provided.' },
           secondParticles: { type: 'string', description: 'Optional second-layer built-in particle kind or "none".' },
           frameImagePath: { type: 'string', description: 'Optional local path to a custom 9-slice composer border PNG/WebP.' },
@@ -842,10 +879,18 @@ export function createMcpRegistry(ctx: McpContext): {
           motion: preset?.effects.motion ?? null,
         }
 
+        const bubbleArg = asString(args.bubble)
+        const bubble: BubbleStyle = bubbleArg && (BUBBLE_STYLES as readonly string[]).includes(bubbleArg)
+          ? (bubbleArg as BubbleStyle)
+          : preset?.style.bubble ?? (preparedBg ? 'tint' : 'outline')
+        const glowVal = asNumber(args.glow) !== undefined ? clamp(asNumber(args.glow)!, 0, 1) : (preset?.style.glow ?? (preparedBg ? 0.2 : 0))
+        const radiusVal = asNumber(args.radius) !== undefined ? clamp(asNumber(args.radius)!, 0, 2) : 1
+        const overrides = parseOverridesArg(args.overrides)
+
         const style: DesignStyle = {
           profile,
-          bubble: preset?.style.bubble ?? (preparedBg ? 'tint' : 'outline'),
-          glow: preset?.style.glow ?? (preparedBg ? 0.2 : 0),
+          bubble,
+          glow: glowVal,
           customize: {
             bubble: true,
             glow: true,
@@ -866,8 +911,8 @@ export function createMcpRegistry(ctx: McpContext): {
           nc: Math.round(nc * 10000) / 10000,
           ah: Math.round(ah * 10) / 10,
           acc: Math.round(acc * 10000) / 10000,
-          radius: 1,
-          overrides: { light: {}, dark: {} },
+          radius: Math.round(radiusVal * 100) / 100,
+          overrides,
           background: preparedBg
             ? {
                 fx: fxVal,
@@ -1877,10 +1922,10 @@ export function createMcpRegistry(ctx: McpContext): {
               text: [
                 `Help me design and build a custom cc-haha theme locally for: "${args.idea || 'a calm reading workspace'}"${args.mood ? ` (preferred mode: ${args.mood})` : ''}.`,
                 'Follow these steps using cc-haha-skin MCP tools:',
-                '1. Call list_design_options to pick a fitting ornament frame, UI profile, and ambient effects (avoid over-decorating).',
-                '2. Call get_asset_prompt for the background (and optionally particle/sticker/frame/pet if bespoke decor adds real value).',
+                '1. Call list_design_options to inspect built-in ornament frames, UI profiles, and ambient effects (or plan bespoke AI art).',
+                '2. Call get_asset_prompt for any custom AI assets requested: 16:10 wallpaper ("background"), unique 9-slice border frame ("frame"), custom animated particle sprite ("particle" with fall/rise/float habit), UI stickers ("sticker"), or desktop pet ("pet").',
                 '3. If a local image generator is available, generate the artwork locally; otherwise present the prompts so I can supply local image paths.',
-                '4. Call build_theme_pack with the local image path(s), verify readability is 100% passing for both light and dark, and offer to call install_theme_pack once I approve.',
+                '4. Call build_theme_pack with backgroundPath / frameImagePath (+ frameSlice) / particleImagePath (+ particleHabit) / stickerPaths / petImagePath (autoCutout=true removes white backdrops automatically), tune bubble/glow/radius/overrides if needed, audit with audit_theme_pack (auto-fix with repair_theme_pack if needed), and install live via install_theme_pack(activate=true) once I approve.',
               ].join('\n'),
             },
           },
@@ -1925,7 +1970,7 @@ export function createMcpRegistry(ctx: McpContext): {
                 `请为我的 cc-haha 执行一站式实时换装，风格构想：「${args.idea || '静谧通透的夜间代码工坊'}」${args.mood ? `（偏好模式：${args.mood}）` : ''}。`,
                 '请严格按以下 cc-haha 专属 MCP 工作流推进：',
                 '1. 先调用 get_cchaha_status 检查「cc-haha（主题版）」是否正在实时运行、本地 Pillow 抠图能力与现有主题库状态。',
-                '2. 调用 list_design_options 与 get_asset_prompt 选定克制协调的界面风格、边框、粒子或桌宠素材，再调用 build_theme_pack 打包 .zip。',
+                '2. 调用 list_design_options 查看内置界面风格/花纹/动效；如需全原创独一无二的视觉，调用 get_asset_prompt 分别生成背景图（background）、专属九宫格边框（frame）、专属动态粒子（particle，配 fall/rise/float 运动轨迹）、挂件（sticker）或桌宠（pet）提示词，拿到本地图后传给 build_theme_pack（frameImagePath / particleImagePath / stickerPaths / petImagePath，默认自动抠白底，支持 bubble/glow/radius/overrides 精细调色）打包 .zip。',
                 '3. 调用 audit_theme_pack 核验浅色/深色全部可读性规则与素材安全；若有不达标项，用 repair_theme_pack 修复后复查。',
                 '4. 调用 install_theme_pack（activate=true）直接安装并实时热更新 cc-haha 窗口，向我如实回报 renderVerified / rollback 验收回执（若离线则说明已保存为默认主题）。',
                 '5. 换装完成后，根据我的反馈用 tweak_cchaha_theme 做背景通透度、毛玻璃、动效强度、界面风格或昼夜自动切肤微调；若主题附带桌宠，询问后调用 install_theme_pet 安装。',

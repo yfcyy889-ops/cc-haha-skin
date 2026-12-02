@@ -96,10 +96,12 @@ function clearStatus(stage) {
 }
 
 const OFFICIAL_SHOWCASE_ORDER = [
-  'official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats',
-  'official-astral', 'official-sakura',
-  'official-harbor', 'official-aurora', 'official-dawn', 'official-stardust', 'official-sunset', 'official-ink', 'official-moss', 'official-press', 'official-slate',
-  'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
+  'official-vermilion', 'official-rainydesk', 'official-midnight', 'official-meadow', 'official-obsidian', 'official-orbit', 'official-bamboo',
+  'official-mocha', 'official-forge', 'official-kyotorain', 'official-claudette', 'official-hakimi',
+  'official-alpinelodge', 'official-gruv', 'official-nordic', 'official-skyport', 'official-whitedragon', 'official-whale', 'official-deskcats',
+  'official-press', 'official-slate',
+  'official-harbor', 'official-aurora', 'official-ink', 'official-dawn', 'official-moss', 'official-stardust', 'official-sunset',
+  'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
 ]
 function orderOfficial(list) {
   const rank = id => { const i = OFFICIAL_SHOWCASE_ORDER.indexOf(id); return i < 0 ? 999 : i }
