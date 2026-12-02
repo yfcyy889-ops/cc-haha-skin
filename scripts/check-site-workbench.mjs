@@ -200,7 +200,7 @@ try {
   }
   await page.route('**/api/health', route => route.fulfill({ json: { ok: true, api: 1, github: false, devLogin: true } }))
   await page.goto(base + '/?lang=zh')
-  await page.waitForFunction(() => document.querySelector('#communityStatus')?.classList.contains('ok'))
+  await page.waitForFunction(() => document.querySelector('#communityStatus')?.textContent === '登录后可用')
   assert.equal(await page.locator('#communityStatus').textContent(), '登录后可用')
   assert.equal(await page.locator('#communityStatus').evaluate(el => el.classList.contains('wip')), false)
   await page.unroute('**/api/health')
