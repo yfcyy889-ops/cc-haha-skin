@@ -259,7 +259,7 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
         assetPrompts.push(`custom 9-slice border frame (assetType: "frame", subject: "${frameDesc}")`)
         buildParams.push('frameImagePath + frameSlice')
       } else {
-        buildParams.push('a matching built-in ornament frame from list_design_options')
+        buildParams.push('a matching built-in frame (frame)')
       }
     } else {
       buildParams.push('frame: "none"')
@@ -269,7 +269,7 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
         assetPrompts.push(`custom animated particle sprite (assetType: "particle", subject: "${particleDesc}")`)
         buildParams.push(`particleImagePath + particleHabit: "${particleHabit}"`)
       } else {
-        buildParams.push('a matching built-in particle effect from list_design_options')
+        buildParams.push('a matching built-in particle effect (particles)')
       }
     } else {
       buildParams.push('particles: "none"')
@@ -286,12 +286,12 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
     if (assetPrompts.length) {
       lines.push(`2. Call get_asset_prompt for ${assetPrompts.join('; ')} — generate/save the artwork locally (or ask me for local image paths).`)
     } else if (remixFrom && s.wantBg) {
-      lines.push('2. Keep the original wallpaper and use list_design_options to choose matching styles.')
+      lines.push('2. Keep the original wallpaper and match the palette, font, bubbles and frame to it and the brief.')
     } else {
-      lines.push('2. Call list_design_options and build a crisp pure-palette theme (no wallpaper or heavy clutter).')
+      lines.push('2. Build a clean, high-contrast pure-palette theme. Match the palette, font, bubbles and frame to the brief.')
     }
     lines.push(
-      `3. Call build_theme_pack with name "${idea}"${mode !== 'auto' ? `, mode: "${mode}"` : ''}${profile ? `, profile: "${profile}"` : ''}${buildParams.length ? `, configuring ${buildParams.join(', ')}` : ''} (autoCutout: true${extra ? `; extra preferences: ${extra}` : ''}).`,
+      `3. Call build_theme_pack with name "${idea}"${mode !== 'auto' ? `, mode: "${mode}"` : ''}${profile ? `, profile: "${profile}"` : ''}${buildParams.length ? `, configuring ${buildParams.join(', ')}` : ''} (autoCutout: true${extra ? `; extra preferences: ${extra}` : ''}). Use the selected settings. Consult list_design_options only to compare styles or confirm an unknown option.`,
     )
     lines.push('4. Run audit_theme_pack for the applicable light and dark readability checks and report the number passed and the total applicable checks (auto-fix with repair_theme_pack if any fail). Return the local path to the audited ZIP so I can submit it.')
     lines.push(
@@ -322,7 +322,7 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
       assetPrompts.push(`专属九宫格边框花纹（assetType: "frame"，纹样要求：${frameDesc}）`)
       buildParams.push('frameImagePath + frameSlice')
     } else {
-      buildParams.push('从 list_design_options 挑一套契合的内置边框花纹 frame')
+      buildParams.push('与描述相符的内置边框 frame')
     }
   } else {
     buildParams.push('frame: "none"')
@@ -332,7 +332,7 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
       assetPrompts.push(`专属动态粒子图（assetType: "particle"，粒子内容：${particleDesc}）`)
       buildParams.push(`particleImagePath + particleHabit: "${particleHabit}"`)
     } else {
-      buildParams.push('从 list_design_options 挑一组契合的内置动效 particles')
+      buildParams.push('与描述相符的内置粒子 particles')
     }
   } else {
     buildParams.push('particles: "none"')
@@ -349,12 +349,12 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
   if (assetPrompts.length) {
     lines.push(`2. 调用 get_asset_prompt 分别生成构图与抠图提示词：${assetPrompts.join('；')}——若你有生图能力请直接出图保存到本地，否则把提示词给我由我提供本地图片路径。`)
   } else if (remixFrom && s.wantBg) {
-    lines.push('2. 沿用原主题壁纸，调用 list_design_options 挑选与它搭配的配色、字体、气泡与边框参数。')
+    lines.push('2. 沿用原主题壁纸，按描述选择与壁纸搭配的配色、字体、气泡和边框。')
   } else {
-    lines.push('2. 调用 list_design_options 挑选最契合的配色、字体、气泡与边框参数（无需生成壁纸，专注高对比纯配色）。')
+    lines.push('2. 制作简洁的高对比纯配色主题，按描述搭配颜色、字体、气泡和边框。')
   }
   lines.push(
-    `3. 调用 build_theme_pack（name: "${idea}"${mode !== 'auto' ? `, mode: "${mode}"` : ''}${profile ? `, profile: "${profile}"` : ''}，配置 ${buildParams.join('、')}，默认 autoCutout: true 自动抠白底${extra ? `；额外细节要求：${extra}` : ''}）打包 .zip。`,
+    `3. 调用 build_theme_pack（name: "${idea}"${mode !== 'auto' ? `, mode: "${mode}"` : ''}${profile ? `, profile: "${profile}"` : ''}，配置 ${buildParams.join('、')}，默认 autoCutout: true 自动抠白底${extra ? `；额外细节要求：${extra}` : ''}）打包 .zip。沿用已选设置，仅在需要比较风格或确认未知参数值时查 list_design_options。`,
   )
   lines.push('4. 调用 audit_theme_pack 检查浅色和深色主题的可读性，并报告通过项数和总数；若有不达标项用 repair_theme_pack 自动修复并复查。把通过体检的 ZIP 文件路径发给我，方便投稿。')
   lines.push(

@@ -110,7 +110,7 @@ const MARKUP = `<div class="cc-wall"></div><canvas class="cc-fx" width="1200" he
   </section>
 
   <section class="cc-scene" data-scene="chat">
-    <header class="cc-head"><div><h3>把主题导入做成三步</h3><p>1.2m tokens（含缓存） · 最后更新 4 分钟前 · 86 条消息</p></div><span class="cc-ic"><svg><use href="#cc-i-help"/></svg></span></header>
+    <header class="cc-head"><div><h3>把主题导入做成三步</h3><p>示例会话 · 消息与代码样式</p></div><span class="cc-ic"><svg><use href="#cc-i-help"/></svg></span></header>
     <div class="cc-flow"><div class="cc-col">
       <div class="cc-run"><span>执行了 3 条命令，思考</span><span>35s</span></div>
       <div class="cc-think">已思考　用户想把导入缩短到三步。先看桌宠导入现有的校验，再决定主题要复用哪些。</div>

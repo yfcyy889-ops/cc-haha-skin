@@ -790,7 +790,7 @@ export default {
   "修复失败的测试": "Fix the failing tests",
   "审查未提交的改动": "Review my uncommitted changes",
   "写一个新功能": "Build a new feature",
-  "1.2m tokens（含缓存） · 最后更新 4 分钟前 · 86 条消息": "1.2m tokens (incl. cache) · updated 4m ago · 86 messages",
+  "示例会话 · 消息与代码样式": "Sample conversation · Messages and code",
   "执行了 3 条命令，思考": "Ran 3 commands, thought",
   "已思考 用户想把导入缩短到三步。先看桌宠导入现有的校验，再决定主题要复用哪些。": "Thought  They want import down to three steps. Look at the checks the pet import already has, then decide which ones themes can reuse.",
   "桌宠导入已经有一套现成的校验，主题可以直接照着做：": "The pet import already has a full set of checks; themes can follow it:",

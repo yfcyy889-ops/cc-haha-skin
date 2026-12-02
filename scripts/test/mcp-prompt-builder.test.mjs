@@ -14,6 +14,25 @@ test('remixing without new artwork retains the wallpaper in both languages', () 
   assert.doesNotMatch(en, /pure-palette|clearBackground|backgroundPath/)
 })
 
+test('selected settings survive and listing built-ins stays optional in either language', () => {
+  const style = { mode: 'dark', profile: 'terminal', wantFrame: true, extra: 'circuit, mono' }
+  for (const lang of ['zh', 'en']) {
+    for (const options of [style, { ...style, wantBg: true, remixFrom: 'official-bamboo' },
+      { ...style, wantParticle: true }, { ...style, wantParticle: true, particleDesc: 'mist', particleHabit: 'rise' }]) {
+      const prompt = buildCustomMcpPrompt(options, lang)
+      assert.equal(prompt.match(/list_design_options/g)?.length, 1)
+      assert.match(prompt, lang === 'en' ? /Consult list_design_options only to compare styles or confirm an unknown option/
+        : /仅在需要比较风格或确认未知参数值时查 list_design_options/)
+      assert.match(prompt, /profile: "terminal"/)
+      assert.match(prompt, /circuit, mono/)
+      if (options.particleDesc) {
+        assert.match(prompt, /get_asset_prompt.*mist/)
+        assert.match(prompt, /particleImagePath \+ particleHabit: "rise"/)
+      }
+    }
+  }
+})
+
 test('a custom frame can be requested independently of wallpaper in either language', () => {
   const options = { wantBg: false, wantFrame: true, frameDesc: 'celadon' }
   for (const lang of ['zh', 'en']) {
