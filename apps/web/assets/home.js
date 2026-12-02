@@ -112,8 +112,19 @@ const OFFICIAL_SHOWCASE_ORDER = [
   'official-harbor', 'official-aurora', 'official-ink', 'official-dawn', 'official-moss', 'official-stardust', 'official-sunset',
   'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield',
 ]
-function orderOfficial(list) {
-  const rank = id => { const i = OFFICIAL_SHOWCASE_ORDER.indexOf(id); return i < 0 ? 999 : i }
+// The horizontal picker alternates thumbnail brightness, hue and artwork type.
+// Genre shelves keep their own editorial order.
+const PICKER_ORDER = [
+  'official-vermilion', 'official-orbit', 'official-whitedragon', 'official-obsidian', 'official-astral',
+  'official-meadow', 'official-rainydesk', 'official-whale', 'official-sunset', 'official-midnight',
+  'official-celadon', 'official-deskcats', 'official-kyotorain', 'official-rooftop', 'official-gruv',
+  'official-moss', 'official-sakura', 'official-tactical', 'official-stardust', 'official-press',
+  'official-forge', 'official-hakimi', 'official-bamboo', 'official-mocha', 'official-harbor',
+  'official-claudette', 'official-aurora', 'official-dawn', 'official-nordic', 'official-neonstreet',
+  'official-skyport', 'official-alpinelodge', 'official-slate', 'official-ink', 'official-flowerfield',
+]
+function orderOfficial(list, order = OFFICIAL_SHOWCASE_ORDER) {
+  const rank = id => { const i = order.indexOf(id); return i < 0 ? 999 : i }
   return [...list].sort((a, b) => rank(a.id) - rank(b.id))
 }
 
@@ -140,10 +151,10 @@ function renderCatalog(catalog) {
   const ACG_IDS = new Set(['official-vermilion', 'official-skyport', 'official-claudette', 'official-whitedragon', 'official-whale', 'official-hakimi', 'official-deskcats', 'official-astral', 'official-sakura', 'official-tactical', 'official-celadon', 'official-neonstreet', 'official-rooftop', 'official-flowerfield'])
   const GENRE_DEFS = [
     { id: 'featured', zh: '精选混排', en: 'Featured mix', match: list => FEATURED_MIX_IDS.map(id => list.find(e => e.id === id)).filter(Boolean) },
-    { id: 'scenery', zh: '风景 & 居家', en: 'Scenery & Cozy', match: list => list.filter(e => SCENERY_IDS.has(e.id)) },
-    { id: 'palette', zh: '程序员纯配色', en: 'Coder Palettes', match: list => list.filter(e => !e.picture) },
-    { id: 'acg', zh: 'ACG & 拟人', en: 'ACG & Mascots', match: list => list.filter(e => ACG_IDS.has(e.id)) },
-    { id: 'guofeng', zh: '国风 & 水墨', en: 'Guofeng & Ink', match: list => list.filter(e => GUOFENG_IDS.has(e.id)) },
+    { id: 'scenery', zh: '风景', en: 'Scenery', match: list => list.filter(e => SCENERY_IDS.has(e.id)) },
+    { id: 'palette', zh: '纯配色', en: 'Palettes', match: list => list.filter(e => !e.picture) },
+    { id: 'acg', zh: 'ACG', en: 'ACG', match: list => list.filter(e => ACG_IDS.has(e.id)) },
+    { id: 'guofeng', zh: '国风', en: 'Guofeng', match: list => list.filter(e => GUOFENG_IDS.has(e.id)) },
     { id: 'scifi', zh: '科幻 & 终端', en: 'Sci-Fi & Terminal', match: list => list.filter(e => SCIFI_IDS.has(e.id)) },
   ]
   const illustratedHost = $('#illustratedCollection')
@@ -218,6 +229,7 @@ function renderCatalog(catalog) {
     $('.hero-collection').hidden = !official.length
   }
   const picker = $('#picker')
+  const pickerThemes = orderOfficial(official, PICKER_ORDER)
   const shellTheme = effectiveShellTheme()
   const darkInitial = shellTheme === 'dark' ? official.find(o => o.id === 'official-astral') || official.find(o => o.id === 'official-harbor') : null
   let selected = darkInitial || first
@@ -234,7 +246,7 @@ function renderCatalog(catalog) {
     previewControls.forEach(button => { button.disabled = false })
     picker.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === entry.id)))
     $('#heroThemeName').textContent = themeName(entry)
-    $('#heroIndex').textContent = `${String(official.indexOf(entry) + 1).padStart(2, '0')} / ${String(official.length).padStart(2, '0')}`
+    $('#heroIndex').textContent = `${String(pickerThemes.indexOf(entry) + 1).padStart(2, '0')} / ${String(official.length).padStart(2, '0')}`
     $('#heroLight').setAttribute('aria-pressed', String(mode === 'light')); $('#heroDark').setAttribute('aria-pressed', String(mode === 'dark'))
     const params = new URLSearchParams({ theme: entry.id })
     if (LANG === 'en') params.set('lang', LANG)
@@ -246,7 +258,7 @@ function renderCatalog(catalog) {
     }
     $('#cap').innerHTML = `${t('界面示意（已适配 cc-haha v0.7.3–0.9.3）')} · <a href="${BASE}theme/?id=${encodeURIComponent(entry.id)}">${t('主题详情')}</a>`
   }
-  picker.innerHTML = official.map((e, idx) => {
+  picker.innerHTML = pickerThemes.map((e, idx) => {
     const T = e.tokens[e.defaultVariant]
     const thumbSrc = e.picture?.thumbUrl || e.picture?.url
     const lazyAttr = idx >= 10 ? ' loading="lazy"' : ''
