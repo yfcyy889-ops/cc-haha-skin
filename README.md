@@ -130,7 +130,7 @@
 
 先安装**官方 cc-haha**（已核对 0.7.3–0.7.5、0.7.8、0.7.9、0.8.0、0.9.0、0.9.3）。
 
-1. 前往**[官网下载页](https://cc-haha-skin.com/help/#install)**下载对应平台的最新版本和 SHA-256 校验文件。
+1. 前往**[官网下载页](https://cc-haha-skin.com/help/#install)**下载对应平台的最新版本，可在同一页复制 SHA-256 校验值。
    - Windows：`cc-haha-skin-Setup-v*.exe`（推荐）或免安装绿色版 `cc-haha-skin-windows-v*.zip`（解压后双击 `cc-haha-skin-setup.cmd`）
    - macOS / Linux：`cc-haha-skin-unix-v*.zip`（内含用户级 `install.sh`）
 2. 先完全退出 cc-haha（包括托盘图标），运行安装程序，按提示安装。只装在你自己的用户目录，不需要管理员权限，安装过程不联网。

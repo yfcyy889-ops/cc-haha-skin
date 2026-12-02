@@ -1,6 +1,6 @@
-import { LANG, REPO, copy, esc, renderChrome } from './site.js'
+import { LANG, REPO, copy, renderChrome } from './site.js'
 import { c } from './community-i18n.js'
-import { mountDownloadCard, primaryDownloadFor } from '../shared/downloads.js'
+import { mountDownloadCard } from '../shared/downloads.js'
 import { mountMcpPromptBuilder } from '../shared/mcp-prompt-builder.js'
 
 renderChrome({ base: '../', active: 'help' })
@@ -78,16 +78,8 @@ if (installHead && !document.getElementById('helpDownloadMount')) {
   mountDownloadCard(mount, {
     base: '../',
     onLoaded(manifest) {
-      const firstInstallLi = document.querySelector('#install ol li:first-child')
-      if (firstInstallLi && manifest) {
-        const primary = primaryDownloadFor(manifest, '../')
-        const file = primary?.file || manifest.windowsExe?.file || manifest.windowsZip?.file || 'cc-haha-skin-Setup.exe'
-        firstInstallLi.innerHTML = c(
-          '点击上方卡片直接下载 <code>{file}</code> 并双击运行（也可从 <a href="{repo}/releases" rel="noopener">GitHub Releases</a> 获取镜像）。它会自动找到你装的 cc-haha，在桌面和开始菜单生成带专属图标的「cc-haha（主题版）」快捷方式，仅安装在用户目录，免管理员权限、不联网。',
-          'Download <code>{file}</code> directly from the card above and run it (or use <a href="{repo}/releases" rel="noopener">GitHub Releases</a> as a mirror). It locates cc-haha automatically and adds a “cc-haha (themes)” shortcut with its own icon in your user folder — no admin rights, no network access.',
-          { file: esc(file), repo: REPO },
-        )
-      }
+      const installerLink = document.querySelector('#install ol li:first-child a')
+      if (installerLink && manifest?.windowsExe) installerLink.href = '../' + manifest.windowsExe.url
     },
   })
 }

@@ -130,7 +130,7 @@ The library and the studio work in the browser right away, and finished themes e
 
 Install **official cc-haha** first (checked: 0.7.3–0.7.5, 0.7.8, 0.7.9, 0.8.0, 0.9.0, 0.9.3).
 
-1. Download the latest package for your platform and its SHA-256 checksum from the **[site download page](https://cc-haha-skin.com/help/?lang=en#install)**.
+1. Download the latest package for your platform and copy its SHA-256 checksum from the **[site download page](https://cc-haha-skin.com/help/?lang=en#install)**.
    - Windows: `cc-haha-skin-Setup-v*.exe` (recommended) or the portable `cc-haha-skin-windows-v*.zip` (extract and double-click `cc-haha-skin-setup.cmd`)
    - macOS / Linux: `cc-haha-skin-unix-v*.zip` (per-user `install.sh`)
 2. Quit cc-haha completely (including its tray icon), then run the installer and follow the prompts. It installs into your own user folder, without administrator rights or a network connection during setup.

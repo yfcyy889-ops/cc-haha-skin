@@ -2,7 +2,7 @@ import * as E from '../engine/index.js'
 import { SCENES, W, mountPreview, paintPreview, setScene } from '../shared/preview.js'
 import { renderThemePoster } from '../shared/poster.js'
 import { loadDownloadsManifest, primaryDownloadFor } from '../shared/downloads.js'
-import { IS_LOCAL, LANG, REPO, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, getMeTransientError, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
+import { IS_LOCAL, LANG, api, authorName, copy, esc, extrasOf, fmtBytes, fmtDate, getMe, getMeTransientError, installProtocolUrl, kindBadge, loadCatalog, loginErrorNote, openLogin, paintEntry, popularity, renderChrome, t, themeCard, themeDescription, themeName, themeTags, toast, triggerProtocolInstall } from './site.js'
 import { profileGroup } from '../engine/profiles.js'
 import { FX_GLYPHS } from '../shared/fx-glyphs.js'
 import { mountSocial } from './community.js'
@@ -213,7 +213,6 @@ function show(entry, catalog, extra = null) {
   const dl = $('#download')
   const remix = $('#remix')
   const installUrl = installProtocolUrl(entry)
-  const dlManifestPromise = loadDownloadsManifest(BASE)
   if (installBtn && installUrl) {
     installBtn.hidden = false
     installBtn.dataset.installUri = installUrl
@@ -221,16 +220,17 @@ function show(entry, catalog, extra = null) {
       if (installHint) installHint.hidden = true
       triggerProtocolInstall(installUrl, async () => {
         if (installHint) {
-          const manifest = await dlManifestPromise
+          const manifest = await loadDownloadsManifest(BASE)
           const primary = primaryDownloadFor(manifest, BASE)
+          const guide = BASE + (LANG === 'en' ? 'help/?lang=en#install' : 'help/#install')
           const dlLink = primary
             ? `<a class="btn primary" href="${esc(primary.href)}" download="${esc(primary.file)}">${esc(c('直接下载换肤器（v{ver} · {size}）', 'Download manager (v{ver} · {size})', { ver: manifest.version, size: fmtBytes(primary.bytes) }))}</a>`
-            : `<a class="btn primary" href="${REPO}/releases" rel="noopener">${esc(c('下载安装程序 ↗', 'Download installer ↗'))}</a>`
+            : ''
           installHint.classList.add('install-fallback')
           installHint.innerHTML = `<b>${esc(c('还没有安装换肤器？', 'Theme manager not installed yet?'))}</b>`
             + `<span>${esc(c('一键安装需要本机先装好 cc-haha-skin 换肤器（零改原版 cc-haha，免管理员权限）。', 'One-click install requires the cc-haha-skin manager (never modifies cc-haha, no admin needed).'))}</span>`
             + `<span class="if-links">${dlLink}`
-            + `<a class="btn ghost" href="${BASE}help/#install">${esc(c('安装说明与全部版本', 'Install guide & all builds'))}</a></span>`
+            + `<a class="btn ${primary ? 'ghost' : 'primary'}" href="${guide}">${esc(c('安装说明与全部版本', 'Install guide & all builds'))}</a></span>`
           installHint.hidden = false
         }
       })
