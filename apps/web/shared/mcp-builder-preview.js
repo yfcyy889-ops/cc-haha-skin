@@ -21,6 +21,7 @@ export const previewStyles = `
 .mcp-b-workbench,.mcp-b-fields { display:grid; gap:12px; min-width:0; align-items:start; }
 .mcp-demo { min-width:0; margin:0; padding:12px; color:var(--ink,#25241e); background:var(--panel,#fffdf8); border:1px solid var(--line,#d6d0c5); border-radius:12px; }
 .mcp-demo figcaption,.mcp-demo-zoom-head,.mcp-demo-toolbar { display:flex; align-items:center; gap:8px; margin:0 0 8px; font:600 13px/1.4 var(--f-body,system-ui); }
+.mcp-demo-toolbar { flex-wrap:wrap; margin:8px 0 0; }
 .mcp-demo [data-preview-label] { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mcp-demo-controls { display:inline-flex; padding:2px; gap:2px; background:var(--well,#eeeae2); border-radius:7px; }
 .mcp-demo-action { display:inline-flex; justify-content:center; align-items:center; min-height:29px; padding:4px 9px; color:var(--ink,#292824); border:1px solid var(--line,#c8c2b5); border-radius:5px; background:var(--panel,#fffdf8); font:600 12px/1.4 var(--f-body,system-ui); cursor:pointer; }
@@ -45,9 +46,13 @@ export const previewStyles = `
 .mcp-demo .cc .cc-home p { margin:0 0 18px; color:var(--cc-t2); font:14px/1.6 var(--pv-body); }
 .mcp-demo .cc .cc-nav a { color:var(--cc-t1); text-decoration:none; }
 .mcp-demo[data-active=composer][data-compare=before] .cc .cc-home .cc-comp { background:var(--cc-bg); box-shadow:none; backdrop-filter:none; }
-.mcp-b-view-current { position:sticky; top:calc(var(--site-header-height,68px) + 6px); z-index:3; justify-self:end; margin:0; height:30px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 2px 6px #0002; }
-.mcp-builder.is-compact .mcp-b-view-current { top:3px; }
-.mcp-b-view-current[hidden] { display:block!important; visibility:hidden; pointer-events:none; }
+.mcp-b-preview-links { position:sticky; top:calc(var(--site-header-height,68px) + 4px); z-index:3; display:flex; align-items:center; justify-self:end; gap:5px; max-width:100%; padding:3px; border-radius:7px; background:var(--panel,#fffdf8); }
+.mcp-b-preview-links button { min-height:32px; }
+.mcp-b-preview-links [hidden] { display:none; }
+.mcp-b-view-current { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mcp-b-preview-links [data-preview-return-main] { flex:none; }
+.mcp-demo[data-view=detail] [data-preview-overview],.mcp-b-preview-links [data-preview-return-main] { border-color:var(--brass,#997239); color:var(--brass-ink,#775520); }
+.mcp-builder.is-compact .mcp-b-preview-links { top:3px; }
 .mcp-demo-zoom { box-sizing:border-box; width:min(1200px,96vw); max-width:96vw; max-height:94dvh; margin:auto; padding:12px; overflow:auto; border:1px solid var(--line-2,#aaa395); border-radius:12px; color:var(--ink,#282622); background:var(--panel,#fffdf9); box-shadow:0 12px 60px #0005; }
 .mcp-demo-zoom[open] { display:flex; flex-direction:column; }
 .mcp-demo-zoom::backdrop { background:#11151bc4; }
@@ -62,7 +67,10 @@ export const previewStyles = `
   .mcp-demo-zoom:not([data-magnified]) .mcp-demo-stage { min-width:0; height:clamp(185px,65vw,410px); }
 }
 @container (min-width:1050px) { .mcp-b-workbench { grid-template-columns:minmax(540px,1.2fr) minmax(0,1fr); } .mcp-demo { position:sticky; top:76px; } }
-@container (max-width:450px) { .mcp-b-row,.mcp-b-row.is-simple { grid-template-columns:minmax(0,1fr); gap:4px; } .mcp-b-habit { width:100%; } }
+@container (max-width:450px) {
+  .mcp-demo-toolbar:lang(en) { display:grid; justify-items:start; gap:4px; }
+  .mcp-demo-toolbar:lang(en) [data-preview-overview] { margin-inline-start:0; }
+  .mcp-b-row,.mcp-b-row.is-simple { grid-template-columns:minmax(0,1fr); gap:4px; } .mcp-b-habit { width:100%; } }
 @media(max-height:540px) { .mcp-b-workbench .mcp-demo { position:static; } }
 `
 
@@ -106,14 +114,15 @@ export function createBuilderPreview(bi) {
   const el = document.createElement('figure')
   el.className = 'mcp-demo'
   el.dataset.mcpPreview = ''
+  el.tabIndex = -1
   el.innerHTML = `<figcaption><span data-preview-label aria-live="polite"></span><button type="button" class="mcp-demo-action" data-preview-expand aria-haspopup="dialog">${bi('放大查看','Enlarge')}</button></figcaption>
-    <div class="mcp-demo-inline"><div class="mcp-demo-toolbar"><div class="mcp-demo-controls" role="group" aria-label="${bi('对比当前部位','Compare this part')}">
-      <button type="button" class="mcp-demo-action" data-preview-compare="before">${bi('修改前','Before')}</button>
-      <button type="button" class="mcp-demo-action" data-preview-compare="after">${bi('修改后','After')}</button></div>
-      <button type="button" class="mcp-demo-action" data-preview-overview></button></div>
-      <div class="mcp-demo-stage" data-preview-camera><div class="mcp-demo-world" data-preview-world>
+    <div class="mcp-demo-inline"><div class="mcp-demo-stage" data-preview-camera><div class="mcp-demo-world" data-preview-world>
         <div class="mcp-demo-window" data-preview-part="window"><div data-preview-wall-outline aria-hidden="true" hidden><span>${bi('壁纸范围','Wallpaper area')}</span></div></div><img data-preview-part="pet" alt="" hidden>
       </div></div>
+      <div class="mcp-demo-toolbar"><div class="mcp-demo-controls" role="group" aria-label="${bi('对比当前部位','Compare this part')}">
+        <button type="button" class="mcp-demo-action" data-preview-compare="before">${bi('修改前','Before')}</button>
+        <button type="button" class="mcp-demo-action" data-preview-compare="after">${bi('修改后','After')}</button></div>
+        <button type="button" class="mcp-demo-action" data-preview-overview></button></div>
       <div class="mcp-demo-description"><span data-preview-wallpaper-note role="status" hidden></span><span data-preview-detail></span></div></div>
     <dialog class="mcp-demo-zoom" data-preview-dialog aria-label="${bi('主题效果预览','Theme preview')}">
       <div class="mcp-demo-zoom-head"><span data-preview-dialog-title></span><button class="mcp-demo-action" type="button" data-preview-magnify></button><button class="mcp-demo-action" type="button" data-preview-close autofocus>${bi('关闭','Close')}</button></div>
@@ -131,6 +140,13 @@ export function createBuilderPreview(bi) {
   jump.dataset.previewCurrent = ''
   jump.setAttribute('aria-haspopup','dialog')
   jump.hidden = true
+  const returnMain = document.createElement('button')
+  returnMain.type = 'button'
+  returnMain.className = 'mcp-demo-action'
+  returnMain.dataset.previewReturnMain = ''
+  const fieldLinks = document.createElement('div')
+  fieldLinks.className = 'mcp-b-preview-links'
+  fieldLinks.append(returnMain, jump)
 
   let state, example, active = 'frame', view = 'overview', compare = 'after', returnFocus
   let engine, entries, cc, composer, loading, disposed = false, inSight = false
@@ -144,10 +160,13 @@ export function createBuilderPreview(bi) {
   function setCopy() {
     const enabled = state[switches[active]]
     const names = [labels[active], enabled === false ? bi('表单已关闭','Off in form') : ''].filter(Boolean).join(' · ')
-    find('[data-preview-label]').textContent = names
-    find('[data-preview-dialog-title]').textContent = names
+    const heading = view === 'overview' ? bi('主题主视图','Main theme view') : names
+    find('[data-preview-label]').textContent = heading
+    find('[data-preview-dialog-title]').textContent = heading
     jump.textContent = bi('查看部位 · ','View part · ') + names
-    overview.textContent = view === 'detail' ? bi('返回全览','Full view') : bi('部位特写','Detail view')
+    const mainLabel = bi('返回主视图','Back to main view')
+    returnMain.textContent = view === 'detail' ? mainLabel : bi('查看主视图','Show main view')
+    overview.textContent = view === 'detail' ? mainLabel : bi('查看部位特写','Detail view')
     let pair = choices[active]
     if (active === 'window' && windowField === 'mode') {
       const dark = bi('深色','Dark'), light = bi('浅色','Light')
@@ -161,7 +180,7 @@ export function createBuilderPreview(bi) {
     const descriptions = {
       frame: state.frameDesc.trim() ? bi('九宫格效果样例，绘在输入框四边。','Sample nine-slice artwork on the four composer edges.') : bi('内置纹样装饰输入框和侧栏。','Built-in ornaments on the composer and sidebar.'),
       particles: bi('粒子效果样例','Sample particles') + ' · ' + ({fall:bi('飘落','Fall'), rise:bi('上升','Rise'), float:bi('悬浮','Float')})[state.particleHabit],
-      wallpaper: state.remixFrom.trim() ? bi('来源主题','Source theme') + ' · ' + state.remixFrom.trim() : bi('官方壁纸效果样例','Official wallpaper sample'),
+      wallpaper: state.wallpaperDesc?.trim() ? bi('图中为壁纸样例。自定义画面描述已写入 MCP 指令。','Sample wallpaper. Your wallpaper description is in the MCP prompt.') : state.remixFrom.trim() ? bi('来源主题','Source theme') + ' · ' + state.remixFrom.trim() : bi('官方壁纸效果样例','Official wallpaper sample'),
       sticker:bi('贴纸效果样例，在新会话输入框的右上沿。','Sample sticker at the top-right edge of the new-chat composer.'),
       pet:bi('桌宠效果样例，位于单独的可拖动浮窗。','Sample pet in its own movable desktop window.'),
       window:windowField === 'mode' ? bi('同一主题的明暗对比。','Light and dark versions of the same theme.') : bi('界面风格样例，对比基础样式与当前风格。','Compare the base interface with the selected style sample.'),
@@ -188,10 +207,13 @@ export function createBuilderPreview(bi) {
     el.dataset.variant = variant
     const chosenProfile = state.profile === 'auto' ? entry.style?.profile : state.profile
     const profile = original && windowField !== 'mode' ? null : chosenProfile
-    const wallEntry = from ? allowed ? source : null : sample
+    const customWallpaper = Boolean(state.wallpaperDesc?.trim())
+    const inheritWallpaper = Boolean(from) && !customWallpaper
+    const sampleWall = customWallpaper && !sample.picture ? entries.get('official-rainydesk') : sample
+    const wallEntry = inheritWallpaper ? allowed ? source : null : sampleWall
     const showWall = displayed('wallpaper')
     const wall = showWall ? wallFor(wallEntry, variant) : null
-    const wallState = !showWall ? 'off' : from && !source ? 'unavailable' : from && !allowed ? 'restricted' : !wall ? 'plain' : from ? 'inherited' : 'sample'
+    const wallState = !showWall ? 'off' : inheritWallpaper && !source ? 'unavailable' : inheritWallpaper && !allowed ? 'restricted' : !wall ? 'plain' : inheritWallpaper ? 'inherited' : 'sample'
     const message = {
       unavailable:bi('该来源的壁纸无法在网页预览','This source wallpaper is unavailable in the browser'),
       restricted:bi('此官方主题未开放二创','This official theme does not permit remixing'),
@@ -313,10 +335,23 @@ export function createBuilderPreview(bi) {
     setCopy()
     repaint()
   }
-  overview.onclick = () => {
-    view = view === 'overview' ? 'detail' : 'overview'
+  function showMainView() {
+    view = 'overview'
+    compare = state[switches[active]] === false ? 'before' : 'after'
+    if (dialog.open) setMagnified(false)
     setCopy()
     repaint()
+  }
+  overview.onclick = () => {
+    if (view === 'detail') return showMainView()
+    view = 'detail'
+    setCopy()
+    repaint()
+  }
+  returnMain.onclick = () => {
+    showMainView()
+    el.focus({preventScroll:true})
+    camera.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})
   }
   function centerZoom() {
     area.scrollLeft = Math.max(0,(camera.clientWidth-area.clientWidth)/2)
@@ -351,7 +386,7 @@ export function createBuilderPreview(bi) {
   find('[data-preview-close]').onclick = () => dialog.close()
   dialog.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation() })
   dialog.addEventListener('close', () => {
-    inline.append(toolbar, camera, description)
+    inline.append(camera, toolbar, description)
     inline.style.removeProperty('height')
     repaint()
     returnFocus?.focus({preventScroll:true})
@@ -375,5 +410,5 @@ export function createBuilderPreview(bi) {
     media.removeEventListener('change',systemTheme)
     if (cc) engine.destroyPreview(cc)
   })
-  return {el,jump,update}
+  return {el,fieldLinks,update}
 }

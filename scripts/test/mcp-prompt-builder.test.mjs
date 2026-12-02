@@ -36,6 +36,29 @@ test('a new wallpaper still requests an image and passes its path', () => {
   }
 })
 
+test('wallpaper artwork has its own brief, both for new themes and for remix replacements', () => {
+  for (const lang of ['zh', 'en']) {
+    const options = { idea: 'Blue hour', wantBg: true, wallpaperDesc: 'A reading lamp by the lake' }
+    for (const remixFrom of ['', 'official-bamboo']) {
+      const prompt = buildCustomMcpPrompt({ ...options, remixFrom }, lang)
+      const assetLine = prompt.split('\n').find(line => line.startsWith('2.'))
+      assert.match(assetLine, /assetType: "background".*A reading lamp by the lake/)
+      assert.doesNotMatch(assetLine, /Blue hour/)
+      assert.match(prompt, /Blue hour/)
+      assert.match(prompt, /backgroundPath/)
+      if (remixFrom) assert.match(prompt, /replace the source wallpaper|替换原壁纸/)
+      assert.doesNotMatch(prompt, /clearBackground/)
+    }
+    const inherited = buildCustomMcpPrompt({ ...options, remixFrom: 'official-bamboo', wallpaperDesc: '  ' }, lang)
+    assert.doesNotMatch(inherited, /assetType: "background"|backgroundPath/)
+    const disabled = buildCustomMcpPrompt({ ...options, remixFrom: 'official-bamboo', wantBg: false }, lang)
+    assert.match(disabled, /clearBackground: true/)
+    assert.doesNotMatch(disabled, /A reading lamp by the lake|assetType: "background"|backgroundPath/)
+    const fallback = buildCustomMcpPrompt({ ...options, wallpaperDesc: '' }, lang)
+    assert.match(fallback, /assetType: "background".*Blue hour/)
+  }
+})
+
 test('successful Clipboard API writes do not need a DOM fallback', async t => {
   const writes = []
   t.mock.getter(globalThis, 'navigator', () => ({ clipboard: { writeText: async value => writes.push(value) } }))

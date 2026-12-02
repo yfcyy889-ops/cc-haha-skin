@@ -18,26 +18,36 @@
 <a class="skip" href="#main">跳到正文</a>
 <header data-site-top></header>
 <main id="main" class="wrap help">
-  <nav class="toc" aria-label="本页目录"><span class="toc-title mono" aria-hidden="true">Contents</span>
-    <a href="#make">做一个主题</a>
-    <a href="#ai-creation">AI 创作教程</a>
-    <a href="#mcp"><span lang="zh-CN" class="bi-zh">AI 安装与 MCP 教学</span><span lang="en" translate="no" class="bi-en">AI Install &amp; MCP Guide</span></a>
-    <a href="#art-guide">背景图构图指南</a>
-    <a href="#use">用别人的主题</a>
-    <a href="#submit">投稿</a>
-    <a href="#install">装进 cc-haha</a>
-    <a href="#restore">恢复原样</a>
-    <a href="#scope">主题能改什么</a>
-    <a href="#drafts">草稿与隐私</a>
-    <a href="#license">许可</a>
-    <a href="#takedown">版权与下架</a>
-    <a href="#support">支持情况</a>
-    <a href="#faq">常见问题</a>
-  </nav>
+  <details class="help-contents">
+    <summary><span lang="zh-CN" class="bi-zh">本页目录</span><span lang="en" translate="no" class="bi-en">On this page</span></summary>
+    <nav class="toc" aria-label="本页目录">
+      <a href="#helpMcpBuilder"><span lang="zh-CN" class="bi-zh">MCP 主题生成器</span><span lang="en" translate="no" class="bi-en">MCP theme builder</span></a>
+      <a href="#make">做一个主题</a>
+      <a href="#ai-creation">AI 创作教程</a>
+      <a href="#mcp"><span lang="zh-CN" class="bi-zh">AI 安装与 MCP 教学</span><span lang="en" translate="no" class="bi-en">AI Install &amp; MCP Guide</span></a>
+      <a href="#art-guide">背景图构图指南</a>
+      <a href="#use">用别人的主题</a>
+      <a href="#submit">投稿</a>
+      <a href="#install">装进 cc-haha</a>
+      <a href="#restore">恢复原样</a>
+      <a href="#scope">主题能改什么</a>
+      <a href="#drafts">草稿与隐私</a>
+      <a href="#license">许可</a>
+      <a href="#takedown">版权与下架</a>
+      <a href="#support">支持情况</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+  </details>
   <article class="doc">
-    <p class="kicker">Help</p>
     <h1>帮助</h1>
-    <p class="lede">下面说明现在能做什么、怎么做，以及还不能做的部分。</p>
+    <section id="helpMcpBuilder" aria-labelledby="helpBuilderTitle">
+      <div class="help-section-head">
+        <h2 id="helpBuilderTitle"><span lang="zh-CN" class="bi-zh">MCP 主题生成器</span><span lang="en" translate="no" class="bi-en">MCP theme builder</span></h2>
+        <a href="#mcp"><span lang="zh-CN" class="bi-zh">安装与接入 MCP</span><span lang="en" translate="no" class="bi-en">Set up MCP</span></a>
+      </div>
+      <p><span lang="zh-CN" class="bi-zh">选一个示例，填入想要的壁纸和素材，再把生成的指令复制给 AI。</span><span lang="en" translate="no" class="bi-en">Pick a preset, describe your wallpaper and effects, then copy the prompt to your AI.</span></p>
+      <div data-help-builder-form></div>
+    </section>
 
     <section id="make">
       <h2>做一个主题</h2>
@@ -81,7 +91,10 @@
     </section>
 
     <section id="mcp">
-      <h2><span lang="zh-CN" class="bi-zh">本地 stdio MCP 服务接入与 11 个工具文档</span><span lang="en" translate="no" class="bi-en">Local stdio MCP Server &amp; 11-Tool Reference</span></h2>
+      <div class="help-section-head">
+        <h2><span lang="zh-CN" class="bi-zh">本地 stdio MCP 服务接入与 11 个工具文档</span><span lang="en" translate="no" class="bi-en">Local stdio MCP Server &amp; 11-Tool Reference</span></h2>
+        <a href="#helpMcpBuilder"><span lang="zh-CN" class="bi-zh">打开 MCP 主题生成器</span><span lang="en" translate="no" class="bi-en">Open MCP theme builder</span></a>
+      </div>
       <p><span lang="zh-CN" class="bi-zh"><code>cc-haha-skin</code> 桌面换肤器内置了一套完整的 <b>JSON-RPC 2.0 本地 stdio MCP 服务</b>（支持协议 <code>2025-06-18 / 2025-03-26 / 2024-11-05</code>，包含 <b>11 个可执行 Tools、5 个只读 Resources、3 个原生 MCP Prompts</b>），复用 cc-haha 自带运行时实现<b>免装 Node.js、全程离线、零 API Key 上传</b>。接入 <b>cc-haha、Claude Code、OpenAI Codex、Cursor、Antigravity、OpenCode</b> 后，AI 可直接调用工具生成并自动抠底专属壁纸、九宫格边框花纹、自定义动态粒子、挂件与桌宠，跑满 54 项可读性校验，并通过本地原子热更新桥直连运行中的 cc-haha 窗口实现<b>零重启热换肤与渲染验收回滚（<code>renderVerified</code>）</b>。</span><span lang="en" translate="no" class="bi-en">The <code>cc-haha-skin</code> desktop manager bundles a full <b>JSON-RPC 2.0 local stdio MCP server</b> (protocols <code>2025-06-18 / 2025-03-26 / 2024-11-05</code>; <b>11 Tools, 5 read-only Resources, 3 native Prompts</b>) powered by cc-haha’s own runtime — <b>no Node.js required, 100% local, zero API keys uploaded</b>. Once connected in <b>cc-haha, Claude Code, OpenAI Codex, Cursor, Antigravity or OpenCode</b>, your AI can generate &amp; auto-cutout custom wallpapers, bespoke 9-slice borders, custom animated particle sprites, stickers and pets, verify all 54 readability checks, and hot-apply skins live in cc-haha with render verification &amp; rollback (<code>renderVerified</code>).</span></p>
 
       <h3><span lang="zh-CN" class="bi-zh">接入方式一：用桌面换肤器自带启动器（推荐 · 免装 Node.js）</span><span lang="en" translate="no" class="bi-en">Option 1: via the desktop manager bundle (recommended · no Node.js)</span></h3>
@@ -138,12 +151,6 @@ codex mcp add cc-haha-skin -- node /path/to/cc-haha-skin/apps/mcp/src/cli.ts</pr
           <tr><td><span lang="zh-CN" class="bi-zh"><b>实时微调与昼夜切肤</b></span><span lang="en" translate="no" class="bi-en"><b>Live tweaks &amp; schedule</b></span></td><td><span lang="zh-CN" class="bi-zh">不用重打包，对话调 <code>tweak_cchaha_theme</code> 实时改背景通透度、毛玻璃、动效强度、60 帧丝滑、视差与昼夜定时切肤；随时 <code>apply_live_theme(null)</code> 恢复原版</span><span lang="en" translate="no" class="bi-en">Live-adjust translucency, glass, effects, 60fps smooth mode, parallax and day/night scheduling via <code>tweak_cchaha_theme</code> without repacking; reset anytime with <code>apply_live_theme(null)</code></span></td></tr>
         </tbody>
       </table></div>
-
-      <div id="helpMcpBuilder">
-        <h3><span lang="zh-CN" class="bi-zh">交互式 MCP 指令填空器（填完一键复制发给 AI）</span><span lang="en" translate="no" class="bi-en">Interactive MCP Prompt Builder (fill in &amp; copy)</span></h3>
-        <p><span lang="zh-CN" class="bi-zh">不确定哪些能改、该把示例里的哪句换成自己的？直接填下面的空格和勾选项，页面会自动拼出完整 MCP 指令：</span><span lang="en" translate="no" class="bi-en">Unsure what to edit in a static example? Fill in the blanks below and copy one ready-to-run MCP prompt:</span></p>
-        <div data-help-builder-form></div>
-      </div>
 
       <h3><span lang="zh-CN" class="bi-zh">接入 MCP 后的自然语言调用示例（可选）</span><span lang="en" translate="no" class="bi-en">Example natural-language calls once MCP is connected (optional)</span></h3>
       <p><span lang="zh-CN" class="bi-zh"><b>① 全原创定制专属壁纸 + 九宫格边框 + 动态粒子 + 桌宠并热换肤</b>：</span><span lang="en" translate="no" class="bi-en"><b>1. Craft a full bespoke skin (custom wallpaper, 9-slice border, animated particle &amp; pet) and live hot-swap</b>:</span></p>

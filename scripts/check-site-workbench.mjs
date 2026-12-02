@@ -48,8 +48,26 @@ try {
       }
     }
   }
-  // Read Chromium's painted pseudo-element box: the custom frame has no DOM element.
   const builder = page.locator('#helpMcpBuilder')
+  const quickCopy = builder.locator('[data-mcp-builder-quick-copy]')
+  const firstPreset = builder.locator('[data-preset]').first()
+  const visibleAndUncovered = locator => locator.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2
+    return rect.width > 0 && rect.height > 0 && el.contains(document.elementFromPoint(x, y))
+  })
+  for (const [width, lang] of [[320, 'en'], [390, 'zh'], [1440, 'zh']]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(base + '/help/?lang=' + lang)
+    await quickCopy.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    assert.ok(await builder.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('#make')) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      'the interactive builder precedes the theme-making guide')
+    assert.ok(await visibleAndUncovered(firstPreset), width + 'px: a preset is directly accessible on the first screen')
+    assert.ok(await visibleAndUncovered(quickCopy), width + 'px: quick copy is directly accessible on the first screen')
+    await page.screenshot({ path: join(out, `help-first-screen-${lang}-${width}.png`) })
+  }
+  // Read Chromium's painted pseudo-element box: the custom frame has no DOM element.
   for (const [width, lang] of [[320, 'en'], [390, 'zh'], [1440, 'zh']]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(base + '/help/?lang=' + lang + '#helpMcpBuilder')
@@ -117,6 +135,61 @@ try {
   const wallToggle = checkboxFor('wallpaper')
   const outline = demo.locator('[data-preview-wall-outline]')
   const output = builder.locator('[data-mcp-builder-output]')
+  const wallpaperField = builder.locator('input[type="text"][data-preview-target="wallpaper"]')
+  const remixField = builder.locator('input[placeholder="official-bamboo"]')
+  const frameField = builder.locator('input[type="text"][data-preview-target="frame"]')
+  const returnMain = builder.locator('[data-preview-return-main]')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
+  for (const [width, lang] of [[390, 'zh'], [1440, 'en']]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(base + '/help/?lang=' + lang + '#helpMcpBuilder')
+    await builder.locator('[data-preset="cyber-study"]').click()
+    const wallText = lang === 'zh' ? '雪夜车站，左侧站牌亮着蓝灯' : 'A snowy station, with a blue sign on the left'
+    await wallpaperField.fill(wallText)
+    assert.ok((await output.textContent()).includes(wallText), 'the new-theme prompt contains the wallpaper description')
+    await remixField.fill('official-bamboo')
+    assert.ok((await output.textContent()).includes('backgroundPath') && (await output.textContent()).includes(wallText),
+      'custom wallpaper replaces the inherited wallpaper when remixing')
+    await wallToggle.uncheck()
+    assert.equal(await wallpaperField.isDisabled(), true)
+    assert.ok(!(await output.textContent()).includes(wallText) && (await output.textContent()).includes('clearBackground: true'))
+    await wallToggle.check()
+    assert.equal(await wallpaperField.inputValue(), wallText)
+    await wallpaperField.fill('')
+    assert.ok(!(await output.textContent()).includes('backgroundPath') && !(await output.textContent()).includes('clearBackground'),
+      'a remix without a new description inherits the original wallpaper')
+    await wallpaperField.fill(wallText)
+    await frameField.fill(lang === 'zh' ? '细金线梅花' : 'Plum blossom in fine gold lines')
+    const prompt = await output.textContent()
+    assert.equal(await demo.getAttribute('data-view'), 'detail')
+    assert.ok(await visibleAndUncovered(returnMain), width + 'px: the return button is reachable while editing the frame')
+    await page.screenshot({ path: join(out, 'wallpaper-field-and-main-control-' + width + '.png') })
+    await returnMain.click()
+    assert.equal(await demo.getAttribute('data-view'), 'overview')
+    await page.waitForFunction(() => {
+      const camera = document.querySelector('#helpMcpBuilder [data-preview-camera]')
+      const r = camera.getBoundingClientRect()
+      return camera.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+    })
+    assert.equal(await frameToggle.isChecked(), true)
+    assert.equal(await output.textContent(), prompt)
+    for (const scope of [demo, demo.locator('dialog:modal')]) {
+      if (scope !== demo) await demo.locator('[data-preview-expand]').click()
+      const viewButton = scope.locator('[data-preview-overview]')
+      await viewButton.click()
+      assert.equal(await demo.getAttribute('data-view'), 'detail')
+      await viewButton.click()
+      assert.equal(await demo.getAttribute('data-view'), 'overview')
+      assert.equal(await output.textContent(), prompt)
+      if (scope !== demo) await scope.locator('[data-preview-close]').click()
+    }
+    for (const copy of [quickCopy, builder.locator('[data-mcp-builder-copy]')]) {
+      await page.evaluate(() => navigator.clipboard.writeText(''))
+      await copy.click()
+      await page.waitForFunction(async expected =>
+        (await navigator.clipboard.readText()).replace(/\r\n/g, '\n') === expected, prompt, { timeout: 5000 })
+    }
+  }
   await builder.locator('[data-preset="cat-cafe"]').click()
   for (const [part, input] of [['wallpaper', 'pointer'], ['frame', 'label'], ['particles', 'keyboard'], ['sticker', 'pointer'], ['pet', 'label']]) {
     const checkbox = checkboxFor(part)

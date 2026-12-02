@@ -8,6 +8,7 @@ import { createBuilderPreview, previewStyles } from './mcp-builder-preview.js'
 const PRESETS = [
   {
     id: 'cyber-study',
+    wallpaperExample: { zh: '雨夜的书桌，暖灯旁蜷着一只猫', en: 'a rainy desk with a cat curled up by a warm lamp' },
     zhLabel: '雨夜赛博书房',
     enLabel: 'Rainy Cyber Study',
     zh: {
@@ -47,6 +48,7 @@ const PRESETS = [
   },
   {
     id: 'cat-cafe',
+    wallpaperExample: { zh: '阳光洒在木桌上，窗边放着一杯咖啡', en: 'a sunlit wooden table with coffee by the window' },
     zhLabel: '晴空橘猫咖啡馆',
     enLabel: 'Sunlit Cat Café',
     zh: {
@@ -86,6 +88,7 @@ const PRESETS = [
   },
   {
     id: 'coder-terminal',
+    wallpaperExample: { zh: '深色桌面，边缘有微弱的绿色终端光', en: 'a dark desk lit by a faint green terminal glow' },
     zhLabel: '黑曜极客纯配色',
     enLabel: 'Obsidian Terminal',
     zh: {
@@ -103,7 +106,7 @@ const PRESETS = [
       wantPet: false,
       petDesc: '',
       remixFrom: '',
-      extra: '纯配色零壁纸零动效、等宽字体、方角紧凑布局、电路细框',
+      extra: '高对比度磷绿配色、等宽字体、方角紧凑布局、电路细框',
     },
     en: {
       idea: 'Obsidian Phosphor Terminal',
@@ -120,11 +123,12 @@ const PRESETS = [
       wantPet: false,
       petDesc: '',
       remixFrom: '',
-      extra: 'pure palette with zero wallpaper/motion, monospace font, crisp corners, circuit trim',
+      extra: 'high-contrast phosphor-green palette, monospace font, crisp corners, circuit trim',
     },
   },
   {
     id: 'bamboo-remix',
+    wallpaperExample: { zh: '雾中的竹林，右下方露出青瓷茶盏', en: 'misty bamboo with a celadon teacup in the lower right' },
     zhLabel: '青瓷竹林（基于官方改）',
     enLabel: 'Bamboo Remix',
     zh: {
@@ -142,7 +146,7 @@ const PRESETS = [
       wantPet: false,
       petDesc: '',
       remixFrom: 'official-bamboo',
-      extra: '保留原壁纸构图，只升级专属边框与竹叶粒子',
+      extra: '青瓷金线边框，嫩绿竹叶粒子如细雨飘落',
     },
     en: {
       idea: 'Misty Bamboo · Gilt Rain Remix',
@@ -159,7 +163,7 @@ const PRESETS = [
       wantPet: false,
       petDesc: '',
       remixFrom: 'official-bamboo',
-      extra: 'keep base wallpaper composition and upgrade border + bamboo leaf particles',
+      extra: 'celadon and gilt border with green bamboo leaves falling like fine rain',
     },
   },
 ]
@@ -215,7 +219,9 @@ function ensureBuilderStyles() {
 .mcp-b-adv { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr); gap: 8px 10px; }
 .mcp-b-out-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .mcp-b-out-lbl { font-size: 11.5px; font-weight: 600; color: var(--brass-ink, var(--ink-2, inherit)); }
-.mcp-b-out-head [role=status]:empty { display: none; }
+.mcp-b-out-head [role=status]:empty, .mcp-b-quick-actions [role=status]:empty { display: none; }
+.mcp-b-quick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; max-width: 100%; }
+.mcp-b-quick-actions [role=status] { font-size: 12px; }
 .mcp-b-out-actions { display: flex; align-items: center; gap: 8px; }
 .mcp-b-copy { min-height: 34px; padding: 5px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--brass, #b5893a); background: var(--ink, #1e1d1b); color: var(--paper, #fff); transition: opacity .16s ease, transform .12s ease; }
 .mcp-b-copy:hover { opacity: .9; }
@@ -241,6 +247,7 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
   const profile = s.profile && s.profile !== 'auto' ? s.profile : null
   const remixFrom = (s.remixFrom || '').trim()
   const extra = (s.extra || '').trim()
+  const wallpaperDesc = (s.wallpaperDesc || '').trim()
   const frameDesc = (s.frameDesc || '').trim()
   const particleDesc = (s.particleDesc || '').trim()
   const particleHabit = ['fall', 'rise', 'float'].includes(s.particleHabit) ? s.particleHabit : 'fall'
@@ -256,9 +263,9 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
     const assetPrompts = []
     const buildParams = []
     if (s.wantBg) {
-      if (!remixFrom) {
-        assetPrompts.push(`16:10 wallpaper (assetType: "background", subject: "${idea}")`)
-        buildParams.push('backgroundPath')
+      if (!remixFrom || wallpaperDesc) {
+        assetPrompts.push(`16:10 wallpaper (assetType: "background", subject: ${JSON.stringify(wallpaperDesc || idea)})`)
+        buildParams.push(remixFrom ? 'backgroundPath (replace the source wallpaper)' : 'backgroundPath')
       }
     } else {
       buildParams.push(remixFrom ? 'clearBackground: true' : 'omit backgroundPath')
@@ -323,9 +330,9 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
   const assetPrompts = []
   const buildParams = []
   if (s.wantBg) {
-    if (!remixFrom) {
-      assetPrompts.push(`16:10 壁纸（assetType: "background"，画面主题：${idea}）`)
-      buildParams.push('backgroundPath')
+    if (!remixFrom || wallpaperDesc) {
+      assetPrompts.push(`16:10 壁纸（assetType: "background"，画面主题：${wallpaperDesc || idea}）`)
+      buildParams.push(remixFrom ? 'backgroundPath（替换原壁纸）' : 'backgroundPath')
     }
   } else {
     buildParams.push(remixFrom ? 'clearBackground: true（移除原壁纸）' : '不传 backgroundPath（不添加壁纸）')
@@ -390,7 +397,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     ? opts.onCopy
     : copyToClipboard
 
-  const state = { ...(isEn ? PRESETS[0].en : PRESETS[0].zh) }
+  const state = { ...(isEn ? PRESETS[0].en : PRESETS[0].zh), wallpaperDesc: '' }
   let activePreset = PRESETS[0].id
   let previewExample = PRESETS[0]
   let previewPart = 'frame'
@@ -420,6 +427,18 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     presetBar.appendChild(b)
   }
 
+  const quickActions = document.createElement('div')
+  quickActions.className = 'mcp-b-quick-actions'
+  const quickCopy = document.createElement('button')
+  quickCopy.type = 'button'
+  quickCopy.className = 'mcp-b-copy'
+  quickCopy.dataset.mcpBuilderQuickCopy = 'true'
+  quickCopy.textContent = bi('复制 MCP 指令', 'Copy MCP prompt')
+  const quickStatus = document.createElement('span')
+  quickStatus.setAttribute('role', 'status')
+  quickActions.append(quickCopy, quickStatus)
+  presetBar.appendChild(quickActions)
+
   // 2. Core inputs (idea, mode, profile)
   const grid = document.createElement('div')
   grid.className = 'mcp-b-grid'
@@ -437,7 +456,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   ideaInput.type = 'text'
   ideaInput.className = 'mcp-b-input'
   ideaInput.maxLength = 60
-  ideaInput.placeholder = bi('填你想要的主题名字或场景，如：雨夜赛博书房', 'Theme name or scene, e.g. Rainy Cyber Study')
+  ideaInput.placeholder = bi('如：雨夜赛博书房', 'e.g. Rainy Cyber Study')
 
   const modeSelect = document.createElement('select')
   modeSelect.className = 'mcp-b-select'
@@ -458,7 +477,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   }
 
   grid.append(
-    makeField(bi('① 主题名称 / 画面想法', '1. Theme name / scene idea'), ideaInput),
+    makeField(bi('① 主题名称', '1. Theme name'), ideaInput),
     makeField(bi('② 明暗模式', '2. Mode'), modeSelect),
     makeField(bi('③ 界面风格', '3. UI profile'), profileSelect),
   )
@@ -468,7 +487,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   assetsBox.className = 'mcp-b-assets'
   const assetsHead = document.createElement('div')
   assetsHead.className = 'mcp-b-assets-head'
-  assetsHead.textContent = bi('④ 勾选要定制哪些部分（不勾壁纸即可做纯色程序员主题）', '4. Pick what AI should customize (uncheck wallpaper for pure coder palette)')
+  assetsHead.textContent = bi('④ 勾选要定制的部分', '4. Choose what to customize')
   assetsBox.appendChild(assetsHead)
 
   const makeCheckRow = (labelText, inputEl, extraEl) => {
@@ -491,10 +510,12 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     return cb
   }
 
-  const bgHint = document.createElement('span')
-  bgHint.className = 'mcp-b-presets-lbl'
-  bgHint.textContent = bi('新主题生成壁纸，微调时沿用原壁纸；取消勾选可移除壁纸', 'Generate a new wallpaper or keep the original when remixing. Uncheck to omit wallpaper.')
-  const wantBgCb = makeCheckRow(bi('16:10 专属壁纸', '16:10 wallpaper'), bgHint)
+  const wallpaperInput = document.createElement('input')
+  wallpaperInput.type = 'text'
+  wallpaperInput.className = 'mcp-b-input mcp-b-inline'
+  wallpaperInput.maxLength = 240
+  const wantBgCb = makeCheckRow(bi('16:10 专属壁纸', '16:10 wallpaper'), wallpaperInput)
+  wallpaperInput.setAttribute('aria-label', bi('壁纸画面描述', 'Wallpaper description'))
 
   const frameInput = document.createElement('input')
   frameInput.type = 'text'
@@ -572,7 +593,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
 
   const targets = {
     window: [ideaInput, modeSelect, profileSelect, remixInput],
-    wallpaper: [wantBgCb], frame: [wantFrameCb, frameInput],
+    wallpaper: [wantBgCb, wallpaperInput], frame: [wantFrameCb, frameInput],
     particles: [wantParticleCb, particleInput, habitSelect],
     sticker: [wantStickerCb, stickerInput], pet: [wantPetCb, petInput],
     composer: [extraInput],
@@ -583,8 +604,11 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   modeSelect.dataset.previewField = 'mode'
   for (const control of [ideaInput, profileSelect, remixInput]) control.dataset.previewField = 'style'
   function selectPart(event) {
-    const part = event.target.closest('[data-preview-target]')?.dataset.previewTarget
-    if (!part) return
+    const control = event.target.closest('[data-preview-target]')
+    if (!control) return
+    // A pointer toggles a checkbox on release. Reframe only after that native change.
+    if (control.type === 'checkbox' && (event.type === 'click' || !control.matches(':focus-visible'))) return
+    const part = control.dataset.previewTarget
     previewPart = part
     preview.update(state, previewPart, previewExample, true, event.target.dataset.previewField)
   }
@@ -592,7 +616,12 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   root.addEventListener('click', selectPart)
 
   function updateOutput(inspect = false) {
+    quickStatus.textContent = ''
     copyStatus.textContent = ''
+    wallpaperInput.disabled = !state.wantBg
+    wallpaperInput.placeholder = state.remixFrom.trim()
+      ? bi('留空沿用原壁纸，填写描述可替换', 'Leave blank to keep the original, or describe its replacement')
+      : bi('如：', 'e.g. ') + previewExample.wallpaperExample[lang]
     frameInput.disabled = !state.wantFrame
     particleInput.disabled = !state.wantParticle
     habitSelect.disabled = !state.wantParticle
@@ -610,6 +639,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     modeSelect.value = state.mode
     profileSelect.value = state.profile
     wantBgCb.checked = state.wantBg
+    wallpaperInput.value = state.wallpaperDesc
     wantFrameCb.checked = state.wantFrame
     frameInput.value = state.frameDesc
     wantParticleCb.checked = state.wantParticle
@@ -628,7 +658,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     activePreset = preset.id
     previewExample = preset
     previewPart = 'frame'
-    Object.assign(state, isEn ? preset.en : preset.zh)
+    Object.assign(state, isEn ? preset.en : preset.zh, { wallpaperDesc: '' })
     syncFromState(true)
   }
 
@@ -643,6 +673,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   modeSelect.addEventListener('change', onEdit(() => { state.mode = modeSelect.value }))
   profileSelect.addEventListener('change', onEdit(() => { state.profile = profileSelect.value }))
   wantBgCb.addEventListener('change', onEdit(() => { state.wantBg = wantBgCb.checked }))
+  wallpaperInput.addEventListener('input', onEdit(() => { state.wallpaperDesc = wallpaperInput.value }))
   wantFrameCb.addEventListener('change', onEdit(() => { state.wantFrame = wantFrameCb.checked }))
   frameInput.addEventListener('input', onEdit(() => { state.frameDesc = frameInput.value }))
   wantParticleCb.addEventListener('change', onEdit(() => { state.wantParticle = wantParticleCb.checked }))
@@ -655,25 +686,27 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   remixInput.addEventListener('input', onEdit(() => { state.remixFrom = remixInput.value }))
   extraInput.addEventListener('input', onEdit(() => { state.extra = extraInput.value }))
 
-  copyBtn.addEventListener('click', async () => {
+  async function copyPrompt(event) {
+    const status = event.currentTarget === quickCopy ? quickStatus : copyStatus
+    quickStatus.textContent = copyStatus.textContent = ''
     const text = pre.textContent || ''
     if (!text) return
     let copied
     try { copied = await copyFn(text) } catch { copied = false }
     if (copied === false) {
-      copyStatus.textContent = bi('复制失败，请选中下方完整指令手动复制。', 'Copy failed. Select the full prompt below and copy it manually.')
+      status.textContent = bi('复制失败，请选中下方完整指令手动复制。', 'Copy failed. Select the full prompt below and copy it manually.')
     } else if (copyFn === copyToClipboard) {
-      copyStatus.textContent = bi('已复制完整指令。', 'Full prompt copied.')
-    } else {
-      copyStatus.textContent = ''
+      status.textContent = bi('已复制完整指令。', 'Full prompt copied.')
     }
-  })
+  }
+  quickCopy.addEventListener('click', copyPrompt)
+  copyBtn.addEventListener('click', copyPrompt)
 
   const workbench = document.createElement('div')
   workbench.className = 'mcp-b-workbench'
   const fields = document.createElement('div')
   fields.className = 'mcp-b-fields'
-  fields.append(preview.jump, grid, assetsBox, adv)
+  fields.append(preview.fieldLinks, grid, assetsBox, adv)
   workbench.append(preview.el, fields)
   root.append(presetBar, workbench, outHead, pre)
   container.replaceChildren(root)

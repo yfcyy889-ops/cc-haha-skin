@@ -99,6 +99,22 @@ if (supportRows[5]) {
   )
 }
 
+const contents = document.querySelector('.help-contents')
+const wideHelp = window.matchMedia('(min-width: 861px)')
+const setContentsLayout = () => { contents.open = wideHelp.matches }
+setContentsLayout()
+wideHelp.addEventListener('change', setContentsLayout)
+contents.addEventListener('click', e => {
+  if (!wideHelp.matches && e.target.closest('a[href^="#"]') && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    contents.open = false
+  }
+})
+
+// The header and responsive contents may settle after the browser's first fragment jump.
+if (location.hash === '#helpMcpBuilder') {
+  document.getElementById('helpMcpBuilder')?.scrollIntoView({block:'start', behavior:'instant'})
+}
+
 // Mark the section being read in the table of contents.
 const links = new Map([...document.querySelectorAll('.toc a[href^="#"]')].map(a => [a.getAttribute('href').slice(1), a]))
 const sections = [...links.keys()].map(id => document.getElementById(id)).filter(Boolean)
