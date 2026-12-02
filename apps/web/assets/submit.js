@@ -45,23 +45,56 @@ async function init() {
     if (blob) await usePack(blob, t('从工坊带过来的主题包'))
     else $('#packNote').textContent = t('没收到工坊带过来的主题包（可能等太久了）。回工坊再点一次“投稿到主题库”，或者选一个 .zip。')
   }
+  $('#choosePack').onclick = () => $('#file').click()
   $('#file').onchange = e => { const f = e.target.files[0]; if (f) usePack(f, f.name); e.target.value = '' }
-  for (const r of document.querySelectorAll('input[name="hasPeople"]')) r.onchange = () => { $('#peopleBox').hidden = r.value !== 'yes' || !r.checked }
-  $('#form').onsubmit = e => { e.preventDefault(); send() }
+  const form = $('#form')
+  const source = $('#sourceNote')
+  const rights = $('#ownsAssets')
+  const consent = $('#peopleNote')
+  const updatePeople = () => {
+    const hasPeople = form.elements.hasPeople.value === 'yes'
+    $('#peopleBox').hidden = !hasPeople
+    consent.disabled = !hasPeople
+    consent.required = hasPeople
+    consent.setCustomValidity('')
+  }
+  for (const radio of form.elements.hasPeople) radio.onchange = updatePeople
+  updatePeople()
+  form.noValidate = true
+  form.oninput = event => event.target.setCustomValidity?.('')
+  form.onsubmit = event => {
+    event.preventDefault()
+    source.setCustomValidity(source.value.trim().length < source.minLength ? t('请用至少 2 个字符说明背景图和配色的来源。') : '')
+    rights.setCustomValidity(rights.checked ? '' : t('请确认你有权发布主题里的图片。'))
+    consent.setCustomValidity(consent.required && consent.value.trim().length < consent.minLength ? t('请用至少 4 个字符说明真人肖像已得到本人同意。') : '')
+    if (form.reportValidity()) send()
+  }
 }
 
 async function usePack(blob, label) {
   const seq = ++packSeq
+  const error = $('#packErr')
+  error.hidden = true
+  error.textContent = ''
   $('#formErr').hidden = true
   $('#go').disabled = true
+  pack = null
+  usePack.observer?.disconnect()
+  $('#shot .cc')?.remove()
+  $('#shotEmpty').hidden = false
+  $('#meta').replaceChildren()
+  $('#localChecks').replaceChildren()
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
+  objectUrl = null
+  for (const url of decorUrls) URL.revokeObjectURL(url)
+  decorUrls = []
   let read
   try {
     read = await E.readThemePack(await E.readZip(new Uint8Array(await blob.arrayBuffer())))
   } catch (e) {
     if (seq !== packSeq) return
-    pack = null; $('#go').disabled = true
-    $('#formErr').textContent = packError(e)
-    $('#formErr').hidden = false
+    error.hidden = false
+    error.textContent = packError(e)
     return
   }
   if (seq !== packSeq) return
@@ -80,19 +113,14 @@ async function usePack(blob, label) {
   if (seq !== packSeq) { if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl); return }
 
   pack = { blob, read }
-  if (objectUrl) URL.revokeObjectURL(objectUrl)
   objectUrl = nextObjectUrl
 
   // preview
   const box = $('#shot')
-  $('#shotEmpty')?.remove()
-  box.querySelector('.cc')?.remove()
+  $('#shotEmpty').hidden = true
   const cc = mountPreview(box, { scene: 'home', mini: true })
-  usePack.observer?.disconnect()
   usePack.observer = new ResizeObserver(([it]) => { cc.style.transform = `scale(${it.contentRect.width / W})` })
   usePack.observer.observe(box)
-  for (const u of decorUrls) URL.revokeObjectURL(u)
-  decorUrls = []
   const blobUrl = f => { const u = URL.createObjectURL(new Blob([f.data], { type: f.mimeType })); decorUrls.push(u); return u }
   const stickers = (d.stickers ?? []).map((s, i) => read.stickers[i] && ({ ...s, url: blobUrl(read.stickers[i]) })).filter(Boolean)
   const attachSprite = layer => (layer?.kind === 'custom' && layer.sprite && read.particleSprites?.[layer.sprite]
@@ -156,7 +184,7 @@ async function send() {
   form.set('sourceNote', $('#sourceNote').value)
   form.set('ownsAssets', $('#ownsAssets').checked ? 'yes' : 'no')
   form.set('hasPeople', people)
-  form.set('peopleNote', $('#peopleNote').value)
+  form.set('peopleNote', people === 'yes' ? $('#peopleNote').value : '')
   go.disabled = true; go.textContent = t('正在检查…')
   try {
     const r = await api(BASE, 'api/submissions', { method: 'POST', form })

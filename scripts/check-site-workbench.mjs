@@ -143,6 +143,20 @@ try {
   for (const [width, lang] of [[390, 'zh'], [1440, 'en']]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(base + '/help/?lang=' + lang + '#helpMcpBuilder')
+    await firstPreset.waitFor()
+    assert.deepEqual(await formChecks.evaluateAll(nodes => nodes.map(el => el.dataset.previewTarget)),
+      ['wallpaper', 'frame', 'particles', 'sticker'])
+    for (const preset of await builder.locator('[data-preset]').all()) {
+      await preset.click()
+      assert.equal(await builder.locator('[data-preview-target="pet"], [data-preview-part="pet"]').count(), 0)
+      const prompt = await output.textContent()
+      assert.doesNotMatch(prompt, /install_theme_pet|petImagePath|petName|assetType: "pet"|desktop pet|桌宠/i)
+      if (await preset.getAttribute('data-preset') === 'cat-cafe') {
+        assert.ok(await checkboxFor('sticker').isChecked())
+        assert.match(prompt, /assetType: "sticker"/)
+        if (lang === 'zh') await builder.locator('.mcp-b-assets').screenshot({ path: join(out, 'theme-assets-zh.png') })
+      }
+    }
     await builder.locator('[data-preset="cyber-study"]').click()
     const wallText = lang === 'zh' ? '雪夜车站，左侧站牌亮着蓝灯' : 'A snowy station, with a blue sign on the left'
     await wallpaperField.fill(wallText)
@@ -191,7 +205,7 @@ try {
     }
   }
   await builder.locator('[data-preset="cat-cafe"]').click()
-  for (const [part, input] of [['wallpaper', 'pointer'], ['frame', 'label'], ['particles', 'keyboard'], ['sticker', 'pointer'], ['pet', 'label']]) {
+  for (const [part, input] of [['wallpaper', 'pointer'], ['frame', 'label'], ['particles', 'keyboard'], ['sticker', 'pointer']]) {
     const checkbox = checkboxFor(part)
     const toggle = () => input === 'keyboard' ? checkbox.press('Space')
       : input === 'label' ? checkbox.locator('..').locator('span').click() : checkbox.click()
@@ -199,9 +213,8 @@ try {
     await toggle()
     assert.equal(await checkbox.isChecked(), false, part + ' is disabled in the form')
     assert.equal(await demo.getAttribute('data-view'), 'overview', part + ' returns to the main window')
-    assert.equal(await formChecks.evaluateAll(nodes => nodes.filter(el => el.checked).length), 4)
+    assert.equal(await formChecks.evaluateAll(nodes => nodes.filter(el => el.checked).length), 3)
     assert.equal(await outline.isVisible(), false)
-    if (part === 'pet') await demo.screenshot({ path: join(out, 'pet-disabled-overview.png') })
     await toggle()
     assert.equal(await checkbox.isChecked(), true)
     assert.equal(await demo.getAttribute('data-active'), part)
@@ -354,6 +367,52 @@ try {
       assert.deepEqual(text.match(/[^\n]{0,18}[㐀-鿿][^\n]{0,18}/g) || [], [], `${path} has no untranslated interface text`)
     }
     await page.screenshot({ path: join(out, `${path === '/' ? 'home' : path.split('/')[1]}-${lang}-mobile.png`), fullPage: true })
+  }
+  const omittedPet = /install_theme_pet|petImagePath|petName|assetType: "pet"|desktop pet|sticker\/pet|桌宠/i
+  const entries = ['/?lang=LANG#mcp-craft', '/help/?lang=LANG#helpMcpBuilder', '/studio/?ai=mcp&lang=LANG']
+  for (const lang of ['zh', 'en']) for (const entry of entries) {
+    const path = entry.replace('LANG', lang)
+    const response = await page.goto(base + path)
+    const form = page.locator('[data-mcp-builder]:visible')
+    await form.locator('[data-preset="cat-cafe"]').click()
+    const parts = await form.locator('input[type="checkbox"][data-preview-target]').evaluateAll(nodes => nodes.map(el => el.dataset.previewTarget))
+    assert.deepEqual(parts, ['wallpaper', 'frame', 'particles', 'sticker'], path)
+    assert.equal(await form.locator('[data-preview-target="pet"], [data-preview-part="pet"]').count(), 0, path)
+    const prompt = await form.locator('[data-mcp-builder-output]').textContent()
+    assert.match(prompt, /assetType: "sticker"/)
+    assert.doesNotMatch(prompt, omittedPet)
+    if (lang === 'en' && (entry.startsWith('/?') || entry.startsWith('/help/'))) {
+      let sample, copyButton, expected
+      if (entry.startsWith('/?')) {
+        // The interactive home builder replaces its static sample on mount.
+        sample = await page.evaluate(html => new DOMParser().parseFromString(html, 'text/html')
+          .querySelector('#homePromptCraft .bi-en').textContent.trim(), await response.text())
+        copyButton = form.locator('[data-mcp-builder-quick-copy]')
+        expected = prompt
+      } else {
+        const example = page.locator('#mcp .code-wrap').filter({ has: page.locator('pre .bi-en', { hasText: 'get_asset_prompt' }) })
+        sample = (await example.locator('pre .bi-en').textContent()).trim()
+        copyButton = example.locator('.pre-copy-btn')
+        expected = sample
+      }
+      assert.match(sample, /stickerPaths/)
+      assert.match(sample, /passed and total/)
+      assert.match(sample, /If I ask to try it,.*install_theme_pack/)
+      assert.doesNotMatch(sample, omittedPet)
+      await page.evaluate(() => navigator.clipboard.writeText(''))
+      await copyButton.click()
+      await page.waitForFunction(async value =>
+        (await navigator.clipboard.readText()).replace(/\r\n/g, '\n') === value, expected, { timeout: 5000 })
+    }
+    const submitLink = form.locator('[data-mcp-submit-link]')
+    assert.equal(await submitLink.innerText(), lang === 'en' ? 'Submit a theme ZIP' : '上传主题包投稿')
+    const destination = base + '/submit/' + (lang === 'en' ? '?lang=en' : '')
+    assert.equal(await submitLink.getAttribute('href'), destination)
+    await submitLink.click()
+    await page.waitForURL(destination)
+    await page.locator('#needApi').waitFor()
+    assert.equal(await page.locator('html').getAttribute('lang'), lang === 'en' ? 'en' : 'zh-CN')
+    console.log(path + ' → ' + new URL(page.url()).pathname + new URL(page.url()).search + ' passed')
   }
   await page.setViewportSize({ width: 1440, height: 1000 }); await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(base + '/studio/?lang=en'); await page.waitForSelector('#profileCategories button')

@@ -56,8 +56,10 @@
       <section>
         <h2><span class="n">1</span>主题包</h2>
         <div class="drop">
-          <p class="hint" id="packNote">在工坊里点“导出 → 投稿到主题库”会直接带过来；也可以选一个从工坊下载的 .zip。名称、作者、许可、版本号都在主题包里，要改请回工坊重新导出。</p>
-          <label class="btn"><input type="file" id="file" accept=".zip,application/zip" hidden>选择 .zip</label>
+          <p class="hint" id="packNote">选择工坊或 MCP 生成的主题 ZIP。也可以在工坊里点“导出 → 投稿到主题库”直接带入。要修改包内的名称、作者、许可或版本号，请用原制作工具重新生成。</p>
+          <input type="file" id="file" accept=".zip,application/zip" hidden>
+          <button type="button" id="choosePack" class="btn" aria-describedby="packNote packErr">选择 .zip</button>
+          <p class="err" id="packErr" role="alert" hidden></p>
         </div>
         <label class="field"><span>投到哪里</span>
           <select id="target"><option value="">新主题</option></select>
@@ -71,14 +73,14 @@
       </section>
       <section>
         <h2><span class="n">3</span>素材来源</h2>
-        <label class="field"><span>背景图和配色从哪来（必填）</span><input type="text" id="sourceNote" maxlength="500" placeholder="比如：自己拍的 / 工坊模板 / 某某网站的 CC0 图片（附链接）"></label>
-        <label class="check"><input type="checkbox" id="ownsAssets">主题里的图片是我自己的作品，或者它的许可允许我这样发布。</label>
+        <label class="field"><span>背景图和配色从哪来（必填）</span><input type="text" id="sourceNote" required minlength="2" maxlength="500" placeholder="比如：自己拍的 / 工坊模板 / 某某网站的 CC0 图片（附链接）"></label>
+        <label class="check"><input type="checkbox" id="ownsAssets" required>主题里的图片是我自己的作品，或者它的许可允许我这样发布。</label>
         <fieldset class="radios" style="border:0;padding:0;margin:0">
           <legend class="hint" style="margin-bottom:6px">图里有能认出来的真人吗？</legend>
           <label class="check"><input type="radio" name="hasPeople" value="no" checked>没有</label>
           <label class="check"><input type="radio" name="hasPeople" value="yes">有</label>
         </fieldset>
-        <label class="field" id="peopleBox" hidden><span>已经得到本人同意了吗？请说明（必填）</span><input type="text" id="peopleNote" maxlength="300" placeholder="比如：是我自己 / 朋友同意公开"></label>
+        <label class="field" id="peopleBox" hidden><span>已经得到本人同意了吗？请说明（必填）</span><input type="text" id="peopleNote" disabled minlength="4" maxlength="300" placeholder="比如：是我自己 / 朋友同意公开"></label>
       </section>
       <p class="err" id="formErr" hidden></p>
       <div><button class="btn primary big" type="submit" id="go" disabled>提交审核</button></div>

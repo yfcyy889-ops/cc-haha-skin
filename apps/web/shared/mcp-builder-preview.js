@@ -38,7 +38,6 @@ export const previewStyles = `
 .mcp-demo-window { position:relative; }
 .mcp-demo [data-preview-wall-outline] { position:absolute; inset:0; z-index:1; box-sizing:border-box; pointer-events:none; border:2px dashed #ffe294; border-radius:6px; box-shadow:inset 0 0 0 1px #52380a,0 0 0 1px #52380a; }
 .mcp-demo [data-preview-wall-outline] span { position:absolute; top:3px; left:50%; transform:translateX(-50%); padding:2px 8px; border-radius:4px; background:#ffe294; color:#332407; white-space:nowrap; font:600 12px/1.45 var(--f-body,system-ui); }
-.mcp-demo-world [data-preview-part=pet] { display:block; position:absolute; max-width:none; object-fit:contain; }
 .mcp-demo .cc .cc-brand b { display:inline; margin:0 auto 0 0; color:var(--cc-t1); font-size:16px; }
 .mcp-demo .cc .cc-sess { padding:0; margin:0; }
 .mcp-demo .cc .cc-sess li { margin:0; padding:5px 8px 5px 26px; line-height:1.6; color:var(--cc-t1); }
@@ -98,16 +97,15 @@ function onRemoved(el, release) {
 export function createBuilderPreview(bi) {
   const labels = {
     window:bi('界面风格','Window style'), wallpaper:bi('壁纸','Wallpaper'), frame:bi('输入框边框','Composer border'),
-    particles:bi('环境粒子','Particles'), sticker:bi('输入框贴纸','Composer sticker'), pet:bi('窗口外桌宠','Desktop pet'),
+    particles:bi('环境粒子','Particles'), sticker:bi('输入框贴纸','Composer sticker'),
     composer:bi('输入区域','Composer'),
   }
-  const switches = { wallpaper:'wantBg', frame:'wantFrame', particles:'wantParticle', sticker:'wantSticker', pet:'wantPet' }
+  const switches = { wallpaper:'wantBg', frame:'wantFrame', particles:'wantParticle', sticker:'wantSticker' }
   const choices = {
     wallpaper:[bi('无壁纸','No wallpaper'),bi('带壁纸','With wallpaper')],
     frame:[bi('无边框','No border'),bi('带边框','With border')],
     particles:[bi('无粒子','No particles'),bi('带粒子','With particles')],
     sticker:[bi('无贴纸','No sticker'),bi('带贴纸','With sticker')],
-    pet:[bi('无桌宠','No pet'),bi('带桌宠','With pet')],
     composer:[bi('纯色表面','Solid surface'),bi('主题表面','Theme surface')],
     window:[bi('基础风格','Base style'),bi('当前风格','Chosen style')],
   }
@@ -117,7 +115,7 @@ export function createBuilderPreview(bi) {
   el.tabIndex = -1
   el.innerHTML = `<figcaption><span data-preview-label aria-live="polite"></span><button type="button" class="mcp-demo-action" data-preview-expand aria-haspopup="dialog">${bi('放大查看','Enlarge')}</button></figcaption>
     <div class="mcp-demo-inline"><div class="mcp-demo-stage" data-preview-camera><div class="mcp-demo-world" data-preview-world>
-        <div class="mcp-demo-window" data-preview-part="window"><div data-preview-wall-outline aria-hidden="true" hidden><span>${bi('壁纸范围','Wallpaper area')}</span></div></div><img data-preview-part="pet" alt="" hidden>
+        <div class="mcp-demo-window" data-preview-part="window"><div data-preview-wall-outline aria-hidden="true" hidden><span>${bi('壁纸范围','Wallpaper area')}</span></div></div>
       </div></div>
       <div class="mcp-demo-toolbar"><div class="mcp-demo-controls" role="group" aria-label="${bi('对比当前部位','Compare this part')}">
         <button type="button" class="mcp-demo-action" data-preview-compare="before">${bi('修改前','Before')}</button>
@@ -129,7 +127,7 @@ export function createBuilderPreview(bi) {
       <div class="mcp-demo-zoom-area"></div></dialog>`
   const find = selector => el.querySelector(selector)
   const inline = find('.mcp-demo-inline'), toolbar = find('.mcp-demo-toolbar'), camera = find('[data-preview-camera]')
-  const world = find('[data-preview-world]'), host = find('[data-preview-part=window]'), pet = find('[data-preview-part=pet]')
+  const world = find('[data-preview-world]'), host = find('[data-preview-part=window]')
   const wallOutline = find('[data-preview-wall-outline]')
   const description = find('.mcp-demo-description'), note = find('[data-preview-wallpaper-note]'), detail = find('[data-preview-detail]')
   const overview = find('[data-preview-overview]'), expand = find('[data-preview-expand]'), dialog = find('dialog'), area = find('.mcp-demo-zoom-area')
@@ -182,7 +180,6 @@ export function createBuilderPreview(bi) {
       particles: bi('粒子效果样例','Sample particles') + ' · ' + ({fall:bi('飘落','Fall'), rise:bi('上升','Rise'), float:bi('悬浮','Float')})[state.particleHabit],
       wallpaper: state.wallpaperDesc?.trim() ? bi('图中为壁纸样例。自定义画面描述已写入 MCP 指令。','Sample wallpaper. Your wallpaper description is in the MCP prompt.') : state.remixFrom.trim() ? bi('来源主题','Source theme') + ' · ' + state.remixFrom.trim() : bi('官方壁纸效果样例','Official wallpaper sample'),
       sticker:bi('贴纸效果样例，在新会话输入框的右上沿。','Sample sticker at the top-right edge of the new-chat composer.'),
-      pet:bi('桌宠效果样例，位于单独的可拖动浮窗。','Sample pet in its own movable desktop window.'),
       window:windowField === 'mode' ? bi('同一主题的明暗对比。','Light and dark versions of the same theme.') : bi('界面风格样例，对比基础样式与当前风格。','Compare the base interface with the selected style sample.'),
       composer:bi('输入区材质样例；文字要求保留在指令里。','Composer surface sample. Your written requests are included in the prompt.'),
     }
@@ -240,10 +237,6 @@ export function createBuilderPreview(bi) {
     const sticker = catSticker ? { ...sampleSticker, size:144, x:0, y:8, url:asset('assets/mcp-preview/sticker-cafe-tabby.png') }
       : { ...sampleSticker, url:asset(sampleSticker.url) }
     const stickers = displayed('sticker') ? [sticker] : []
-    const catPet = coffee && state.petDesc.trim() === bi(example.zh.petDesc, example.en.petDesc)
-    const petUrl = asset(catPet ? 'assets/mcp-preview/pet-cafe-tabby.png' : entries.get('official-ink').pet.url)
-    pet.hidden = !displayed('pet')
-    if (!pet.hidden && pet.src !== petUrl) pet.src = petUrl
     Object.assign(el.dataset, { frameKind, particleExample:sprite || 'generic' })
     const style = { ...entry.style, profile, customize:{ ...entry.style?.customize, surface:true, effects:true, stickers:true } }
     const options = { variant, wall, radius:entry.radius, style, syntax:entry.syntax?.[variant], presentation, frameImageUrl, effects:{particles,motion:null}, stickers }
@@ -266,17 +259,13 @@ export function createBuilderPreview(bi) {
     if (!rect.width || !comp.width) return
     const x = (comp.left - rect.left) * W / rect.width, y = (comp.top - rect.top) * H / rect.height
     const w = comp.width * W / rect.width, h = comp.height * H / rect.height
-    const petX = W + 20, petY = H - 161, petW = 134, petH = 111
-    Object.assign(pet.style, { left:(petX*fit)+'px', top:(petY*fit)+'px', width:(petW*fit)+'px', height:(petH*fit)+'px' })
     Object.assign(host.style, { width:(W*fit)+'px', height:(H*fit)+'px' })
-    const key = [view, active, example.id, state.profile, state.mode, state.wantPet, state.remixFrom].join('|')
+    const key = [view, active, example.id, state.profile, state.mode, state.remixFrom].join('|')
     if (cameraKey !== key) {
-      const outside = state.wantPet || active === 'pet'
-      focusBox = [-8,-8,W+(outside ? 181 : 16),H+16]
+      focusBox = [-8,-8,W+16,H+16]
       if (view === 'detail') {
         if (active === 'frame' || active === 'composer') focusBox = [x-22, y-64, w+44, h+128]
         if (active === 'sticker') focusBox = [x+w-328, y-132, 410, 235]
-        if (active === 'pet') focusBox = [W-180, petY-78, 419, 258]
         if (active === 'particles') focusBox = [373, 65, 762, 450]
         // The wallpaper extends under all panels and is clipped by the window.
         if (active === 'wallpaper') focusBox = [-12,-12,W+24,H+24]

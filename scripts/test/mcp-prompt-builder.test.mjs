@@ -27,6 +27,31 @@ test('a custom frame can be requested independently of wallpaper in either langu
   }
 })
 
+test('legacy pet fields cannot add a pet to a theme prompt or change its sticker', () => {
+  const options = { wantSticker: true, stickerDesc: 'Tabby on the composer' }
+  for (const lang of ['zh', 'en']) {
+    const expected = buildCustomMcpPrompt(options, lang)
+    const legacy = buildCustomMcpPrompt({ ...options, wantPet: true, petDesc: 'Retired cup mascot' }, lang)
+    assert.equal(legacy, expected)
+    assert.match(legacy, /assetType: "sticker".*Tabby on the composer/)
+    assert.doesNotMatch(legacy, /install_theme_pet|petImagePath|petName|assetType: "pet"|Retired cup mascot/)
+  }
+})
+
+test('the audit reports actual readability counts and local install requires a tryout request', () => {
+  for (const lang of ['zh', 'en']) {
+    const prompt = buildCustomMcpPrompt({ wantBg: true }, lang)
+    const audit = prompt.split('\n').find(line => line.includes('audit_theme_pack'))
+    assert.match(audit, lang === 'en' ? /light and dark/ : /浅色和深色/)
+    assert.match(audit, lang === 'en' ? /pass(ed)?.*total/i : /通过项数和总数/)
+    assert.doesNotMatch(audit, /\b54\b/)
+    assert.match(audit, /ZIP/)
+    const installs = prompt.split('\n').filter(line => line.includes('install_theme_pack'))
+    assert.equal(installs.length, 1)
+    assert.match(installs[0], lang === 'en' ? /If I ask to try.*install_theme_pack/ : /仅当我要求试用.*install_theme_pack/)
+  }
+})
+
 test('a new wallpaper still requests an image and passes its path', () => {
   for (const lang of ['zh', 'en']) {
     const prompt = buildCustomMcpPrompt({ wantBg: true }, lang)

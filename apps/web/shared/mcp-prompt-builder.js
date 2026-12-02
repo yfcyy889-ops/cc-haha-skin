@@ -23,8 +23,6 @@ const PRESETS = [
       particleHabit: 'fall',
       wantSticker: false,
       stickerDesc: '',
-      wantPet: false,
-      petDesc: '',
       remixFrom: '',
       extra: '代码区高对比、玻璃气泡、输入框微光',
     },
@@ -40,8 +38,6 @@ const PRESETS = [
       particleHabit: 'fall',
       wantSticker: false,
       stickerDesc: '',
-      wantPet: false,
-      petDesc: '',
       remixFrom: '',
       extra: 'high-contrast code blocks, glass bubbles, subtle composer glow',
     },
@@ -63,8 +59,6 @@ const PRESETS = [
       particleHabit: 'float',
       wantSticker: true,
       stickerDesc: '趴在输入框边打盹的小橘猫',
-      wantPet: true,
-      petDesc: '咖啡杯小橘猫',
       remixFrom: '',
       extra: '暖宣纸阅读面、护眼低眩光',
     },
@@ -80,8 +74,6 @@ const PRESETS = [
       particleHabit: 'float',
       wantSticker: true,
       stickerDesc: 'sleeping ginger tabby resting on the composer edge',
-      wantPet: true,
-      petDesc: 'Latte Tabby',
       remixFrom: '',
       extra: 'warm paper reading surfaces, eye-friendly contrast',
     },
@@ -103,8 +95,6 @@ const PRESETS = [
       particleHabit: 'fall',
       wantSticker: false,
       stickerDesc: '',
-      wantPet: false,
-      petDesc: '',
       remixFrom: '',
       extra: '高对比度磷绿配色、等宽字体、方角紧凑布局、电路细框',
     },
@@ -120,8 +110,6 @@ const PRESETS = [
       particleHabit: 'fall',
       wantSticker: false,
       stickerDesc: '',
-      wantPet: false,
-      petDesc: '',
       remixFrom: '',
       extra: 'high-contrast phosphor-green palette, monospace font, crisp corners, circuit trim',
     },
@@ -143,8 +131,6 @@ const PRESETS = [
       particleHabit: 'fall',
       wantSticker: false,
       stickerDesc: '',
-      wantPet: false,
-      petDesc: '',
       remixFrom: 'official-bamboo',
       extra: '青瓷金线边框，嫩绿竹叶粒子如细雨飘落',
     },
@@ -160,8 +146,6 @@ const PRESETS = [
       particleHabit: 'fall',
       wantSticker: false,
       stickerDesc: '',
-      wantPet: false,
-      petDesc: '',
       remixFrom: 'official-bamboo',
       extra: 'celadon and gilt border with green bamboo leaves falling like fine rain',
     },
@@ -226,6 +210,7 @@ function ensureBuilderStyles() {
 .mcp-b-copy { min-height: 34px; padding: 5px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--brass, #b5893a); background: var(--ink, #1e1d1b); color: var(--paper, #fff); transition: opacity .16s ease, transform .12s ease; }
 .mcp-b-copy:hover { opacity: .9; }
 .mcp-b-copy:active { transform: scale(.98); }
+.mcp-b-submit { align-self: flex-start; justify-self: start; padding-block: 6px; text-decoration: underline; text-underline-offset: .2em; }
 .mcp-b-out { margin: 0; padding: 12px 14px; border-radius: 11px; border: 1px solid var(--line, rgba(128,128,128,.22)); background: var(--well, rgba(128,128,128,.08)); color: var(--ink, inherit); font: 12.5px/1.75 var(--f-body, inherit); white-space: pre-wrap; overflow-wrap: anywhere; }
 .mcp-builder.is-compact .mcp-b-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .mcp-builder.is-compact .mcp-b-grid > :first-child { grid-column: 1 / -1; }
@@ -252,7 +237,6 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
   const particleDesc = (s.particleDesc || '').trim()
   const particleHabit = ['fall', 'rise', 'float'].includes(s.particleHabit) ? s.particleHabit : 'fall'
   const stickerDesc = (s.stickerDesc || '').trim()
-  const petDesc = (s.petDesc || '').trim()
 
   if (isEn) {
     const modeNote = mode === 'auto' ? 'auto light/dark mode' : `${mode} default variant`
@@ -294,10 +278,6 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
       assetPrompts.push(`corner/composer sticker (assetType: "sticker", subject: "${stickerDesc || idea}")`)
       buildParams.push('stickerPaths')
     }
-    if (s.wantPet) {
-      assetPrompts.push(`cc-haha desktop pet (assetType: "pet", subject: "${petDesc || idea}")`)
-      buildParams.push('petImagePath + petName')
-    }
 
     const lines = [
       `Use the cc-haha-skin local MCP to create a "${idea}" theme (${modeNote}${profileNote}), ${basePart}:`,
@@ -313,9 +293,9 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
     lines.push(
       `3. Call build_theme_pack with name "${idea}"${mode !== 'auto' ? `, mode: "${mode}"` : ''}${profile ? `, profile: "${profile}"` : ''}${buildParams.length ? `, configuring ${buildParams.join(', ')}` : ''} (autoCutout: true${extra ? `; extra preferences: ${extra}` : ''}).`,
     )
-    lines.push('4. Run audit_theme_pack for all 54 light/dark readability checks (auto-fix with repair_theme_pack if any fail).')
+    lines.push('4. Run audit_theme_pack for the applicable light and dark readability checks and report the number passed and the total applicable checks (auto-fix with repair_theme_pack if any fail). Return the local path to the audited ZIP so I can submit it.')
     lines.push(
-      `5. Live-apply in cc-haha with install_theme_pack (activate: true) and report the renderVerified receipt${s.wantPet ? ', then install the bundled desktop pet via install_theme_pet' : ''}.`,
+      `5. If I ask to try the theme in cc-haha, apply it with install_theme_pack (activate: true) and report the renderVerified receipt.`,
     )
     return lines.join('\n')
   }
@@ -361,10 +341,6 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
     assetPrompts.push(`界面角标贴纸（assetType: "sticker"，内容：${stickerDesc || idea}）`)
     buildParams.push('stickerPaths')
   }
-  if (s.wantPet) {
-    assetPrompts.push(`cc-haha 原生桌宠（assetType: "pet"，角色：${petDesc || idea}）`)
-    buildParams.push('petImagePath + petName')
-  }
 
   const lines = [
     `${basePart}（名称：「${idea}」，${modeNote}${profileNote}）：`,
@@ -380,9 +356,9 @@ export function buildCustomMcpPrompt(s, lang = 'zh') {
   lines.push(
     `3. 调用 build_theme_pack（name: "${idea}"${mode !== 'auto' ? `, mode: "${mode}"` : ''}${profile ? `, profile: "${profile}"` : ''}，配置 ${buildParams.join('、')}，默认 autoCutout: true 自动抠白底${extra ? `；额外细节要求：${extra}` : ''}）打包 .zip。`,
   )
-  lines.push('4. 调用 audit_theme_pack 跑满浅色/深色 54 项可读性体检；若有不达标项用 repair_theme_pack 自动修复并复查。')
+  lines.push('4. 调用 audit_theme_pack 检查浅色和深色主题的可读性，并报告通过项数和总数；若有不达标项用 repair_theme_pack 自动修复并复查。把通过体检的 ZIP 文件路径发给我，方便投稿。')
   lines.push(
-    `5. 调用 install_theme_pack（activate: true）零重启热更新进 cc-haha，并向我汇报 renderVerified 验收回执${s.wantPet ? '；随后调用 install_theme_pet 把配套桌宠装进 cc-haha' : ''}。`,
+    `5. 仅当我要求试用主题时，调用 install_theme_pack（activate: true）零重启热更新进 cc-haha，并向我汇报 renderVerified 验收回执。`,
   )
   return lines.join('\n')
 }
@@ -547,13 +523,6 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   stickerInput.placeholder = bi('输入框/边角贴纸内容（如：蜷睡小橘猫）', 'Sticker subject (e.g. sleeping ginger cat)')
   const wantStickerCb = makeCheckRow(bi('角标贴纸', 'UI sticker'), stickerInput)
 
-  const petInput = document.createElement('input')
-  petInput.type = 'text'
-  petInput.className = 'mcp-b-input mcp-b-inline'
-  petInput.maxLength = 60
-  petInput.placeholder = bi('cc-haha 原生桌宠角色（如：和纸小红鹤）', 'cc-haha desktop pet mascot (e.g. paper crane)')
-  const wantPetCb = makeCheckRow(bi('cc-haha 桌宠', 'Desktop pet'), petInput)
-
   // 4. Optional remix & extra notes
   const adv = document.createElement('div')
   adv.className = 'mcp-b-adv'
@@ -595,7 +564,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     window: [ideaInput, modeSelect, profileSelect, remixInput],
     wallpaper: [wantBgCb, wallpaperInput], frame: [wantFrameCb, frameInput],
     particles: [wantParticleCb, particleInput, habitSelect],
-    sticker: [wantStickerCb, stickerInput], pet: [wantPetCb, petInput],
+    sticker: [wantStickerCb, stickerInput],
     composer: [extraInput],
   }
   for (const [part, controls] of Object.entries(targets)) {
@@ -626,7 +595,6 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     particleInput.disabled = !state.wantParticle
     habitSelect.disabled = !state.wantParticle
     stickerInput.disabled = !state.wantSticker
-    petInput.disabled = !state.wantPet
     for (const [id, btn] of presetBtns) {
       btn.setAttribute('aria-pressed', String(id === activePreset))
     }
@@ -647,8 +615,6 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     habitSelect.value = state.particleHabit
     wantStickerCb.checked = state.wantSticker
     stickerInput.value = state.stickerDesc
-    wantPetCb.checked = state.wantPet
-    petInput.value = state.petDesc
     remixInput.value = state.remixFrom
     extraInput.value = state.extra
     updateOutput(resetPreview ? 'preset' : false)
@@ -681,8 +647,6 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   habitSelect.addEventListener('change', onEdit(() => { state.particleHabit = habitSelect.value }))
   wantStickerCb.addEventListener('change', onEdit(() => { state.wantSticker = wantStickerCb.checked }))
   stickerInput.addEventListener('input', onEdit(() => { state.stickerDesc = stickerInput.value }))
-  wantPetCb.addEventListener('change', onEdit(() => { state.wantPet = wantPetCb.checked }))
-  petInput.addEventListener('input', onEdit(() => { state.petDesc = petInput.value }))
   remixInput.addEventListener('input', onEdit(() => { state.remixFrom = remixInput.value }))
   extraInput.addEventListener('input', onEdit(() => { state.extra = extraInput.value }))
 
@@ -708,7 +672,14 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   fields.className = 'mcp-b-fields'
   fields.append(preview.fieldLinks, grid, assetsBox, adv)
   workbench.append(preview.el, fields)
-  root.append(presetBar, workbench, outHead, pre)
+  const submitLink = document.createElement('a')
+  const submitUrl = new URL('../submit/', import.meta.url)
+  if (isEn) submitUrl.searchParams.set('lang', 'en')
+  submitLink.href = submitUrl.href
+  submitLink.dataset.mcpSubmitLink = ''
+  submitLink.className = 'mcp-b-submit'
+  submitLink.textContent = bi('上传主题包投稿', 'Submit a theme ZIP')
+  root.append(presetBar, workbench, outHead, pre, submitLink)
   container.replaceChildren(root)
   syncFromState()
 

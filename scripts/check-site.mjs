@@ -53,6 +53,21 @@ const byId = id => catalog.themes.find(t => t.id === id)
 let failures = 0, passes = 0
 const ok = (cond, label) => { if (cond) { passes++; console.log('  ✓ ' + label) } else { failures++; console.log('  ✗ ' + label) } }
 
+async function checkMissingSource(page, message) {
+  let uploads = 0
+  const trackUpload = request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/submissions') uploads++
+  }
+  page.on('request', trackUpload)
+  await page.click('#go')
+  const field = await page.locator('#sourceNote').evaluate(el => ({
+    focused: el === document.activeElement,
+    message: el.validationMessage,
+  }))
+  page.off('request', trackUpload)
+  ok(field.focused && message.test(field.message) && uploads === 0, 'missing source is explained at the field before uploading')
+}
+
 const browser = await chromium.launch(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {})
 // Chinese first: the browser's language picks the page language (shared/lang.js).
 const context = await browser.newContext({ acceptDownloads: true, locale: 'zh-CN' })
@@ -526,6 +541,22 @@ console.log('Community (Node server with API, development login)')
   await login('alice')
   ok(await page.locator('#view').isVisible(), 'after logging in, the submit form shows')
 
+  await page.locator('#target').focus()
+  await page.keyboard.press('Shift+Tab')
+  ok(await page.locator('#choosePack').evaluate(el => el === document.activeElement), 'the ZIP picker is reachable by keyboard')
+  const chooser = page.waitForEvent('filechooser')
+  await page.keyboard.press('Enter')
+  await (await chooser).setFiles(join(shots, 'export-1.zip'))
+  await page.waitForSelector('#meta dd')
+  await page.fill('#description', '保留这段介绍')
+  await page.setInputFiles('#file', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') })
+  await page.waitForSelector('#packErr:not([hidden])')
+  ok(await page.locator('#go').isDisabled() && await page.locator('#meta dd, #localChecks li, #shot .cc').count() === 0
+    && await page.inputValue('#description') === '保留这段介绍', 'choosing the wrong file clears the old preview and preserves the form')
+  await page.setInputFiles('#file', join(shots, 'export-1.zip'))
+  await page.waitForSelector('#meta dd')
+  ok(await page.locator('#packErr').isHidden() && await page.locator('#go').isEnabled(), 'a valid ZIP can be selected again')
+
   // studio → submit
   await go('studio/')
   await page.click('.tpl[data-tpl="aurora"]'); await page.waitForTimeout(300)
@@ -535,8 +566,7 @@ console.log('Community (Node server with API, development login)')
   await page.click('#toSubmit')
   await page.waitForURL(/submit\/\?from=studio/); await page.waitForTimeout(800)
   ok((await page.locator('#meta').textContent()).includes('北斗'), 'the pack arrives on the submit page with its name')
-  await page.click('#go'); await page.waitForTimeout(600)
-  ok(await page.locator('#formErr').isVisible() && (await page.locator('#formErr').textContent()).includes('来源'), 'the form asks where the picture comes from')
+  await checkMissingSource(page, /来源/)
   await page.fill('#sourceNote', '工坊模板生成'); await page.check('#ownsAssets'); await page.fill('#tags', '夜空, 冷色')
   await page.click('#go'); await page.waitForSelector('#result:not([hidden])')
   ok((await page.locator('#result').textContent()).includes('等待审核'), 'submitted: waiting for review, with the checks listed')
@@ -650,8 +680,7 @@ console.log('Community in English')
   await page.click('#toSubmit')
   await page.waitForURL(/submit\/\?from=studio/); await page.waitForTimeout(800)
   await clean('the submit page shows the pack and the quick check in English')
-  await page.click('#go'); await page.waitForTimeout(600)
-  ok(/where the picture and colours come from/i.test(await page.locator('#formErr').textContent()), 'server messages arrive in English')
+  await checkMissingSource(page, /source.*colours/i)
   await page.fill('#sourceNote', 'Generated in the studio'); await page.check('#ownsAssets'); await page.fill('#tags', 'night, cool')
   await page.click('#go'); await page.waitForSelector('#result:not([hidden])')
   await clean('the server’s check list is in English')
