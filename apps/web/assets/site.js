@@ -29,7 +29,7 @@ export function renderChrome({ base, active }) {
   translatePage()
   const top = document.querySelector('[data-site-top]')
   if (top) {
-    const link = (key, href, label) => `<a class="nav-item" href="${base}${href}"${active === key ? ' aria-current="page"' : ''}>${NAV_ICONS[key] || ''}<span>${label}</span></a>`
+    const link = (key, href, label) => `<a class="nav-item" data-nav="${key}" href="${base}${href}"${active === key ? ' aria-current="page"' : ''}>${NAV_ICONS[key] || ''}<span>${label}</span></a>`
     top.className = 'site-top'
     top.innerHTML = `<div class="wrap">
       <a class="brand" href="${base}"><span class="brand-mark" aria-hidden="true"></span><b>cc-haha-skin</b></a>
@@ -38,6 +38,22 @@ export function renderChrome({ base, active }) {
       <span class="acct" id="acct"></span>
     </div>`
     top.querySelector('.site-nav')?.append(createThemeToggle('theme-toggle'))
+    if (active === 'themes') {
+      const themes = top.querySelector('[data-nav="themes"]')
+      const rankings = top.querySelector('[data-nav="rankings"]')
+      const syncLibraryNav = () => {
+        const atRankings = location.hash === '#rankings'
+        const current = atRankings ? rankings : themes
+        const other = atRankings ? themes : rankings
+        other.removeAttribute('aria-current')
+        current.setAttribute('aria-current', 'page')
+      }
+      syncLibraryNav()
+      addEventListener('hashchange', syncLibraryNav)
+    }
+    const measureHeader = () => document.documentElement.style.setProperty('--site-header-height', top.offsetHeight + 'px')
+    measureHeader()
+    new ResizeObserver(measureHeader).observe(top)
     const onScroll = () => top.classList.toggle('scrolled', scrollY > 4)
     addEventListener('scroll', onScroll, { passive: true }); onScroll()
     initAccount(base, active)

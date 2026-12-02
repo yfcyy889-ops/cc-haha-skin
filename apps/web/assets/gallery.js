@@ -158,7 +158,7 @@ loadCatalog(BASE, { community: false }).then(async c => {
   $('#demoNotice').hidden = !n('demo')
   $('#loading').hidden = true
   render()
-  mountRankings(BASE, catalog).then(() => { if (location.hash === '#rankings') $('#rankings').scrollIntoView() }).catch(error => { pagingMessage.textContent = error.message })
+  mountRankings(BASE, catalog, health).then(() => { if (location.hash === '#rankings') $('#rankings').scrollIntoView() }).catch(error => { pagingMessage.textContent = error.message })
 }).catch(err => {
   $('#loading').innerHTML = t('主题目录读不出来：{error}。请用 <code>npm run site</code> 启动本地网站后再打开。', { error: esc(err.message) })
   $('#libSummary').textContent = ''

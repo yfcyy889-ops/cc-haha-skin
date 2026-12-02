@@ -1,4 +1,4 @@
-import { api, copy, fmtDate, getApi, getMe, getMeTransientError, openLogin, themeName, toast } from './site.js'
+import { api, copy, fmtDate, getApi, getMe, getMeTransientError, hasTransientHealthError, IS_LOCAL, openLogin, themeName, toast } from './site.js'
 import { button, c, field, moreButton, node, select } from './community-i18n.js'
 
 export async function requireLogin(base) {
@@ -193,8 +193,7 @@ async function mountComments(workId, base) {
   await load(true)
 }
 
-export async function mountRankings(base, catalog) {
-  if (!(await getApi(base))) return
+export async function mountRankings(base, catalog, health) {
   const box = document.querySelector('#rankings')
   box.hidden = false
   box.append(node('h2', c('排行榜', 'Rankings')))
@@ -215,18 +214,29 @@ export async function mountRankings(base, catalog) {
   const scroll = node('div', '', { class: 'rank-scroll' }); scroll.append(table)
   const note = node('p', '', { class: 'rank-notes' }), message = node('p', '', { role: 'status' })
   const more = moreButton(() => load(false))
-  box.append(controls, scroll, message, more, note)
+  const retry = button(c('重试', 'Retry'), () => load(offset === 0), { hidden: '' })
+  scroll.hidden = true
+  box.append(controls, scroll, message, retry, more, note)
   const known = new Map(catalog.themes.map(entry => [entry.id, entry]))
   let offset = 0, request = 0
   period.onchange = metric.onchange = () => load(true)
   async function load(reset) {
     const version = ++request
-    if (reset) { offset = 0; body.replaceChildren() }
-    more.disabled = true
+    if (reset) {
+      offset = 0
+      body.replaceChildren()
+      scroll.hidden = true
+      note.textContent = ''
+      delete box.dataset.period
+      delete box.dataset.metric
+    }
+    retry.hidden = more.hidden = true
+    message.textContent = c('正在读取榜单…', 'Loading rankings…')
     const p = period.value, m = metric.value
     try {
       const result = await api(base, `api/rankings?period=${p}&metric=${m}&limit=20&offset=${offset}`)
       if (version !== request) return
+      const rows = document.createDocumentFragment()
       for (const rank of result.items) {
         let entry = known.get(rank.workId)
         if (!entry && rank.workId.startsWith('t-')) {
@@ -236,16 +246,33 @@ export async function mountRankings(base, catalog) {
         const row = node('tr'), work = node('td')
         work.append(node('a', entry ? themeName(entry) : rank.workId, { href: `${base}theme/?id=${encodeURIComponent(rank.workId)}` }))
         row.append(node('td', String(rank.rank)), work, ...['likes', 'downloads', 'views'].map(key => node('td', String(rank[key]))), node('td', Number(rank.score).toFixed(2), { class: 'rank-score' }))
-        body.append(row)
+        rows.append(row)
       }
-      offset += result.items.length; more.hidden = offset >= result.total
+      body.append(rows)
+      offset += result.items.length
+      scroll.hidden = offset === 0
+      controls.hidden = false
+      more.hidden = offset >= result.total
       message.textContent = offset ? '' : c('这个时间范围还没有记录。', 'No records in this period yet.')
       const date = value => new Date(value).toLocaleString(document.documentElement.lang === 'en' ? 'en-GB' : 'zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short', hour12: false })
       const range = result.start ? `${date(result.start)} – ${result.end ? date(result.end) : c('现在', 'now')}` : c('全部累计', 'All recorded activity')
       note.textContent = c('北京时间；周一开始的自然周、自然月。范围：{range}。统计始于 {since}；此前缺失的浏览、点赞及周期记录未补算。综合分 = 5×ln(1+赞) + 3×ln(1+下载) + ln(1+浏览)。上表保留原始次数。', 'Beijing time; calendar weeks start Monday. Range: {range}. Tracking since {since}; missing earlier views, likes and period activity are not reconstructed. Combined score = 5×ln(1+likes) + 3×ln(1+downloads) + ln(1+views). Raw counts appear above.', { range, since: date(result.trackingSince) })
       box.dataset.period = p; box.dataset.metric = m
       const url = new URL(location.href); url.searchParams.set('period', p); url.searchParams.set('metric', m); history.replaceState(null, '', url)
-    } catch (error) { if (version === request) message.textContent = error.message } finally { if (version === request) more.disabled = false }
+    } catch {
+      if (version !== request) return
+      message.textContent = c('暂时无法读取榜单，请重试。', 'Rankings could not be loaded. Please try again.')
+      retry.hidden = false
+    }
   }
-  await load(true)
+  if (health) {
+    await load(true)
+  } else {
+    controls.hidden = true
+    const localPreview = IS_LOCAL && !hasTransientHealthError()
+    message.textContent = localPreview
+      ? c('本机预览未连接社区统计，无法显示排行榜。', 'This local preview is not connected to community statistics.')
+      : c('暂时无法读取榜单，请重试。', 'Rankings could not be loaded. Please try again.')
+    retry.hidden = localPreview
+  }
 }

@@ -49,8 +49,19 @@ try {
     }
   }
   // Read Chromium's painted pseudo-element box: the custom frame has no DOM element.
-  await page.goto(base + '/help/?lang=zh#mcp')
   const builder = page.locator('#helpMcpBuilder')
+  for (const [width, lang] of [[320, 'en'], [390, 'zh'], [1440, 'zh']]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(base + '/help/?lang=' + lang + '#helpMcpBuilder')
+    await builder.locator('[data-mcp-builder]').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const landing = await builder.evaluate(el => ({
+      top: el.getBoundingClientRect().top,
+      nav: document.querySelector('[data-site-top]').getBoundingClientRect().bottom,
+    }))
+    assert.ok(landing.top >= landing.nav - 1 && landing.top < 240,
+      width + 'px: shared link must land on the visible builder heading ' + JSON.stringify(landing))
+  }
   await builder.locator('[data-preview-camera]').scrollIntoViewIfNeeded()
   await builder.locator('[data-preview-ready="true"]').waitFor({ state: 'attached' })
   const frameToggle = builder.locator('input[type="checkbox"][data-preview-target="frame"]')
@@ -86,6 +97,16 @@ try {
     await assertComposerFrame('#helpMcpBuilder .mcp-demo', `${width}px inline`)
     await builder.locator('[data-preview-expand]').click()
     await assertComposerFrame('#helpMcpBuilder dialog:modal', `${width}px enlarged`)
+    if (width === 390) {
+      const dialog = builder.locator('dialog:modal')
+      const camera = dialog.locator('[data-preview-camera]')
+      const fits = () => camera.evaluate(el => el.clientWidth <= el.parentElement.clientWidth + 1)
+      assert.ok(await fits(), 'narrow dialog starts with both edges visible')
+      await dialog.locator('[data-preview-magnify]').click()
+      assert.equal(await fits(), false, 'magnification allows horizontal inspection')
+      await dialog.locator('[data-preview-magnify]').click()
+      assert.ok(await fits(), 'fit to width restores the entire frame')
+    }
     await builder.locator('dialog:modal [data-preview-close]').click()
   }
   await cdp.detach()

@@ -4,7 +4,7 @@ import { mountDownloadCard } from '../shared/downloads.js'
 import { mountMcpPromptBuilder } from '../shared/mcp-prompt-builder.js'
 
 renderChrome({ base: '../', active: 'help' })
-const helpMcpBuilderHost = document.getElementById('helpMcpBuilder')
+const helpMcpBuilderHost = document.querySelector('#helpMcpBuilder [data-help-builder-form]')
 if (helpMcpBuilderHost) {
   mountMcpPromptBuilder(helpMcpBuilderHost, {
     lang: LANG,

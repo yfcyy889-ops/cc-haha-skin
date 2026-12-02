@@ -43,16 +43,22 @@ export const previewStyles = `
 .mcp-demo .cc .cc-home p { margin:0 0 18px; color:var(--cc-t2); font:14px/1.6 var(--pv-body); }
 .mcp-demo .cc .cc-nav a { color:var(--cc-t1); text-decoration:none; }
 .mcp-demo[data-active=composer][data-compare=before] .cc .cc-home .cc-comp { background:var(--cc-bg); box-shadow:none; backdrop-filter:none; }
-.mcp-b-view-current { position:sticky; top:74px; z-index:3; justify-self:end; margin:0; height:30px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 2px 6px #0002; }
+.mcp-b-view-current { position:sticky; top:calc(var(--site-header-height,68px) + 6px); z-index:3; justify-self:end; margin:0; height:30px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 2px 6px #0002; }
 .mcp-builder.is-compact .mcp-b-view-current { top:3px; }
 .mcp-b-view-current[hidden] { display:block!important; visibility:hidden; pointer-events:none; }
-@media(max-width:1000px) { .mcp-builder:not(.is-compact) .mcp-b-view-current { top:106px; } }
 .mcp-demo-zoom { box-sizing:border-box; width:min(1200px,96vw); max-width:96vw; max-height:94dvh; margin:auto; padding:12px; overflow:auto; border:1px solid var(--line-2,#aaa395); border-radius:12px; color:var(--ink,#282622); background:var(--panel,#fffdf9); box-shadow:0 12px 60px #0005; }
 .mcp-demo-zoom[open] { display:flex; flex-direction:column; }
 .mcp-demo-zoom::backdrop { background:#11151bc4; }
 .mcp-demo-zoom-area { min-height:0; overflow:auto; overscroll-behavior:contain; border-radius:8px; }
 .mcp-demo-zoom .mcp-demo-stage { min-width:max(660px,var(--zoom-width)); height:max(var(--zoom-height),clamp(365px,60dvh,640px)); }
 .mcp-demo-zoom .mcp-demo-description { flex:none; }
+.mcp-demo-zoom [data-preview-magnify] { display:none; }
+@media (max-width:720px) {
+  .mcp-demo-zoom [data-preview-magnify] { display:inline-flex; margin-inline-start:auto; }
+  .mcp-demo-zoom [data-preview-close] { margin-inline-start:0; }
+  .mcp-demo-zoom .mcp-demo-toolbar { flex-wrap:wrap; }
+  .mcp-demo-zoom:not([data-magnified]) .mcp-demo-stage { min-width:0; height:clamp(185px,65vw,410px); }
+}
 @container (min-width:1050px) { .mcp-b-workbench { grid-template-columns:minmax(540px,1.2fr) minmax(0,1fr); } .mcp-demo { position:sticky; top:76px; } }
 @container (max-width:450px) { .mcp-b-row,.mcp-b-row.is-simple { grid-template-columns:minmax(0,1fr); gap:4px; } .mcp-b-habit { width:100%; } }
 @media(max-height:540px) { .mcp-b-workbench .mcp-demo { position:static; } }
@@ -108,7 +114,7 @@ export function createBuilderPreview(bi) {
       </div></div>
       <div class="mcp-demo-description"><span data-preview-wallpaper-note role="status" hidden></span><span data-preview-detail></span></div></div>
     <dialog class="mcp-demo-zoom" data-preview-dialog aria-label="${bi('主题效果预览','Theme preview')}">
-      <div class="mcp-demo-zoom-head"><span data-preview-dialog-title></span><button class="mcp-demo-action" type="button" data-preview-close autofocus>${bi('关闭','Close')}</button></div>
+      <div class="mcp-demo-zoom-head"><span data-preview-dialog-title></span><button class="mcp-demo-action" type="button" data-preview-magnify></button><button class="mcp-demo-action" type="button" data-preview-close autofocus>${bi('关闭','Close')}</button></div>
       <div class="mcp-demo-zoom-area"></div></dialog>`
   const find = selector => el.querySelector(selector)
   const inline = find('.mcp-demo-inline'), toolbar = find('.mcp-demo-toolbar'), camera = find('[data-preview-camera]')
@@ -309,7 +315,18 @@ export function createBuilderPreview(bi) {
     area.scrollLeft = Math.max(0,(camera.clientWidth-area.clientWidth)/2)
     area.scrollTop = Math.max(0,(camera.clientHeight-area.clientHeight)/2)
   }
+  const magnify = find('[data-preview-magnify]')
+  function setMagnified(value) {
+    dialog.toggleAttribute('data-magnified', value)
+    magnify.textContent = value ? bi('适合屏宽','Fit to width') : bi('放大细节','Zoom in')
+  }
+  magnify.onclick = () => {
+    setMagnified(!dialog.hasAttribute('data-magnified'))
+    aim()
+    centerZoom()
+  }
   function openZoom(trigger) {
+    setMagnified(false)
     returnFocus = trigger
     inline.style.height = inline.offsetHeight + 'px'
     dialog.style.setProperty('--zoom-width', Math.ceil(camera.clientWidth*1.2)+'px')
