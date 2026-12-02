@@ -591,7 +591,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
   root.addEventListener('focusin', selectPart)
   root.addEventListener('click', selectPart)
 
-  function updateOutput(resetPreview = false) {
+  function updateOutput(inspect = false) {
     copyStatus.textContent = ''
     frameInput.disabled = !state.wantFrame
     particleInput.disabled = !state.wantParticle
@@ -602,7 +602,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
       btn.setAttribute('aria-pressed', String(id === activePreset))
     }
     pre.textContent = buildCustomMcpPrompt(state, lang)
-    preview.update(state, previewPart, previewExample, resetPreview ? 'preset' : false)
+    preview.update(state, previewPart, previewExample, inspect)
   }
 
   function syncFromState(resetPreview = false) {
@@ -621,7 +621,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     petInput.value = state.petDesc
     remixInput.value = state.remixFrom
     extraInput.value = state.extra
-    updateOutput(resetPreview)
+    updateOutput(resetPreview ? 'preset' : false)
   }
 
   function applyPreset(preset) {
@@ -636,7 +636,7 @@ export function mountMcpPromptBuilder(container, opts = {}) {
     activePreset = null
     previewPart = event.currentTarget.dataset.previewTarget
     fn()
-    updateOutput()
+    updateOutput(event.currentTarget.type === 'checkbox')
   }
 
   ideaInput.addEventListener('input', onEdit(() => { state.idea = ideaInput.value }))

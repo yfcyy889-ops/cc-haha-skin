@@ -35,6 +35,8 @@ export const previewStyles = `
 .mcp-demo[data-variant=light] .mcp-demo-stage { background:radial-gradient(ellipse at 65% 40%,#f1ece0,#c7c6c1 90%); }
 .mcp-demo-world { position:absolute; left:0; top:0; transform-origin:0 0; pointer-events:none; }
 .mcp-demo-window { position:relative; }
+.mcp-demo [data-preview-wall-outline] { position:absolute; inset:0; z-index:1; box-sizing:border-box; pointer-events:none; border:2px dashed #ffe294; border-radius:6px; box-shadow:inset 0 0 0 1px #52380a,0 0 0 1px #52380a; }
+.mcp-demo [data-preview-wall-outline] span { position:absolute; top:3px; left:50%; transform:translateX(-50%); padding:2px 8px; border-radius:4px; background:#ffe294; color:#332407; white-space:nowrap; font:600 12px/1.45 var(--f-body,system-ui); }
 .mcp-demo-world [data-preview-part=pet] { display:block; position:absolute; max-width:none; object-fit:contain; }
 .mcp-demo .cc .cc-brand b { display:inline; margin:0 auto 0 0; color:var(--cc-t1); font-size:16px; }
 .mcp-demo .cc .cc-sess { padding:0; margin:0; }
@@ -110,7 +112,7 @@ export function createBuilderPreview(bi) {
       <button type="button" class="mcp-demo-action" data-preview-compare="after">${bi('修改后','After')}</button></div>
       <button type="button" class="mcp-demo-action" data-preview-overview></button></div>
       <div class="mcp-demo-stage" data-preview-camera><div class="mcp-demo-world" data-preview-world>
-        <div class="mcp-demo-window" data-preview-part="window"></div><img data-preview-part="pet" alt="" hidden>
+        <div class="mcp-demo-window" data-preview-part="window"><div data-preview-wall-outline aria-hidden="true" hidden><span>${bi('壁纸范围','Wallpaper area')}</span></div></div><img data-preview-part="pet" alt="" hidden>
       </div></div>
       <div class="mcp-demo-description"><span data-preview-wallpaper-note role="status" hidden></span><span data-preview-detail></span></div></div>
     <dialog class="mcp-demo-zoom" data-preview-dialog aria-label="${bi('主题效果预览','Theme preview')}">
@@ -119,6 +121,7 @@ export function createBuilderPreview(bi) {
   const find = selector => el.querySelector(selector)
   const inline = find('.mcp-demo-inline'), toolbar = find('.mcp-demo-toolbar'), camera = find('[data-preview-camera]')
   const world = find('[data-preview-world]'), host = find('[data-preview-part=window]'), pet = find('[data-preview-part=pet]')
+  const wallOutline = find('[data-preview-wall-outline]')
   const description = find('.mcp-demo-description'), note = find('[data-preview-wallpaper-note]'), detail = find('[data-preview-detail]')
   const overview = find('[data-preview-overview]'), expand = find('[data-preview-expand]'), dialog = find('dialog'), area = find('.mcp-demo-zoom-area')
   const buttons = [...el.querySelectorAll('[data-preview-compare]')]
@@ -166,7 +169,9 @@ export function createBuilderPreview(bi) {
     }
     const trial = typeof enabled === 'boolean' && enabled !== displayed(active)
       ? bi('仅切换对照，表单设定保持不变。','This comparison only changes the preview.') : ''
-    detail.textContent = [descriptions[active], trial].filter(Boolean).join(' ')
+    detail.textContent = view === 'overview' && enabled === false && compare === 'before'
+      ? bi('当前全览已移除','Full preview without ') + labels[active] + bi('。','.')
+      : [descriptions[active], trial].filter(Boolean).join(' ')
   }
 
   function repaint() {
@@ -193,6 +198,7 @@ export function createBuilderPreview(bi) {
       plain:bi('该主题为纯配色，没有壁纸','This palette theme has no wallpaper'),
     }[wallState]
     el.dataset.wallpaperState = wallState
+    wallOutline.hidden = active !== 'wallpaper' || view !== 'detail' || !wall
     note.textContent = message || ''
     note.hidden = !message
     const frameKind = displayed('frame') ? state.frameDesc.trim() ? 'custom' : 'builtin' : 'off'
@@ -250,7 +256,8 @@ export function createBuilderPreview(bi) {
         if (active === 'sticker') focusBox = [x+w-328, y-132, 410, 235]
         if (active === 'pet') focusBox = [W-180, petY-78, 419, 258]
         if (active === 'particles') focusBox = [373, 65, 762, 450]
-        if (active === 'wallpaper') focusBox = [170, 12, W-178, H-26]
+        // The wallpaper extends under all panels and is clipped by the window.
+        if (active === 'wallpaper') focusBox = [-12,-12,W+24,H+24]
         if (active === 'window') focusBox = [0,0,W,H]
       }
       cameraKey = key
@@ -292,7 +299,7 @@ export function createBuilderPreview(bi) {
     const changedPreset = lastExample !== preset || inspect === 'preset'
     const changedState = lastState !== JSON.stringify(next)
     if (changedPreset || changedState || changedField || part !== active) compare = next[switches[part]] === false ? 'before' : 'after'
-    if (changedPreset) view = 'overview'
+    if (changedPreset || next[switches[part]] === false) view = 'overview'
     else if (part !== active || inspect) view = 'detail'
     active = part
     example = lastExample = preset
@@ -309,7 +316,7 @@ export function createBuilderPreview(bi) {
   overview.onclick = () => {
     view = view === 'overview' ? 'detail' : 'overview'
     setCopy()
-    aim()
+    repaint()
   }
   function centerZoom() {
     area.scrollLeft = Math.max(0,(camera.clientWidth-area.clientWidth)/2)

@@ -110,6 +110,68 @@ try {
     await builder.locator('dialog:modal [data-preview-close]').click()
   }
   await cdp.detach()
+  const demo = builder.locator('[data-mcp-preview]')
+  const world = demo.locator('[data-preview-world]')
+  const formChecks = builder.locator('input[type="checkbox"][data-preview-target]')
+  const checkboxFor = part => builder.locator(`input[type="checkbox"][data-preview-target="${part}"]`)
+  const wallToggle = checkboxFor('wallpaper')
+  const outline = demo.locator('[data-preview-wall-outline]')
+  const output = builder.locator('[data-mcp-builder-output]')
+  await builder.locator('[data-preset="cat-cafe"]').click()
+  for (const [part, input] of [['wallpaper', 'pointer'], ['frame', 'label'], ['particles', 'keyboard'], ['sticker', 'pointer'], ['pet', 'label']]) {
+    const checkbox = checkboxFor(part)
+    const toggle = () => input === 'keyboard' ? checkbox.press('Space')
+      : input === 'label' ? checkbox.locator('..').locator('span').click() : checkbox.click()
+    const original = await output.textContent()
+    await toggle()
+    assert.equal(await checkbox.isChecked(), false, part + ' is disabled in the form')
+    assert.equal(await demo.getAttribute('data-view'), 'overview', part + ' returns to the main window')
+    assert.equal(await formChecks.evaluateAll(nodes => nodes.filter(el => el.checked).length), 4)
+    assert.equal(await outline.isVisible(), false)
+    if (part === 'pet') await demo.screenshot({ path: join(out, 'pet-disabled-overview.png') })
+    await toggle()
+    assert.equal(await checkbox.isChecked(), true)
+    assert.equal(await demo.getAttribute('data-active'), part)
+    assert.equal(await demo.getAttribute('data-view'), 'detail', part + ' is inspected after enabling')
+    const position = await world.getAttribute('data-focus-box')
+    for (const side of ['before', 'after']) {
+      await demo.locator(`[data-preview-compare="${side}"]`).click()
+      assert.equal(await demo.getAttribute('data-view'), 'detail')
+      assert.equal(await world.getAttribute('data-focus-box'), position, 'comparison keeps the camera on ' + part)
+      assert.equal(await checkbox.isChecked(), true)
+      assert.equal(await output.textContent(), original)
+    }
+  }
+
+  // The renderer extends the wall beyond the clipped desktop window to support motion.
+  await builder.locator('[data-preset="cyber-study"]').click()
+  await wallToggle.uncheck()
+  await wallToggle.check()
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+    for (const expanded of [false, true]) {
+      if (expanded) await demo.locator('[data-preview-expand]').click()
+      await outline.waitFor()
+      const geometry = await demo.evaluate(el => {
+        const rect = selector => el.querySelector(selector).getBoundingClientRect()
+        const wall = rect('.cc-wall'), clip = rect('.cc'), box = rect('[data-preview-wall-outline]'), camera = rect('[data-preview-camera]')
+        const expected = [Math.max(wall.left, clip.left), Math.max(wall.top, clip.top), Math.min(wall.right, clip.right), Math.min(wall.bottom, clip.bottom)]
+        return {
+          edges: [box.left, box.top, box.right, box.bottom].map((edge, i) => edge - expected[i]),
+          visible: box.width > 0 && box.height > 0 && box.left >= camera.left - 2 && box.top >= camera.top - 2 && box.right <= camera.right + 2 && box.bottom <= camera.bottom + 2,
+        }
+      })
+      assert.ok(geometry.visible && geometry.edges.every(delta => Math.abs(delta) <= 2), `${width}px wallpaper frame, expanded=${expanded}: ${JSON.stringify(geometry)}`)
+      const surface = expanded ? demo.locator('dialog:modal') : demo
+      await surface.screenshot({ path: join(out, `wallpaper-bounds-${width}-${expanded ? 'expanded' : 'inline'}.png`) })
+      if (expanded) await surface.locator('[data-preview-close]').click()
+    }
+  }
+  await builder.locator('input[placeholder="official-bamboo"]').fill('private-missing-theme')
+  await wallToggle.uncheck()
+  await wallToggle.check()
+  assert.equal(await demo.getAttribute('data-wallpaper-state'), 'unavailable')
+  assert.equal(await outline.isVisible(), false, 'unavailable source wallpaper has no rendered boundary')
   await page.goto(base + '/?lang=zh'); await page.waitForSelector('#picker .pick')
   await page.screenshot({ path: join(out, 'home-viewport-zh.png') })
   await page.screenshot({ path: join(out, 'home-zh.png'), fullPage: true })
